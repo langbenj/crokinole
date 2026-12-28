@@ -26,6 +26,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const folk = ['lena', 'ken', 'bram', 'push', 'ada', 'kid'] as const;
   const [people, dog] = await Promise.all([Promise.all(folk.map((n) => st.person(`street-${n}`))), loadBeast(kit, 'models/rooms/cafe/dog', ['pawL', 'pawR'], [[0.3, 0.22, 0.155], [0.3, 0.22, 0.155], [0.36, 0.31, 0.25], [0.12, 0.085, 0.055], [0.7, 0.46, 0.27], [0.34, 0.235, 0.13]], 0.5)]);
   const by = Object.fromEntries(folk.map((n, i) => [n, people[i]!])) as Record<(typeof folk)[number], Outsider>;
+  dog.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.color) m.color.setRGB(0.50, 0.40, 0.36); }); // a darker dog than the one by the plate
   st.scene.add(dog.root); pressed(by.kid.actor.root, -4.216); pressed(dog.root, -4.216);
   const walkers = new Passers(st, ['street-lena', 'street-ken', 'street-bram']), lu = umbrella(kit, 0x17324a), bu = umbrella(kit, 0x2b2e35, 0.6);
   walkers.give('street-lena', lu); walkers.give('street-bram', bu);

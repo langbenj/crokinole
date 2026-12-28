@@ -10,7 +10,7 @@ import type { StreetPane } from './bar.street.glass.ts';
 import { stroll } from './bar.street.walk.ts';
 import { rod, rowingBoat, type Umbrella } from './bar.street.things.ts';
 import { hang, PAVE, ride, ROAD, type Outsider, type Street } from './bar.street.world.ts';
-import { DOOR, type Door } from './bar.street.door.ts';
+import { DOOR, wayIn, type Door } from './bar.street.door.ts';
 import { Marks, type Drops } from './bar.street.drops.ts';
 
 const PI = Math.PI;
@@ -147,7 +147,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   // the corner of his coat that stays in the door
   const tail = new THREE.Mesh(kit.keep(new THREE.BoxGeometry(0.012, 0.30, 1, 1, 1, 6).translate(0, 0, 0.5)), kit.keep(new THREE.MeshStandardMaterial({ color: 0x5b4027, roughness: 0.8 }))); { const q = tail.geometry.getAttribute('position'); for (let i = 0; i < q.count; i++) { const k = q.getZ(i); q.setY(i, q.getY(i) * (1 - 0.72 * k) - 0.10 * Math.sin(k * PI) * 0.5); } tail.geometry.computeVertexNormals(); } kit.ambient(tail, inside, 0.4); tail.visible = false; root.add(tail);
   const pushes: Gag = {
-    id: 'push-pull', duration: 18, side: -1, cues: ['miss', 'win'], uses: ['street-push', 'door'],
+    id: 'push-pull', duration: 18, side: -1, cues: ['miss', 'win'], uses: ['street-push', 'door'], ready: () => visit % 3 === 0 || wayIn(root, () => false),
     play(t) {
       m2.start(t); toStage(); const me = person!, T = now(), t1 = come.duration, u = t - t1, e = stepIn.duration, v = u - 1.0 - e; let a = 0;
       /** The right way for once: takes the handle, pulls, walks in. */
@@ -206,7 +206,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
     const p = blend(base, { ...base, rightHand: g, rightPoint: [0.35, -0.05, 1], rightPalm: [0, -1, 0], rightGrip: 0.12, lean: 0.04 }, cover); return blend(p, { ...p, leftHand: [0.05, 1.00, 0.43], leftElbow: [0.6, -1, 0.1], leftPoint: [-0.6, 0.8, -0.1], leftPalm: [-0.2, 0.1, -1], leftGrip: 0.2, look: [0.05, 0.5, 0.1 * Math.sin(now() * 8)] }, wipe);
   };
   const dry: Gag = {
-    id: 'shake-indoors', duration: 13.5, side: -1, uses: ['street-bram', 'door', 'sleeper'],
+    id: 'shake-indoors', duration: 13.5, side: -1, uses: ['street-bram', 'door', 'sleeper'], ready: () => wayIn(root, () => false),
     play(t) {
       m3.start(t); const T = now(); if (m3.at(t, 0)) { root.add(bram.actor.root, U.root); bram.cube(inside); bram.actor.root.position.y = F; guest ??= new Person(bram.actor, IB, 8); guest.held = true; door.open(true); }
       const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
