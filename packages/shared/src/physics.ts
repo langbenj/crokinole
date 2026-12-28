@@ -219,6 +219,8 @@ export interface SimOptions {
   dt?: number;
   /** false: skip the trajectory (for search). */
   record?: boolean;
+  /** Stop as soon as play is decided, without waiting for discs in the ditch to settle (for search). */
+  playOnly?: boolean;
   /** Replaces the shot: every body with position, velocity and spin given directly. Used by tests and studies. */
   bodies?: ReadonlyArray<{ id: number; x: number; z: number; vx?: number; vz?: number; w?: number }>;
   /** Overrides for idealised experiments. A given discE is constant at every speed. */
@@ -593,8 +595,8 @@ class Sim {
     this.ditchStep(this.dt);
   }
 
-  moving(): boolean {
-    for (const b of this.bodies) if (b.awake || (b.mode !== DITCH && (b.vx !== 0 || b.vz !== 0 || b.w !== 0))) return true;
+  moving(playOnly: boolean): boolean {
+    for (const b of this.bodies) if ((b.awake && !(playOnly && b.mode === DITCH)) || (b.mode !== DITCH && (b.vx !== 0 || b.vz !== 0 || b.w !== 0))) return true;
     return false;
   }
 
@@ -807,7 +809,7 @@ export function simulateWith(board: readonly Disc[], seat: Seat, shot: Shot, dis
   }
   owner.set(discId, seat);
 
-  const rec = opt.record !== false;
+  const playOnly = opt.playOnly === true, rec = opt.record !== false;
   const discs: Record<number, number[]> = {}, lift: Record<number, number[]> = {};
   let frames = 0;
   if (rec) for (const b of sim.bodies) discs[b.id] = [];
@@ -827,10 +829,10 @@ export function simulateWith(board: readonly Disc[], seat: Seat, shot: Shot, dis
   const per = Math.max(1, Math.round(1 / PHYS.fps / sim.dt)), cap = Math.round(PHYS.maxTime / sim.dt);
   frame();
   let n = 0;
-  while (n < cap && sim.moving()) {
+  while (n < cap && sim.moving(playOnly)) {
     sim.step(); n++;
     opt.probe?.(n * sim.dt, sim.bodies);
-    if (n % per === 0 && n < cap && sim.moving()) frame();
+    if (n % per === 0 && n < cap && sim.moving(playOnly)) frame();
   }
   sim.settle();
   if (n > 0) frame();
