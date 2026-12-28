@@ -374,7 +374,7 @@ export class Controls {
     if (on) { const left = x > this.h.canvas.clientWidth * 0.62 || (x > this.h.canvas.clientWidth * 0.38 && !this.h.options().leftHanded); w.style.left = left ? '14px' : 'auto'; w.style.right = left ? 'auto' : '14px'; w.style.bottom = left ? '132px' : '162px'; } // above the score card, or above the power card
   }
   /** By the thumb of the hand that shoots, above the cards. */
-  private showButton(on: boolean) { const b = this.button; b.style.display = on ? 'block' : 'none'; if (!on) return; const l = this.h.options().leftHanded, tall = this.h.canvas.clientHeight > this.h.canvas.clientWidth; b.style.left = l ? '14px' : 'auto'; b.style.right = l ? 'auto' : '14px'; b.style.bottom = tall ? '216px' : '132px'; }
+  private showButton(on: boolean) { const b = this.button; b.style.display = on ? 'block' : 'none'; if (!on) return; const l = this.h.options().leftHanded, tall = this.h.canvas.clientHeight > this.h.canvas.clientWidth; b.style.left = l ? '14px' : 'auto'; b.style.right = l ? 'auto' : '14px'; b.style.bottom = tall ? '160px' : '132px'; }
   dispose() { for (const f of this.off) f(); this.wheelEl.remove(); this.button.remove(); }
 }
 export { BOARD };
