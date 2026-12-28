@@ -14,100 +14,158 @@ export interface Gag {
   side: -1 | 0 | 1;
   /** Moments this gag suits. cue() prefers these. */
   cues?: Cue[];
+  /**
+   * Actors and props it moves. Two gags run side by side only when both name theirs and no name is shared.
+   * A gag without this always plays alone.
+   */
+  uses?: string[];
+  /** A surprise: plays about once in ten minutes, never on a cue. */
+  rare?: true;
+  /** May it start now? For gags that need somebody to be in his place. */
+  ready?(): boolean;
   /** Called every frame with 0 <= t <= duration. Must be a pure function of t (poses, not increments). */
   play(t: number): void;
   /** Puts everything back. Called once after the last frame. */
   reset(): void;
 }
 
-const GAP: Record<Exclude<GagLevel, 'off'>, [number, number]> = { full: [25, 45], less: [70, 120] };
-const CUE_COOLDOWN = 8;
+/** Who is taken right now, by a gag or by the room's own life. Shared by everything in a room. */
+export class Busy {
+  private held = new Map<string, string>();
+  /** Takes all the names for `who`, or none. */
+  claim(who: string, names: readonly string[]): boolean {
+    if (!this.free(names, who)) return false;
+    for (const n of names) this.held.set(n, who);
+    return true;
+  }
+  release(who: string): void { for (const [n, w] of this.held) if (w === who) this.held.delete(n); }
+  free(names: readonly string[], except?: string): boolean { return names.every((n) => !this.held.has(n) || this.held.get(n) === except); }
+  by(name: string): string | undefined { return this.held.get(name); }
+}
+
+type Level = Exclude<GagLevel, 'off'>;
+/** Seconds from the start of one gag to the next. In 'less' the clock only runs while nothing plays. */
+const GAP: Record<Level, [number, number]> = { full: [8, 16], less: [35, 60] };
+const RARE: Record<Level, [number, number]> = { full: [420, 780], less: [900, 1500] };
+const SIDE_BY_SIDE: Record<Level, number> = { full: 2, less: 1 };
+const CUE_COOLDOWN: Record<Level, number> = { full: 4, less: 8 };
+/** Quiet after a gag before the next one, unless they overlap. */
+const BREATH = 2;
+const MEMORY = 3;
 
 export class GagScheduler {
   /** 1 = viewer sits at +z (looks at the -z half), -1 = viewer sits at -z. Set from the camera. */
   viewerSide: 1 | -1 = 1;
-  active: Gag | null = null;
-  time = 0;
+  readonly running: { gag: Gag; time: number }[] = [];
   readonly gags: Gag[];
+  readonly busy: Busy;
   private wait: number;
-  private lastId = '';
+  private rareWait: number;
+  private recent: string[] = [];
   private sinceEnd = 99;
+  private sinceStart = 99;
   private pending: Cue | null = null;
   private pendingAge = 0;
   private rnd: () => number;
-  private level: Exclude<GagLevel, 'off'> = 'full';
+  private level: Level = 'full';
 
-  constructor(gags: Gag[], rnd: () => number = Math.random) {
+  constructor(gags: Gag[], rnd: () => number = Math.random, busy = new Busy()) {
     this.gags = gags;
     this.rnd = rnd;
-    this.wait = this.gap() * 0.6;
+    this.busy = busy;
+    this.wait = this.between(GAP.full) * 0.6;
+    this.rareWait = this.between(RARE.full) * 0.7;
   }
 
-  private gap(): number {
-    const [a, b] = GAP[this.level];
-    return a + (b - a) * this.rnd();
-  }
+  /** The gag that has been running longest. */
+  get active(): Gag | null { return this.running[0]?.gag ?? null; }
+  get time(): number { return this.running[0]?.time ?? 0; }
+  set time(t: number) { if (this.running[0]) this.running[0].time = t; }
 
+  /** More jokes for a room that is already open. */
+  add(...gags: Gag[]): void { this.gags.push(...gags); }
+
+  private between([a, b]: [number, number]): number { return a + (b - a) * this.rnd(); }
   private visible(g: Gag): boolean { return g.side === 0 || g.side === -this.viewerSide; }
+  private fits(g: Gag): boolean {
+    if (this.running.length >= SIDE_BY_SIDE[this.level]) return false;
+    if (this.running.length && (!g.uses || this.running.some((r) => !r.gag.uses || r.gag.uses.some((u) => g.uses!.includes(u))))) return false;
+    return this.busy.free(g.uses ?? []) && (g.ready?.() ?? true);
+  }
 
-  private pick(cue: Cue | null): Gag | null {
-    let pool = this.gags.filter((g) => this.visible(g));
-    if (cue) {
-      const fit = pool.filter((g) => g.cues?.includes(cue));
-      if (fit.length) pool = fit; else return null;
-    }
-    const fresh = pool.filter((g) => g.id !== this.lastId);
+  private pick(cue: Cue | null, rare = false): Gag | null {
+    let pool = this.gags.filter((g) => this.visible(g) && !!g.rare === rare && this.fits(g));
+    if (cue) pool = pool.filter((g) => g.cues?.includes(cue));
+    // not one of the last three; if the room has too few, at least not the last one
+    const last = this.recent[this.recent.length - 1];
+    const fresh = pool.filter((g) => !this.recent.includes(g.id));
     if (fresh.length) pool = fresh;
-    else if (cue) return null; // never the same one twice in a row
+    else {
+      const others = pool.filter((g) => g.id !== last);
+      if (others.length) { const age = (g: Gag) => this.recent.lastIndexOf(g.id); pool = [others.reduce((a, b) => (age(b) < age(a) ? b : a))]; }
+      else if (cue || this.running.length) return null; // never the same one twice in a row
+    }
     return pool[Math.floor(this.rnd() * pool.length)] ?? null;
   }
 
-  /** Plays one now, whatever the timer says. Used by the dev page. */
+  private begin(g: Gag): void {
+    this.busy.claim(`gag:${g.id}`, g.uses ?? []);
+    this.running.push({ gag: g, time: 0 });
+    this.recent.push(g.id);
+    if (this.recent.length > MEMORY) this.recent.shift();
+    this.sinceStart = 0;
+    this.wait = this.between(GAP[this.level]);
+    g.play(0);
+  }
+
+  private end(r: { gag: Gag; time: number }): void {
+    this.running.splice(this.running.indexOf(r), 1);
+    r.gag.reset();
+    this.busy.release(`gag:${r.gag.id}`);
+    this.sinceEnd = 0;
+  }
+
+  /** Plays one now, alone, whatever the timer says. Used by the dev page. */
   start(id: string): boolean {
     const g = this.gags.find((x) => x.id === id);
     if (!g) return false;
     this.stop();
-    this.active = g;
-    this.lastId = g.id;
-    this.time = 0;
-    g.play(0);
+    this.begin(g);
     return true;
   }
 
   cue(kind: Cue): void { this.pending = kind; this.pendingAge = 0; }
 
-  stop(): void {
-    if (!this.active) return;
-    this.active.reset();
-    this.active = null;
-    this.sinceEnd = 0;
-    this.wait = this.gap();
-  }
+  stop(): void { for (const r of [...this.running]) this.end(r); }
 
   update(dt: number, ctx: { calm: boolean; gags: GagLevel }): void {
     if (ctx.gags === 'off') { this.stop(); this.pending = null; return; }
-    if (ctx.gags !== this.level) { this.level = ctx.gags; this.wait = Math.min(this.wait, this.gap()); }
-    if (this.active) {
-      // A gag that has begun is allowed to finish: stopping halfway draws more attention.
-      this.time += dt;
-      if (this.time >= this.active.duration) { this.active.play(this.active.duration); this.stop(); }
-      else this.active.play(this.time);
-      return;
+    if (ctx.gags !== this.level) { this.level = ctx.gags; this.wait = Math.min(this.wait, this.between(GAP[this.level])); this.rareWait = Math.min(this.rareWait, this.between(RARE[this.level])); }
+    // A gag that has begun is allowed to finish: stopping halfway draws more attention.
+    for (const r of [...this.running]) {
+      r.time += dt;
+      if (r.time >= r.gag.duration) { r.gag.play(r.gag.duration); this.end(r); }
+      else r.gag.play(r.time);
     }
-    this.sinceEnd += dt;
-    this.wait -= dt;
+    this.sinceStart += dt;
+    if (this.running.length) this.sinceEnd = 0; else this.sinceEnd += dt;
+    if (!this.running.length || this.level === 'full') this.wait -= dt;
+    this.rareWait -= dt;
     if (this.pending) {
       this.pendingAge += dt;
       if (this.pendingAge > 6) this.pending = null;
     }
     if (ctx.calm) return;
     let g: Gag | null = null;
-    if (this.pending && this.sinceEnd > CUE_COOLDOWN && (this.level === 'full' || this.rnd() < 0.3)) {
-      g = this.pick(this.pending);
-      this.pending = null;
-    } else if (this.pending && this.sinceEnd > CUE_COOLDOWN) this.pending = null;
-    if (!g && this.wait <= 0) g = this.pick(null);
-    if (g) this.start(g.id);
+    if (this.pending) {
+      const rest = CUE_COOLDOWN[this.level], ok = this.running.length ? this.sinceStart > rest : this.sinceEnd > rest;
+      if (this.level === 'less' && ok && this.rnd() >= 0.3) this.pending = null;
+      else if (ok && (g = this.pick(this.pending))) this.pending = null;
+    }
+    const quiet = this.running.length > 0 || this.sinceEnd >= BREATH;
+    if (!g && this.rareWait <= 0 && quiet && (g = this.pick(null, true))) this.rareWait = this.between(RARE[this.level]);
+    if (!g && this.wait <= 0 && quiet) g = this.pick(null);
+    if (g) this.begin(g);
   }
 }
 
