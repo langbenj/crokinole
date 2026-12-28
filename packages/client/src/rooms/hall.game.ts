@@ -13,7 +13,7 @@ export class SideTable {
   private warm(): void { this.next(); this.aimFor = 0; for (let i = 0; i < 90; i++) this.update(0.05, false); }
   private next(): void {
     let d = this.discs.find((q) => q.state === 'off'); if (!d) { d = this.discs.filter((q) => q.state !== 'on').sort((a, b) => a.t - b.t)[0] ?? this.discs[0]!; }
-    const s = this.s, g = s.turn ? 1 : -1; this.launch = (this.rnd() - 0.5) * 0.9; Object.assign(d, { x: g * 0.305 * Math.cos(this.launch), z: 0.305 * Math.sin(this.launch), vx: 0, vz: 0, side: s.turn, state: 'on', t: 0 }); this.shot = d; s.aim = 0; this.aimFor = 1.8 + this.rnd() * 3.2; s.at.set(this.x + d.x, 0, this.z + d.z);
+    const s = this.s, g = s.turn ? 1 : -1; for (let i = 0; i < 14; i++) { this.launch = (this.rnd() - 0.5) * 0.95; const lx = g * 0.305 * Math.cos(this.launch), lz = 0.305 * Math.sin(this.launch); if (!this.discs.some((q) => q !== d && q.state === 'on' && Math.hypot(q.x - lx, q.z - lz) < 0.034)) break; } Object.assign(d, { x: g * 0.305 * Math.cos(this.launch), z: 0.305 * Math.sin(this.launch), vx: 0, vz: 0, side: s.turn, state: 'on', t: 0 }); this.shot = d; s.aim = 0; this.aimFor = 1.8 + this.rnd() * 3.2; s.at.set(this.x + d.x, 0, this.z + d.z);
   }
   update(dt: number, calm: boolean): void {
     const s = this.s; s.since += dt; s.twenty += dt; for (const d of this.discs) d.t += dt; this.wait -= dt;
