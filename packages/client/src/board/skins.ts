@@ -21,7 +21,7 @@ export interface Skin {
   glass?: { lamp: number; spill: number };
   rail: { bump: number; coat: number; coatRough: number; tint: number; strip?: { color: number; color2: number; glow: number; v: number; half: number } };
   ditch: { tint: number; coat: number; dust: number; dustColor: number };
-  peg: { kind: 'sleeve' | 'post'; body: number; bodyRough: number; bodyMetal: number; pin: number; pinRough: number; pinMetal: number; glow?: [number, number] };
+  peg: { kind: 'sleeve' | 'post' | 'capped'; body: number; bodyRough: number; bodyMetal: number; pin: number; pinRough: number; pinMetal: number; glow?: [number, number] };
   discs: [DiscLook, DiscLook];
 }
 
@@ -114,7 +114,7 @@ export const SKINS: Record<SkinId, Skin> = {
     glass: { lamp: 0.8, spill: 6.0 },
     rail: { bump: 0.00008, coat: 0.5, coatRough: 0.24, tint: 0xffffff, strip: { color: 0xe6bd66, color2: 0xe6bd66, glow: 0, v: 0.0492, half: 0.0010 } },
     ditch: { tint: 0xa09890, coat: 0.12, dust: 0.03, dustColor: 0xf0e6d8 },
-    peg: { kind: 'post', body: 0xf3ead6, bodyRough: 0.3, bodyMetal: 0, pin: 0xe6bd66, pinRough: 0.3, pinMetal: 1 }, // ivory: brass was lost against the glass
+    peg: { kind: 'capped', body: 0x08070a, bodyRough: 0.42, bodyMetal: 0, pin: 0xfff6dc, pinRough: 0.5, pinMetal: 0 }, // black with an ivory cap: brass and ivory both took on the colours of the glass and were lost
     discs: [
       { light: 0xf4ecd9, dark: 0xe0d2b4, mark: 0x1c4fc0, worn: 0xf8f2e2, wear: 0.1, rough: 0.36, coat: 0.5, band: 0.00045 },
       { light: 0x232126, dark: 0x100f12, mark: 0xe2a236, worn: 0xa8884e, wear: 0.55, rough: 0.52, coat: 0.3, band: 0.0007 },

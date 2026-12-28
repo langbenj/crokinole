@@ -31,9 +31,9 @@ export function load(): Saved {
   const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
   return {
     disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
-    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
-    gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before
-    sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
+    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: weak ? 'low' : 'high', // the device decides; the scene steps down by itself where it has to
+    gags: 'full', pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before
+    sensitivity: 1, leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
   };
 }
 export function save(s: Saved): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not remembered, still works */ } }

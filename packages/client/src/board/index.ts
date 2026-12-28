@@ -28,7 +28,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
   const uS = surfaceUniforms(), uR = railUniforms(), uT = railUniforms(), uB = pegUniforms(), uP = pegUniforms();
   const mS = surfaceMaterial(uS, high), mR = railMaterial(uR, 'rail'), mT = railMaterial(uT, 'ditch'), mB = pegMaterial(uB), mP = pegMaterial(uP);
   const mats = [mS, mR, mT, mB, mP], pegSegs = high ? 28 : 14;
-  const pegs = { sleeve: pegGeometry('sleeve', pegSegs), post: pegGeometry('post', pegSegs) };
+  const pegs = { sleeve: pegGeometry('sleeve', pegSegs), post: pegGeometry('post', pegSegs), capped: pegGeometry('capped', pegSegs) };
   const add = (name: string, g: Mesh['geometry'], m: Mesh['material'], cast = true) => { const o = new Mesh(g, m); o.name = name; o.castShadow = cast; o.receiveShadow = true; root.add(o); return o; };
   const surface = add('surface', surfaceGeometry(segs), mS);
   add('rail', railGeometry(segs), mR); add('ditch', ditchGeometry(high ? 128 : 64), mT, false);

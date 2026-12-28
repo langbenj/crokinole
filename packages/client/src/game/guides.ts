@@ -8,7 +8,7 @@ const Y = 0.0007;
 
 /** The line starts at the disc and never goes past the inner ring: it says which way, not what will happen. */
 const LINE = { from: DISC.r * 1.12, width: 0.0135, least: DISC.r * 2.5 };
-/** The first circle inside the shooting line. The line is a hint for the direction, not a path to follow. */
+/** The next circle after the shooting line: a white line from the disc to there and no further. */
 const SHORT = BOARD.line10R;
 export function lineLength(p: { x: number; z: number }, d: { x: number; z: number }): number {
   const b = p.x * d.x + p.z * d.z, h = b * b - (p.x * p.x + p.z * p.z - SHORT ** 2); // where it meets the ring, or where it passes nearest to it
@@ -56,7 +56,7 @@ export class Guides {
       uniform float a,p,gain; uniform vec3 col;
       void main(){ float x=abs(vUv.x-.5)*2.; float aa=fwidth(x)*1.2+.01, body=smoothstep(.42+aa,.42-aa,x), bed=smoothstep(1.,.42,x)*.85;
         float fill=smoothstep(.004,-.004,vUv.y-p)*step(.001,p);
-        vec3 c=mix(vec3(.95,.84,.62),vec3(.98,.50,.08),fill)*gain;
+        vec3 c=mix(vec3(1.),vec3(.98,.50,.08),fill)*gain;
         gl_FragColor=vec4(mix(vec3(.04,.02,.01),c,body),max(body*.96,bed)*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

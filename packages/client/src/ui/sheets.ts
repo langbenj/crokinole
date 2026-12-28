@@ -1,13 +1,12 @@
-import type { Settings } from '../contracts.ts';
 import { STEPS } from './drawings.ts';
 import { el, setText } from './dom.ts';
 import { TRACKS, cleanName, type Saved } from './store.ts';
 
 function sheet(title: string, cls: string, onClose: () => void) {
-  const h = el('h2', { text: title, id: `h-${cls}`, tabindex: '-1' });
+  const h = el('h2', { text: title, id: `h-${cls.replace(' ', '-')}`, tabindex: '-1' });
   const close = el('button', { class: 'plain', type: 'button', text: 'Close' });
   const body = el('div', { class: 'body' });
-  const d = el('dialog', { class: `sheet ${cls}`, 'aria-labelledby': `h-${cls}` }, el('header', {}, h, close), body);
+  const d = el('dialog', { class: `sheet ${cls}`, 'aria-labelledby': `h-${cls.replace(' ', '-')}` }, el('header', {}, h, close), body);
   close.addEventListener('click', () => d.close());
   d.addEventListener('close', onClose);
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
@@ -17,18 +16,7 @@ function sheet(title: string, cls: string, onClose: () => void) {
 export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void, tick: () => void) {
   const { d, h, body } = sheet('Settings', 'settings', () => {});
   const sync: Array<() => void> = [];
-  const radios = <K extends keyof Settings>(key: K, label: string, opts: Array<[Settings[K], string]>, note?: string) => {
-    const fs = el('fieldset', {}, el('legend', { text: label }));
-    const row = el('div', { class: 'choices' });
-    for (const [v, t] of opts) {
-      const i = el('input', { type: 'radio', name: `s-${key}`, value: String(v) });
-      i.addEventListener('change', () => { if (i.checked) set({ [key]: v }); });
-      sync.push(() => { i.checked = get()[key] === v; });
-      row.append(el('label', {}, i, el('span', { text: t })));
-    }
-    fs.append(row); if (note) fs.append(el('p', { class: 'note', text: note })); body.append(fs);
-  };
-  const range = (key: 'volume' | 'music' | 'sensitivity', label: string, min: number, max: number, show: (v: number) => string) => {
+  const range = (key: 'volume' | 'music', label: string, min: number, max: number, show: (v: number) => string) => {
     const i = el('input', { type: 'range', id: `s-${key}`, min, max, step: 0.05 }), out = el('output', { for: `s-${key}` });
     const paint = () => { setText(out, show(+i.value)); i.setAttribute('aria-valuetext', show(+i.value)); };
     i.addEventListener('input', () => { set({ [key]: +i.value }); paint(); });
@@ -48,9 +36,6 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
   { const i = el('select', { id: 's-track', 'aria-describedby': 'n-track' }, ...TRACKS.map(([v, t]) => el('option', { value: v, text: t }))); i.addEventListener('change', () => set({ track: i.value as Saved['track'] })); sync.push(() => { i.value = get().track; });
     body.append(el('div', { class: 'pick' }, el('label', { for: 's-track', text: 'Music in the rounds' }), i, el('p', { class: 'note', id: 'n-track', text: 'The menus always play the song.' }))); }
   check('muted', 'Mute all sound');
-  radios('gags', 'Things happening in the room', [['full', 'Everything'], ['less', 'Less'], ['off', 'Off']], 'Never while you are lining up a shot.');
-  radios('quality', 'Picture', [['high', 'Best looking'], ['low', 'Smoother']]);
-  range('sensitivity', 'Aim sensitivity', 0.5, 2, (v) => `${v.toFixed(2)}×`);
   check('leftHanded', 'Left-handed');
   check('reducedMotion', 'Reduce motion');
   return { open() { sync.forEach((f) => f()); d.showModal(); h.focus(); }, el: d };
@@ -74,8 +59,20 @@ export function howToSheet(tick: () => void) {
   return { open(step = 0) { at = step; paint(false); d.showModal(); h.focus(); }, el: d };
 }
 
+/** One thing to choose: the board, the pieces or the place. It leaves the table in sight, so the choice shows at once, and opens at home and in the middle of a game. */
+export interface Pick<T extends string = string> { legend?: string; name: string; ids: readonly T[]; now(): T; label(i: T): string; art?(i: T): Node; pick(i: T): void; when?(): boolean }
+export function chooserSheet(title: string, cls: string, groups: () => Pick[], a: { tick(): void; shown(on: boolean): void }, ...more: Node[]) {
+  const { d, h, body, close } = sheet(title, `choose ${cls}`, () => a.shown(false)); setText(close, 'Done');
+  const fill = () => body.replaceChildren(...groups().filter((g) => g.when?.() ?? true).map((g) => {
+    const box = el('div', { class: 'picks' }), now = g.now();
+    for (const id of g.ids) { const i = el('input', { type: 'radio', name: g.name, value: id }); i.checked = id === now; i.addEventListener('change', () => { a.tick(); g.pick(id); }); box.append(el('label', {}, i, g.art?.(id), el('span', { text: g.label(id) }))); }
+    return el('fieldset', { 'aria-label': g.legend ?? title }, g.legend && el('legend', { text: g.legend }), box);
+  }), ...more);
+  return { open() { if (d.open) return; fill(); a.shown(true); d.showModal(); body.scrollTop = 0; h.focus(); }, el: d };
+}
+
 /** The pause menu. Against the computer the game really stands still; a real person across the table does not. */
-export function tableSheet(a: { settings(): void; howTo(): void; leave(): void; hold(on: boolean): void; alone(): boolean; muted(): boolean; mute(m: boolean): void }) {
+export function tableSheet(a: { choose: Array<[string, () => void]>; settings(): void; howTo(): void; leave(): void; hold(on: boolean): void; alone(): boolean; muted(): boolean; mute(m: boolean): void }) {
   let stay = false; const { d, h, body, close } = sheet('Paused', 'table', () => { ask.hidden = true; list.hidden = false; if (!stay) a.hold(false); stay = false; });
   close.remove(); const item = (t: string, f: () => void, cls = '') => el('button', { type: 'button', class: cls, text: t, on: { click: f } });
   const note = el('p', { class: 'note' }), mute = item('Mute sound', () => { a.mute(!a.muted()); paint(); });
@@ -84,7 +81,7 @@ export function tableSheet(a: { settings(): void; howTo(): void; leave(): void; 
   const over = (open: () => void) => { stay = true; d.close(); open(); for (const x of document.querySelectorAll('dialog[open]')) x.addEventListener('close', () => a.hold(false), { once: true }); };
   const back = item('Keep playing', () => { list.hidden = false; ask.hidden = true; }, 'plain'), go = item('', () => { d.close(); a.leave(); }, 'main'), warn = el('p');
   const ask = el('div', { class: 'ask', hidden: true }, warn, el('div', { class: 'row' }, back, go));
-  const list = el('div', { class: 'list' }, item('Resume', () => d.close(), 'main'), item('Settings', () => over(a.settings)), item('How to play', () => over(a.howTo)), mute, item('Leave the game', () => { list.hidden = true; ask.hidden = false; back.focus(); }));
+  const list = el('div', { class: 'list' }, item('Resume', () => d.close(), 'main'), el('div', { class: 'three' }, ...a.choose.map(([t, f]) => item(t, () => over(f)))), item('Settings', () => over(a.settings)), item('How to play', () => over(a.howTo)), mute, item('Leave the game', () => { list.hidden = true; ask.hidden = false; back.focus(); }));
   body.append(note, list, ask);
   return { open() { if (d.open) return; paint(); a.hold(true); d.showModal(); h.focus(); }, el: d };
 }

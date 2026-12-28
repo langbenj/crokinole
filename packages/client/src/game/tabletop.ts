@@ -8,7 +8,7 @@ import { BOARD, DISC, type Seat } from './core.ts';
 import { HEAP, Powder } from './powder.ts';
 import type { View } from './view.ts';
 
-export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'practice' | 'boards' | 'howto' | 'settings';
+export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'practice' | 'boards' | 'pieces' | 'places' | 'howto' | 'settings';
 export interface TableText { them: string; theirs: number; mine: number; round: string; twenties: [number, number]; turn: 'me' | 'them' | null; clock: number | null; hurry: boolean }
 /** What the interface may do with the table. */
 export interface TabletopApi {
@@ -20,8 +20,10 @@ export interface TabletopApi {
 
 const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = Math.asin(Math.min(0.6, DISC.h / STEP));
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
-const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true], ['practice', ['Practice'], true], ['boards', ['Discs', 'and', 'boards'], false]];
-const HOMELY = new Set<SpotId>(['quick', 'online', 'practice', 'boards', 'howto', 'settings']);
+const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true], ['practice', ['Practice'], true]];
+/** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
+const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.404], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.443], [0, 0.518]], ['places', 'Locations', [-0.262, 0.482], [0.108, 0.518]], ['howto', 'How to play', [0.262, 0.43], [-0.108, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0, 0.551]]];
+const HOMELY = new Set<SpotId>(['quick', 'online', 'practice', 'boards', 'pieces', 'places', 'howto', 'settings']);
 const DR = 0.056, DT = 0.017;
 type Ctx = CanvasRenderingContext2D;
 
@@ -126,20 +128,20 @@ export class Tabletop implements TabletopApi {
 
   // --- the start screen's rack ---------------------------------------------------------------------------------------------
   private buildRack() {
-    const g = this.start, wood = this.woodMat(0xffd9b8), gap = 0.117, L = gap * 4 + 0.026, rack = new THREE.Group(); g.add(rack); rack.position.set(0, TABLE, 0.466);
-    const lip = new THREE.Shape(), hh = 0.034; lip.moveTo(-L / 2, 0); lip.lineTo(L / 2, 0); lip.lineTo(L / 2, hh); for (let i = 3; i >= 0; i--) { const x = (i - 1.5) * gap; lip.lineTo(x + 0.041, hh); lip.quadraticCurveTo(x + 0.03, 0.013, x, 0.013); lip.quadraticCurveTo(x - 0.03, 0.013, x - 0.041, hh); } lip.lineTo(-L / 2, hh); lip.closePath();
+    const g = this.start, wood = this.woodMat(0xffd9b8), gap = 0.117, L = gap * HOME.length + 0.026, rack = new THREE.Group(); g.add(rack); rack.position.set(0, TABLE, 0.466);
+    const lip = new THREE.Shape(), hh = 0.034; lip.moveTo(-L / 2, 0); lip.lineTo(L / 2, 0); lip.lineTo(L / 2, hh); for (let i = HOME.length - 1; i >= 0; i--) { const x = (i - (HOME.length - 1) / 2) * gap; lip.lineTo(x + 0.041, hh); lip.quadraticCurveTo(x + 0.03, 0.013, x, 0.013); lip.quadraticCurveTo(x - 0.03, 0.013, x - 0.041, hh); } lip.lineTo(-L / 2, hh); lip.closePath();
     this.mesh(new THREE.ExtrudeGeometry(lip, { depth: 0.008, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0012, bevelSegments: 2, curveSegments: 14 }).translate(0, 0, 0.018), wood, rack);
     this.mesh(this.block(L, 0.008, 0.07, 0.003), wood, rack, 0, 0, -0.012); this.mesh(this.block(L, 0.03, 0.009, 0.002), wood, rack, 0, 0, -0.045); for (const s of [-1, 1]) this.mesh(this.block(0.011, 0.04, 0.073, 0.003), wood, rack, s * (L / 2 - 0.002), 0, -0.011); this.shade(rack, L * 0.96, 0.085);
     HOME.forEach(([id, words, dark], i) => {
-      const o = new THREE.Group(), lay = new THREE.Group(); o.add(lay); rack.add(o); o.position.set((i - 1.5) * gap, 0.008, 0.012); lay.rotation.x = 0.56; // leaning back on the far wall
+      const o = new THREE.Group(), lay = new THREE.Group(); o.add(lay); rack.add(o); o.position.set((i - (HOME.length - 1) / 2) * gap, 0.008, 0.012); lay.rotation.x = 0.56; // leaning back on the far wall
       const s = sheet(512, 512), side = this.mat({ color: dark ? 0x7a4c2c : 0xd9ab6c, roughness: 0.5 }), face = this.mat({ map: s.t, roughness: 0.42, emissive: 0xffd49a, emissiveIntensity: 0, emissiveMap: s.t }); this.keep.push(s.t);
       const P = [[0, 0], [DR - 0.003, 0], [DR, 0.003], [DR, DT - 0.003], [DR - 0.003, DT], [0, DT]].map(([x, y]) => new THREE.Vector2(x, y)), c = this.mesh(new THREE.LatheGeometry(P, 64), side, lay, 0, 0, -DR); const f = this.mesh(new THREE.CircleGeometry(DR - 0.0028, 64).rotateX(-Math.PI / 2), face, c, 0, DT + 0.0007, 0); f.castShadow = false;
       const paint = () => this.token(s, words, dark, i); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o: c, r: DR, hx: DR, hz: DR, y0: 0, press: 0 });
     });
-    (['howto', 'settings'] as const).forEach((id, i) => {
-      const o = new THREE.Group(), w = 0.112, d = 0.034, s = sheet(560, 170), side = this.mat({ color: 0xcf9f62, roughness: 0.5 }), face = this.mat({ map: s.t, roughness: 0.95, envMapIntensity: 0.45, emissive: 0xffd49a, emissiveIntensity: 0, emissiveMap: s.t }); this.keep.push(s.t); g.add(o); o.position.set((i ? 1 : -1) * 0.066, TABLE, 0.527); o.rotation.y = i ? -0.035 : 0.03;
+    TILES.forEach(([id, words], i) => {
+      const o = new THREE.Group(), w = 0.112, d = 0.034, s = sheet(560, 170), side = this.mat({ color: i < 3 ? 0x7a4c2c : 0xcf9f62, roughness: 0.5 }), face = this.mat({ map: s.t, roughness: 0.95, envMapIntensity: 0.45, emissive: 0xffd49a, emissiveIntensity: 0, emissiveMap: s.t }); this.keep.push(s.t); g.add(o); o.position.y = TABLE; o.rotation.y = [0.02, -0.015, 0.012, 0.03, -0.025][i]!;
       this.mesh(this.block(w, 0.009, d, 0.004), side, o); const f = this.mesh(new THREE.PlaneGeometry(w - 0.004, d - 0.004).rotateX(-Math.PI / 2), face, o, 0, 0.0099, 0); f.castShadow = false; this.shade(o, w, d);
-      const paint = () => this.grain(s, false, i + 5, (q) => { fit(q, id === 'howto' ? 'How to play' : 'Settings', SERIF, 74, 480); q.fillText(id === 'howto' ? 'How to play' : 'Settings', 280, 88); }); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o, r: w / 2, hx: w / 2, hz: d / 2, y0: TABLE, press: 0 });
+      const paint = () => this.grain(s, i < 3, i + 5, (q) => { fit(q, words, SERIF, i < 3 ? 86 : 74, 480); q.fillText(words, 280, 88); }); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o, r: w / 2, hx: w / 2, hz: d / 2, y0: TABLE, press: 0 });
     });
   }
   private grain(s: Sheet, dark: boolean, seed: number, letters: (g: Ctx) => void) {
@@ -180,7 +182,7 @@ export class Tabletop implements TabletopApi {
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
     this.homeTall = tall; this.petSeat.copy(this.at.get('pet')!.o.position); const k2 = tall ? 1 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
-    tile('howto', tall ? -0.066 : -0.313, tall ? 0.527 : 0.492); tile('settings', tall ? 0.066 : 0.313, tall ? 0.527 : 0.492); this.moved();
+    if (tall) this.rackZ = -0.018; for (const [id, , w2, t2] of TILES) { tile(id, ...(tall ? t2 : w2)); this.at.get(id)!.o.scale.setScalar(tall ? 0.87 : 1); } this.moved();
   }
 
   private homeTall = false; private petSeat = new THREE.Vector3();
@@ -191,7 +193,7 @@ export class Tabletop implements TabletopApi {
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
     this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
     for (const id of ['menu', 'react'] as const) this.at.get(id)!.o.visible = false; // these are buttons on the glass now, top right
-    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.166 : 0.46, this.petSeat.y, t ? 0.524 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (t ? 0.72 : 1))); } // the paw is on the start screen too, beside the small tiles
+    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.108 : 0.46, this.petSeat.y, t ? 0.533 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (t ? 0.46 : 1))); } // the paw is on the start screen too, beside the small tiles
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); this.turnMat.emissiveIntensity = this.glow;
     // the buttons over their things
     for (const [id, p] of this.at) {

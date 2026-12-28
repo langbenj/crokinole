@@ -300,7 +300,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
-    guides.show(show && controls.stage === 'float', false /* no line for aiming: the hand shows the direction */, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming) && (controls.power ?? 0) < 0.01, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);

@@ -7,7 +7,7 @@ import { el, plural, setText } from './dom.ts';
 import { Hud } from './hud.ts';
 import discUrl from './img/disc.png';
 import { rows } from './score.ts';
-import { howToSheet, settingsSheet, tableSheet } from './sheets.ts';
+import { chooserSheet, howToSheet, settingsSheet, tableSheet } from './sheets.ts';
 import { DISC_NAMES, PLACES, SKINS, cleanName, load, save, type Saved } from './store.ts';
 import './style.css';
 import titleUrl from './img/title.webp';
@@ -15,13 +15,14 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; setSkin(skin: SkinId): void }
+export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void }
 
-type View = 'loading' | 'home' | 'practice' | 'online' | 'boards' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+type View = 'loading' | 'home' | 'practice' | 'online' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
   let s: Saved = load(), view: View | null = null, serial = 0, cleanup: Array<() => void> = [], pending: Array<() => void> = [];
+  const now: { skin: SkinId; env: EnvironmentId } = { skin: s.skin, env: s.env };
   let hudNow: MatchHud | null = null, lobby: { code: string; link: string } = { code: '', link: '' };
 
   const live = el('p', { class: 'sr', role: 'status', 'aria-live': 'polite' });
@@ -30,7 +31,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   const apply = (p: Partial<Saved>, tell = true) => {
     s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); audio.setMusic(s.music, s.track); ui.classList.toggle('still', s.reducedMotion);
-    if (p.skin) hud.setSkin(p.skin);
+    if (p.skin) { now.skin = p.skin; hud.setSkin(p.skin); } if (p.env) now.env = p.env;
     const { muted: _m, music: _u, track: _t, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
 
@@ -38,8 +39,14 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const panel = el('main', { class: 'panel', tabindex: '-1' });
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet(() => tick());
-  const table = tableSheet({ settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone: () => !hudNow || hudNow.deadline === null, muted: () => s.muted, mute: (muted) => apply({ muted }) });
-  const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el);
+  const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[now.skin]) : el('img', { class: 'chip', src: `${import.meta.env.BASE_URL}textures/discs/${i}.webp`, alt: '' }));
+  const placeWait = el('p', { class: 'place-wait', role: 'status' }), note = el('p', { class: 'lead', 'aria-live': 'polite' }), alone = () => !hudNow || hudNow.deadline === null;
+  const choosing = (what: 'board' | 'place') => ({ tick: () => tick(), shown: (on: boolean) => { ui.classList.toggle('choosing', on); if (on) { setText(note, SKINS[now.skin].note); setText(placeWait, ''); } actions.previewBoards(on && what); } });
+  const boards = chooserSheet('Boards', 'boards', () => [{ name: 'skin', ids: SKIN_IDS, now: () => now.skin, label: (i) => SKINS[i as SkinId].name, art: (i) => skinChip(SKINS[i as SkinId]), pick: (i) => { apply({ skin: i as SkinId }); setText(note, SKINS[i as SkinId].note); } }], choosing('board'), note);
+  const pieces = chooserSheet('Pieces', 'pieces', () => (['disc', 'disc2'] as const).map((k) => ({ legend: k === 'disc' ? 'Yours' : 'The other player’s', name: k, ids: DISC_IDS, now: () => s[k], label: (i: string) => DISC_NAMES[i as DiscId], art: (i: string) => discChip(i as DiscId), pick: (i: string) => apply({ [k]: i as DiscId }), when: () => k === 'disc' || alone() })), choosing('board'));
+  const places = chooserSheet('Locations', 'places', () => [{ name: 'env', ids: ENVIRONMENT_IDS, now: () => now.env, label: (i) => PLACES[i as EnvironmentId], pick: (i) => apply({ env: i as EnvironmentId }) }], choosing('place'), placeWait);
+  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
+  const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el, boards.el, pieces.el, places.el);
   root.append(ui);
   audio.arm(); apply({}, false); hud.setSkin(s.skin);
 
@@ -49,12 +56,11 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** Swap the panel's contents. The heading, or whatever is marked, takes focus so keyboards and readers follow. */
   function put(v: View, focus: boolean, ...kids: Array<Node | null>): void {
     cleanup.forEach((f) => f()); cleanup = pending; pending = []; serial++; // pending: set up by menu() while this view was being built
-    const was = view; view = v; tableTop?.rack(v === 'home');
+    view = v; tableTop?.rack(v === 'home');
     panel.className = `panel v-${v}`; panel.hidden = false; panel.replaceChildren(...kids.filter((k): k is Node => !!k)); panel.scrollTop = 0;
-    if (was === 'boards' && v !== 'boards') actions.previewBoards(false);
     if (focus) (panel.querySelector<HTMLElement>('[data-focus]') ?? panel.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
   }
-  function hidePanel(): void { cleanup.forEach((f) => f()); cleanup = []; if (view === 'boards') actions.previewBoards(false); view = null; panel.hidden = true; panel.replaceChildren(); tableTop?.rack(false); }
+  function hidePanel(): void { cleanup.forEach((f) => f()); cleanup = []; view = null; panel.hidden = true; panel.replaceChildren(); tableTop?.rack(false); }
 
   /** A list of plain items with one wooden disc that slides to the item in focus or under the pointer. */
   function menu(items: Array<[string, () => void]>, label: string, focusFirst = false): HTMLElement {
@@ -88,7 +94,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Discs, boards and places', boards), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]!.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -104,28 +110,6 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     put('practice', true, heading('Practice'), el('p', { class: 'lead', text: 'Play the computer. How good should it be?' }),
       menu([['Easy', () => actions.practice('easy')], ['Medium', () => actions.practice('medium')], ['Hard', () => actions.practice('hard')]], 'How good', true),
       el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
-  }
-
-  const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[s.skin]) : el('img', { class: 'chip', src: `${import.meta.env.BASE_URL}textures/discs/${i}.webp`, alt: '' }));
-  const placeWait = el('p', { class: 'place-wait', role: 'status' });
-  function boards(): void {
-    placeWait.textContent = '';
-    const group = <T extends string>(legend: string, name: string, ids: readonly T[], now: T, label: (i: T) => string, pick: (i: T) => void, art?: (i: T) => Node) => {
-      const box = el('div', { class: 'picks' });
-      for (const id of ids) {
-        const i = el('input', { type: 'radio', name, value: id }); i.checked = id === now;
-        i.addEventListener('change', () => { tick(); pick(id); }); box.append(el('label', {}, i, art?.(id), el('span', { text: label(id) })));
-      }
-      return el('fieldset', {}, el('legend', { text: legend }), box);
-    };
-    const note = el('p', { class: 'lead', 'aria-live': 'polite', text: SKINS[s.skin].note });
-    put('boards', true, heading('Discs, boards and places'), el('div', { class: 'scroll' },
-      group<DiscId>('Your discs', 'disc', DISC_IDS, s.disc, (i) => DISC_NAMES[i], (disc) => { actions.previewBoards('board'); apply({ disc }); }, discChip),
-      group<DiscId>('The other player’s discs', 'disc2', DISC_IDS, s.disc2, (i) => DISC_NAMES[i], (disc2) => { actions.previewBoards('board'); apply({ disc2 }); }, discChip), el('p', { class: 'lead', text: 'Online, everybody brings their own.' }),
-      group<EnvironmentId>('Place', 'env', ENVIRONMENT_IDS, s.env, (i) => PLACES[i], (env) => { actions.previewBoards('place'); apply({ env }); playAmbience(env); }), placeWait,
-      group<SkinId>('Board', 'skin', SKIN_IDS, s.skin, (i) => SKINS[i].name, (skin) => { actions.previewBoards('board'); apply({ skin }); setText(note, SKINS[skin].note); }, (i) => skinChip(SKINS[i])), note),
-      el('div', { class: 'foot' }, button('Use this table', 'main', () => home(true))));
-    actions.previewBoards('place');
   }
 
   function queue(): void {
@@ -222,7 +206,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   }
 
   ui.addEventListener('keydown', (e) => {
-    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'boards' || view === 'practice' || view === 'online') { home(true); } }
+    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'practice' || view === 'online') { home(true); } }
     if (t.closest('.panel, dialog, .tray')) e.stopPropagation(); // the scene listens on window for its own keys
   });
   const keys = (e: KeyboardEvent) => {
@@ -261,7 +245,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     reaction(from, r) { hud.bubble(from, r); },
     sound(e) { audio.sound(e); },
     settings() { const { muted: _m, music: _u, track: _t, ...rest } = s; return { ...rest, name: rest.name || 'Guest' }; },
-    setSkin(k) { hud.setSkin(k); },
+    setSkin(k, env) { now.skin = k; if (env) now.env = env; hud.setSkin(k); },
   };
   return api;
 }

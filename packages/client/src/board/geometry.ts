@@ -133,8 +133,8 @@ export function ditchGeometry(segs: number): BufferGeometry {
 const HEAD = 0.0040, SLEEVE = 0.0122;
 const hex = (across: number, t: number) => across / Math.cos((((t % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3)) - Math.PI / 6);
 
-/** Rubber sleeves over button-head cap screws (kind 'sleeve'), or solid turned posts (kind 'post'). aData = 1 on odd pegs. */
-export function pegGeometry(kind: 'sleeve' | 'post', segs: number): { body: BufferGeometry; pin: BufferGeometry } {
+/** Rubber sleeves over button-head cap screws (kind 'sleeve'), or solid turned posts (kind 'post'), or those with a cap of another colour ('capped'). aData = 1 on odd pegs. */
+export function pegGeometry(kind: 'sleeve' | 'post' | 'capped', segs: number): { body: BufferGeometry; pin: BufferGeometry } {
   const R = BOARD.pegR, T = BOARD.pegHeight, body: BufferGeometry[] = [], pin: BufferGeometry[] = [];
   pegPositions().forEach((at, i) => {
     const alt = () => i % 2;
@@ -148,7 +148,7 @@ export function pegGeometry(kind: 'sleeve' | 'post', segs: number): { body: Buff
     } else {
       const p: P[] = [[0, T], [R * 0.45, T - 0.00012], ...arc(R - 0.0016, T - 0.0017, 0.0016, Math.PI / 2, 0, 6), [R - 0.0001, T - 0.0030]];
       const neck: P[] = [[R - 0.0001, T - 0.0030], [R - 0.0009, T - 0.0036], [R - 0.0009, T - 0.0042], [R, T - 0.0048]];
-      body.push(loft({ segs, at, attrs: alt, paths: [p, neck, [[R, T - 0.0048], [R, 0.0085], [R, 0.0012]]] }));
+      const cap = kind === 'capped'; body.push(loft({ segs, at, attrs: alt, paths: [...(cap ? [] : [p]), neck, [[R, T - 0.0048], [R, 0.0085], [R, 0.0012]]] })); if (cap) pin.push(loft({ segs, at, attrs: alt, paths: [p] })); // its top is of the second stuff, like the washer
       pin.push(loft({ segs, at, attrs: alt, paths: [[[R - 0.0003, 0.0012], ...arc(R - 0.0001, 0.0006, 0.0006, Math.PI / 2, -Math.PI / 2, 6), [R - 0.0004, 0]]] }));      // rubber washer
     }
   });
