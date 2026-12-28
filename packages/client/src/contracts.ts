@@ -63,7 +63,7 @@ export interface SceneApi {
   setTurn(mine: boolean, nextDiscId: number | null): void;
   setOpponent(o: { pose?: Pose; aim?: AimPreview | null; mood?: Mood; reaction?: Reaction; present?: boolean }): void;
   showScoring(score: RoundScore, state: GameState): Promise<void>; // brief overhead view
-  setView(view: 'match' | 'home' | 'boards'): void;
+  setView(view: 'match' | 'home' | 'boards' | 'place'): void;
   setOptions(o: Partial<SceneOptions>): void;
   on<K extends keyof SceneEvents>(k: K, fn: SceneEvents[K]): () => void;
   dispose(): void;
@@ -83,7 +83,9 @@ export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   practice(level: 'easy' | 'medium' | 'hard'): void;
   leave(): void; rematch(): void; react(r: Reaction): void;
-  settings(s: Partial<Settings>): void; previewBoards(on: boolean): void;
+  settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place'): void;
+  /** In and out of the close look at the board. */
+  closer(): void;
 }
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
 export interface MatchHud { state: GameState; me: Seat; names: [string, string]; deadline: number | null; clockSkew: number; connected: [boolean, boolean] }

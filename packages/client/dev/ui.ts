@@ -25,7 +25,7 @@ const states: Record<string, () => void> = {
   boards: () => { ui.show('home'); click('Boards and places'); },
   queue: () => ui.show('queue'),
   queueoffer: () => skipTime(21_000, () => ui.show('queue')),
-  friendwait: () => { ui.show('home'); click('Play a friend'); },
+  friendwait: () => { ui.show('home'); click('Play online'); click('Play a friend'); },
   friend: () => ui.show('lobby', { code: 'QMWKR', link: 'https://example.test/?t=QMWKR' }),
   friendbad: () => { ui.show('lobby', { code: 'QMWKR', link: 'x' }); ui.show('lobby', { message: 'No table has that code. Check it with your friend.' }); },
   match: () => match(),

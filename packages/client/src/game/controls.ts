@@ -3,11 +3,13 @@
  *   float  the disc hangs over the line and follows the mouse; a click sets it down
  *   set    drag the disc to adjust it; a click on it brings up the arrow
  *   armed  pull back from the disc and let go to shoot; a click elsewhere goes back a step
- * Dragging anywhere else leans. The camera can only be reached through Lean.
+ * Dragging anywhere else leans. Scrolling in looks closely: from then on the mouse moves the head, not the floating disc.
+ * The camera can only be reached through Lean and Peer.
  */
 import { BOARD, DISC, clampPlace, nearestFreePlace, placePosition, type Disc, type Pose, type Seat, type Shot } from './core.ts';
 import { FEEL, PullAim, SwipeAim, type Vec2 } from './aim.ts';
 import type { Lean } from './lean.ts';
+import { Peer } from './peer.ts';
 import type { View } from './view.ts';
 
 export interface ControlHost {
@@ -39,6 +41,7 @@ export class Controls {
   private shown = 0; private off: Array<() => void> = []; private wheelEl: HTMLDivElement; private wheelPos = 0;
   hover: 'disc' | 'arc' | null = null; onDisc = false; stage: Stage = 'float'; touch = false;
   private mouse: { x: number; y: number } | null = null;
+  readonly peer = new Peer();
   /** For tests and the feel report: time from the browser's event to the aim being updated. */
   lag = 0;
 
@@ -52,7 +55,8 @@ export class Controls {
     on(c, 'lostpointercapture', (e: PointerEvent) => this.lost(e.pointerId));
     on(c, 'contextmenu', (e: Event) => e.preventDefault());
     on(c, 'dragstart', (e: Event) => e.preventDefault());
-    on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (this.aiming) this.nudge(-Math.sign(e.deltaY || e.deltaX) * Math.max(1, Math.min(5, Math.round(Math.abs(e.deltaY || e.deltaX) / 100))) * FEEL.notch); }, { passive: false });
+    on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (this.aiming) this.nudge(-Math.sign(e.deltaY || e.deltaX) * Math.max(1, Math.min(5, Math.round(Math.abs(e.deltaY || e.deltaX) / 100))) * FEEL.notch); else this.zoom(this.h.view.closeTo - Math.max(-0.5, Math.min(0.5, e.deltaY * (e.deltaMode ? 33 : 1) / 240)), this.at(e as unknown as PointerEvent)); }, { passive: false });
+    on(c, 'pointerleave', () => { if (!this.drags.size) this.peer.settle(); });
     for (const k of ['gesturestart', 'gesturechange']) on(c, k, (e: Event) => e.preventDefault(), { passive: false });
     on(window, 'keydown', (e: KeyboardEvent) => this.key(e, true));
     on(window, 'keyup', (e: KeyboardEvent) => this.key(e, false));
@@ -68,6 +72,14 @@ export class Controls {
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) on(w, k, (e: PointerEvent) => { if (this.drags.get(e.pointerId)?.kind === 'thumb') this.drags.delete(e.pointerId); });
   }
 
+  /** Looking closely at the board. */
+  get close() { return this.h.view.kind === 'match' && this.h.view.closeTo > 0; }
+  zoom(to: number, at?: { x: number; y: number }) {
+    if (this.h.view.kind !== 'match' || this.peer.fallen || this.aiming) return; const v = this.h.view, was = this.close; v.closeTo = to < 0.15 && to < v.closeTo ? 0 : Math.min(1, Math.max(0, to));
+    if (this.close && !was) { this.releaseDrag('lean'); this.h.lean.hold(false); this.peer.to(0, 0.1); if (at) this.peerAt(at); this.peer.settle(); } else if (!this.close && was) { this.h.lean.recentre(); if (this.stage === 'float' && this.mouse && !this.touch) this.floatTo(this.mouse.x); }
+  }
+  toggleClose() { this.zoom(this.close ? 0 : 1); }
+  private peerAt(p: { x: number; y: number }) { const c = this.h.canvas; this.peer.to((p.x / Math.max(1, c.clientWidth)) * 2 - 1, (p.y / Math.max(1, c.clientHeight)) * 2 - 1); }
   get aiming() { return this.pull.active || this.swipe.active; }
   get power() { return this.pull.active ? this.pull.power : null; }
   get pressing() { for (const d of this.drags.values()) if (d.kind === 'press') return true; return false; }
@@ -79,7 +91,7 @@ export class Controls {
   /** A new turn: disc back to the middle of the quadrant, or as near as the discs allow. */
   reset() {
     this.cancel(); this.stage = 'float'; this.releaseDrag('place'); this.releaseDrag('press'); this.place = nearestFreePlace(this.h.board(), this.h.seat(), 0); this.aim = 0;
-    if (this.mouse && !this.touch) this.floatTo(this.mouse.x); this.shown = this.place;
+    if (this.mouse && !this.touch && !this.close) this.floatTo(this.mouse.x); this.shown = this.place;
   }
   /** While it floats the disc keeps under the mouse, left to right, wherever on the screen the mouse is. */
   private floatTo(x: number) {
@@ -117,10 +129,10 @@ export class Controls {
     this.touch = touch; if (!touch) this.mouse = p;
     const free = e.button === 0 && !this.aiming && !this.placing && !this.pressing && this.h.ready(), what = free ? this.pick(p.x, p.y, touch) : null;
     if (free && this.stage === 'armed' && (what === 'disc' || (what === null && this.h.options().realFlick && this.behindDisc(p)))) { this.take(e, p, touch); return; }
-    if (free && this.stage === 'float' && touch && what) { this.drags.set(e.pointerId, { id: e.pointerId, kind: 'place', ...p, touch, look: false, floating: true }); this.floatTo(p.x); return; }
+    if (free && this.stage === 'float' && touch && what && !this.close) { this.drags.set(e.pointerId, { id: e.pointerId, kind: 'place', ...p, touch, look: false, floating: true }); this.floatTo(p.x); return; }
     if (free && this.stage === 'set' && what === 'arc') { this.drags.set(e.pointerId, { id: e.pointerId, kind: 'place', ...p, touch, look: false }); this.slideTo(p); return; }
     if (free) { this.drags.set(e.pointerId, { id: e.pointerId, kind: 'press', ...p, touch, look: false, disc: this.stage === 'set' && what === 'disc' }); return; }
-    if (this.h.view.kind !== 'match') return;
+    if (this.h.view.kind !== 'match' || this.peer.fallen || (this.close && !touch)) return;
     this.drags.set(e.pointerId, { id: e.pointerId, kind: 'lean', ...p, touch, look: e.button === 2 }); this.h.lean.hold(true);
   }
 
@@ -156,17 +168,20 @@ export class Controls {
     if (e.pointerType === 'mouse') { this.mouse = p; this.touch = false; }
     if (!d) {
       if (e.pointerType !== 'mouse' || this.drags.size) return; const on = this.h.ready();
-      if (on && this.stage === 'float') { this.floatTo(p.x); this.hover = null; this.h.canvas.style.cursor = 'grabbing'; return; }
+      if (this.close) this.peerAt(p);
+      if (on && this.stage === 'float' && !this.close) { this.floatTo(p.x); this.hover = null; this.h.canvas.style.cursor = 'grabbing'; return; }
       this.hover = this.pick(p.x, p.y, false); this.h.canvas.style.cursor = this.hover === 'disc' ? (this.stage === 'armed' ? 'grab' : 'pointer') : this.hover === 'arc' && this.stage === 'set' ? 'ew-resize' : 'default'; return;
     }
     if (d.kind === 'press') {
       if (Math.hypot(p.x - d.x, p.y - d.y) < (d.touch ? CLICK.touch : CLICK.mouse)) return;
       if (d.disc) { d.kind = 'place'; this.slideTo(p); this.h.canvas.style.cursor = 'grabbing'; return; }
+      if (this.close && !d.touch) { this.peerAt(p); return; }
       d.kind = 'lean'; d.x = p.x; d.y = p.y; this.h.lean.hold(true); return;
     }
     if (d.kind === 'place') { if (d.floating) this.floatTo(p.x); else this.slideTo(p); return; }
     if (d.kind === 'lean') {
       const c = this.h.canvas, s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1)), dx = (p.x - d.x) / (c.clientWidth * LEAN_SPAN) * s, dy = (p.y - d.y) / (c.clientHeight * LEAN_SPAN) * s; d.x = p.x; d.y = p.y;
+      if (this.close) { this.peer.to(this.peer.x - dx, this.peer.y - dy); return; }
       this.leanBy(-dx, dy, d.look); return;
     }
     if (d.kind !== 'aim' || !this.grab) return;
@@ -190,7 +205,7 @@ export class Controls {
       if (shot) this.fire(shot); else this.cancel(); // back on the disc: still ready to shoot
     } else if (d.kind === 'place' && d.floating) this.setDown();
     else if (d.kind === 'press' && this.h.ready()) {
-      if (this.stage === 'float') { this.floatTo(d.x); this.setDown(); } else if (d.disc) this.stage = 'armed'; else if (this.stage === 'armed') this.stage = 'set';
+      if (this.stage === 'float') { if (!this.close) this.floatTo(d.x); this.setDown(); } else if (d.disc) this.stage = 'armed'; else if (this.stage === 'armed') this.stage = 'set';
     }
     this.lost(e.pointerId);
   }
@@ -199,7 +214,7 @@ export class Controls {
     if (d.kind === 'aim') this.cancel();
     this.drags.delete(id); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false);
   }
-  private fire(s: Shot) { this.cancel(); this.h.shoot(s); }
+  private fire(s: Shot) { this.cancel(); this.h.shoot(s); if (this.close) this.zoom(0); }
   private nudge(r: number) { if (this.pull.active) { this.pull.nudge(r); this.aim = this.pull.aim; } else if (this.swipe.active) { this.swipe.nudge(r); this.aim = this.swipe.aim; } }
 
   private slideTo(p: { x: number; y: number }) {
@@ -224,18 +239,19 @@ export class Controls {
     const k = e.key?.length === 1 ? e.key.toLowerCase() : e.key; if (!k) return;
     if (!on) { this.keys.delete(k); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.matches?.(TYPING)) return;
-    if (k === 'Escape') { if (this.aiming) { this.cancel(); e.preventDefault(); } else if (this.back()) e.preventDefault(); return; }
+    if (k === 'Escape') { if (this.aiming) { this.cancel(); e.preventDefault(); } else if (this.close) { this.zoom(0); e.preventDefault(); } else if (this.back()) e.preventDefault(); return; }
     if ((k === 'Enter' || k === ' ') && !e.repeat && (e.target === document.body || e.target === this.h.canvas)) { if (this.next()) e.preventDefault(); return; }
     if (this.aiming && k.startsWith('Arrow')) { e.preventDefault(); this.nudge((k === 'ArrowLeft' || k === 'ArrowDown' ? -1 : 1) * FEEL.notch); return; }
     if (this.h.view.kind !== 'match') return;
     if (k.startsWith('Arrow')) { e.preventDefault(); this.keys.add(k); this.h.lean.hold(true); }
     else if (k === 'a' || k === 'd') this.keys.add(k);
+    else if (k === 'z' && !e.repeat) this.toggleClose();
     else if (k === 'c' || k === 'Home') this.h.lean.recentre();
   }
 
   update(dt: number) {
     const r = 1.3 * dt, L = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0), U = (this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0);
-    if (!this.aiming && (L || U)) this.leanBy(L * r, -U * r, false);
+    if (!this.aiming && (L || U)) { if (this.close) this.peer.to(this.peer.x + L * r * 0.8, this.peer.y + U * r * 0.8); else this.leanBy(L * r, -U * r, false); }
     const s = (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0);
     if (s && this.h.ready() && !this.aiming && !this.placing && this.stage !== 'armed') this.step(s * 0.55 * dt);
     this.shown += (this.place - this.shown) * (1 - Math.exp(-dt * 38)); if (Math.abs(this.place - this.shown) < 1e-5) this.shown = this.place;

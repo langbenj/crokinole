@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
+import { ENVIRONMENT_IDS, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
 import type { Settings, UiActions, UiApi } from './contracts.ts';
 import { safely, partStatus } from './game/parts.ts';
 import { plainUi } from './game/plain-ui.ts';
@@ -14,7 +14,7 @@ let ambience: (env: EnvironmentId | null) => void = () => {};
 addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 
 /** Extras the real interface offers on top of the contract. */
-type RealUi = UiApi & { seat(effort: number, side?: number): void; setSkin?(skin: SkinId): void };
+type RealUi = UiApi & { seat(effort: number, side?: number, up?: number): void; opening?(env: EnvironmentId | null): void; setSkin?(skin: SkinId): void };
 let joining = false;
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'maple', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
@@ -29,8 +29,9 @@ const actions: UiActions = {
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
-  settings(s) { scene?.setOptions(pickOptions(s)); if (!table) void dress(ui.settings().skin, ui.settings().env); },
-  previewBoards(on) { if (!table) scene?.setView(on ? 'boards' : 'home'); },
+  settings(s) { scene?.setOptions(pickOptions(s)); if (!table) { const { skin, env } = ui.settings(); if (env === worn.env) { void dress(skin, env); return; } const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); }); } },
+  previewBoards(on) { if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
+  closer() { scene?.toggleClose(); },
 };
 function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
@@ -75,11 +76,12 @@ ui.show('loading', { progress: 0.1 });
 }
 try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); scene.setView('home');
-  scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => (ui as RealUi).seat(e, scene!.debug.lean.pose.side)); scene.on('sound', (e) => ui.sound(e));
+  scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => (ui as RealUi).seat(e, scene!.debug.view.closeTo || scene!.debug.controls.peer.fallen ? scene!.debug.controls.peer.side : scene!.debug.lean.pose.side, scene!.debug.controls.peer.fallen ? 2 : scene!.debug.view.tip)); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n, all) => { const p = 0.2 + 0.75 * (n / Math.max(all, 12)); if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
   await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 15000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 });
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { actions.joinRoom(c); } else home();
+  setTimeout(() => void scene?.preload(ENVIRONMENT_IDS), 1500);
   if (import.meta.env.DEV) (window as unknown as { __crok: Record<string, unknown> }).__crok.booted = true;
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }
 void safely;

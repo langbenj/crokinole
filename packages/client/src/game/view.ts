@@ -15,7 +15,8 @@ const AIM_MIN = 24 * D, HAIRLINE = 4.2 * D;
 /** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
 const HALF_W = 0.6;
 
-export type ViewKind = 'match' | 'home' | 'boards';
+/** place: standing back behind the chair, to see the whole room. Menus only. */
+export type ViewKind = 'match' | 'home' | 'boards' | 'place';
 export interface Head { x: number; y: number; z: number; pitch: number; yaw: number }
 
 export class View {
@@ -28,6 +29,10 @@ export class View {
   /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. Never used in a match. */
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
   reduced = false; seat: Seat = 0;
+  /** 0 = ordinary view, 1 = looking closely at the board. look: the spot being looked at, seat frame. */
+  close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0;
+  /** tip: how far the second cheek is off the chair, 0..1. fall: 0 seated, 1 on the floor. side: which way, -1 left, 1 right. */
+  tip = 0; fall = 0; side = 1;
 
   resize(w: number, h: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
@@ -56,7 +61,11 @@ export class View {
     this.focus = this.focusTo + (x + c * dt) * e; this.focusV = (this.focusV - w * c * dt) * e;
     const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
     this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);
-    const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' ? 0.3 : 0.17));
+    this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); if (this.kind !== 'match') this.closeTo = 0;
+    const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
+    this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
+    const f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - 0.66 * this.close))) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
     this.apply(pose);
@@ -73,11 +82,22 @@ export class View {
     const b = ss(this.boards), o = ss(this.over);
     if (b > 0) { x *= 1 - b; yaw *= 1 - b; y += (0.68 * Math.max(1, far * 0.9) - y) * b; z += (0.46 - z) * b; pitch += (Math.atan2(y, z - 0.02) - pitch) * b; }
     if (o > 0) { x *= 1 - o; yaw *= 1 - o; y += (far * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
+    const w = ss(this.wide); let roll = 0;
+    if (w > 0) { // a slow look from side to side; further back or aside than this the rooms show their edges
+      const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
+    }
+    if (this.close > 0) {
+      const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
+    }
+    if (this.tip > 0) { x += this.side * 0.05 * this.tip; roll -= this.side * 0.09 * this.tip; }
+    if (this.fall > 0) { const f = this.fall; x += this.side * 0.48 * f; z += 0.3 * f; y += (-0.42 - y) * f; roll -= this.side * 0.62 * f; pitch += (-0.42 - pitch) * f; yaw += (-this.side * 0.1 - yaw) * f; }
     cam.position.set(x * s, y, z * s);
-    cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, 0, 'YXZ');
+    cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, roll, 'YXZ');
     cam.updateMatrixWorld();
   }
-  get scripted() { return this.over > 0 || this.boards > 0; }
+  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0; }
+  /** The room is being shown off, so the player's own arm stays out of it. */
+  get apart() { return this.wide > 0.01; }
 
   /** Screen position (CSS pixels) of a board point. */
   project(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }

@@ -19,6 +19,10 @@ export interface GameScene extends SceneApi {
   setCovered(left: number, bottom: number): void;
   /** The end of a game: the room may join in. */
   celebrate(): void;
+  /** Build these rooms while nothing else is going on. */
+  preload(all: readonly EnvironmentId[]): Promise<void>;
+  /** In and out of the close look at the board. */
+  toggleClose(): void;
   /** Resolves when the board, room and people are in place. */
   readonly ready: Promise<void>;
   /** Resolves when there is a board to play on. */
@@ -26,6 +30,8 @@ export interface GameScene extends SceneApi {
   /** Test hooks. */
   readonly debug: SceneDebug;
 }
+/** A room that has been built, or is being built. urgent: somebody is waiting for it. */
+interface Kept { made: Promise<RoomView>; view: RoomView | null; urgent: boolean; used: number; stale: boolean }
 export interface SceneDebug { view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; readonly post: Post | null; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
 
 /** Three takes five noisy taps for a soft shadow, which shows as grain in a wide penumbra. Take more where there is power for it. */
@@ -157,7 +163,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     ready: () => mine && nextId !== null && !run && !!board && view.kind === 'match' && !view.scripted,
     shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
 
-  let poseAt = 0, poseKey = '', effortWas = -1, powerWas: number | null = null, handKey = '';
+  let poseAt = 0, poseKey = '', effortWas = -1, tipWas = 0, powerWas: number | null = null, handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0 } : null);
   function sendPose(force = false, a = myAim()) {
     const now = performance.now(); if (!force && now - poseAt < 1000 / 15) return;
@@ -242,19 +248,27 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function setQuality() { if (o.quality === 'high' && !post) { post = new Post(renderer); } else if (o.quality === 'low' && post) { post.dispose(); post = null; } resize(true); }
 
   // --- frame ---------------------------------------------------------------------------------------------------------------
-  const look = new THREE.Vector3(); let frames = 0, busy = 0;
+  const look = new THREE.Vector3(); let away = false, frames = 0, busy = 0;
   function step(dt: number) {
-    controls.update(dt); const p = lean.update(dt);
+    controls.update(dt); const peer = controls.peer;
+    if (controls.close && !controls.aiming && !peer.fallen) { lean.set(peer.pose()); view.look = peer.look(); }
+    const was = peer.fallen, ev = peer.update(dt, controls.close && !controls.aiming); view.side = peer.side;
+    view.tip = peer.fallen ? (peer.landed ? 0 : 1 - peer.fall) : controls.close ? view.tip + (peer.tip - view.tip) * (1 - Math.exp(-dt * 14)) : Math.max(0, view.tip - dt * 4);
+    view.fall = o.reducedMotion ? 0 : peer.fall;
+    if (ev === 'fell') { controls.cancel(); view.closeTo = 0; lean.recentre(); safely('person.react', () => person?.react('laugh')); }
+    if (ev === 'thud') { emit('sound', { kind: 'rail', speed: 2.2, pan: peer.side * 0.5 }); view.impact(3); }
+    if (was && !peer.fallen) lean.recentre();
+    const p = lean.update(dt);
     view.focusTo = mine && nextId !== null && !run && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
     view.update(dt, p);
-    const eff = lean.effort(); if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1)) { effortWas = eff; emit('leanLimit', eff); }
+    const eff = lean.effort(), up = peer.fallen ? 2 : view.tip; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || Math.abs(up - tipWas) > 0.01 || (up === 0 && tipWas)) { effortWas = eff; tipWas = up; emit('leanLimit', eff); }
     if (controls.power !== powerWas) { powerWas = controls.power; emit('power', powerWas); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && !armed && !controls.aiming, show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
+    hint.show(peer.fallen ? null : controls.close && !controls.aiming && controls.stage !== 'armed' ? 'close' : show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
@@ -267,7 +281,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const hs = o.leftHanded ? -1 : 1, a = my && controls.aiming ? { place: controls.shownPlace * hs, aim: controls.aim * hs, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
     if (hk !== handKey) { handKey = hk; safely('hand', () => hand?.setAim(a)); /* null lets a flick finish before the hand goes back */ }
     safely('hand.update', () => {
-      if (!hand) return; const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
+      if (!hand) return; if (view.apart !== away) { away = view.apart; hand.root.visible = !away; } const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
       const h = hand as HandView & { setLean?(p: Pose): void }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.update(dt); });
     safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run ? oppShown : null); person.lookAt(run ? movingSpot() : shooter && !mine ? look.copy(shooter.mesh.position) : null); person.update(dt); });
     safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags }));
@@ -280,7 +294,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
     const ms = Math.max(0, now - last); last = now; const t0 = performance.now(); resize(); step(Math.min(0.1, ms / 1000));
     // A machine that needs a quarter of a second for a picture gets as long again for clicks and keys before the next one.
-    if (!document.hidden && now >= restUntil) { draw(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
+    if (!document.hidden && now >= restUntil) { draw(); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
     busy = performance.now() - t0; if (was && ms > 120) restUntil = now + Math.min(ms, 700); if (was) tune(ms); was = drew;
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
@@ -298,13 +312,37 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     safely('person.light', () => (person as Lit | null)?.light?.room?.(roomEnv, seat === 0));
     safely('hand.light', () => (hand as Lit | null)?.light?.room?.(roomEnv, seat === 1));
   }
+  /**
+   * Rooms stay in memory once built, so changing between them is a cross-fade and not a wait. A machine with a real graphics chip builds the
+   * others in the quiet moments on the menu; a phone keeps the last two.
+   */
+  const kept = new Map<EnvironmentId, Kept>(), roomy = chip === 'strong' && !small && !coarse && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8, KEEP = roomy ? 5 : 2;
+  function prepare(env: EnvironmentId, urgent: boolean): Kept {
+    const old = kept.get(env); if (old && !old.stale) { old.urgent ||= urgent; return old; }
+    const k: Kept = { made: null!, view: null, urgent, used: performance.now(), stale: false };
+    k.made = (async () => {
+      const r = await loadRoom(env, o.quality, renderer); if (disposed) return r;
+      if ((r as { standIn?: boolean }).standIn) k.stale = true; // try again next time
+      await warm(r.root, r, () => k.urgent); k.view = r; return r;
+    })();
+    k.made.catch(() => { if (kept.get(env) === k) kept.delete(env); }); kept.set(env, k); return k;
+  }
+  function trim() {
+    const spareRooms = [...kept].filter(([, k]) => k.view && k.view !== room).sort((a, b) => a[1].used - b[1].used);
+    for (const [e, k] of spareRooms) if (k.stale || kept.size > KEEP) { kept.delete(e); safely('room.dispose', () => k.view!.dispose()); }
+  }
+  async function preload(all: readonly EnvironmentId[]) {
+    if (!roomy || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    for (const e of all) { while (!disposed && !quiet()) await nap(400); if (disposed) return; await prepare(e, false).made.catch(() => {}); trim(); }
+  }
+  const nap = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)), quiet = () => view.kind !== 'match' && !document.hidden;
   async function putRoom(env: EnvironmentId) {
     const ask = ++roomAsk; let r: RoomView | null = null;
     // On a slow line play can start in a plain room; the real one takes its place when it is here.
     const soon = room ? 0 : window.setTimeout(() => { if (!room && !disposed) useRoom(roomStandIn(renderer)); }, 5000);
-    try { r = await loadRoom(env, o.quality, renderer); if (ask === roomAsk && !disposed) await warm(r.root); } finally { clearTimeout(soon); }
-    if (ask !== roomAsk || disposed) { safely('room.dispose', () => r!.dispose()); return; }
-    useRoom(r); roomEnv = env; lightPeople(); roomIn();
+    const k = prepare(env, true); try { r = await k.made; } finally { clearTimeout(soon); }
+    if (ask !== roomAsk || disposed) return; // still kept, for when it is wanted
+    k.used = performance.now(); useRoom(r); roomEnv = env; lightPeople(); roomIn(); trim();
   }
   /**
    * Shaders are built ahead of time, one material per turn of the event loop, for the same target they will be drawn to: a tap or a click never waits
@@ -312,25 +350,42 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
    */
   let line: Promise<void> = Promise.resolve();
   const breathe = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => ok(); c.port2.postMessage(0); });
-  function warm(root: THREE.Object3D): Promise<void> {
+  function warm(root: THREE.Object3D, as?: RoomView, urgent: () => boolean = () => true): Promise<void> {
     const job = async () => {
-      const seen = new Set<unknown>(), list: THREE.Object3D[] = []; root.traverse((x) => { const m = (x as THREE.Mesh).material; if (m && !seen.has(m)) { seen.add(m); list.push(x); } });
-      const until = performance.now() + 25_000;
+      const seen = new Set<unknown>(), list: THREE.Object3D[] = []; const gather = (g: THREE.Object3D | undefined) => g?.traverse((x) => { const m = (x as THREE.Mesh).material; if (m && !seen.has(m)) { seen.add(m); list.push(x); } });
+      gather(root); if (as) for (const g of [board?.root, trays, discs, person?.root, hand?.root]) gather(g); // the table set is lit by the new room's lamps too
+      let until = performance.now() + 25_000;
       for (const x of list) {
+        while (!urgent() && !disposed && !quiet()) { await nap(300); until = performance.now() + 25_000; }
         if (disposed || performance.now() > until) return;
         // Three wants a tree; it gets the lights of the whole newcomer and one mesh of it.
         const part = { traverseVisible: (f: (q: THREE.Object3D) => void) => root.traverseVisible(f), traverse: (f: (q: THREE.Object3D) => void) => f(x) } as unknown as THREE.Object3D;
+        // As it will be once the newcomer stands alone: the present room's lamps would give every shader the wrong count of lights.
+        const now = as && room && room !== as ? room.root : null, env = scene.environment; if (now) now.visible = false; if (as) scene.environment = as.environment;
         const tm = renderer.toneMapping; if (post) { renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(post.hdr); }
-        try { renderer.compile(part, view.cam, scene); } catch (e) { console.warn('[game] warm-up', e); return; } finally { renderer.toneMapping = tm; renderer.setRenderTarget(null); }
-        await breathe();
+        try { renderer.compile(part, view.cam, scene); } catch (e) { console.warn('[game] warm-up', e); return; } finally { renderer.toneMapping = tm; renderer.setRenderTarget(null); if (now) now.visible = true; scene.environment = env; }
+        if (urgent()) await breathe(); else await nap(24);
+      }
+      if (as) for (const x of list) for (const m of [(x as THREE.Mesh).material].flat()) for (const t of Object.values(m)) if ((t as THREE.Texture | null)?.isTexture && (t as THREE.Texture).image && !(t as THREE.Texture).isRenderTargetTexture && !seen.has(t)) {
+        if (disposed) return; seen.add(t); try { renderer.initTexture(t as THREE.Texture); } catch { /* it goes up with the first picture instead */ } if (urgent()) await breathe(); else await nap(24);
       }
     };
+    if (!urgent()) return job(); // in the background, beside whatever is wanted now
     return (line = line.then(job, job));
   }
   function useRoom(r: RoomView) {
-    if (room) { const old = room; scene.remove(old.root); safely('room.dispose', () => old.dispose()); }
+    if (room === r) return;
+    if (room) { const old = room; if (frames && !paused) crossFade(); scene.remove(old.root); if (![...kept.values()].some((k) => k.view === old)) safely('room.dispose', () => old.dispose()); }
     room = r; scene.add(r.root); scene.environment = r.environment; scene.environmentIntensity = (r as { reflect?: number }).reflect ?? 1; scene.background = r.background;
   }
+  /** The last picture of the old room lies over the new one and fades away. */
+  let veil: HTMLCanvasElement | null = null, veilWait = 0;
+  function crossFade() {
+    veil?.remove(); const v = document.createElement('canvas'), c = renderer.domElement; v.width = c.width; v.height = c.height;
+    v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .7s ease;opacity:1;z-index:0'; v.setAttribute('aria-hidden', 'true');
+    draw(); v.getContext('2d')?.drawImage(c, 0, 0); canvas.after(v); veil = v; veilWait = 2;
+  }
+  function liftVeil() { if (!veil || --veilWait > 0) return; const v = veil; veil = null; v.style.opacity = '0'; setTimeout(() => v.remove(), 800); }
   async function putPeople() {
     await Promise.race([firstRoom, new Promise((ok) => setTimeout(ok, 9000))]);
     const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
@@ -345,7 +400,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     ready: Promise.resolve(), board: Promise.resolve(),
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
-    async setRoom(env) { await putRoom(env); },
+    async setRoom(env) { await putRoom(env); }, preload, toggleClose() { controls.toggleClose(); },
     setBoard(d) {
       if (run) { const r = run; settle(r, false); }
       boardNow = d.map((x) => ({ ...x })); layOut(boardNow); guides.setBlocks(boardNow, seat);
@@ -374,9 +429,9 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setCovered(left, bottom) { view.covered = { left, bottom }; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
-    setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; setQuality(); } },
+    setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); post?.dispose(); for (const p of [board, room, person, hand]) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

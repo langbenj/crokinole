@@ -14,9 +14,9 @@ import { wordmark } from './wordmark.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { seat(effort: number, side?: number): void; setSkin(skin: SkinId): void }
+export interface Ui extends UiApi { seat(effort: number, side?: number, up?: number): void; opening(env: EnvironmentId | null): void; setSkin(skin: SkinId): void }
 
-type View = 'loading' | 'home' | 'practice' | 'boards' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+type View = 'loading' | 'home' | 'practice' | 'online' | 'boards' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
@@ -33,7 +33,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     const { muted: _m, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
 
-  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, tick, announce });
+  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, closer: () => { tick(); actions.closer(); }, tick, announce });
   const panel = el('main', { class: 'panel', tabindex: '-1' });
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet(() => tick());
@@ -81,9 +81,15 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     name.addEventListener('change', keep); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
     const then = (f: () => void) => () => { keep(); f(); };
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, wordmark()),
-      menu([['Quick match', then(() => { queue(); actions.quick(); })], ['Play a friend', then(() => { friend({}); actions.createRoom(); })], ['Practice', then(practice)], ['Boards and places', then(boards)]], 'Play', true),
+      menu([['Quick match', then(() => actions.practice('medium'))], ['Play online', then(online)], ['Practice', then(practice)], ['Boards and places', then(boards)]], 'Play', true),
       el('div', { class: 'foot' }, el('div', { class: 'field' }, el('label', { for: 'name', text: 'Playing as' }), name),
         el('div', { class: 'links' }, button('How to play', 'link', () => howTo.open()), button('Settings', 'link', () => settings.open()))));
+  }
+
+  function online(): void {
+    put('online', true, heading('Play online'), el('p', { class: 'lead', text: 'Play a real person, wherever they are.' }),
+      menu([['Find an opponent', () => { queue(); actions.quick(); }], ['Play a friend', () => { friend({}); actions.createRoom(); }]], 'Play online', true),
+      el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }
 
   function practice(): void {
@@ -92,7 +98,9 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
       el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }
 
+  const placeWait = el('p', { class: 'place-wait', role: 'status' });
   function boards(): void {
+    placeWait.textContent = '';
     const group = <T extends string>(legend: string, name: string, ids: readonly T[], now: T, label: (i: T) => string, pick: (i: T) => void, art?: (i: T) => Node) => {
       const box = el('div', { class: 'picks' });
       for (const id of ids) {
@@ -103,17 +111,17 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     };
     const note = el('p', { class: 'lead', 'aria-live': 'polite', text: SKINS[s.skin].note });
     put('boards', true, heading('Boards and places'), el('div', { class: 'scroll' },
-      group<SkinId>('Board', 'skin', SKIN_IDS, s.skin, (i) => SKINS[i].name, (skin) => { apply({ skin }); setText(note, SKINS[skin].note); }, (i) => skinChip(SKINS[i])), note,
-      group<EnvironmentId>('Place', 'env', ENVIRONMENT_IDS, s.env, (i) => PLACES[i], (env) => { apply({ env }); playAmbience(env); })),
+      group<EnvironmentId>('Place', 'env', ENVIRONMENT_IDS, s.env, (i) => PLACES[i], (env) => { actions.previewBoards('place'); apply({ env }); playAmbience(env); }), placeWait,
+      group<SkinId>('Board', 'skin', SKIN_IDS, s.skin, (i) => SKINS[i].name, (skin) => { actions.previewBoards('board'); apply({ skin }); setText(note, SKINS[skin].note); }, (i) => skinChip(SKINS[i])), note),
       el('div', { class: 'foot' }, button('Use this table', 'main', () => home(true))));
-    actions.previewBoards(true);
+    actions.previewBoards('place');
   }
 
   function queue(): void {
     const line = el('p', { class: 'lead', text: 'Looking for someone to play.' }), time = el('p', { class: 'wait', role: 'timer', 'aria-live': 'off' }), offer = el('div', { class: 'offer', hidden: true });
     const t0 = Date.now(), mine = serial + 1;
     offer.append(el('p', { text: 'Nobody has sat down yet. Play the computer instead?' }), button('Play the computer', 'main', () => { actions.cancelQuick(); actions.practice('medium'); }));
-    put('queue', true, heading('Quick match'), line, time, offer, el('div', { class: 'foot' }, button('Stop looking', 'plain', () => { actions.cancelQuick(); home(true); })));
+    put('queue', true, heading('Find an opponent'), line, time, offer, el('div', { class: 'foot' }, button('Stop looking', 'plain', () => { actions.cancelQuick(); home(true); })));
     const step = () => {
       if (serial !== mine) return; const ms = Date.now() - t0, sec = Math.floor(ms / 1000);
       setText(time, `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
@@ -195,7 +203,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   }
 
   ui.addEventListener('keydown', (e) => {
-    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (view === 'boards' || view === 'practice') { home(true); } }
+    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (view === 'boards' || view === 'practice' || view === 'online') { home(true); } }
     if (t.closest('.panel, dialog, .tray')) e.stopPropagation(); // the scene listens on window for its own keys
   });
   const keys = (e: KeyboardEvent) => {
@@ -223,7 +231,8 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     ruling(t) { hud.ruling(t); },
     roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
     gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
-    seat(e, side) { hud.seat(e, side); },
+    seat(e, side, up) { hud.seat(e, side, up); },
+    opening(env) { setText(placeWait, env ? `Opening ${PLACES[env]}` : ''); },
     power(p) { hud.power(p); },
     reaction(from, r) { hud.bubble(from, r); },
     sound(e) { audio.sound(e); },
