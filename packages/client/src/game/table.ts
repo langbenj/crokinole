@@ -1,5 +1,5 @@
 /** Runs one match on screen: takes the server's messages in order, plays each shot, settles on the server's board. */
-import { applyShot, scoreRound, type GameState, type Ruling, type Seat, type ServerMsg, type Shot, type SimResult } from './core.ts';
+import { applyShot, resolveShot, scoreRound, type GameState, type Ruling, type Seat, type ServerMsg, type Shot, type SimResult } from './core.ts';
 import type { MatchHud, UiApi } from '../contracts.ts';
 import type { Session } from '../net.ts';
 import type { GameScene } from './scene.ts';
@@ -12,10 +12,12 @@ export class Table {
   state: GameState | null = null; me: Seat = 0; names: [string, string] = ['', '']; connected: [boolean, boolean] = [true, true];
   private seq = -1; private deadline: number | null = null; private queue: Play[] = []; private busy = false; private closed = false;
   /** My shot, already on its way before the server has answered. */
-  private guess: { seq: number; done: Promise<void> } | null = null; private rulingT = 0; rematch: [boolean, boolean] = [false, false];
+  private guess: { seq: number; shot: Shot; done: Promise<void> } | null = null; private rulingT = 0; rematch: [boolean, boolean] = [false, false];
   constructor(private scene: GameScene, private ui: UiApi, readonly session: Session, private skew: () => number) {}
 
   hud(): MatchHud { return { state: this.state!, me: this.me, names: this.names, deadline: this.deadline, clockSkew: this.skew(), connected: this.connected }; }
+  /** The other player's line dropped or came back. While the one to move is away the server stops the clock and says no more about it. */
+  peer(on: boolean) { this.connected = [...this.connected]; this.connected[this.me === 0 ? 1 : 0] = on; if (!on && this.state && this.state.turn !== this.me) this.deadline = null; this.refresh(); }
   refresh() { if (this.state && !this.closed) safely('ui.hud', () => this.ui.hud(this.hud())); }
   /** The match is decided, even if the last shot is still being shown. */
   get over() { return (this.queue[this.queue.length - 1]?.state ?? this.state)?.phase === 'game_end' || this.ending; }
@@ -37,7 +39,7 @@ export class Table {
     const g = this.guess;
     if (m.t === 'shot') {
       this.seq = m.seq;
-      if (g && m.seat === this.me && m.seq === g.seq + 1) { await g.done; this.guess = null; }
+      if (g && m.seat === this.me && m.seq === g.seq + 1 && g.shot.place === m.shot.place && g.shot.aim === m.shot.aim && g.shot.power === m.shot.power) { await g.done; this.guess = null; }
       else {
         this.guess = null; const before = this.state; if (!before) { this.settle(m); return; }
         const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling);
@@ -68,10 +70,10 @@ export class Table {
   finish() { const st = this.state!; this.scene.celebrate(); this.ui.gameEnd(this.hud(), this.rematch[0] || this.rematch[1]); this.scene.setOpponent({ mood: st.winner === this.me ? 'gutted' : 'happy' }); }
 
   /** My release. The disc leaves at once; the server's answer is checked against it when it comes. */
-  shoot(shot: Shot) {
+  shoot(raw: Shot) {
     const st = this.state; if (!st || st.phase !== 'aiming' || st.turn !== this.me || this.guess || this.closed) return;
-    const r = applyShot(st, shot); this.session.shot(this.seq, shot); this.watch(this.me, r.sim, r.ruling);
-    this.guess = { seq: this.seq, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) };
+    const shot = resolveShot(st.board, this.me, raw), r = applyShot(st, shot); this.session.shot(this.seq, shot); this.watch(this.me, r.sim, r.ruling);
+    this.guess = { seq: this.seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) };
   }
   /** The server would not have it: put everything back as it was. */
   refused() { if (!this.guess || !this.state) return; this.guess = null; this.scene.setTally(this.state.twenties, this.state.shotsLeft); this.scene.setBoard(this.state.board); this.arm(); this.refresh(); }

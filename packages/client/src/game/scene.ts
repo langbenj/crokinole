@@ -162,7 +162,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     safely('person.anticipate', () => person?.anticipate?.(tension));
   }
   function pump(r: Run, dt: number) {
-    r.t += dt; const t = Math.min(r.t, r.play.length); let top = 0, tx = 0;
+    // The first picture after release follows whatever time the calculation took; the disc must not leap because of it.
+    r.t += r.t === 0 ? Math.min(dt, 1 / 60) : dt; const t = Math.min(r.t, r.play.length); let top = 0, tx = 0;
     for (const id of r.ids) {
       const p = pieces.get(id); if (!p || !r.play.pose(id, t, dp)) continue;
       const v = Math.hypot(dp.x - p.mesh.position.x, dp.z - p.mesh.position.z) / Math.max(dt, 1e-3); if (v > top && v < 8) { top = v; tx = dp.x; }

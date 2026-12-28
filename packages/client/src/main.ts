@@ -52,9 +52,9 @@ function got(m: ServerMsg, from: Session) {
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
     case 'pose': scene.setOpponent(m.aim ? { pose: m.pose, aim: m.aim } : { pose: m.pose }); break;
     case 'react': if (table) { const s: Seat = table.me === 0 ? 1 : 0; ui.reaction(s, m.r); scene.setOpponent({ reaction: m.r }); } break;
-    case 'peer': if (table) { table.connected[table.me === 0 ? 1 : 0] = m.connected; table.connected = [...table.connected]; table.refresh(); } break;
+    case 'peer': table?.peer(m.connected); break;
     case 'rematch_wanted': if (table?.state) { table.rematch[m.seat] = true; if (table.state.phase === 'game_end') ui.gameEnd(table.hud(), true); } break;
-    case 'closed': if (table?.over && m.reason === 'peer_left') { table.connected[table.me === 0 ? 1 : 0] = false; table.refresh(); break; }
+    case 'closed': if (table?.over && m.reason === 'peer_left') { table.peer(false); break; }
       endTable(); home({ peer_left: 'The other player has left.', idle: 'The table was closed after a long quiet spell.', server_shutdown: 'The server is restarting. Try again in a minute.' }[m.reason]); break;
     case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (m.code === 'rate' && table) break; else { endTable(); home(m.msg); } break;
   }

@@ -41,7 +41,7 @@ export class Net implements Session {
     clearTimeout(this.retry); if (this.ws && this.ws.readyState <= 1 && !this.open) return;
     this.h.link(this.tries ? 'retrying' : 'connecting'); let ws: WebSocket;
     try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); } catch { this.again(); return; }
-    this.ws = ws; const slow = window.setTimeout(() => ws.close(), 8000);
+    this.ws = ws; let slow = window.setTimeout(() => { slow = window.setTimeout(() => ws.close(), 2000); }, 8000); // second wait: a page busy loading may simply not have heard the answer yet
     ws.onopen = () => { clearTimeout(slow); this.raw({ t: 'hello', v: PROTOCOL_VERSION, ...this.h.hello(), ...(this.memToken ? { token: this.memToken } : {}) }); };
     ws.onmessage = (e) => { let m: ServerMsg; try { m = JSON.parse(String(e.data)) as ServerMsg; } catch { return; } if (m && typeof m === 'object' && this.ws === ws) this.got(m); };
     ws.onclose = (e) => {
