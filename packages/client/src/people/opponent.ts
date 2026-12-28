@@ -119,7 +119,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   function balance(act: boolean, dt: number): number {
     const calm = act ? 1 - 0.85 * clamp(Math.max(hands.r.drag.x, hands.l.drag.x) * 1.6) : 0; slip.t += dt; if (calm > 0.6 && (slip.next -= dt) < 0) { slip.t = 0; slip.next = 1.7 + rand() * 2.2; slip.size = 0.6 + 0.4 * rand(); } else if (!act) slip.next = 0.9 + rand() * 0.8;
     const t = slip.t; slipNow = calm * slip.size * (t < 0.2 ? smooth(t / 0.2) : Math.exp(-(t - 0.2) * 3.6) * Math.cos((t - 0.2) * 7)); if (t > 1.6) slip.size = slipNow = 0;
-    return calm * (0.028 * Math.sin(time * 2.3) + 0.016 * Math.sin(time * 5.1 + 1)) + 0.1 * slipNow;
+    return calm * (0.028 * Math.sin(time * 2.3) + 0.016 * Math.sin(time * 5.1 + 1)) + 0.12 * slipNow;
   }
   /** The line of his trunk, so that arms can stay outside it however he leans. */
   const trunk = ['pelvis', 'spine1', 'spine2', 'spine3'].map(() => v());
@@ -174,6 +174,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     const h = headTransform({ side: ps.side.step(pose.side, dt), forward: ps.forward.step(pose.forward, dt), rise: ps.rise.step(pose.rise, dt), yaw: ps.yaw.step(pose.yaw, dt) }), effort = seatEffort(pose);
     if (time > nextRest) { nextRest = time + 8 + rand() * 14; if (!act && !forced) { rest = rand() < 0.68 ? 'folded' : 'apart'; shift = (rand() - 0.5) * 2; } }
     const still = act ? 0.35 : 1, E = v(h.x + drift(time, 5) * 0.0045 * still + shift * 0.004, h.y - B.slump + breath * 0.0018 * B.breath - laugh * 0.0045, h.z - B.lean + drift(time, 6) * 0.004 * still);
+    if (act) { E.x += 0.02 * slipNow * (Math.sign(lean.x) || 1); E.y -= 0.014 * Math.max(0, slipNow); } // the near-slip goes through the whole man
     // --- hips: how far he goes over follows from where his head has to be; while he lines up he is never on both cheeks. What the roll does not give, a shuffle on the seat does
     const side = Math.abs(h.x) > 0.02 ? Math.sign(h.x) : (act && Math.sign(lean.x)) || (shooter === 'r' ? 1 : -1), over = Math.asin(clamp(Math.abs(h.x) / 0.8, 0, 0.6)), want = lean.step(side * Math.min(0.42, over * 1.18 + (act ? 0.1 * (1 - over * 2.5) : 0) + ps.rise.x * 0.12) + side * balance(act, dt), dt, 6 + 8 * slip.size);
     slide.step(clamp(h.x - 0.8 * Math.sin(want) - CHEEK * Math.sign(want) * (1 - Math.cos(want)), -0.075, 0.075), dt); const tl = lift.step(ps.rise.x * 0.14 * side, dt);
