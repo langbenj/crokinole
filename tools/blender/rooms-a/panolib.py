@@ -276,11 +276,14 @@ def side_of(o):
     c = sum((o.matrix_world @ Vector(v) for v in o.bound_box), Vector()) / 8; return -1 if -c.y < 0 else 1
 
 def glare(a):
-    from PIL import Image, ImageFilter
-    c = np.minimum(a[..., :3], 12); h, w = c.shape[:2]; out = np.zeros_like(c)
+    """neon bleeding into the air: three soft copies, blurred at quarter size"""
+    c = np.minimum(a[..., :3], 12); h, w = c.shape[0] // 4 * 4, c.shape[1] // 4 * 4; q = c[:h, :w].reshape(h // 4, 4, w // 4, 4, 3).mean((1, 3)); out = np.zeros_like(q)
     for sig, k in ((.0035, .55), (.012, .55), (.04, .5)):
-        for i in range(3): out[..., i] += k * np.asarray(Image.fromarray(c[..., i]).resize((w // 4, h // 4), Image.BOX).filter(ImageFilter.GaussianBlur(sig * w / 4)).resize((w, h), Image.BICUBIC))
-    return np.maximum(out, 0)
+        s_ = sig * w / 4; r = int(3 * s_) + 1; g = np.exp(-.5 * (np.arange(-r, r + 1) / s_) ** 2); g /= g.sum(); b = q
+        for ax in (0, 1): b = np.apply_along_axis(lambda v: np.convolve(np.pad(v, r), g, 'valid'), ax, b)
+        out += k * b
+    y = np.clip((np.arange(c.shape[0]) + .5) / 4 - .5, 0, h // 4 - 1); x = np.clip((np.arange(c.shape[1]) + .5) / 4 - .5, 0, w // 4 - 1); y0, x0 = np.minimum(y.astype(int), h // 4 - 2), np.minimum(x.astype(int), w // 4 - 2); fy, fx = (y - y0)[:, None, None], (x - x0)[None, :, None]
+    t = out[y0] * (1 - fy) + out[y0 + 1] * fy; return (t[:, x0] * (1 - fx) + t[:, x0 + 1] * fx).astype(np.float32)
 def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, quality=90, post=False):
     """Writes out/<near|far>-<layer>.webp plus a half size -low version."""
     from PIL import Image
@@ -289,7 +292,7 @@ def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, qua
     path = lambda ly: f'/tmp/crok-rooms-a/exr/{os.path.basename(out)}-{name}-{ly}.exr'; os.makedirs('/tmp/crok-rooms-a/exr', exist_ok=True); halo = 0
     for ly in sorted(layers, key=lambda q: q != 'neon'):
         p = path(ly)
-        if not (only and ly not in only) and not post:
+        if not (only and ly not in only) and not post and not (os.environ.get('CROK_RESUME') and os.path.exists(p)):
             for o in objects(): o.visible_camera = o.get('layer') == ly
             n = max(1, round(width * spp / 1024 / 10 * width / 1024 * (1.5 if ly == 'shell' else .5)))
             _strips(p, width, h, spp, bounces, n) if n > 1 else _render(p, width, h, spp, bounces)

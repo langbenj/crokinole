@@ -100,7 +100,7 @@ def window(g, w, z, face):
     for a in (x0, x1): span(a - t / 2, a + t / 2, y0 - .02, y1 + .02, *q(-.12, .025), g['trim'], .006)
     for a in (y0, y1): span(x0 - .06, x1 + .06, a - t / 2, a + t / 2, *q(-.12, .07 if a == y0 else .028), g['trim'], .006)
     m = (y0 + y1) / 2; span(x0, x1, m - .02, m + .02, *q(-.06, -.02), g['trim'], .004); c = (x0 + x1) / 2; span(c - .011, c + .011, m, y1, *q(-.055, -.03), g['trim'], .003)
-    gz = z - face * 1.4; k = 2.6; o = quad(((x0 - k, y0 - 1.5, gz), (x1 + k, y0 - 1.5, gz), (x1 + k, y1 + 1.0, gz), (x0 - k, y1 + 1.0, gz)) if face > 0 else ((x1 + k, y0 - 1.5, gz), (x0 - k, y0 - 1.5, gz), (x0 - k, y1 + 1.0, gz), (x1 + k, y1 + 1.0, gz)), g['garden']); o['side'] = -1 if z < 0 else 1; o.visible_shadow = False
+    gz = z - face * 1.4; k = 2.6; o = quad(((x0 - k, y0 - 1.5, gz), (x1 + k, y0 - 1.5, gz), (x1 + k, y1 + 1.0, gz), (x0 - k, y1 + 1.0, gz)) if face > 0 else ((x1 + k, y0 - 1.5, gz), (x0 - k, y0 - 1.5, gz), (x0 - k, y1 + 1.0, gz), (x1 + k, y1 + 1.0, gz)), g['garden']); o['side'] = -1 if z < 0 else 1; o['layer'] = 'back'; o.visible_shadow = False
     area((c, m, z - face * .10), (c, m - .5, 0), (x1 - x0, y1 - y0), (.82, .90, 1), 24)
     # cafe rod, two panels and a valance
     tube([(x0 - .10, y1 + .06, z + face * .06), (x1 + .10, y1 + .06, z + face * .06)], .008, g['brass'], smooth=False); pw = (x1 - x0) * .34
@@ -215,7 +215,7 @@ def build():
     area((0, H(C - .04), 0), (0, F, 0), (2.4, 2.4), (1, .93, .82), 26)
     return g
 
-LAYERS = ('shell', 'big', 'small')
+LAYERS = ('back', 'shell', 'big', 'small')
 if __name__ == '__main__':
     a = sys.argv[1:]; build(); cmd = a[0]
     if cmd == 'preview':
