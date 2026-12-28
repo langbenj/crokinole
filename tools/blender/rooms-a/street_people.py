@@ -83,6 +83,19 @@ def coat(V, c):
         P, I = ring_mesh(rows); w = np.zeros((len(P), len(KEEP)), np.float32); k = np.clip((P[:, 1] - (mn[1] - .3)) / .9, 0, 1); w[:, ki['head']] = k; w[:, ki['neck01']] = (1 - k) * .6; w[:, ki['spine01']] = (1 - k) * .4; parts.append(part(P, I, w, np.stack([.90 + .05 * np.sin(np.arange(len(P)) * .1), np.full(len(P), .3)], 1)))
     return parts, use, waist, hem
 
+def vest(V, c):
+    """sleeveless, zipped, padded: a life jacket or an angler's waistcoat"""
+    B = V[:NB]; N = normals(B, tris(FV)); lo = V[h.BM['joints']['spine05____head']].mean(0)[1] + c.get('low', 0); hi = V[h.BM['joints']['neck01____head']].mean(0)[1] - .1
+    use = (ARM < .30) & (HAND < .05) & (HEAD < .05) & (LEG < c.get('leg', .4)) & (B[:, 1] > lo) & (B[:, 1] < hi + .5); Q = FV[use[FV].all(1)]; pad = c.get('loose', .4)
+    P = B + N * pad; e = np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)]); e = np.concatenate([e, e[:, ::-1]]); deg = np.bincount(e[:, 0], minlength=NB)[:, None].clip(1)
+    for _ in range(9): s_ = np.zeros_like(P); np.add.at(s_, e[:, 0], P[e[:, 1]]); P = P + (s_ / deg - P) * .5; d = ((P - B) * N).sum(1); P += N * np.clip(pad * .7 - d, 0, None)[:, None]
+    P += N * (.09 * np.sin((P[:, 1] - lo) * c.get('ribs', 3.2)) ** 2)[:, None]; u, inv = np.unique(Q, return_inverse=True); q = P[u]; cz = B[use][:, 2].mean(); vv = (q[:, 1] - lo) / (hi + .5 - lo)
+    return [part(q, tris(inv.reshape(-1, 4)), W0[u].copy(), np.stack([.5 + np.arctan2(q[:, 0], q[:, 2] - cz) / (2 * np.pi), 1 - np.clip(vv, 0, 1) * .97 - .015], 1))], np.zeros(NB, bool), 0, -99
+def cap(V):
+    """a rubber bathing cap"""
+    B = V[:NB]; N = normals(B, tris(FV)); hd = HEAD > .95; e = V[h.BM['joints']['eye.L____head']].mean(0); use = hd & (B[:, 1] > e[1] + .55 - (e[2] - B[:, 2]) * .42); Q = FV[use[FV].all(1)]; u, inv = np.unique(Q, return_inverse=True); q = (B + N * .07)[u]
+    return part(q, tris(inv.reshape(-1, 4)), W0[u].copy(), np.stack([np.full(len(u), .9), np.full(len(u), .3)], 1))
+
 def coat_tex(c):
     w, h_ = 1024, 512; r = np.random.default_rng(4); y, x = np.mgrid[0:h_, 0:w]; col = np.array(c['color'], float); import cv2
     big = cv2.GaussianBlur(r.normal(0, 1, (h_, w)), (0, 0), 24); big /= big.std(); mid = cv2.GaussianBlur(r.normal(0, 1, (h_, w)), (0, 0), 9, sigmaY=30); mid /= mid.std()
@@ -102,18 +115,19 @@ def build(name, p):
     def put(k, img): x, y, w, hh = REG[k]; atlas[y:y + hh, x:x + w, :img.shape[2]] = img
     def add(k, g): x, y, w, hh = REG[k]; uv = np.clip(g['uv'], 0, 1) if k != 'coat' else np.clip(g['uv'], .002, .998); g = dict(g); g['uv'] = np.stack([(x + 2 + uv[:, 0] * (w - 4)) / 1024, (y + 2 + uv[:, 1] * (hh - 4)) / 1024], 1); out.append((k, g))
     cps = None
-    if p.get('coat'): cps, use, waist, hem = coat(V, p['coat'])
+    if p.get('coat'): cps, use, waist, hem = (vest if p['coat'].get('vest') else coat)(V, p['coat'])
+    if p.get('cap'): cps = (cps or []) + [cap(V)]; use = use if p.get('coat') else np.zeros(NB, bool); p.setdefault('coat', dict(color=p['cap'], vest=1, rubber=1, rough=.3))
     for kind, s in p['wear']:
         s = dict(s); c = h.cat(kind, s['id']); m, g, dele = h.proxy(c['file'], V); k = dict(outfits='outfit', shoes='shoes', hair='hair', eyebrows='brow', hats='hat')[kind]
         if kind in ('outfits', 'shoes'): hide[dele] = True
-        if kind == 'outfits' and cps:  # the coat hides the jacket: drop all that is under it
+        if kind == 'outfits' and cps and not p['coat'].get('vest'):  # the coat hides the jacket: drop all that is under it
             W = g['W']; a = W[:, [i for i, n in enumerate(KEEP) if n.split('.')[0] in ('upperarm01', 'upperarm02', 'lowerarm01', 'lowerarm02', 'clavicle', 'shoulder01', 'wrist')]].sum(1); inside = (a > .35) | (g['pos'][:, 1] > hem + (waist - hem) * .55) & (W[:, [ki['neck02'], ki['neck03'], ki['head']]].sum(1) < .2); g['idx'] = g['idx'][~inside[g['idx']].all(1)]
         if kind == 'hats' and s.get('grow'): c0 = g['pos'].mean(0); g['pos'] = c0 + (g['pos'] - c0) * np.array(s['grow']) + np.array(s.get('move', (0, 0, 0)))
         x, y, w, hh = REG[k]; put(k, loadtex(c['material'].get('diffuse'), (w, hh), s.get('tint'), s.get('tone'), s.get('fn'))); add(k, g)
     _, eg, _ = h.proxy(h.CAT['eyeMesh'], V); put('eyes', loadtex(h.cat('eyes', p.get('eyes', 'brown'))['material']['diffuse'], (128, 128))); add('eyes', eg)
     put('skin', loadtex(h.cat('skins', p['skin'])['material']['diffuse'], (512, 512), tone=p.get('skintone'))[..., :3])
     fv = BA['faceVerts'].reshape(-1, 4); ft = BA['faceUVs'].reshape(-1, 4); ok = (fv < NB).all(1) & ~hide[fv].all(1)
-    if cps: cov = np.zeros(h.BM['vertexCount'], bool); cov[:NB] = use & (HAND < .3); ok &= ~cov[fv].all(1)
+    if cps and not p['coat'].get('vest'): cov = np.zeros(h.BM['vertexCount'], bool); cov[:NB] = use & (HAND < .3); ok &= ~cov[fv].all(1)
     fv, ft = fv[ok], ft[ok]; add('skin', h.expand(V, W0, np.full(len(fv), 4), fv.reshape(-1), ft.reshape(-1), BA['uvs']))
     if cps:
         put('coat', np.asarray(Image.fromarray((coat_tex(p['coat']) * 255).astype(np.uint8)).resize((512, 256), Image.LANCZOS)) / 255.)
@@ -135,6 +149,7 @@ def build(name, p):
     J['meshes'] = [dict(name=name, primitives=[dict(attributes=at, indices=G.acc(idx.reshape(-1).astype('<u4'), 5125, 'SCALAR'), material=0)])]; J['nodes'].append(dict(name=name, mesh=0, skin=0)); J['scenes'][0]['nodes'] = [0, len(J['nodes']) - 1]
     G.save(f'{TMP}/{name}.glb'); print(name, 'height %.2f' % fix(V[:NB]).max(0)[1], len(idx), 'tris')
 
+_a, sys.argv = sys.argv, ['people_b.py', '_none_']; os.environ.setdefault('CROK_SRC', '/tmp/crok-rooms-b/src'); b = types.ModuleType('people_b'); b.__file__ = os.path.join(HERE, '../rooms-b/people_b.py'); _s = os.environ['CROK_SRC']; os.environ['CROK_SRC'] = os.environ.get('CROK_SRC_B', '/tmp/crok-rooms-b/src'); exec(compile(open(b.__file__).read(), b.__file__, 'exec'), b.__dict__); os.environ['CROK_SRC'] = _s; sys.argv = _a
 U = 'expression/units/caucasian/'; GREY = (0, 2.6, .8); O = lambda id, **k: ('outfits', dict(id=id, **k)); S = lambda i, **k: ('shoes', dict(id=f'shoes{i:02d}', **k)); HA = lambda id, **k: ('hair', dict(id=id, **k)); BR = lambda i, **k: ('eyebrows', dict(id=f'eyebrow{i:03d}', **k)); HAT = lambda id, **k: ('hats', dict(id=id, **k))
 PEOPLE = {
     # the man who pushes: tall, thin, long mackintosh, brown hat
@@ -152,9 +167,15 @@ PEOPLE = {
     # passers-by
     'street-lena': dict(gender='female', age=.6, muscle=.45, weight=.42, height=.62, skin='middleage_asian_female', race={'asian': 1}, eyes='brown', coat=dict(color=(.52, .15, .17), hem=.22, collar=.7, seed=11, rough=.75), wear=[O('female_casualsuit01', tone=(.2, .3, 1)), S(1, tone=(.3, .4, 1)), HA('toigo_blunt_bob_with_bangs', tint=(.55, .47, .44)), BR(6)]),
     'street-ken': dict(gender='male', age=.55, muscle=.6, weight=.5, height=.48, skin='young_african_male', race={'african': 1}, eyes='brown', coat=dict(color=(.22, .33, .29), hem=.45, collar=.4, hood=.22, belt=False, flare=.05, loose=.36, seed=13, rough=.6), wear=[O('male_casualsuit04', tone=(.8, .8, 1)), S(4), HA('short01', tint=(.35, .3, .28)), BR(2)]),
+    # the cottage: an angler, a boy in a life jacket, a lady who swims the lake every evening
+    'lake-angler': dict(gender='male', age=.98, muscle=.4, weight=.62, height=.44, skin='old_caucasian_male', eyes='blue', extra={'neck/neck-double-incr': .4, 'nose/nose-scale-vert-incr': .5}, coat=dict(vest=1, color=(.52, .50, .36), loose=.46, ribs=1.1, rough=.85, low=-.6, button=(.3, .28, .2)),
+        wear=[O('male_casualsuit02', fn=lambda x: b.top('02', b.plaid((.55, .22, .16), (.75, .70, .58), (.2, .2, .22)), (1.0, .92, .72))(x)), S(5), HA('short04', tone=(0, 3.2, .7)), BR(1, tone=(0, 2.4, .6)), HAT('fedora01', tone=(.7, 3.4, .75), grow=(1.16, .92, 1.16))]),
+    'lake-boy': dict(gender='male', ages=[('child', .96), ('young', .04)], muscle=.5, weight=.45, height=.42, skin='young_caucasian_male', eyes='blue', extra={'ears/l-ear-scale-incr': .4, 'ears/r-ear-scale-incr': .4}, coat=dict(vest=1, color=(.95, .36, .06), loose=.42, ribs=3.4, rough=.6),
+        wear=[O('male_casualsuit04', fn=lambda x: b.top('04', b.plain((.30, .55, .72)))(x)), S(4), HA('short02', tint=(1.5, 1.05, .6)), BR(2, tint=(1.3, 1, .6))]),
+    'lake-swimmer': dict(gender='female', age=.9, muscle=.55, weight=.62, height=.5, skin='old_caucasian_female', eyes='green', cap=(.92, .90, .84), coat=dict(vest=1, color=(.08, .17, .34), loose=.07, ribs=0, low=-2.4, leg=.55, rubber=1, rough=.4, button=(.08, .17, .34)), wear=[BR(5, tone=(0, 2, .6))]),
 }
 if __name__ == '__main__':
     for n, p in PEOPLE.items():
         if names and n not in names: continue
         build(n, p)
-        for suf, a in (('', ['--tex', '1024', '--q', '80', '--simplify', '.40', '--error', '.004']), ('-low', ['--tex', '512', '--q', '72', '--simplify', '.16', '--error', '.02'])): print(subprocess.run(['node', f'{HERE}/../rooms-b/pack.mjs', f'{TMP}/{n}.glb', f'{OUT}/{n}{suf}.glb', *a], capture_output=True, text=True).stdout.strip().split('\n')[-1])
+        for suf, a in (('', ['--tex', '1024', '--q', '80', '--simplify', '.40', '--error', '.004']), ('-low', ['--tex', '512', '--q', '72', '--simplify', '.16', '--error', '.02'])): print(subprocess.run(['node', f'{HERE}/../rooms-b/pack.mjs', f'{TMP}/{n}.glb', f"{OUT + '/../cottage' if n.startswith('lake') else OUT}/{n}{suf}.glb", *a], capture_output=True, text=True).stdout.strip().split('\n')[-1])
