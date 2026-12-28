@@ -2,12 +2,12 @@ import { ENVIRONMENT_IDS, SKIN_IDS, type EnvironmentId, type SkinId } from '@cro
 import type { Settings } from '../contracts.ts';
 
 export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string }> = {
-  maple: { name: 'Maple', note: 'Honey maple in a walnut rail', discs: ['#e6c793', '#26221f'], field: '#d9a862', rail: '#5c3a24', line: '#24231f' },
-  walnut: { name: 'Walnut', note: 'Dark walnut with pale lines', discs: ['#e6c793', '#26221f'], field: '#6b4429', rail: '#33211a', line: '#e6c793' },
-  pond: { name: 'Pond', note: 'Backyard ice in January', discs: ['#8b8780', '#b32d24'], field: '#cfdde3', rail: '#7a5c42', line: '#33518f' },
-  quilt: { name: 'Quilt', note: 'An eight-point star', discs: ['#ecdfc2', '#b32d24'], field: '#e2a63f', rail: '#6f6459', line: '#24231f' },
-  neon: { name: 'Neon', note: 'For after dark', discs: ['#3aa9dc', '#d64fc0'], field: '#16171c', rail: '#0b0c10', line: '#3fc4f0' },
-  terrazzo: { name: 'Terrazzo', note: 'Speckled stone, terracotta pegs', discs: ['#df6b3c', '#5d9a78'], field: '#ece7dd', rail: '#c39a66', line: '#b9552f' },
+  maple: { name: 'Maple', note: 'Honey maple in a walnut rail', discs: ['#e9cfa6', '#2a2725'], field: '#d9a862', rail: '#5c3a24', line: '#24231f' },
+  walnut: { name: 'Walnut', note: 'Dark walnut with pale lines', discs: ['#f1e8d2', '#7d1f22'], field: '#6b4429', rail: '#33211a', line: '#e6c793' },
+  pond: { name: 'Pond', note: 'Backyard ice in January', discs: ['#73787c', '#be3431'], field: '#cfdde3', rail: '#7a5c42', line: '#33518f' },
+  quilt: { name: 'Quilt', note: 'An eight-point star', discs: ['#e9ddbe', '#a42c2a'], field: '#e2a63f', rail: '#6f6459', line: '#24231f' },
+  neon: { name: 'Neon', note: 'For after dark', discs: ['#0b7fb0', '#b01488'], field: '#16171c', rail: '#0b0c10', line: '#3fc4f0' },
+  terrazzo: { name: 'Terrazzo', note: 'Speckled stone, terracotta pegs', discs: ['#86a084', '#c7653f'], field: '#ece7dd', rail: '#c39a66', line: '#b9552f' },
 };
 export const PLACES: Record<EnvironmentId, string> = { bar: 'Corner bar', kitchen: 'Kitchen', cottage: 'Cottage', hall: 'Community hall', cafe: 'Café' };
 

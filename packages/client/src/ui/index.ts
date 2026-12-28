@@ -183,15 +183,15 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   let asked = false, wantedNow = false;
   function result(h: MatchHud, wanted: boolean): void {
-    const st = h.state, me = h.me, them = (1 - me) as Seat, [a, b] = names(h), won = st.winner === me, forfeit = st.endReason === 'forfeit', first = view !== 'result'; wantedNow = wanted;
-    if (first) { asked = false; audio.phrase(won ? 'match' : 'loss'); }
-    const line = forfeit ? (won ? `${b} left the table.` : 'You left the table.') : `${st.points[me]} points to ${st.points[them]}.`;
+    const st = h.state, me = h.me, them = (1 - me) as Seat, [a, b] = names(h), won = st.winner === me, draw = st.winner === undefined, level = st.points[0] === st.points[1], forfeit = st.endReason === 'forfeit', first = view !== 'result'; wantedNow = wanted;
+    if (first) { asked = false; audio.phrase(won ? 'match' : draw ? 'tie' : 'loss'); }
+    const line = forfeit ? (won ? `${b} left the table.` : 'You left the table.') : draw ? `Level at ${st.points[me]} all, twenties too.` : level ? `${st.points[me]} points each. ${won ? 'You had' : `${b} had`} more twenties.` : `${st.points[me]} points to ${st.points[them]}.`;
     const again = button(wanted && !asked ? 'Accept the rematch' : 'Rematch', 'main', () => { asked = true; actions.rematch(); again.disabled = true; setText(note, `Waiting for ${b}.`); });
     again.disabled = asked; const gone = !h.connected[them]; if (gone) again.disabled = true;
     const note = el('p', { class: 'lead', role: 'status', text: gone ? `${b} has gone.` : asked ? `Waiting for ${b}.` : wanted ? `${b} wants a rematch.` : '' });
     const body = el('tbody'); st.history.forEach((r, i) => body.append(el('tr', {}, el('th', { scope: 'row', text: i < 4 ? `Round ${i + 1}` : 'Tie-break' }), ...[me, them].map((k) => el('td', {}, el('span', { text: `${r.total[k]} ` }), el('b', { class: r.points[k] ? '' : 'nil', text: `+${r.points[k]}` }))))));
     const tableEl = st.history.length ? el('table', { class: 'count' }, el('thead', {}, el('tr', {}, el('td'), el('th', { scope: 'col', class: 'nm', text: a }), el('th', { scope: 'col', class: 'nm', text: b }))), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Points' }), el('td', { class: 'sum', text: String(st.points[me]) }), el('td', { class: 'sum', text: String(st.points[them]) })))) : null;
-    put('result', first, heading(won ? 'You win' : `${b} wins`), el('p', { class: 'verdict', text: line }), tableEl, note, el('div', { class: 'foot' }, again, button('Leave', 'plain', () => { actions.leave(); home(true); })));
+    put('result', first, heading(won ? 'You win' : draw ? 'A draw' : `${b} wins`), el('p', { class: 'verdict', text: line }), tableEl, note, el('div', { class: 'foot' }, again, button('Leave', 'plain', () => { actions.leave(); home(true); })));
   }
 
   ui.addEventListener('keydown', (e) => {

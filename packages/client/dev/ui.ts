@@ -47,6 +47,7 @@ const states: Record<string, () => void> = {
   round: () => { match(); document.querySelector('.ui')!.classList.add('fast'); ui.roundEnd(score, hud({ phase: 'round_end', points: [5, 1], history: past.slice(0, 3) })); },
   win: () => { match(); ui.gameEnd(hud({ phase: 'game_end', winner: 0, endReason: 'points', points: [5, 3], history: past }), false); },
   loss: () => { match(); ui.gameEnd(hud({ phase: 'game_end', winner: 1, endReason: 'points', points: [3, 5], history: past }), true); },
+  draw: () => { match(); ui.gameEnd(hud({ phase: 'game_end', endReason: 'points', points: [7, 7], history: [...past, past[1]!, past[1]!, past[1]!] }), false); },
   forfeit: () => { match(); ui.gameEnd(hud({ phase: 'game_end', winner: 0, endReason: 'forfeit', points: [3, 1], history: [] }, 0, { connected: [true, false] }), false); },
   menu: () => { match(); click('Table menu'); },
   leave: () => { match(); click('Table menu'); click('Leave the table'); },
