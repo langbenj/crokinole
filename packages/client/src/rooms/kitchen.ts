@@ -236,7 +236,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     environment, background: new THREE.Color(0xd9d2bf), exposure: 1,
     gags: [catMug, toast, pie, drawing, ...bakery.gags, ...puss.gags, ...cooker.gags],
     async later(alive) {
-      const opa = await loadActor(kit, 'opa'), light = kit.ambient(opa.root, sun1, 0.5), lampOpa = (c: AmbientCube) => c.forEach((v, i) => light[i]!.set(...v)); if (!alive()) return []; root.add(opa.root); yard = garden(kit, root, opa, busy, sun1, new THREE.Vector3(0, 0.5, 0.7)); const cubeIn = warm('toast', 1.8); return [...yard.gags, dance(bakery.gran, bakery.pip, yard, (k) => { lampOpa(k ? cubeIn : sun1); }, { rest: (t) => bakery.pip.stands(t) })];
+      const opa = await loadActor(kit, 'opa'), light = kit.ambient(opa.root, sun1, 0.5), lampOpa = (c: AmbientCube) => c.forEach((v, i) => light[i]!.set(...v)); if (!alive()) return []; root.add(opa.root); yard = garden(kit, root, opa, busy, sun1, new THREE.Vector3(0, 0.5, 0.7)); yard.show(side > 0); if (side > 0) yard.update(0, now); const cubeIn = warm('toast', 1.8); return [...yard.gags, dance(bakery.gran, bakery.pip, yard, (k) => { lampOpa(k ? cubeIn : sun1); }, { rest: (t) => bakery.pip.stands(t) })];
     },
     update(dt, t, calm, viewer) {
       if (viewer !== side) { side = viewer; lampGran(side > 0 ? 2.25 : 1.4); bakery.show(side > 0); puss.show(side > 0); cooker.show(side < 0); yard?.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }

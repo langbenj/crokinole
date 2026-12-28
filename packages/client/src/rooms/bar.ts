@@ -264,7 +264,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       const mel = await shared.person('mel', -0.92, -3.34, 0, 1.45); if (!alive()) return []; gags.push(...work.hire(mel));
       const nana = await shared.person('nana', 1.92, 2.58, -Math.PI / 2 - 0.55, 1.9); if (!alive()) return gags; gags.push(...lane.join(nana));
       await Promise.all(Object.entries(PARTS).map(async ([name, load]) => {
-        try { const p = await (await load()).build(ctx, shared); if (!alive()) { p.dispose?.(); return; } parts.push(p); gags.push(...p.gags); } catch (e) { console.warn(name, e); }
+        try { const p = await (await load()).build(ctx, shared); if (!alive()) { p.dispose?.(); return; } p.update?.(0, now, true); parts.push(p); gags.push(...p.gags); } catch (e) { console.warn(name, e); }
       }));
       return gags;
     },

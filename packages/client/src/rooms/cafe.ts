@@ -27,7 +27,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     // everybody else comes in once the room is on screen
     async later(alive) {
       const l = await (await import('./cafe.life.ts')).build(ctx, room.probe, busy, show); if (!alive()) { l.dispose(); return []; }
-      life = l; return l.gags;
+      l.update(0, clock, true); life = l; return l.gags; // everything in its place before it is first drawn
     },
     update(dt, _t, calm) { const d = dt * (life?.pace ?? 1); clock += d; show.update(d, clock); life?.update(d, clock, calm); }, cue(kind) { life?.cue(kind); }, dispose() { life?.dispose(); },
   };
