@@ -150,7 +150,7 @@ PEOPLE = {
     'street-kid': dict(gender='female', ages=[('child', .92), ('young', .08)], muscle=.5, weight=.5, height=.45, skin='young_african_female', race={'african': 1}, eyes='darkbrown', extra={'head/head-round': .4}, coat=dict(color=(.62, .06, .05), hem=.32, collar=.35, hood=.16, rubber=1, belt=False, flare=.22, loose=.22, seed=9, rough=.3, button=(.7, .7, .65)),
         wear=[O('female_casualsuit02'), S(4), HA('braid01', tint=(.35, .28, .25)), BR(6)]),
     # passers-by
-    'street-lena': dict(gender='female', age=.6, muscle=.45, weight=.42, height=.62, skin='middleage_asian_female', race={'asian': 1}, eyes='brown', coat=dict(color=(.34, .08, .10), hem=.22, collar=.7, seed=11, rough=.75), wear=[O('female_casualsuit01', tone=(.2, .3, 1)), S(1, tone=(.3, .4, 1)), HA('toigo_blunt_bob_with_bangs', tint=(.35, .3, .3)), BR(6)]),
+    'street-lena': dict(gender='female', age=.6, muscle=.45, weight=.42, height=.62, skin='middleage_asian_female', race={'asian': 1}, eyes='brown', coat=dict(color=(.52, .15, .17), hem=.22, collar=.7, seed=11, rough=.75), wear=[O('female_casualsuit01', tone=(.2, .3, 1)), S(1, tone=(.3, .4, 1)), HA('toigo_blunt_bob_with_bangs', tint=(.55, .47, .44)), BR(6)]),
     'street-ken': dict(gender='male', age=.55, muscle=.6, weight=.5, height=.48, skin='young_african_male', race={'african': 1}, eyes='brown', coat=dict(color=(.22, .33, .29), hem=.45, collar=.4, hood=.22, belt=False, flare=.05, loose=.36, seed=13, rough=.6), wear=[O('male_casualsuit04', tone=(.8, .8, 1)), S(4), HA('short01', tint=(.35, .3, .28)), BR(2)]),
 }
 if __name__ == '__main__':

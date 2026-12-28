@@ -137,7 +137,7 @@ export class Passers {
   private start(): void {
     const { rnd, st } = this, quiet = st.t % 53 > 38 /* leave some people for the jokes */, free = this.names.filter((n) => n !== this.last && !(quiet && n !== 'street-bram') && !this.trips.some((t) => t.who.name === n) && st.people.has(n) && st.busy.free([n])); if (!free.length) return;
     const n = free[Math.floor(rnd() * free.length)]!, who = st.people.get(n)!; if (!st.busy.claim(`walk:${n}`, [n])) return; this.last = n;
-    const bike = n === 'street-ken' && rnd() < 0.45, far = !bike && rnd() < 0.35 ? 1 : 0, way = rnd() < 0.5 ? 1 : -1, z = bike ? KERB - 0.8 : far ? -15.7 - rnd() : -5.3 - rnd() * 0.5;
+    const stage = ['street-ada', 'street-kid', 'street-bram', 'street-lena', 'street-push'].some((q) => st.busy.by(q)?.startsWith('gag:')), bike = !stage && n === 'street-ken' && rnd() < 0.45, far = stage || (!bike && rnd() < 0.35) ? 1 : 0, /* a joke has our pavement to itself */ way = rnd() < 0.5 ? 1 : -1, z = bike ? KERB - 0.8 : far ? -15.7 - rnd() : -5.3 - rnd() * 0.5;
     const lo = far ? -6 : -2.6, hi = far ? 17 : bike ? 9 : 6.6; this.trips.push({ who, way, z, from: way > 0 ? lo : hi, to: way > 0 ? hi : lo, x: 0, speed: bike ? 3.6 : 1.25 + rnd() * 0.5, bike, far });
   }
   /** Everybody it moves is off the street. */
