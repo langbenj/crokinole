@@ -17,7 +17,7 @@ import { blend, type Actor, type ActorPose } from './people.ts';
 import type { Cue } from './gags.ts';
 
 export type V3 = [number, number, number];
-export interface Place { x: number; z: number; yaw: number }
+export interface Place { x: number; z: number; yaw: number; /** Room height of the feet, for somebody standing on a chair. */ y?: number }
 const PI = Math.PI, TAU = PI * 2;
 export const lin = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const ease = (x: number) => { const t = lin(x); return t * t * (3 - 2 * t); };
@@ -351,6 +351,18 @@ const A = new THREE.Vector3(), B = new THREE.Vector3();
 export function inHand(a: Actor, side: 'L' | 'R', thing: THREE.Object3D, grip = 0.07, tilt = 0): void {
   a.world(`finger3-2_${side}`, A); a.world(`finger1-3_${side}`, B); A.lerp(B, 0.5); const y = a.root.rotation.y; thing.rotation.set(-tilt, y, 0, 'YXZ');
   thing.position.set(A.x + Math.sin(y) * Math.sin(tilt) * grip, A.y - grip * Math.cos(tilt), A.z + Math.cos(y) * Math.sin(tilt) * grip);
+}
+
+/** Somebody with a glass or a cup in front of him: lifts it now and then. `rest` = where it stands, in the room. */
+export class Cup {
+  u = -1; private next: number; private readonly v = new THREE.Vector3();
+  constructor(readonly me: Person, readonly thing: THREE.Object3D, readonly rest: () => THREE.Vector3, readonly side: 'left' | 'right' = 'right', readonly every = 20, readonly grip = 0.075) {
+    this.next = 3 + me.rnd() * every; me.wear((p) => { if (this.u < 0) return p; const r = this.rest(); return sip(p, this.u, me.own(r.x, r.y, r.z), side, me); }, 0.01);
+  }
+  start(): void { if (this.u < 0) this.u = 0; }
+  update(dt: number, ok: boolean): void { if (this.u >= 0) { this.u += dt; if (this.u > 4.3) this.u = -1; } else if (ok && (this.next -= dt) < 0) { this.next = this.every * (0.6 + 0.9 * this.me.rnd()); this.start(); } }
+  /** After everybody is posed. */
+  place(): void { if (sipping(this.u)) inHand(this.me.actor, this.side === 'left' ? 'L' : 'R', this.thing, this.grip, 0.7 * during(this.u, 1.3, 2.7, 0.45)); else { this.thing.position.copy(this.v.copy(this.rest())); this.thing.rotation.set(0, 0, 0); } }
 }
 
 // ---------------------------------------------------------------- what bystanders do when something happens on the board

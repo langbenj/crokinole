@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
 import { backdrop, loadBaked, type LightInfo } from './baked.ts';
 import { cafeGags } from './cafe.gags.ts';
+import { Busy } from './gags.ts';
+import type { CafeLife } from './cafe.life.ts';
 import light from './cafe.light.json';
 
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
@@ -19,5 +21,14 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   // same numbers as KEY in tools/blender/rooms-b/cafe.py
   root.add(kit.keyLight({ color: new THREE.Color().setRGB(1, 0.8, 0.56), candela: 5, position: [0, 1.228, 0], angle: 0.8, penumbra: 0.6, radius: 7, far: 2.8 }));
   const show = await cafeGags(ctx, room.probe);
-  return { environment: room.environment, background: new THREE.Color(0xcfd6da), exposure: 1.22, gags: show.gags, update: show.update };
+  const busy = new Busy(); let life: CafeLife | null = null, clock = 0; // the cafe's own clock: it can stop
+  return {
+    environment: room.environment, background: new THREE.Color(0xcfd6da), exposure: 1.22, gags: show.gags, busy,
+    // everybody else comes in once the room is on screen
+    async later(alive) {
+      const l = await (await import('./cafe.life.ts')).build(ctx, room.probe, busy, show); if (!alive()) { l.dispose(); return []; }
+      life = l; return l.gags;
+    },
+    update(dt, _t, calm) { const d = dt * (life?.pace ?? 1); clock += d; show.update(d, clock); life?.update(d, clock, calm); }, cue(kind) { life?.cue(kind); }, dispose() { life?.dispose(); },
+  };
 }
