@@ -1,0 +1,1 @@
+{"key": "green", "source": [834, 1112], "crop": [17, 80, 744, 1032], "px": [744, 1032], "floorRow": 1032, "column": 0.442, "seconds": 10.04, "set": {"low": 0.1, "high": 0.86, "despill": 1, "shrink": 0.7, "soft": 0.6, "keep_green": false, "pure": 0.72, "holes": 0, "beer": false, "ground": 0, "solid": []}}
