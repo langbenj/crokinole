@@ -142,6 +142,14 @@ hk = 'hair' if HI else 'hairlo'; hv = settle(s[hk + '_V']); d, j = cKDTree(HV).q
 # --- clothes
 for nm, it in (('cloth', 14), ('legs', 10)):
     kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; add(nm, P, F, s[kq + '_U'], tomain(transfer(P, F, it), bn, P))
+# --- a knitted neckband closes the t-shirt's cut edge; its line is a smooth curve through the opening
+P_, F0_ = s['cloth_V'], s['cloth_F']; e_ = np.sort(np.r_[F0_[:, [0, 1]], F0_[:, [1, 2]], F0_[:, [2, 0]]], 1); ue_, cn_ = np.unique(e_, axis=0, return_counts=True); bp = P_[np.unique(ue_[cn_ == 1])]; bp = bp[(bp[:, 2] > 1.43) & (np.abs(bp[:, 0]) < .09)]; cy_ = .022; an = np.arctan2(bp[:, 0], -(bp[:, 1] - cy_)); fr_ = np.abs(an) < 1.75
+Ba = lambda a: np.stack([np.ones_like(a), np.cos(a), np.cos(2 * a), np.sin(a), np.cos(3 * a)], 1); rr_ = np.hypot(bp[:, 0], bp[:, 1] - cy_); fit_ = lambda y: np.linalg.lstsq(np.r_[Ba(an[fr_]), .15 * np.eye(5)], np.r_[y[fr_] - y[fr_].mean(), np.zeros(5)], rcond=None)[0]; cr, cz_ = fit_(rr_), fit_(bp[:, 2]); m1, m2_ = rr_[fr_].mean(), bp[fr_, 2].mean()
+na, nb_ = (64, 8) if HI else (28, 5); ta = np.linspace(-1.9, 1.9, na); R_c, Z_c = m1 + Ba(ta) @ cr + .0015, m2_ + Ba(ta) @ cz_; NP, NU = [], []
+for i, a in enumerate(ta):
+    o_ = np.array([np.sin(a), -np.cos(a), 0]); up__ = np.array([0, 0, 1.]) * .93 - o_ * .37
+    for j in range(nb_ + 1): b = j / nb_ * 2 * np.pi; NP.append(np.array([0, cy_, 0]) + o_ * R_c[i] + [0, 0, Z_c[i] + .002] + o_ * np.cos(b) * .0030 + up__ * np.sin(b) * .0085); NU.append([i / na * 40, j / nb_ * 1.0])
+NF = np.array([t for i in range(na - 1) for j in range(nb_) for t in ((i * (nb_ + 1) + j, i * (nb_ + 1) + j + 1, (i + 1) * (nb_ + 1) + j + 1), (i * (nb_ + 1) + j, (i + 1) * (nb_ + 1) + j + 1, (i + 1) * (nb_ + 1) + j))]); NP, NU = np.array(NP), np.array(NU); Nn = normals(NP, NF); out_ = (Nn[(na // 2) * (nb_ + 1)] @ [0, -1, 0]) > 0; NF = NF if out_ else NF[:, ::-1]; add('neckband', NP, NF, NU[NF], tomain(transfer(NP, NF, 4), bn, NP)); print('   neckband r', m1, 'z', m2_)
 # --- forearms and hands: hm08 topology carrying the detailed hand's form; the left is the right, mirrored onto the left arm's joints
 def basis(a, b): a = a / np.linalg.norm(a); b = b - a * (a @ b); b /= np.linalg.norm(b); return np.stack([a, b, np.cross(a, b)], 1)
 def frames(j, m):

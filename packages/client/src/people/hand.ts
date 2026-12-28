@@ -41,7 +41,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
       w.lerp(f.wrist, k); w.y += 0.07 * Math.sin(Math.PI * k); fw.lerp(f.fwd, k).normalize(); bk.lerp(f.back, k).normalize(); shape = mix(shape, f.shape, k); load = k * f.load; over = k * f.over;
     }
     const Q = arm.orient(fw, bk); if (k < 0.995) w.y += arm.clearance(shape, Q, w, k > 0.9 ? ['index', 'thumb'] : []);
-    arm.solve(w, Q, shape, dt, null, 0.05, v(0.8, -0.75, 0.2).lerp(v(-1, 0.15, 0.1), over)); rig.commit();
+    arm.solve(w, Q, shape, dt, null, 0.05, v(0.8, -0.75, 0.2).lerp(v(-0.75, -0.3, 0.35), over)); rig.commit();
     for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = clamp(load); }
   }
   const view: PlayerHand = {

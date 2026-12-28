@@ -144,7 +144,9 @@ vec3 expression() {
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: 0x9c7352, roughness: 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.42, 0.5), side: THREE.DoubleSide })); patch(cloth, light, {});
-  const byName: Record<string, THREE.Material> = { skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
+  const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: 0x9a9a9c, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));
+  patch(band, light, { vertexHead: 'varying vec2 vRib;\n', vertexUv: 'vRib = uv;', head: 'varying vec2 vRib;', color: '{ float r = 0.5 + 0.5 * cos( vRib.x * 20.0 ), h = fract( sin( dot( floor( vRib * vec2( 40.0, 30.0 ) ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); diffuseColor.rgb *= 0.8 + 0.2 * r * ( 1.0 - fwidth( vRib.x * 3.0 ) ) + 0.1 * ( h - 0.5 ); }' });
+  const byName: Record<string, THREE.Material> = { neckband: band, skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
 }
 

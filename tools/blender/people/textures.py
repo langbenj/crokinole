@@ -13,13 +13,17 @@ def save(name, a, hi, lo, q=86):
         h, w = a.shape[:2]; k = sz / max(h, w); im = a if k >= 1 else cv2.resize(a, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA); Image.fromarray(im).save(f'{OUT}{name}_{tag}.webp', quality=q, method=4)
     print(name, [os.path.getsize(f'{OUT}{name}_{t}.webp') // 1024 for t in ('high', 'low')], 'KB')
 L = lambda a: cv2.cvtColor(a.astype(np.float32) / 255, cv2.COLOR_RGB2LAB); UL = lambda a: np.clip(cv2.cvtColor(a.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1) * 255
+def pad(img, npz, key='uv'):
+    """Spreads each island's colour outward: thinning a mesh nudges its seams, and the source background is black."""
+    from ras import raster; from bake_util import fill
+    uv = np.load(D + npz)[key]; S = img.shape[0]; ids = raster(np.stack([uv[..., 0] * S, (1 - uv[..., 1]) * S], 2), np.zeros((len(uv), 3)), S, S)[0] >= 0; m = cv2.erode(ids.astype(np.uint8), np.ones((3, 3))) > 0; return fill(img[..., :3].astype(np.float32), m)
 def head():
     save('head_color', rd(D + 'head_color.png'), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
 def hair():
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array([42.5, 8.5, 17.]) # sandy ginger-brown read off the photos
-    c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * 1.15 + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; save('hair_color', UL(b), 2048, 1024, 84); save('hair_normal', rd(D + 'hhead_normal.png'), 2048, 512, 84)
+    c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * 1.15 + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)
 def cloth():
-    save('cloth_color', rd(D + 'scan_Image_0.png'), 2048, 1024, 88); save('cloth_normal', rd(D + 'scan_normal.png'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84)
+    save('cloth_color', pad(rd(D + 'scan_Image_0.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84)
 def eye():
     """Iris fibres from the CC0 eye, graded to the slate blue-grey of the photo; whites with faint veins, warmer toward the corners. uv covers the ball's front, +-13 mm."""
     S = 1024; a = rd(MD + 'eyes/materials/grey_eye.png').astype(np.float32); cx, cy, ri = 302, 718, 117; yy, xx = np.mgrid[0:S, 0:S].astype(np.float32); u, v = (xx + .5) / S * 2 - 1, (yy + .5) / S * 2 - 1; r = np.hypot(u, v); RI = .0064 / .0130; t = r / RI
@@ -34,7 +38,7 @@ def hands():
     a = rd(MD + 'skins/textures/middleage_lightskinned_male_diffuse.png'); h = a.shape[0]; crop = a[int(h * .74):, :]; print('hand source', crop.shape)
     b = L(a); sk = b[(int(h * .88)), int(h * .47):int(h * .52)].mean(0); face = np.array([63.5, 16.0, 18.5]); b += (face - sk) * np.array([.9, .7, .7]); save('hands_color', UL(b), 2048, 1024, 90)
 def myhand():
-    save('myhand_color', UL(L(rd(D + 'hhand_Image_0.png')) + np.array([-3.5, -1.2, 1.5])), 2048, 1024, 90); save('myhand_normal', rd(D + 'hhand_normal.png'), 2048, 1024, 90); save('myhand_orm', rd(D + 'hhand_Image_1.png'), 1024, 512, 86)
+    save('myhand_color', pad(UL(L(rd(D + 'hhand_Image_0.png')) + np.array([-3.5, -1.2, 1.5])), 'hhand.npz'), 2048, 1024, 90); save('myhand_normal', pad(rd(D + 'hhand_normal.png'), 'hhand.npz'), 2048, 1024, 90); save('myhand_orm', rd(D + 'hhand_Image_1.png'), 1024, 512, 86)
 def knit():
     """Sweatshirt jersey, tiling: columns of small v stitches. rgb = normal, alpha = brightness."""
     S, n = 512, 16; y, x = np.mgrid[0:S, 0:S] / S * n; u = x % 1; vv = (y + np.abs(u - .5) * 1.1) % 1; h = np.sin(np.pi * u * 2 % np.pi) ** .6 * .7 + np.sin(np.pi * vv) ** .8 * .6; rg = np.random.default_rng(1); f = np.fft.ifft2(np.fft.fft2(rg.normal(size=(S, S))) * np.exp(-((np.fft.fftfreq(S)[:, None] * 40) ** 2 + (np.fft.fftfreq(S)[None] * 40) ** 2))).real; h += f / f.std() * .10
