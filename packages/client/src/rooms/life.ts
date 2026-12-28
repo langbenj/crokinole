@@ -257,7 +257,7 @@ export class Person {
     if (q) for (const [i, s] of [[0, 'L'], [1, 'R']] as const) if (Math.abs(q[i]) > 1e-3) { a.bones[`foot_${s}`]!.quaternion.multiply(Q.setFromAxisAngle(X, q[i])); if (q[i] > 0) a.bones[`toe1-1_${s}`]?.quaternion.setFromAxisAngle(X, -q[i]); else a.bones[`toe1-1_${s}`]?.quaternion.identity(); }
     const m = this.mesh; if (!m?.morphTargetInfluences) return;
     let blink = f.face?.blink ?? 0; const d = t - this.nextBlink; if (d > 0) { if (d < 0.2) blink = Math.max(blink, Math.sin(PI * (d / 0.2)) ** 0.7); else this.nextBlink = t + 1.6 + 4.2 * this.rnd(); } if (this.nextBlink - t > 8) this.nextBlink = t + 1;
-    for (const [n, i] of Object.entries(m.morphTargetDictionary!)) { const v = n === 'blink' ? blink : ((f.face as Record<string, number> | undefined)?.[n] ?? 0); m.morphTargetInfluences[i] = lin(v); }
+    for (const [n, i] of Object.entries(m.morphTargetDictionary!)) { const v = n === 'blink' ? blink : ((f.face as Record<string, number> | undefined)?.[n] ?? 0); m.morphTargetInfluences[i] = lin(v) * (n === 'laugh' ? 0.85 : 1); }
   }
 
   /** The frame for a moment of a planned walk. `over` = anything to put on top (arms, look). */
