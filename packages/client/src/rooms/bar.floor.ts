@@ -155,7 +155,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
     dog.pose(pose, { drop: -0.02 * up, grounded: up < 0.02 }); dog.place(DOG.x, H(0), DOG.z, yaw);
   };
   const chain = { n: 0, s: 0, side: -1 as 1 | -1, on: false }; let plateFull = true;
-  const catWay = rail([[-2.6, 0.45], [-2.15, -0.75], [-1.2, -1.36], [0, -1.36], [0.9, -1.62], [1.7, -1.42], [2.3, -0.7], [2.6, 0.45], [2.6, 1.6]]), catShadow = k.shadow(), CP = new THREE.Vector3();
+  const catWay = rail([[-2.6, 0.45], [-2.25, -0.9], [-1.65, -1.55], [-0.6, -1.62], [0.5, -1.88], [1.35, -1.86], [2.0, -1.45], [2.45, -0.7], [2.6, 0.45], [2.6, 1.6]]), catShadow = k.shadow(), CP = new THREE.Vector3();
   const catAt = (s: number) => { const p = catWay.at(s); return chain.side < 0 ? p : { x: -p.x, z: -p.z, yaw: p.yaw + PI }; };
   const posecat = (s: number, moving: number, t: number, look: number) => {
     const p = catAt(s), q = trot(s / 0.40, moving, 0.42), l = 0.10; q['neck'] = [-0.10, look * 0.5, 0]; q['head'] = [-0.05, look * 0.6, 0]; q['tail1'] = [-0.25, 0.10 * Math.sin(t * 2.2), 0]; q['tail2'] = [-0.1, 0.18 * Math.sin(t * 2.2 - 0.6), 0]; q['tail3'] = [0.1, 0.2 * Math.sin(t * 2.2 - 1.2), 0]; q['tail4'] = [0.2, 0.2 * Math.sin(t * 2.2 - 1.8), 0]; delete q['footL']; delete q['footR'];
@@ -352,11 +352,11 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const HALF_B = 0.092 * bert.size;
 
   // ---- the rare one: a goose comes in, considers the crokinole, and is not impressed
-  type Goose = Awaited<ReturnType<typeof k.beast>>; let goose: Goose | null = null, fetching = false; const gooseShadow = k.shadow(), gooseWay = rail([[-2.6, 0.4], [-2.1, -0.8], [-1.1, -1.4], [0.2, -1.42], [1.15, -1.40], [1.45, -1.20], [1.9, -1.3], [2.4, -0.7], [2.65, 0.5]]);
-  const fetchGoose = () => { if (goose || fetching) return; fetching = true; k.beast('models/rooms/cottage/goose', ['footL', 'footR'], 1, -1.4, 1.2).then((g) => { goose = g; }, () => { fetching = false; }); };
+  type Goose = Awaited<ReturnType<typeof k.beast>>; let goose: Goose | null = null, fetching = false; const gooseShadow = k.shadow(), gooseWay = rail([[-2.6, 0.4], [-2.25, -0.9], [-1.65, -1.55], [-0.6, -1.62], [0.6, -1.86], [1.30, -1.84], [1.95, -1.45], [2.45, -0.7], [2.65, 0.5]]);
+  const fetchGoose = () => { if (goose || fetching) return; fetching = true; k.beast('models/rooms/cottage/goose', ['footL', 'footR'], 1, -1.4, 1.2).then((g) => { goose = g; g.root.scale.setScalar(0.86); }, () => { fetching = false; }); };
   const gooseGag: Gag = { id: 'goose', duration: 27, side: -1, rare: true, uses: ['lane', 'goose'], ready: () => { fetchGoose(); return !!goose; },
     play(t) {
-      if (!goose) return; const stop = gooseWay.length * 0.565, v = 0.36, a = stop / v, w = 9.0, s = track(t, [[0, 0], [a, stop, (x) => x], [a + w, stop], [27, gooseWay.length, (x) => x]]), moving = t < a || t > a + w ? 1 : 0, p = gooseWay.at(s), ph = s / 0.30, sw = Math.sin(ph * PI * 2) * moving, u = t - a, turn = during(u, 0.3, w - 0.4, 0.9) * -0.9, stare = during(u, 1.4, 4.8, 0.35), tilt = during(u, 2.6, 4.0, 0.2), us = during(u, 5.2, 8.0, 0.35);
+      if (!goose) return; const stop = gooseWay.length * 0.625, v = 0.40, a = stop / v, w = 9.0, s = track(t, [[0, 0], [a, stop, (x) => x], [a + w, stop], [27, gooseWay.length, (x) => x]]), moving = t < a || t > a + w ? 1 : 0, p = gooseWay.at(s), ph = s / 0.30, sw = Math.sin(ph * PI * 2) * moving, u = t - a, turn = during(u, 0.3, w - 0.4, 0.9) * -0.9, stare = during(u, 1.4, 4.8, 0.35), tilt = during(u, 2.6, 4.0, 0.2), us = during(u, 5.2, 8.0, 0.35);
       if (t < 0.1) watchAll(() => goose!.root.position.clone().add(new THREE.Vector3(0, 0.6, 0)), [rolf, paula, tom, lena, ines, otis, bert], 1, 3);
       if (t > 3) for (const q of [rolf, paula, ...(chapter === 2 ? [] : [tom, lena]), otis, bert, ines]) if (q.free) attend(q, CP.copy(goose.root.position).add(new THREE.Vector3(0, 0.6, 0)), 1); dogLook.copy(goose.root.position); dogLook.y = H(0.6);
       const hx = -0.35 * us + 0.5 * stare * 0; goose.pose({ root: [0, 0.10 * sw, 0.09 * sw], neck1: [0.10 * Math.sin(ph * PI * 4) * moving + 0.35 * stare, hx * 0.5, 0], neck2: [0.2 * stare, hx, 0], neck3: [-0.15 * stare, hx, 0], neck4: [-0.25 * stare, hx * 0.5, 0], head: [-0.15 * stare, 0.15 * Math.sin(t * 0.9) * (1 - moving), 0.55 * tilt], tail1: [0, 0.5 * Math.sin(t * 22) * during(u, 8.0, 8.8, 0.1), 0], legL: [0.45 * sw, 0, 0], legR: [-0.45 * sw, 0, 0], footL: [-0.45 * sw + 0.3 * Math.max(0, Math.cos(ph * PI * 2)) * moving, 0, 0], footR: [0.45 * sw + 0.3 * Math.max(0, -Math.cos(ph * PI * 2)) * moving, 0, 0] });
