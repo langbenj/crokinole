@@ -33,6 +33,7 @@ export interface PersonView {
   root: THREE.Object3D;
   setPose(pose: Pose): void;                 // lean, already clamped; pelvis stays on the chair
   setAim(aim: AimPreview | null): void;      // hand goes to the disc; drag curls the finger
+  setCarry(p: { x: number; y: number; z: number } | null): void; // middle of the disc held between finger and thumb, seat-0 frame
   flick(): void;
   setMood(mood: Mood): void;
   react(r: Reaction): void;
@@ -47,6 +48,7 @@ export interface PersonView {
 export interface HandView {
   root: THREE.Object3D;                      // player's right forearm and hand, seat-0 frame
   setAim(aim: AimPreview | null): void;
+  setCarry(p: { x: number; y: number; z: number } | null): void;
   flick(): void;
   setIdle(): void;
   update(dt: number): void;

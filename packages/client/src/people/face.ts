@@ -94,10 +94,11 @@ const SCRIPTS: Record<string, Script[]> = {
     () => [{ at: 0, u: { concentrate: 0.9 }, l: { rueful: 0.5 }, body: { pitch: 0.05 }, gaze: 'board' }, { at: 1.5, u: { concentrate: 0.4, brow: 0.4 }, l: { smirk: 0.4 }, gaze: 'away' }],
     () => [{ at: 0, u: { concentrate: 0.5 }, l: { smirk: 0.5 }, body: { roll: -0.07, yaw: 0.05 }, gaze: 'board' }, { at: 1.6, u: { brow: 0.6 }, l: { pout: 0.4 } }],
   ],
+  // a smile that breaks into laughter, rolls the body forward or back, dies down and leaves a smile
   laugh: [
-    () => [{ at: 0, u: { smile: 0.7 }, l: { grin: 0.7 }, gaze: 'you' }, { at: 0.25, u: { laugh: 1 }, l: { laugh: 1 }, laugh: 1, body: { pitch: -0.13, shrug: 0.015 }, gaze: 'away' }, { at: 1.6, u: { grin: 0.9 }, l: { grin: 0.9 }, laugh: 0.4, body: { pitch: 0.04 }, gaze: 'you' }, { at: 2.5, u: { smile: 0.8 }, l: { smile: 0.9 } }],
-    () => [{ at: 0, u: { laugh: 0.9 }, l: { laugh: 0.9 }, laugh: 0.9, body: { pitch: 0.12 }, gaze: 'down' }, { at: 0.9, laugh: 0.8, body: { pitch: -0.06, yaw: 0.08 }, u: { laugh: 1 }, l: { laugh: 1 }, lids: 0.5 }, { at: 2, u: { smile: 0.8 }, l: { smile: 1 }, lids: 0, gaze: 'you' }],
-    () => [{ at: 0, l: { smirk: 1 }, u: { smile: 0.5 } }, { at: 0.45, u: { laugh: 1 }, l: { laugh: 1 }, laugh: 1, body: { roll: 0.08, pitch: -0.05 }, gaze: 'you' }, { at: 1.8, u: { grin: 0.7 }, l: { smile: 0.9 }, laugh: 0.2 }],
+    () => [{ at: 0, u: { smile: 0.7 }, l: { smile: 0.8 }, gaze: 'you' }, { at: 0.3, u: { laugh: 0.9 }, l: { laugh: 0.85 }, laugh: 1, lids: 0.62, body: { pitch: -0.12, lean: -0.03 }, gaze: 'you' }, { at: 1.5, u: { laugh: 0.9 }, l: { laugh: 0.75 }, laugh: 0.85, lids: 0.85, body: { pitch: 0.17, lean: 0.035, slump: 0.012 }, gaze: 'down' }, { at: 2.7, u: { smile: 0.9 }, l: { grin: 0.55, smile: 0.4 }, laugh: 0.3, lids: 0.25, body: { pitch: 0.03 }, gaze: 'you' }, { at: 3.6, u: { smile: 0.75 }, l: { smile: 0.85 }, gaze: 'you' }],
+    () => [{ at: 0, u: { breath: 0.3, smile: 0.5 }, l: { smile: 0.8 }, gaze: 'you' }, { at: 0.35, u: { laugh: 0.85 }, l: { laugh: 0.75 }, laugh: 0.9, lids: 0.8, body: { pitch: 0.18, lean: 0.04, roll: 0.05 }, gaze: 'down' }, { at: 1.55, laugh: 0.9, body: { pitch: -0.08, yaw: 0.07, roll: -0.04 }, u: { laugh: 0.9 }, l: { laugh: 0.85 }, lids: 0.6, gaze: 'you' }, { at: 2.7, u: { smile: 0.8 }, l: { smile: 0.95 }, laugh: 0.15, lids: 0.15, gaze: 'you' }],
+    () => [{ at: 0, l: { smirk: 0.9 }, u: { smile: 0.5 }, gaze: 'down' }, { at: 0.5, u: { shut: 0.4, laugh: 0.5 }, l: { grin: 0.6 }, laugh: 0.45, lids: 0.75, body: { pitch: 0.09, shrug: 0.008 }, gaze: 'down' }, { at: 1.2, u: { laugh: 0.9 }, l: { laugh: 0.8 }, laugh: 1, lids: 0.62, body: { roll: 0.07, pitch: -0.07 }, gaze: 'you' }, { at: 2.5, u: { smile: 0.8 }, l: { smile: 0.9 }, laugh: 0.2, lids: 0.1, body: { yaw: -0.06, pitch: 0.05 } }],
   ],
   gg: [
     () => [{ at: 0, u: { smile: 0.8 }, l: { smile: 1 }, gaze: 'you' }, { at: 0.3, body: { pitch: 0.17 }, u: { smile: 0.8 }, l: { smile: 1 } }, { at: 0.95, body: { pitch: 0 }, u: { smile: 0.7 }, l: { grin: 0.4, smile: 0.5 } }],
@@ -118,6 +119,7 @@ export class Face {
   private act: Act | null = null; private fade = new Spring(0, 5); private time = 0; private blinkAt = 1.4; private blinkT = -1; private blinkLen = 0.15;
   private tension = 0; private tense = new Spring(0, 7);
   mood: Mood = 'waiting'; gaze: Beat['gaze'] | null = null; shake = 0;
+  /** One "ha" after another, 0..1, in bursts with a breath in between. */ ha = 0; private haT = 0; private haRate = 4.7;
   readonly body: Body = { ...BODY }; private bs = Object.fromEntries(Object.keys(BODY).map((k) => [k, new Spring(BODY[k as keyof Body], 6)])) as Record<keyof Body, Spring>;
   /** Current look, for tests and tuning. */
   readonly now = { key: '', variant: 0 };
@@ -173,12 +175,17 @@ export class Face {
     for (let i = 0; i < EXPR.length; i++) { this.U[i]!.step(u[i]!, dt, u[i]! > this.U[i]!.x ? 13 : 5); this.L[i]!.step(l[i]!, dt, l[i]! > this.L[i]!.x ? 9.5 : 4.2); }
     for (const k in this.bs) { const key = k as keyof Body; this.body[key] = this.bs[key].step(b[key], dt, key === 'breath' ? 5 : 7); }
     this.shake = lerp(this.shake, laugh, 1 - Math.exp(-dt * 7));
+    if (this.shake < 0.02) { this.haT = 0; this.ha = 0; } else {
+      this.haT += dt; const burst = 1.15, gap = 0.42; if (this.haT > burst + gap) { this.haT = 0; this.haRate = 4.3 + this.r() * 0.9; }
+      const s = Math.sin(this.haT * this.haRate * 2 * Math.PI - 0.5), pulse = this.haT < burst ? smooth(s * 0.62 + 0.38) * (1 - 0.5 * (this.haT / burst)) : 0; // each one a little weaker as the breath runs out
+      this.ha += (pulse * this.shake - this.ha) * (1 - Math.exp(-dt * 34));
+    }
     // blinks: uneven intervals, sometimes double, rarer when tense, always with a big gaze shift
     if (this.blinkT < 0 && this.time > this.blinkAt) { this.blinkT = 0; this.blinkLen = 0.13 + this.r() * 0.06; }
     let bl = 0;
     if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.38 ? smooth(this.blinkT / 0.38) : smooth((1.35 - this.blinkT) / 0.97); if (this.blinkT > 1.35) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
     // lids ride low by nature, follow the gaze down, and narrow when he is amused
-    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.16 * merry) * (1 - 0.95 * clamp(wide * 1.2)));
+    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - 0.95 * clamp(wide * 1.2)));
     this.lid[0]!.step(shut, dt, 16); this.lid[1]!.step(shut, dt, 15);
     this.lids[0] = clamp(Math.max(bl, this.lid[0]!.x)); this.lids[1] = clamp(Math.max(bl * 0.98, this.lid[1]!.x));
   }
@@ -188,13 +195,15 @@ export class Face {
   apply(meshes: THREE.Mesh[], x: ExprUniforms): void {
     const s = EXPR.indexOf('shut');
     for (let i = 0; i < EXPR.length; i++) { x.wU.value[i] = clamp(this.U[i]!.x, 0, 1.1); x.wL.value[i] = clamp(this.L[i]!.x, 0, 1.1); }
+    // the jaw drops on every ha and comes part of the way back between them
+    const li = EXPR.indexOf('laugh'), gi = EXPR.indexOf('grin'), open = x.wL.value[li]!, sh = clamp(this.shake * 1.3) * (1 - clamp(this.ha * 1.25)) * 0.42; x.wL.value[li] = open * (1 - sh); x.wL.value[gi] = Math.min(1.1, x.wL.value[gi]! + open * sh * 0.6);
     x.wB.value.set(this.lids[0], this.lids[1]);
     for (const m of meshes) {
       const d = m.morphTargetDictionary, w = m.morphTargetInfluences; if (!d || !w) continue;
       const set = (n: string, v: number) => { const i = d[n]; if (i !== undefined) w[i] = v; };
       // shapes that open or narrow the eye give way as the lids close, so shut lids always meet
-      const open = 1 - Math.max(this.lids[0], this.lids[1]);
-      for (let i = 0; i < EXPR.length; i++) { const e = EXPR[i]!; if (i !== s) { const opens = e === 'breath' || e === 'pout' || e === 'brow' || e === 'down'; set(`${e}_U`, x.wU.value[i]! * (opens ? 0.25 + 0.75 * open : 0.45 + 0.55 * open)); set(`${e}_L`, x.wL.value[i]!); } }
+      const eyes = 1 - Math.max(this.lids[0], this.lids[1]);
+      for (let i = 0; i < EXPR.length; i++) { const e = EXPR[i]!; if (i !== s) { const opens = e === 'breath' || e === 'pout' || e === 'brow' || e === 'down'; set(`${e}_U`, x.wU.value[i]! * (opens ? 0.25 + 0.75 * eyes : 0.45 + 0.55 * eyes)); set(`${e}_L`, x.wL.value[i]!); } }
       set('shut_U', x.wU.value[s]!); set('shut_L', x.wL.value[s]!); set('blink_l', this.lids[0]); set('blink_r', this.lids[1]);
     }
   }

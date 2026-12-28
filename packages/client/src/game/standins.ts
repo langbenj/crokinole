@@ -41,6 +41,6 @@ export function personStandIn(): PersonView {
   const b = add(body, new THREE.CapsuleGeometry(0.15, 0.3, 8, 24), shirt, 0, 0.3); b.scale.set(1.3, 1, 0.75); const head = add(body, new THREE.SphereGeometry(0.095, 32, 24), skin, 0, 0.8); head.scale.y = 1.25; add(body, new THREE.CylinderGeometry(0.05, 0.06, 0.1, 20), skin, 0, 0.64);
   for (const s of [1, -1]) { const a = add(body, new THREE.CapsuleGeometry(0.04, 0.3, 6, 16), shirt, s * 0.22, 0.32, -0.16); a.rotation.x = 1.1; }
   let lean = { side: 0, forward: 0 };
-  return { root, setPose: (p) => { lean = p; }, setAim() {}, flick() {}, setMood() {}, react() {}, reactToShot() {}, anticipate() {}, lookAt() {}, update() { body.rotation.set(-lean.forward * 0.25, 0, -lean.side * 0.35); }, dispose: () => free(root) };
+  return { root, setPose: (p) => { lean = p; }, setAim() {}, setCarry() {}, flick() {}, setMood() {}, react() {}, reactToShot() {}, anticipate() {}, lookAt() {}, update() { body.rotation.set(-lean.forward * 0.25, 0, -lean.side * 0.35); }, dispose: () => free(root) };
 }
-export const handStandIn = (): HandView => ({ root: new THREE.Group(), setAim() {}, flick() {}, setIdle() {}, update() {}, dispose() {} });
+export const handStandIn = (): HandView => ({ root: new THREE.Group(), setAim() {}, setCarry() {}, flick() {}, setIdle() {}, update() {}, dispose() {} });

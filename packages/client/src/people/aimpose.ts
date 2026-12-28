@@ -11,6 +11,24 @@ export interface FlickPose { wrist: THREE.Vector3; q: THREE.Quaternion; shape: H
 export function discAt(place: number, out = new THREE.Vector3()): THREE.Vector3 { return out.set(Math.sin(place) * BOARD.outerLineR, DISC.h / 2, Math.cos(place) * BOARD.outerLineR); }
 export function shotDir(place: number, aim: number, out = new THREE.Vector3()): THREE.Vector3 { return out.set(Math.sin(aim - place), 0, -Math.cos(aim - place)); }
 
+/** Holding a disc by its edge, as one picks up a checker: thumb on the near side, index and middle finger on the far side. D is the middle of the disc, anywhere in reach. */
+const PINCH: HandShape = { index: [30, 40, 26, 0], middle: [34, 43, 28, 0], ring: [50, 52, 30, 2], pinky: [56, 54, 32, 5], thumb: SHAPES.loaded.thumb };
+export function carryPose(arm: Arm, D: THREE.Vector3, shoulder: THREE.Vector3): FlickPose {
+  const m = arm.side === 'r' ? 1 : -1, a = Math.atan2((D.x - shoulder.x) * m, -(D.z - shoulder.z)) - 0.3, pitch = 0.5, roll = 0.3;
+  const flat = new THREE.Vector3(Math.sin(a) * m, 0, -Math.cos(a)), right = new THREE.Vector3().crossVectors(flat, UP).multiplyScalar(m);
+  const fwd = flat.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(UP, -Math.sin(pitch)), up = new THREE.Vector3().crossVectors(right, fwd).multiplyScalar(m), back = up.multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)).normalize();
+  const q = arm.orient(fwd, back), across = flat.clone().multiplyScalar(0.86).addScaledVector(right, 0.5).normalize(), id = new THREE.Quaternion();
+  const local = across.clone().applyQuaternion(q.clone().invert()), tip = arm.reach(PINCH, 'index', id), shape: HandShape = { ...PINCH, thumb: arm.thumbTo(tip.clone().addScaledVector(local, -(2 * DISC.r + 0.0155)), PINCH.thumb) };
+  const at = (h: THREE.Quaternion) => D.clone().sub(arm.reach(shape, 'index', h).add(arm.reach(shape, 'thumb', h)).multiplyScalar(0.5)).addScaledVector(UP, 0.0015);
+  return { wrist: at(q), q, shape, fwd, back, load: 0, over: 0, at };
+}
+/** From one hold to another: c = 0 the flick, 1 the grip. In between the hand opens and lifts clear of the disc. */
+export function between(arm: Arm, flick: FlickPose, grip: FlickPose, c: number): FlickPose {
+  if (c <= 0.001) return flick; if (c >= 0.999) return grip;
+  const q = flick.q.clone().slerp(grip.q, c), arch = Math.sin(Math.PI * c), shape = mix(mix(flick.shape, grip.shape, c), SHAPES.released, arch * 0.55), at = (h: THREE.Quaternion) => flick.at(h).lerp(grip.at(h), c).addScaledVector(UP, 0.03 * arch);
+  return { wrist: at(q), q, shape, fwd: flick.fwd.clone().lerp(grip.fwd, c).normalize(), back: flick.back.clone().lerp(grip.back, c).normalize(), load: flick.load * (1 - c), over: flick.over * (1 - c), at };
+}
+
 /**
  * Loaded, striking or following through. `t` is seconds since the flick began, or negative before it.
  * Index finger and thumb close a ring with the nail just behind the disc. The hand comes in along the forearm, tilted thumb
@@ -23,7 +41,7 @@ export function flickPose(arm: Arm, a: AimPreview, t: number, shoulder: THREE.Ve
   const arm0 = Math.atan2((D.x - shoulder.x) * m, -(D.z - shoulder.z)), line = Math.atan2(dir.x * m, -dir.z);
   // shots to his left are taken thumb side up, shots to his right with the wrist rolled over, thumb side down: either way the knuckles lie on the far side of the disc from the line
   const over = smooth((line - 0.02) / 0.42), roll = 0.82 - 1.40 * over, h = line - 0.36 * roll; let dev = h - arm0; dev = Math.atan2(Math.sin(dev), Math.cos(dev));
-  const hy = arm0 + clamp(dev, -0.55, lerp(0.72, 0.34, over)), pitch = 0.10 - 0.03 * drag;
+  const hy = arm0 + clamp(dev, -0.55, lerp(0.72, 0.34, over)), pitch = 0.10 + 0.2 * drag * (1 - (t < 0 ? 0 : clamp(t / FLICK.strike)));
   const flat = new THREE.Vector3(Math.sin(hy) * m, 0, -Math.cos(hy)), right = new THREE.Vector3().crossVectors(flat, UP).multiplyScalar(m);
   const fwd = flat.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(UP, -Math.sin(pitch));
   const up = new THREE.Vector3().crossVectors(right, fwd).multiplyScalar(m), back = up.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)); // thumb side up
@@ -33,7 +51,7 @@ export function flickPose(arm: Arm, a: AimPreview, t: number, shoulder: THREE.Ve
   const out = mix(wound, SHAPES.released, k); out.thumb = mix(wound, SHAPES.released, t < 0 ? 0 : clamp(t / (FLICK.strike * 0.5))).thumb; // the thumb lets go first
   const shape = settle > 0 ? mix(out, SHAPES.relaxed, settle * 0.8) : out;
   // nail behind the disc with room for the thumb tip between them; pulling back opens the gap
-  const C = D.clone().addScaledVector(dir, -(DISC.r + 0.019 + 0.012 * drag)).setY(0.0115 + 0.009 * over);
+  const C = D.clone().addScaledVector(dir, -(DISC.r + 0.019 + 0.058 * drag * (1 - Math.pow(t < 0 ? 0 : clamp(t / (FLICK.strike * 0.75)), 1.5)))).setY(0.0115 + 0.009 * over);
   const at = (h: THREE.Quaternion) => {
     const wrist = C.clone().sub(arm.reach(wound, 'index', h)); wrist.y += arm.clearance(wound, h, wrist, ['index', 'thumb']);
     if (k > 0) { wrist.addScaledVector(dir, 0.016 * k * (1 - settle)).addScaledVector(UP, 0.004 * k + 0.03 * settle); wrist.y += arm.clearance(shape, h, wrist); }

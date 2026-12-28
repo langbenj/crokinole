@@ -15,8 +15,10 @@ export class FaceLight {
   readonly key = { dir: new THREE.Vector3(0.15, 0.9, -0.55).normalize(), color: new THREE.Color(1, 0.86, 0.68), intensity: 0.9 };
   readonly rim = { dir: new THREE.Vector3(-0.75, 0.45, 0.6).normalize(), color: new THREE.Color(0.55, 0.7, 1), intensity: 0.5 };
   readonly catch = { dir: new THREE.Vector3(-0.28, 0.42, -1).normalize(), color: new THREE.Color(1, 0.93, 0.82), intensity: 1.1 };
+  /** Lamp light thrown back up by the pale board: without it every fold of a smile is a black line. */
+  readonly bounce = { dir: new THREE.Vector3(0, -0.5, -0.86).normalize(), color: new THREE.Color(1, 0.8, 0.58), intensity: 0.5 };
   readonly uniforms = {
-    fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
+    fBncDir: { value: new THREE.Vector3() }, fBncCol: { value: new THREE.Color() }, fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
     fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 },
   };
   /** Sets the lamp colours for a room: key like its main light, rim like what glows behind him. `far` = he sits in the far chair (seat 1). */
@@ -25,24 +27,26 @@ export class FaceLight {
       bar: [0xffd2a6, 0.55, [0.1, 0.8, 0.75], 0x8fa8ff, 0.5, [-0.7, 0.35, -0.65]], kitchen: [0xfff0dc, 0.75, [-0.5, 0.6, 0.8], 0xdde8ff, 0.4, [0.7, 0.4, -0.6]],
       cottage: [0xffdcb4, 0.42, [0.4, 0.6, 0.8], 0xffc890, 0.5, [-0.7, 0.35, -0.65]], hall: [0xf4f6ff, 0.32, [0, 0.8, 0.8], 0xe6f0ff, 0.3, [-0.7, 0.4, -0.6]], cafe: [0xffe8d0, 0.4, [-0.3, 0.7, 0.8], 0xffd2a0, 0.45, [0.7, 0.35, -0.65]],
     }, p = P[env] ?? P['bar']!, s = far ? 1 : -1;
-    this.key.color.set(p[0]); this.key.intensity = p[1]; this.key.dir.set(p[2][0] * s, p[2][1], p[2][2] * s).normalize(); this.rim.color.set(p[3]); this.rim.intensity = p[4]; this.rim.dir.set(p[5][0] * s, p[5][1], p[5][2] * s).normalize(); this.catch.dir.set(0.2 * s, 0.42, s).normalize();
+    this.key.color.set(p[0]); this.key.intensity = p[1]; this.key.dir.set(p[2][0] * s, p[2][1], p[2][2] * s).normalize(); this.rim.color.set(p[3]); this.rim.intensity = p[4]; this.rim.dir.set(p[5][0] * s, p[5][1], p[5][2] * s).normalize(); this.catch.dir.set(0.2 * s, 0.42, s).normalize(); this.bounce.dir.set(0, -0.5, 0.86 * s).normalize(); this.bounce.color.copy(this.key.color).lerp(new THREE.Color(1, 0.96, 0.9), 0.35); this.bounce.intensity = p[1] * 0.8;
   }
   /** Turns world directions into the view space the shaders work in. Called right before each draw. */
   sync(camera: THREE.Camera, exposure: number): void {
     this.uniforms.fExpo.value = exposure;
     const u = this.uniforms, m = camera.matrixWorldInverse;
-    for (const [d, c, l] of [[u.fKeyDir, u.fKeyCol, this.key], [u.fRimDir, u.fRimCol, this.rim], [u.fCatDir, u.fCatCol, this.catch]] as const) {
+    for (const [d, c, l] of [[u.fKeyDir, u.fKeyCol, this.key], [u.fRimDir, u.fRimCol, this.rim], [u.fCatDir, u.fCatCol, this.catch], [u.fBncDir, u.fBncCol, this.bounce]] as const) {
       d.value.copy(l.dir).transformDirection(m); c.value.copy(l.color).multiplyScalar(l.intensity / Math.max(exposure, 0.05));
     }
   }
 }
 
 const LIGHTS = /* glsl */ `
-uniform vec3 fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol; uniform float fExpo; float gRoom = 0.0;
+uniform vec3 fBncDir, fBncCol, fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol; uniform float fExpo; float gRoom = 0.0;
 // light already falling here, as the screen will show it: the person's own light only fills what the room leaves dark
 #define PERSON_FILL ( 1.0 / ( 1.0 + gRoom * gRoom * 0.32 ) )
 // a gentle shoulder, so a very bright room cannot burn him out
 #define PERSON_CAP { float cap = 1.0 / ( 1.0 + max( 0.0, gRoom - 2.4 ) * 0.36 ); reflectedLight.directDiffuse *= cap; reflectedLight.indirectDiffuse *= cap; reflectedLight.directSpecular *= cap; }
+// soft and wide, no highlight: it comes from the whole board
+#define PERSON_BOUNCE { float b = dot( geometryNormal, fBncDir ) * 0.5 + 0.5; reflectedLight.indirectDiffuse += material.diffuseContribution * RECIPROCAL_PI * fBncCol * PERSON_FILL * b * b * 2.4; }
 #define PERSON_LIGHT(d, c) { IncidentLight pl; pl.direction = d; pl.color = ( c ) * PERSON_FILL; pl.visible = true; RE_Direct( pl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
 `;
 const ROOM = /* glsl */ `{ vec3 e = reflectedLight.directDiffuse / max( material.diffuseContribution, vec3( 0.02 ) ) * PI;
@@ -130,14 +134,15 @@ vec3 expression() {
 }`,
     color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); }`,
     normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r;',
+    person: 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) PERSON_BOUNCE',
   });
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
   patch(hands, light, { skin: true, uniforms: { uBleed: { value: 0.8 } }, normal: 'gSoft = nonPerturbedNormal;' });
   const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x2a0a09, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
   const gum = named('gum', new THREE.MeshPhysicalMaterial({ color: 0x8f4640, roughness: 0.42, envMapIntensity: 0.35 })); patch(gum, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.25 )' });
-  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xd9cdb8, roughness: 0.32, ior: 1.55, envMapIntensity: 0.45 }));
-  patch(teeth, light, { vertexHead: 'attribute float _shade;\nvarying float vShade;\n', vertexUv: 'vShade = _shade;', head: 'varying float vShade;', color: 'diffuseColor.rgb *= vShade * vShade;', person: 'PERSON_LIGHT( fCatDir, fCatCol * 0.3 * vShade )' });
+  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xf1ebe0, roughness: 0.3, ior: 1.55, envMapIntensity: 0.45 }));
+  patch(teeth, light, { vertexHead: 'attribute float _shade;\nvarying float vShade;\n', vertexUv: 'vShade = _shade;', head: 'varying float vShade;', color: 'diffuseColor.rgb *= vShade;', person: 'PERSON_LIGHT( fCatDir, fCatCol * 0.4 * vShade ) PERSON_BOUNCE' });
   const tongue = named('tongue', new THREE.MeshPhysicalMaterial({ color: 0x7a3230, roughness: 0.5, envMapIntensity: 0.3 })); patch(tongue, light, { person: '' });
   const ball = named('eye', new THREE.MeshPhysicalMaterial({ map: eye, roughness: 0.55, specularIntensity: 0.2 })); patch(ball, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.7 ) PERSON_LIGHT( fCatDir, fCatCol * 0.12 )' });
   // clear coat of the eye: only its reflections are added on top of what lies behind

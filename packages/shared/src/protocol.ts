@@ -10,7 +10,8 @@ export type Reaction = (typeof REACTIONS)[number];
 
 export interface PlayerInfo { name: string; connected: boolean }
 /** What a player is doing before release, relayed live to the opponent. drag 0..1 is pull-back. */
-export interface AimPreview { place: number; aim: number; drag: number }
+/** hold: the disc is still in the hand, not yet down on the line. */
+export interface AimPreview { place: number; aim: number; drag: number; hold?: boolean }
 
 export type ClientMsg =
   | { t: 'hello'; v: number; name: string; skin: SkinId; env: EnvironmentId; token?: string } // token resumes a held seat

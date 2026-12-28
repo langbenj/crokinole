@@ -45,7 +45,7 @@ export class Table {
         const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling);
       }
       if (this.closed) return; this.verdict(m.seat, m.ruling);
-    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.why === 'scratch' ? (m.seat === this.me ? 'Both cheeks left the chair. You lose the disc and the turn.' : `${this.names[m.seat]} fell off the chair. Scratch.`) : m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); }
+    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.why === 'scratch' ? (m.seat === this.me ? 'Both cheeks left the chair. You lose the disc and the turn.' : `${this.names[m.seat]} fell off the chair. Scratch.`) : m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); if (m.t === 'timeout' && m.why === 'scratch' && m.seat !== this.me) { await this.scene.tumble(); if (this.closed) return; } }
     this.settle(m);
   }
   /** The server's word is final. */

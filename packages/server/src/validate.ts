@@ -35,7 +35,7 @@ export function cleanPose(v: unknown): Pose | null {
 
 export function cleanAim(v: unknown): AimPreview | undefined {
   if (!isObj(v) || !num(v.place) || !num(v.aim) || !num(v.drag)) return undefined;
-  return { place: clampPlace(v.place) + 0, aim: clamp(v.aim, -MAX_AIM, MAX_AIM), drag: clamp(v.drag, 0, 1) };
+  return { place: clampPlace(v.place) + 0, aim: clamp(v.aim, -MAX_AIM, MAX_AIM), drag: clamp(v.drag, 0, 1), ...(v.hold === true ? { hold: true } : {}) };
 }
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
