@@ -1,4 +1,4 @@
-import { RULES, applyShot, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, type AimPreview, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
+import { RULES, applyShot, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, speedToPower, type AimPreview, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
 import type { Session } from './net.ts';
 
 export type Level = 'easy' | 'medium' | 'hard';
@@ -40,7 +40,7 @@ export class Practice implements Session {
   private async think(): Promise<Shot> {
     let s: Shot | null = null;
     if (this.worker) { const n = ++this.n; s = await Promise.race([new Promise<Shot | null>((ok) => { this.ask.set(n, ok); this.worker!.postMessage({ n, state: this.state, seat: BOT, level: this.level }); }), wait(6000).then(() => null)]); this.ask.delete(n); }
-    if (!s) { try { s = chooseShot(this.state, BOT, this.worker ? 'easy' : this.level, Math.random); } catch (e) { console.error('[practice] bot', e); s = { place: 0, aim: 0, power: 0.35 }; } }
+    if (!s) { try { s = chooseShot(this.state, BOT, this.worker ? 'easy' : this.level, Math.random); } catch (e) { console.error('[practice] bot', e); s = { place: 0, aim: 0, power: speedToPower(1.3) }; } }
     return { ...s, place: nearestFreePlace(this.state.board, BOT, s.place) };
   }
   /** What a person does: slide the disc into place, line it up a little past and back, wind up, hold, flick. */

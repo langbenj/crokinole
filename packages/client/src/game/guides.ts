@@ -13,6 +13,8 @@ export class Guides {
   root = new THREE.Group();
   private arc: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private pointer: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The same pointer where the player's hand is in front of it, fainter, so it is never lost. */
+  private through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private path: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Shared by the shaders: keeps the light the same strength whatever the room's exposure. */
@@ -58,6 +60,8 @@ export class Guides {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 }, p: { value: 0 }, gain: this.gain, col: { value: WARM } }));
+    const behind = this.pointer.material.clone(); behind.uniforms = { ...this.pointer.material.uniforms, a: { value: 0 } }; behind.depthFunc = THREE.GreaterDepth; behind.polygonOffset = false;
+    this.through = new THREE.Mesh(quad, behind); this.pointer.add(this.through); this.through.renderOrder = 20; this.through.frustumCulled = false;
     this.path = new THREE.Mesh(quad.clone(), mat(`
       uniform float a,len; 
       void main(){ float x=abs(vUv.x-.5)*2.; float dash=smoothstep(.42,.5,abs(fract(vUv.y*len/.014)-.5)*2.);
@@ -107,8 +111,8 @@ export class Guides {
     this.t += dt;
     const ease = (m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, to: number, w: number) => { const u = m.material.uniforms.a!; u.value += (to - u.value) * (1 - Math.exp(-dt * w)); if (Math.abs(to - u.value) < 0.004) u.value = to; m.visible = u.value > 0; };
     this.arc.material.uniforms.t!.value = this.t;
-    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22);
+    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5;
     const p = this.pathOn ? this.ptrTo : 0; ease(this.path, p, 22); ease(this.ghost, p && this.ghost.userData.on ? 1 : 0, 22);
   }
-  dispose() { for (const m of [this.arc, this.pointer, this.path, this.ghost]) { m.geometry.dispose(); m.material.dispose(); } }
+  dispose() { for (const m of [this.arc, this.pointer, this.through, this.path, this.ghost]) { m.geometry.dispose(); m.material.dispose(); } }
 }

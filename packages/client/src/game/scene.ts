@@ -57,7 +57,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const small = Math.min(screen.width || 9999, screen.height || 9999) < 600, coarse = matchMedia?.('(pointer: coarse)').matches ?? false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality === 'low', powerPreference: 'high-performance', stencil: false });
   /** What the player asked for; a graphics chip that cannot keep up starts on the light path anyway. */
-  const chip = /[?&]picture=high\b/.test(location.search) ? 'strong' : gpuClass(renderer); if (chip !== 'strong' && o.quality === 'high') o.quality = 'low';
+  const pinned = /[?&]picture=high\b/.test(location.search), chip = pinned ? 'strong' : gpuClass(renderer); // ?picture=high: for screenshots, never steps down
+  if (chip !== 'strong' && o.quality === 'high') o.quality = 'low';
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   if (o.quality === 'high' && !small) smoothShadows(16);
@@ -217,7 +218,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   /** Steady frame rate first, sharpness second. Never changes while a disc is held, so a flick is never interrupted by it. */
   function tune(ms: number) {
-    if (document.hidden || ms > 5000) return;
+    if (pinned || document.hidden || ms > 5000) return;
     // Far too slow is dealt with at once, not after a polite average: everything optional goes.
     if (ms > 250) { if (++stalls >= 3 && !controls.aiming) { stalls = 0; shed(); } return; } if (ms < 120) stalls = 0;
     avg += (ms - avg) * 0.05; tuned += ms;
@@ -251,9 +252,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       c.mesh.position.lerpVectors(c.from, c.to, u); c.mesh.position.y += Math.sin(u * Math.PI) * c.lift; c.mesh.quaternion.copy(c.q0).slerp(qa.setFromAxisAngle(UP, new THREE.Euler().setFromQuaternion(c.q0, 'YXZ').y), u);
       if (c.t >= c.delay + c.dur) { carries.splice(carries.indexOf(c), 1); c.done?.(); }
     }
-    const a = my ? { place: controls.shownPlace, aim: controls.aim, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
-    if (hk !== handKey) { handKey = hk; safely('hand', () => (a ? hand?.setAim(a) : hand?.setIdle())); }
-    safely('hand.update', () => hand?.update(dt));
+    // The hand rests beside the board until the disc is taken hold of: while choosing a place it would hide the disc and the pointer.
+    const hs = o.leftHanded ? -1 : 1, a = my && controls.aiming ? { place: controls.shownPlace * hs, aim: controls.aim * hs, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
+    if (hk !== handKey) { handKey = hk; safely('hand', () => hand?.setAim(a)); /* null lets a flick finish before the hand goes back */ }
+    safely('hand.update', () => {
+      if (!hand) return; const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
+      const h = hand as HandView & { setLean?(p: Pose): void }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.update(dt); });
     safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run ? oppShown : null); person.lookAt(run ? movingSpot() : shooter && !mine ? look.copy(shooter.mesh.position) : null); person.update(dt); });
     safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags }));
     if (view.kind === 'match') sendPose();
