@@ -9,7 +9,7 @@
 import { BOARD, DISC, clampPlace, nearestFreePlace, placePosition, type Disc, type Pose, type Seat, type Shot } from './core.ts';
 import { FEEL, PullAim, SwipeAim, type Vec2 } from './aim.ts';
 import type { Lean } from './lean.ts';
-import { Peer } from './peer.ts';
+import { BENT, Peer, WARN } from './peer.ts';
 import type { View } from './view.ts';
 
 export interface ControlHost {
@@ -25,7 +25,7 @@ export interface ControlHost {
 export type Stage = 'float' | 'set' | 'armed';
 /** press: down, but not yet known to be a click or a drag. A drag that starts off the disc leans. */
 type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'thumb' | 'press'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean };
-const HOLD_MS = 450;
+const HOLD_MS = 450, FREE = WARN - 0.03;
 /** A press that moves less than this is a click. Pixels. */
 const CLICK = { mouse: 5, touch: 11 } as const;
 /** Board metres per screen pixel at the disc, frozen when it is grabbed. */
@@ -79,7 +79,13 @@ export class Controls {
     const v = this.h.view, to = on && v.kind === 'match' && !this.peer.fallen ? 1 : 0; if (to === v.closeTo) return; v.closeTo = to;
     if (to) { this.releaseDrag('lean'); this.h.lean.hold(false); this.peer.begin(); if (this.mouse && !this.touch) this.peerAt(this.mouse); } else this.h.lean.recentre();
   }
-  private peerAt(p: { x: number; y: number }) { const c = this.h.canvas; this.peer.to((p.x / Math.max(1, c.clientWidth)) * 2 - 1, (p.y / Math.max(1, c.clientHeight)) * 2 - 1); }
+  private peerAt(p: { x: number; y: number }) {
+    const c = this.h.canvas, w = Math.max(1, c.clientWidth), h = Math.max(1, c.clientHeight), x = (p.x / w) * 2 - 1, y = (p.y / h) * 2 - 1;
+    // Wherever the line ends on this window, bringing a disc to its end never costs the balance: the free part reaches at least that far.
+    const v = this.h.view, end = Math.min(0.9, v.lineEnd({ side: 0, forward: BENT, rise: 0, yaw: 0 }, { x: 0, z: 0.15 }) + 0.05), a = Math.abs(x), u = end <= FREE ? a : a <= end ? (a / end) * FREE : FREE + ((a - end) / (1 - end)) * (1 - FREE);
+    this.peer.to(Math.sign(x) * u, y);
+    if (p.x > w - Math.max(150, w * 0.1) && p.y < Math.max(130, h * 0.2)) this.peer.settle(); // on the way to the buttons in the corner
+  }
   get aiming() { return this.pull.active || this.swipe.active; }
   get power() { return this.pull.active ? this.pull.power : null; }
   get pressing() { for (const d of this.drags.values()) if (d.kind === 'press') return true; return false; }
@@ -188,7 +194,7 @@ export class Controls {
       if (!d.touch) { if (this.close) this.peerAt(p); return; }
       d.kind = 'lean'; d.x = p.x; d.y = p.y; this.h.lean.hold(true); return;
     }
-    if (d.kind === 'place') { this.finger = p.x; const w = Math.max(1, this.h.canvas.clientWidth); this.peer.to(((p.x / w) * 2 - 1) * 0.55, 0); return; }
+    if (d.kind === 'place') { this.finger = p.x; const w = Math.max(1, this.h.canvas.clientWidth); this.peer.to(((p.x / w) * 2 - 1) * 0.5, 0); return; }
     if (d.kind === 'lean') {
       const c = this.h.canvas, s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1)), dx = (p.x - d.x) / (c.clientWidth * LEAN_SPAN) * s, dy = (p.y - d.y) / (c.clientHeight * LEAN_SPAN) * s; d.x = p.x; d.y = p.y;
       if (this.close) { this.peer.to(this.peer.x - dx, this.peer.y - dy); return; }
@@ -258,7 +264,7 @@ export class Controls {
     const r = 1.3 * dt, L = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0), U = (this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0);
     if (!this.aiming && (L || U)) { if (this.close) this.peer.to(this.peer.x + L * r * 0.8, this.peer.y + U * r * 0.8); else this.leanBy(L * r, -U * r, false); }
     const s = (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0);
-    if (s && this.h.ready() && !this.aiming && !this.placing && this.stage === 'float') { this.keyed = true; this.step(s * 0.55 * dt); this.peer.to(this.place * 0.7, 0); }
+    if (s && this.h.ready() && !this.aiming && !this.placing && this.stage === 'float') { this.keyed = true; this.step(s * 0.55 * dt); this.peer.to(this.place * 0.6, 0); }
     // The camera leans while the disc floats, so where the pointer points is worked out afresh for every picture.
     else if (this.stage === 'float' && !this.keyed && this.h.ready()) { if (this.placing) this.floatTo(this.finger); else if (this.mouse && !this.touch && !this.drags.size) this.floatTo(this.mouse.x); }
     this.shown += (this.place - this.shown) * (1 - Math.exp(-dt * 38)); if (Math.abs(this.place - this.shown) < 1e-5) this.shown = this.place;
