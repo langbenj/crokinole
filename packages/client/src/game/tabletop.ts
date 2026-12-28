@@ -179,10 +179,11 @@ export class Tabletop implements TabletopApi {
     else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); this.powder.dish.position.set(this.lefty ? -0.44 : 0.44, y, 0.16); }
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
-    const k2 = tall ? 1 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
+    this.homeTall = tall; this.petSeat.copy(this.at.get('pet')!.o.position); const k2 = tall ? 1 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
     tile('howto', tall ? -0.066 : -0.313, tall ? 0.527 : 0.492); tile('settings', tall ? 0.066 : 0.313, tall ? 0.527 : 0.492); this.moved();
   }
 
+  private homeTall = false; private petSeat = new THREE.Vector3();
   private a = new THREE.Vector3(); private b = new THREE.Vector3();
   update(dt: number, view: View, w: number, h: number, lefty: boolean) {
     if (lefty !== this.lefty) this.lefty = lefty; this.layout(w, h); this.root.rotation.y = this.seat === 0 ? 0 : Math.PI;
@@ -190,10 +191,11 @@ export class Tabletop implements TabletopApi {
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
     this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
     for (const id of ['menu', 'pet'] as const) { const mb = this.at.get(id)!.o; mb.visible = !home; mb.scale.setScalar(Math.max(0.001, 1 - this.trayU)); }
+    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.166 : 0.46, this.petSeat.y, t ? 0.524 : 0.488); else mb.position.copy(this.petSeat); mb.visible = !atHome || this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, atHome ? (this.trayU * 2 - 1) * (t ? 0.72 : 1) : 1 - 2 * this.trayU)); } // the paw is on the start screen too, beside the small tiles
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); this.turnMat.emissiveIntensity = this.glow;
     // the buttons over their things
     for (const [id, p] of this.at) {
-      const e = this.spots[id]; if (!e) continue; const start = HOMELY.has(id), on = this.off.has(id) ? false : start ? home && this.rackOn && this.rackU < 0.6 && view.pet < 0.3 : view.kind === 'match' && this.trayU < 0.05 && view.pet < 0.3; if (e.hidden === on) e.hidden = !on; if (!on) continue;
+      const e = this.spots[id]; if (!e) continue; const start = HOMELY.has(id), on = this.off.has(id) ? false : start ? home && this.rackOn && this.rackU < 0.6 && view.pet < 0.3 : (view.kind === 'match' ? this.trayU < 0.05 : id === 'pet' && home && this.trayU > 0.95 && this.rackOn && this.rackU < 0.6) && view.pet < 0.3; if (e.hidden === on) e.hidden = !on; if (!on) continue;
       const hot = e.matches(':hover, :focus-visible'), down = e.matches(':active'); p.press += ((down ? -0.5 : hot ? 1 : 0) - p.press) * (this.still ? 1 : 1 - Math.exp(-dt * 18)); const ring = this.rings.get(id)!; ring.emissiveIntensity = Math.max(0, p.press) * (start ? 0.3 : 0.35) + (id === 'quick' ? 0.07 : 0); p.o.position.y = p.y0 + p.press * (id === 'heap' ? 0 : 0.0045);
       p.o.updateWorldMatrix(true, false); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const steps = p.hx === p.hz ? 12 : 4;
       for (let i = 0; i < steps; i++) { const t = steps === 4 ? 0 : (i / steps) * Math.PI * 2; this.a.set(steps === 4 ? (i & 1 ? p.hx : -p.hx) : Math.cos(t) * p.r, 0.01, steps === 4 ? (i & 2 ? p.hz : -p.hz) : Math.sin(t) * p.r).applyMatrix4(p.o.matrixWorld); const q = view.project(this.a.x, this.a.y, this.a.z); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
