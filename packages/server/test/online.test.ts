@@ -204,6 +204,23 @@ describe('over real sockets', () => {
     await until(() => got[1]!.some((m) => m.t === 'peer' && !m.connected), 'peer notice');
   });
 
+  it('a burst of other messages does not cost a shot', async () => {
+    await start();
+    const got: ServerMsg[][] = [[], []];
+    const ws = [open(), open()] as const;
+    ws.forEach((w, i) => {
+      w.on('open', () => { say(w, { t: 'hello', v: 1, name: 'x', skin: 'maple', env: 'bar' }); say(w, { t: 'quick' }); });
+      w.on('message', (d) => got[i]!.push(JSON.parse(d.toString()) as ServerMsg));
+    });
+    await until(() => got.every((g) => g.some((m) => m.t === 'state')), 'game');
+    const room = got.map((g) => g.find((m) => m.t === 'room')!), state = got[0]!.find((m) => m.t === 'state')!;
+    const i = room.findIndex((m) => m.seat === state.state.turn);
+    for (let n = 0; n < 40; n++) say(ws[i]!, { t: 'react', r: 'laugh' });
+    say(ws[i]!, { t: 'shot', seq: state.seq, shot: { place: 0, aim: 0, power: 0.4 } });
+    await until(() => got[1 - i]!.some((m) => m.t === 'shot'), 'the shot');
+    expect(got[i]!.some((m) => m.t === 'error' && m.code === 'rate')).toBe(true);
+  });
+
   it('checks origin, path and connections per address', async () => {
     await start({}, { allowedOrigins: ['https://ok.example'], maxConnsPerIp: 2 });
     const origin = 'https://ok.example';

@@ -99,7 +99,8 @@ export class Lobby {
       case 'create':
       case 'join':
       case 'quick':
-        if (s.at) this.error(peer, 'bad_message', 'Leave the current room first');
+        // Someone waiting at a table of their own may still type in a friend's code.
+        if (s.at && !(msg.t === 'join' && s.at.room.waiting)) this.error(peer, 'bad_message', 'Leave the current room first');
         else if (msg.t === 'create') this.create(peer, s);
         else if (msg.t === 'join') this.join(peer, s, msg.code);
         else this.quick(peer, s);
@@ -191,11 +192,16 @@ export class Lobby {
       else this.error(peer, 'rate', 'Too many attempts, wait a moment');
       return;
     }
-    if (!this.sit(room, peer, s)) {
+    const own = s.at;
+    if (own?.room === room || !this.sit(room, peer, s)) {
       this.error(peer, 'room_full', 'That room already has two players');
       return;
     }
     this.unqueue(peer, s);
+    if (own) {
+      this.forgetToken(own.room, own.seat);
+      own.room.leave(own.seat);
+    }
     room.announce();
   }
 

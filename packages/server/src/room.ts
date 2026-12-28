@@ -59,6 +59,11 @@ export class Room {
 
   // ---- seats ----
 
+  /** One player at an open table, nothing begun. */
+  get waiting(): boolean {
+    return !this.closed && !this.abandoned && !this.state && this.slots.filter(Boolean).length === 1;
+  }
+
   /** Seats a player without telling anyone. Call announce() when everyone who arrives together is seated. */
   seat(peer: Peer, name: string): Seat | null {
     const seat = SEATS.find((s) => !this.slots[s]);
@@ -109,8 +114,8 @@ export class Room {
     this.sendPeerIfAway(seat);
     for (const s of SEATS) if (this.slots[s]?.wantsRematch) peer.send({ t: 'rematch_wanted', seat: s });
     if (wasAway) this.send(other(seat), { t: 'peer', connected: true });
-    // Same seq as before: the other player only learns the new deadline.
-    if (restarted) this.sendState(other(seat));
+    // Same seq as before: the other player only learns the deadline, which they stopped showing when the line went.
+    if (restarted || wasAway) this.sendState(other(seat));
     this.startIfReady();
   }
 
@@ -250,7 +255,7 @@ export class Room {
     const seat = this.state!.turn;
     this.setState(applyTimeout(this.state!));
     const now = this.deps.clock.now();
-    this.schedule(now);
+    this.schedule(why === 'scratch' ? now + this.deps.cfg.tumbleMs : now);
     this.broadcast({ t: 'timeout', seq: this.seq, seat, ...(why ? { why } : {}), state: this.state!, deadline: this.deadline, serverNow: now });
   }
 
