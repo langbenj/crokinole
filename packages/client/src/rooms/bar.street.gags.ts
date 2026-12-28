@@ -73,7 +73,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   };
   /** Height of his nose, and where the paws sit on the glass. */
   const dogFace = (): number => { dog.root.updateMatrixWorld(true); dog.bones['pawL']!.getWorldPosition(V); paws.a = V.x; paws.y = V.y; dog.bones['pawR']!.getWorldPosition(V); paws.b = V.x; dog.bones['head']!.getWorldPosition(V); return V.y; };
-  const DX = 1.72, DZ = -4.57, walkies: Gag = {
+  const DX = 1.86, DZ = -4.57, walkies: Gag = {
     id: 'dog-walk', duration: 19.5, side: 0, uses: ['street-ada'],
     play(t) {
       const vis = (on: boolean) => { ada.show(on); leash.visible = on; }; vis(true); lit(ada, AZ);
@@ -138,7 +138,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
 
   // ---------------------------------------------------------------- the man who pushes
   const push = cast.push; let person: Person | null = null, visit = 0; const m2 = new Marks();
-  const F = FLOOR, inside: AmbientCube = shared.light(2.7, -3.3, 1.15), S: Place = { x: 3.62, z: -3.52, yaw: -R }, IN: Place = { x: 2.74, z: -3.40, yaw: -R + 0.5 }, HD = DOOR.handle;
+  const F = FLOOR, inside: AmbientCube = shared.light(2.7, -3.3, 1.45), S: Place = { x: 3.62, z: -3.52, yaw: -R }, IN: Place = { x: 2.74, z: -3.40, yaw: -R + 0.5 }, HD = DOOR.handle;
   const toStage = () => { root.add(push.actor.root); push.cube(inside); push.actor.root.position.y = F; person ??= new Person(push.actor, S, 4); person.held = true; push.show(true); };
   const come = planWalk({ from: { x: 5.0, z: -3.45, yaw: -R }, to: S, speed: 1.2 }), away = planWalk({ from: S, to: { x: 5.0, z: -3.35 }, speed: 1.0 }), stepIn = planWalk({ from: S, via: [[3.1, -3.45]], to: IN, speed: 1.0 }), planBack = planWalk({ from: { x: 0, z: 0, yaw: 0 }, to: { x: 0, z: 1.9 }, speed: 1.4 });
   const flat = (me: Person, at: Place, y: number, z: number, s: 1 | -1, g = 0.06): ActorPose => { const h = me.own(at.x < DOOR.x ? DOOR.x - 0.045 : DOOR.x + 0.085, F + y, z, at); return s > 0 ? { leftHand: h, leftPoint: [-0.1, 1, 0.12], leftPalm: [0, 0, 1], leftGrip: g, leftElbow: [0.7, -1, -0.1] } : { rightHand: h, rightPoint: [0.1, 1, 0.12], rightPalm: [0, 0, 1], rightGrip: g, rightElbow: [-0.7, -1, -0.1] }; };
@@ -208,8 +208,8 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   const dry: Gag = {
     id: 'shake-indoors', duration: 13.5, side: -1, uses: ['street-bram', 'door', 'sleeper'], ready: () => wayIn(root, () => false),
     play(t) {
-      m3.start(t); const T = now(); if (m3.at(t, 0)) { root.add(bram.actor.root, U.root); bram.cube(inside); bram.actor.root.position.y = F; guest ??= new Person(bram.actor, IB, 8); guest.held = true; door.open(true); }
-      const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
+      m3.start(t); const T = now(); if (m3.at(t, 0)) { root.add(bram.actor.root, U.root); guest ??= new Person(bram.actor, IB, 8); guest.held = true; door.open(true); }
+      bram.cube(inside); bram.actor.root.position.y = F; const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
       if (u < 0) me.show(me.gait(bIn.at(Math.max(0, t - 0.7))), T);
       else if (u < o0) {
         shut = 0.90 - 0.30 * during(u, 2.6, 4.3, 0.2) + 0.1 * j; const s = me.stands(T), look = track(u, [[4.5, 0], [4.9, 1], [5.9, 1], [6.3, 0]]); // sees who has been sitting there

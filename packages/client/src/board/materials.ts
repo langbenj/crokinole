@@ -5,6 +5,7 @@
 import { Color, DataTexture, DoubleSide, MeshPhysicalMaterial, RepeatWrapping, Vector4, type IUniform, type Texture } from 'three';
 import { BOARD, DISC } from '@crok/shared';
 import { DISC_GROOVE, DITCH_Y, LINE_WIDTH, RAIL_IN } from './geometry';
+import { ROSE_COLOR, ROSE_PARS, ROSE_ROUGH, SPILL, SPILL_ADD, glassLight } from './glass';
 
 export type Uniforms = Record<string, IUniform>;
 export const MAX_DISCS = 16;
@@ -94,6 +95,7 @@ export function surfaceUniforms(): Uniforms {
     uPegCol: { value: new Color() }, uPegGlow: { value: [new Color(0, 0, 0), new Color(0, 0, 0)] }, uGlowOn: { value: 0 },
     uDiscs: { value: Array.from({ length: MAX_DISCS }, () => new Vector4()) }, uDiscN: { value: 0 },
     uDiscCol: { value: [new Color(), new Color()] },
+    uLead: tex(), ...glassLight,
   };
 }
 
@@ -118,7 +120,8 @@ float mirror(vec3 o, vec3 d, vec2 c, float r, float top, float blur, out float y
   float s = abs(m.x * d.z - m.y * d.x) / l, back = sqrt(max(r * r - s * s, 0.)), th = max(t - back, 0.); y = d.y / l * th;
   float b = blur * th + 2e-4;
   return smoothstep(r + b, r - b, s) * smoothstep(top + b, top - b, y);
-}`,
+}
+${SPILL}${ROSE_PARS}`,
     color: /* glsl */ `
 vec2 P = vP.xz; float R = length(P); vec2 Pd = P / max(R, 1e-5), Px = dFdx(P), Py = dFdy(P);
 float up = smoothstep(.5, .95, vN.y), flat0 = up * step(-.0004, vP.y);
@@ -144,16 +147,18 @@ if (uWear.z > 0.) {                                             // cracks and bu
 }
 #endif
 float lineKeep = 1. - uLine.w * smoothstep(.45, .85, dust) ;
-if (uShade > 0.) {                                             // a darker seam beside inlaid metal keeps it readable on a busy ground
+${ROSE_COLOR}
+if (uShade > 0. && came < .5) {                                             // a darker seam beside inlaid metal keeps it readable on a busy ground
   vec4 sd = vec4(cover(dr.x, fr, HW * 1.9), cover(dr.y, fr, HW * 1.9), cover(dr.z, fr, HW * 1.9), cover(dd, fd, HW * 1.9) * span) * flat0;
   base *= 1. - uShade * max(max(sd.x, sd.y), max(sd.z, sd.w));
 }
 base = mix(base, lineCol, line * lineKeep);
+roseGlow *= 1. - line * lineKeep;
 float powder = uWear.y * smoothstep(.42, .9, dust) * up;
 base = mix(base, uDustCol, powder * (1. - line * .5));
 diffuseColor.rgb = base;`,
-    rough: `roughnessFactor = mix(texture2D(uRough, vT).r, uLine.x, line * lineKeep) + powder * .25; roughnessFactor = clamp(roughnessFactor, .05, 1.);`,
-    metal: `metalnessFactor = uLine.y * line * lineKeep;`,
+    rough: `roughnessFactor = mix(texture2D(uRough, vT).r, uLine.x, line * lineKeep) + powder * .25; ${ROSE_ROUGH} roughnessFactor = clamp(roughnessFactor, .05, 1.);`,
+    metal: `metalnessFactor = max(uLine.y * line * lineKeep, came * .85);`,
     normal: /* glsl */ `
 vec2 dH = toScreen(grad(uHeight, vT), vT) * uBump * (1. - line * .8);
 float e = max(.00012, max(fr, fd) * .7);
@@ -161,11 +166,16 @@ if (uLineDepth > 0. && flat0 > .5) {
   vec2 g = Pd * (groove(dr.x, e) + groove(dr.y, e) + groove(dr.z, e)) + dg * groove(dd, e) * span;
   dH -= vec2(dot(g, Px), dot(g, Py)) * uLineDepth;
 }
-vec2 sH = toScreen(grad(uScratch, wuv), wuv) * uWear.x * 3.2e-5;
+vec2 sH = toScreen(grad(uScratch, wuv), wuv) * uWear.x * 3.2e-5, rH = vec2(dot(roseG, Px), dot(roseG, Py)) * (1. - line);
+dH = dH * (1. - max(pane, came)) + rH;
 normal = bent(-vViewPosition, normal, dH, faceDirection);`,
-    coatNormal: `clearcoatNormal = bent(-vViewPosition, nonPerturbedNormal, dH * .45 - sH, faceDirection);`,
-    coat: `material.clearcoatRoughness += (dust - .45) * .16 * smoothstep(0., .05, uWear.y) + powder * .3 + (.8 - hh) * .1; material.clearcoat *= 1. - powder * .5;`,
+    coatNormal: `clearcoatNormal = bent(-vViewPosition, nonPerturbedNormal, dH * mix(.45, 1., pane) - sH * (1. - .8 * pane), faceDirection);`,
+    coat: `material.clearcoatRoughness += (dust - .45) * .16 * smoothstep(0., .05, uWear.y) + powder * .3 + (.8 - hh) * .1; material.clearcoat *= 1. - powder * .5;
+if (max(pane, came) > 0.) {                                      // fire-polished glass, bare lead
+  float g = pane * (1. - line); material.clearcoat = mix(material.clearcoat * (1. - came), 1., g); material.clearcoatRoughness = mix(material.clearcoatRoughness, .055 + powder * .3, g); material.specularColorBlended *= 1. - .9 * g;
+}`,
     emissive: /* glsl */ `
+totalEmissiveRadiance += roseGlow;
 if (uLine.z > 0.) {
   vec4 a = abs(vec4(dr, dd)); a.w = length(vec2(a.w, max(max(${f(BOARD.line10R)} - R, R - ${f(BOARD.outerLineR)}), 0.)));
   vec4 halo = (exp(-a / .0016) * .22 + exp(-a / .007) * .055) * up;
@@ -187,6 +197,7 @@ for (int i = 0; i < uDiscN; i++) {
   if (vP.y > -.001 && abs(uDiscs[i].z) < .001) touch = max(touch, 1. - smoothstep(-.0012, .0010, d));
 }
 under = max(under, .15); ao *= under; reflectedLight.directDiffuse *= mix(1., under, .5);
+totalEmissiveRadiance *= mix(1., mix(1., ao, .8) * (1. - .8 * touch), pane);      // much of the glow is the room's own light sent back up, so what stands on the glass still shades it
 vec3 lit = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .4) / max(material.diffuseContribution, vec3(.02));
 ${OCCLUDE}
 #if defined(HQ) && defined(USE_CLEARCOAT)
@@ -279,12 +290,15 @@ export function discUniforms(): Uniforms {
     uBoard: { value: new Color() }, uGrain: tex(), uScratch: tex(), uLight: { value: new Color() }, uDark: { value: new Color() }, uMark: { value: new Color() }, uWorn: { value: new Color() },
     uD: { value: new Vector4() },               // wear, glow, owner, tone
     uSeed: { value: new Vector4() },            // cos, sin, offset, offset
+    uBand: { value: 0 },                        // half width of a ring of the inlay's colour let into the bead, metres; 0 = none
+    ...glassLight,
   };
 }
 
 export function discMaterial(u: Uniforms, high: boolean): MeshPhysicalMaterial {
   return build(u, {
-    pars: /* glsl */ `uniform sampler2D uGrain, uScratch; uniform vec3 uLight, uDark, uMark, uWorn; uniform vec4 uD, uSeed;
+    pars: /* glsl */ `uniform sampler2D uGrain, uScratch; uniform vec3 uLight, uDark, uMark, uWorn; uniform vec4 uD, uSeed; uniform float uBand;
+${SPILL}
 float grainAt(vec3 g, vec3 n) {
   float l = texture2D(uGrain, vec2(.25 + (g.x / .08 + uSeed.z) * .5, .5 + (abs(n.y) > .7 ? g.z : g.y + sign(g.z) * .02) / .08 + uSeed.w)).r;
   float e = texture2D(uGrain, vec2(.75 + (g.z / .08 + uSeed.w) * .5, .5 + g.y / .08 + uSeed.z)).r;
@@ -299,6 +313,7 @@ float edge = smoothstep(.55, .75, abs(vN.y)) * smoothstep(.98, .85, abs(vN.y));
 float sc = texture2D(uScratch, vP.xz / .09 + uSeed.zw).r;
 base = mix(base, uWorn, uD.x * clamp(edge * (gr * 1.5 - .15) + sc * .8 * face, 0., 1.));
 float bead = smoothstep(.0006 + px, 0., abs(R - ${f(DISC_GROOVE)})) * face; base *= 1. - .16 * bead;
+if (uBand > 0.) base = mix(base, uMark * (.8 + .3 * gr), clamp(.5 - (abs(R - ${f(DISC_GROOVE)}) - uBand) / px, 0., 1.) * face);
 // the inlay: seat 0 a solid plug, seat 1 a ring
 float md = uD.z < .5 ? R - .0023 : abs(R - .0031) - .00055, mk = clamp(.5 - md / px, 0., 1.) * face;
 base = mix(base, uMark * (.8 + .3 * gr), mk); base *= 1. - .25 * clamp(1. - abs(md) / max(px, .00012), 0., 1.) * face;
@@ -318,18 +333,19 @@ if (uD.y > 0.) {                                                // dyed acrylic 
   totalEmissiveRadiance += uLight * uD.y * (.38 + 1.7 * rim * rim * face + 1.25 * sidev * band * (.45 + .75 * nv)) + uMark * mk * .35;
   totalEmissiveRadiance += (uLight * .6 + .12) * uD.y * smoothstep(.0009, .0, abs(R - .0142)) * face;
 }`,
-    after: `float ao = mix(.45, 1., smoothstep(${f(-DISC.h / 2)}, ${f(-DISC.h / 2 + 0.006)}, vP.y)), touch = 0.; ${OCCLUDE} ${BOUNCE(1)}`,
+    after: `float ao = mix(.45, 1., smoothstep(${f(-DISC.h / 2)}, ${f(-DISC.h / 2 + 0.006)}, vP.y)), touch = 0.; ${OCCLUDE} ${BOUNCE(1)} ${SPILL_ADD(1)}`,
   }, 'crok-disc' + high, {}, true);
 }
 
 /* ---------------------------------------------------------------- pegs */
 
-export function pegUniforms(): Uniforms { return { uBoard: { value: new Color() }, uGlowA: { value: new Color(0, 0, 0) }, uGlowB: { value: new Color(0, 0, 0) }, uGlow: { value: 0 } }; }
+export function pegUniforms(): Uniforms { return { uBoard: { value: new Color() }, uGlowA: { value: new Color(0, 0, 0) }, uGlowB: { value: new Color(0, 0, 0) }, uGlow: { value: 0 }, ...glassLight }; }
 
 export function pegMaterial(u: Uniforms): MeshPhysicalMaterial {
   return build(u, {
-    pars: 'uniform vec3 uGlowA, uGlowB; uniform float uGlow;', color: '', rough: '', normal: '',
+    pars: `uniform vec3 uGlowA, uGlowB; uniform float uGlow; ${SPILL}`, color: '', rough: '', normal: '',
     emissive: `if (uGlow > 0.) totalEmissiveRadiance += mix(uGlowA, uGlowB, step(.5, vA)) * uGlow * (.45 + .75 * smoothstep(.002, .0136, vP.y)) + uGlow * .18 * smoothstep(.009, .0136, vP.y);`,
-    after: `float ao = mix(.55, 1., smoothstep(-.001, .007, vP.y)), touch = 0.; ${OCCLUDE} ${BOUNCE(1)}`,
+    after: `float ao = mix(.55, 1., smoothstep(-.001, .007, vP.y)), touch = 0.; ${OCCLUDE} ${BOUNCE(1)} ${SPILL_ADD(1)}
+if (uGlass.x > 0.) reflectedLight.indirectSpecular += material.specularColorBlended * .5 * glassSpill(vP, inverseTransformDirection(geometryNormal, viewMatrix));`,
   }, 'crok-peg', {}, true);
 }

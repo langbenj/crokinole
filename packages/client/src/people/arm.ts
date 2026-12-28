@@ -199,7 +199,7 @@ export class Arm {
       const n = names.get(mesh.skeleton.bones[b]!.name); if (!n?.endsWith(`_${this.side}`) || bw < 0.55) continue;
       p.fromBufferAttribute(P, i).applyMatrix4(toRoot).sub(this.rig.bind(n)); const a = seg.get(n) ?? []; a.push(p.clone()); seg.set(n, a);
     }
-    const pick = (n: string) => { const all = seg.get(this.n(n)) ?? [], set = new Set<THREE.Vector3>(); for (const d of dirs) { let m = -9, q: THREE.Vector3 | null = null; for (const x of all) { const t = x.dot(d); if (t > m) { m = t; q = x; } } if (q) set.add(q); } return Float32Array.from([...set].flatMap((x) => x.toArray())); };
+    const pick = (n: string) => { const all = seg.get(this.n(n)) ?? [], set = new Set<THREE.Vector3>(); for (const d of dirs) { let m = -9, q: THREE.Vector3 | null = null; for (const x of all) { const t = x.dot(d); if (t > m) { m = t; q = x; } } if (q) set.add(q); } if (n === 'hand') { const seen = new Set<string>(); for (const x of all) { const k = `${Math.round(x.x / 0.011)},${Math.round(x.y / 0.011)},${Math.round(x.z / 0.011)}`; if (!seen.has(k)) { seen.add(k); set.add(x); } } } /* the palm is broad: the sharp edge of the rail fits between its corners */ return Float32Array.from([...set].flatMap((x) => x.toArray())); };
     this.top = [...seg].map(([part, a]) => ({ part, p: Float32Array.from(a.flatMap((x) => x.toArray())) }));
     this.skin = [[pick('hand')], ...DIGITS.map((d) => [1, 2, 3].map((i) => pick(`${d}${i}`)))];
   }

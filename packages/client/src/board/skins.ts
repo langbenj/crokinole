@@ -6,6 +6,7 @@ export interface DiscLook {
   mark: number;                     // inlay at the centre
   worn: number; wear: number;       // what shows through on the edges, and how much
   rough: number; coat: number; metal?: number;
+  band?: number;                    // inlaid ring at the bead, half width in metres
   glow?: number; opacity?: number;  // lit acrylic
 }
 export interface Skin {
@@ -15,6 +16,8 @@ export interface Skin {
   wear: { scratch: number; dust: number; dustColor: number };
   /** depth of the clear layer over the inner texture, metres */
   inner?: { depth: number; amount: number };
+  /** a leaded rose out to the 10 line, lit from beneath: lamp strength, and how much of it reaches things standing near */
+  glass?: { lamp: number; spill: number };
   rail: { bump: number; coat: number; coatRough: number; tint: number; strip?: { color: number; color2: number; glow: number; v: number; half: number } };
   ditch: { tint: number; coat: number; dust: number; dustColor: number };
   peg: { kind: 'sleeve' | 'post'; body: number; bodyRough: number; bodyMetal: number; pin: number; pinRough: number; pinMetal: number; glow?: [number, number] };
@@ -100,6 +103,20 @@ export const SKINS: Record<SkinId, Skin> = {
     discs: [
       { light: 0x86a084, dark: 0x64805f, mark: 0xf0e8d8, worn: 0xc9b48e, wear: 0.25, rough: 0.55, coat: 0.15 },
       { light: 0xc7653f, dark: 0xa14b2b, mark: 0xf0e8d8, worn: 0xd9ab80, wear: 0.25, rough: 0.55, coat: 0.15 },
+    ],
+  },
+  glass: {
+    bounce: 0x15131c,
+    surface: { bump: 0.00006, coat: 0.5, coatRough: 0.2, rough: 1 },
+    lines: { colors: [0xe6bd66, 0xe6bd66, 0xe6bd66, 0xe6bd66], rough: 0.32, metal: 0.8, glow: 0, depth: 0.00004, wear: 0.02 },
+    wear: { scratch: 1, dust: 0.03, dustColor: 0xf0e6d8 },
+    glass: { lamp: 0.95, spill: 5.5 },
+    rail: { bump: 0.00008, coat: 0.5, coatRough: 0.24, tint: 0xffffff, strip: { color: 0xe6bd66, color2: 0xe6bd66, glow: 0, v: 0.0492, half: 0.0010 } },
+    ditch: { tint: 0xa09890, coat: 0.12, dust: 0.03, dustColor: 0xf0e6d8 },
+    peg: { kind: 'post', body: 0xe0ba6c, bodyRough: 0.22, bodyMetal: 1, pin: 0x3a3c40, pinRough: 0.5, pinMetal: 0.8 },
+    discs: [
+      { light: 0xf4ecd9, dark: 0xe0d2b4, mark: 0x1c4fc0, worn: 0xf8f2e2, wear: 0.1, rough: 0.36, coat: 0.5, band: 0.00045 },
+      { light: 0x232126, dark: 0x100f12, mark: 0xe2a236, worn: 0xa8884e, wear: 0.55, rough: 0.52, coat: 0.3, band: 0.0007 },
     ],
   },
 };
