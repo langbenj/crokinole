@@ -1,0 +1,132 @@
+/**
+ * Surfaces of the man and the hand: skin with light bleeding, layered photographic expressions, wet eyes, hair and cloth.
+ * The face light lives inside these shaders (uniforms, not scene lights), so it can never touch the board or the room.
+ */
+import * as THREE from 'three';
+import type { Quality } from '../contracts.ts';
+
+export const EXPR = ['concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow'] as const;
+export type Expr = (typeof EXPR)[number];
+const SHEET: Expr[] = [...EXPR]; // order of the tiles in expr_*.webp, four to a row
+
+/** Light that only the man receives. Directions are in world space, toward the light. */
+export class FaceLight {
+  readonly key = { dir: new THREE.Vector3(0.15, 0.9, -0.55).normalize(), color: new THREE.Color(1, 0.86, 0.68), intensity: 0.9 };
+  readonly rim = { dir: new THREE.Vector3(-0.75, 0.45, 0.6).normalize(), color: new THREE.Color(0.55, 0.7, 1), intensity: 0.5 };
+  readonly catch = { dir: new THREE.Vector3(-0.28, 0.42, -1).normalize(), color: new THREE.Color(1, 0.93, 0.82), intensity: 1.1 };
+  readonly uniforms = {
+    fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
+    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() },
+  };
+  /** Turns world directions into the view space the shaders work in. Called right before each draw. */
+  sync(camera: THREE.Camera): void {
+    const u = this.uniforms, m = camera.matrixWorldInverse;
+    for (const [d, c, l] of [[u.fKeyDir, u.fKeyCol, this.key], [u.fRimDir, u.fRimCol, this.rim], [u.fCatDir, u.fCatCol, this.catch]] as const) {
+      d.value.copy(l.dir).transformDirection(m); c.value.copy(l.color).multiplyScalar(l.intensity);
+    }
+  }
+}
+
+const LIGHTS = /* glsl */ `
+uniform vec3 fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol;
+#define PERSON_LIGHT(d, c) { IncidentLight pl; pl.direction = d; pl.color = c; pl.visible = true; RE_Direct( pl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+`;
+const BLEED = /* glsl */ `
+vec3 gSoft; float gThin = 0.0; uniform float uBleed;
+vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
+  vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.8 ) ), l ), dot( normalize( mix( n, gSoft, 0.45 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
+  vec3 w = vec3( 0.36, 0.12, 0.06 ) * uBleed;
+  vec3 wrap = clamp( ( d + w ) / ( ( 1.0 + w ) * ( 1.0 + w * 0.5 ) ), 0.0, 1.0 );
+  float back = clamp( 0.35 - dot( gSoft, l ), 0.0, 1.0 );
+  return ( wrap + vec3( 0.85, 0.19, 0.08 ) * gThin * back * uBleed ) * c;
+}`;
+
+const chunk = (THREE.ShaderChunk as Record<string, string>)['lights_physical_pars_fragment']!;
+/** three's direct light with the diffuse part swapped for the bleeding one. */
+const skinLights = (() => {
+  const i = chunk.indexOf('reflectedLight.directDiffuse += irradiance', chunk.indexOf('void RE_Direct_Physical('));
+  if (i < 0) throw new Error('people: this three version changed its direct light code');
+  return BLEED + chunk.slice(0, i) + chunk.slice(i).replace('reflectedLight.directDiffuse += irradiance', 'reflectedLight.directDiffuse += skinIrradiance( geometryNormal, directLight.direction, directLight.color )');
+})();
+
+type Shader = THREE.WebGLProgramParametersWithUniforms;
+interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; head?: string; color?: string; normal?: string; skin?: boolean; ao?: boolean; person?: string }
+function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
+  m.onBeforeCompile = (s: Shader) => {
+    Object.assign(s.uniforms, light.uniforms, p.uniforms);
+    if (p.vertexHead) s.vertexShader = p.vertexHead + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n${p.vertexUv ?? ''}`);
+    let f = s.fragmentShader;
+    f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : chunk) + LIGHTS + (p.head ?? ''));
+    if (p.color) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n${p.color}`);
+    if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
+    f = f.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}`);
+    if (p.ao) f = f.replace('#include <aomap_fragment>', (THREE.ShaderChunk as Record<string, string>)['aomap_fragment']!.replace('vAoMapUv ).r', 'vAoMapUv ).b'));
+    s.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => `person-${m.name}`;
+}
+
+export interface ExprUniforms { wU: { value: number[] }; wL: { value: number[] }; wB: { value: THREE.Vector2 } }
+export interface Look { byName: Record<string, THREE.Material>; expr: ExprUniforms; light: FaceLight; textures: THREE.Texture[] }
+
+export async function loadTexture(name: string, quality: Quality, srgb: boolean): Promise<THREE.Texture> {
+  const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/people/${name}_${quality}.webp`);
+  t.flipY = false; t.anisotropy = quality === 'high' ? 8 : 2; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export async function manMaterials(quality: Quality): Promise<Look> {
+  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true]];
+  const textures = await Promise.all(names.map(([n, s]) => loadTexture(n, quality, s)));
+  const [headC, headN, headO, expr, hairC, hairN, clothC, clothN, clothO, eye, handsC] = textures as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
+  expr.wrapS = expr.wrapT = THREE.ClampToEdgeWrapping;
+  const light = new FaceLight();
+  const e: ExprUniforms = { wU: { value: new Array(11).fill(0) }, wL: { value: new Array(11).fill(0) }, wB: { value: new THREE.Vector2() } };
+  const named = <T extends THREE.Material>(n: string, m: T): T => { m.name = n; return m; };
+
+  const skin = named('skin', new THREE.MeshPhysicalMaterial({ map: headC, normalMap: headN, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: headO, roughness: 1, metalness: 0, aoMap: headO, aoMapIntensity: 0.9, ior: 1.42 }));
+  patch(skin, light, {
+    skin: true, ao: true,
+    uniforms: { uBleed: { value: 1 }, tExpr: { value: expr }, ...e } as unknown as Record<string, THREE.IUniform>,
+    vertexHead: 'attribute vec2 uv1;\nvarying vec2 vFace;\n', vertexUv: 'vFace = uv1;',
+    head: /* glsl */ `
+varying vec2 vFace; uniform sampler2D tExpr; uniform float wU[11]; uniform float wL[11]; uniform vec2 wB;
+vec3 tile( int i ) {
+  vec2 p = ( vFace - vec2( 0.2294521, 0.2568493 ) ) / 0.5410959;
+  vec2 q = clamp( p, 0.008, 0.992 ); if ( p != q ) return vec3( 0.0 );
+  return ( texture2D( tExpr, ( q + vec2( float( i % 4 ), float( i / 4 ) ) ) / vec2( 4.0, 3.0 ) ).rgb - 0.50196 ) / 1.25;
+}
+vec3 expression() {
+  vec2 px = vFace * 1168.0; float up = 1.0 - smoothstep( 540.0, 630.0, px.y ); vec3 d = vec3( 0.0 );
+  vec2 lx = ( abs( px.x - vec2( 698.5, 465.6 ) ) ) / 62.0; float ly = abs( px.y - 494.0 ) / 46.0;
+  vec2 lid = vec2( 1.0 ) - smoothstep( vec2( 0.7 ), vec2( 1.35 ), sqrt( lx * lx + ly * ly ) );
+  for ( int i = 0; i < 11; i ++ ) {
+    float w = mix( wL[ i ], wU[ i ], up ); if ( i == 7 ) w = max( w, max( lid.x * wB.x, lid.y * wB.y ) * 0.8 );
+    if ( w > 0.004 ) d += tile( i ) * w;
+  }
+  return d;
+}`,
+    color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); }`,
+    normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r;',
+  });
+
+  const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, roughness: 0.52, ior: 1.42 }));
+  patch(hands, light, { skin: true, uniforms: { uBleed: { value: 0.8 } }, normal: 'gSoft = nonPerturbedNormal;' });
+  const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x3a0d0b, roughness: 0.35 })); patch(mouth, light, { person: '' });
+  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xd8cbb4, roughness: 0.22, ior: 1.6 })); patch(teeth, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.45 )' });
+  const tongue = named('tongue', new THREE.MeshPhysicalMaterial({ color: 0x8a3a38, roughness: 0.4 })); patch(tongue, light, { person: '' });
+  const ball = named('eye', new THREE.MeshPhysicalMaterial({ map: eye, roughness: 0.55, specularIntensity: 0.2 })); patch(ball, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.7 ) PERSON_LIGHT( fCatDir, fCatCol * 0.12 )' });
+  // clear coat of the eye: only its reflections are added on top of what lies behind
+  const film = (n: string, rough: number, person: string) => { const m = named(n, new THREE.MeshPhysicalMaterial({ color: 0, roughness: rough, ior: 1.38, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); patch(m, light, { person }); return m; };
+  const cornea = film('cornea', 0.06, 'PERSON_LIGHT( fCatDir, fCatCol * 0.5 )'), wet = film('wet', 0.12, 'PERSON_LIGHT( fCatDir, fCatCol * 0.6 ) PERSON_LIGHT( fKeyDir, fKeyCol * 0.5 )');
+  const lash = named('lash', new THREE.MeshStandardMaterial({ color: 0x4a2f1d, roughness: 0.7, side: THREE.DoubleSide })); patch(lash, light, {});
+  const shade = named('lidshade', new THREE.MeshBasicMaterial({ color: 0x1c0806, transparent: true, depthWrite: false }));
+  shade.onBeforeCompile = (s) => {
+    s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
+    s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vShade;');
+  };
+  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: 0.52, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
+  const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.42, 0.5), side: THREE.DoubleSide })); patch(cloth, light, {});
+  const byName: Record<string, THREE.Material> = { skin, hands, mouth, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, cloth, legs: cloth };
+  return { byName, expr: e, light, textures };
+}

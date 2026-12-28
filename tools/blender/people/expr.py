@@ -53,6 +53,9 @@ for i in range(1, 12):
         W = cv2.remap(st, xx + fld[..., 0] + fl[..., 0], yy + fld[..., 1] + fl[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); r = dis.calc(base, norm8(W), None); fl += np.clip(cv2.GaussianBlur(r, (0, 0), 7), -9, 9) * keep[..., None]
     W = cv2.remap(st, xx + fld[..., 0] + fl[..., 0], yy + fld[..., 1] + fl[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     delta = (W - im[0]) * (soft * (1 - holes))[..., None]
+    # nothing from inside an open mouth may land on the closed lips: fill the lip line from the skin around it
+    ml = (cv2.dilate(poly(P0, mouth_in), np.ones((15, 13))) > 0).astype(np.float32); k1 = 1 - ml; bl = lambda a: cv2.GaussianBlur(a, (0, 0), 7); fil = bl(delta * k1[..., None]) / (bl(k1)[..., None] + 1e-3)
+    ms = cv2.GaussianBlur(ml, (0, 0), 2)[..., None]; delta = delta * (1 - ms) + fil * ms
     np.save(D + f'delta_{i}.npy', delta.astype(np.float16))
     tot = fld + fl; s = np.stack([cv2.remap(tot[..., c], uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() for c in (0, 1)], 1)
     fade = np.clip(cv2.remap(cv2.GaussianBlur(hull, (0, 0), 20).astype(np.float32) / 255, uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() * 1.6 - .3, 0, 1)

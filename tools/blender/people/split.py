@@ -1,0 +1,37 @@
+"""Splits the body scan into the parts we keep (shirt, t-shirt, jeans, shoes; hair from the head source) and thins them out in Blender, keeping UVs."""
+import sys, os, bpy, numpy as np
+D = os.environ.get('CROK_PEOPLE_SRC', '/tmp/crok-people') + '/'
+from PIL import Image
+def tex(p, uv): im = np.asarray(Image.open(p).convert('RGB'), float) / 255; h, w = im.shape[:2]; return im[np.clip(((1 - uv[:, 1]) * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1)]
+def weld(v, f, uv):
+    k, i = np.unique(np.round(v, 5), axis=0, return_inverse=True); f = i.ravel()[f]; g = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); return k, f[g], uv[g]
+def comps(f, n):
+    p = np.arange(n)
+    def find(a):
+        while p[a] != a: p[a] = p[p[a]]; a = p[a]
+        return a
+    for t in f:
+        a, b, c = find(t[0]), find(t[1]), find(t[2]); p[b] = a; p[find(c)] = find(a)
+    return np.array([find(t[0]) for t in f])
+def thin(name, v, f, uv, ratio, vg=None):
+    u = np.unique(f); m = -np.ones(len(v), int); m[u] = np.arange(len(u)); me = bpy.data.meshes.new(name); me.from_pydata(v[u].tolist(), [], m[f].tolist()); l = me.uv_layers.new(name='uv'); l.data.foreach_set('uv', uv.reshape(-1))
+    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = ratio; d.delimit = {'UV'}
+    if vg is not None: g = o.vertex_groups.new(name='k'); [g.add([i], float(x), 'REPLACE') for i, x in enumerate(vg[u])]; d.vertex_group = 'k'; d.vertex_group_factor = 1
+    t = o.modifiers.new('t', 'TRIANGULATE'); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); V = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', V); F = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', F); U = np.zeros(len(e.loops) * 2); e.uv_layers[0].data.foreach_get('uv', U)
+    print(name, len(f), '->', len(F) // 3); return dict(V=V.reshape(-1, 3), F=F.reshape(-1, 3), U=U.reshape(-1, 3, 2))
+bpy.ops.wm.read_factory_settings(use_empty=True)
+b = np.load(D + 'scan.npz'); v, f, uv = weld(b['v'], b['f'], b['uv']); c = tex(D + 'scan_Image_0.png', uv.mean(1)); cen = v[f].mean(1)
+warm = c[:, 0] - c[:, 2]; arm = (np.abs(cen[:, 0]) > .33); headz = cen[:, 2] > 1.42
+skin = (arm & (warm > .06)) | (np.abs(cen[:, 0]) > .47) | (headz & (warm > .03)) | ((cen[:, 2] > 1.535) & (warm > -.03))
+# close the ragged colour border: majority vote over neighbours, then drop crumbs
+for _ in range(6):
+    n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], skin) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; r = (n / np.maximum(k, 1))[f].mean(1); zone = arm | headz; skin = np.where(zone, r > .5, skin)
+keep = ~skin; cid = comps(f[keep], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 250]); f, uv = f[keep][big], uv[keep][big]; cen = v[f].mean(1); print('cloth faces', len(f), 'parts', n[n > 250])
+low = cen[:, 2] < .80; out = {}
+for nm, s, r in (('cloth', ~low, .62), ('legs', low, .26)): out[nm] = thin(nm, v, f[s], uv[s], r)
+h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]
+brow = (cen[:, 1] < -.075) & (cen[:, 2] < 1.70); hair = (lum < .47) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > 1.70)); 
+for _ in range(3): n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], hair) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; hair = ((n / np.maximum(k, 1))[f].mean(1) > .5) & ~brow
+cid = comps(f[hair], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 60]); hf, hu = f[hair][big], uv[hair][big]; print('hair faces', len(hf), 'mean colour', c[hair].mean(0))
+out['hair'] = thin('hair', v, hf, hu, min(1, 21000 / len(hf))); out['hairlo'] = thin('hairlo', v, hf, hu, 7000 / len(hf)); out['clothlo'] = thin('clothlo', v, f[:0] if False else b['f'][:0] if False else out['cloth']['F'], out['cloth']['U'], .4) if False else out['cloth']
+np.savez(D + 'split.npz', **{f'{k}_{a}': x for k, d in out.items() for a, x in d.items()})

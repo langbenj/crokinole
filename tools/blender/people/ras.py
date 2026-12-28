@@ -21,11 +21,18 @@ def raster(p, z, H, W):
                 if zz < zb[y, x]: zb[y, x] = zz; ids[y, x] = t; bc[y, x, 0] = v; bc[y, x, 1] = w
     return ids, zb, bc
 
+@nb.njit(cache=True)
+def _interp(ids, bc, A, out):
+    for y in range(ids.shape[0]):
+        for x in range(ids.shape[1]):
+            t = ids[y, x]
+            if t >= 0:
+                v, w = bc[y, x, 0], bc[y, x, 1]
+                for c in range(A.shape[2]): out[y, x, c] = A[t, 0, c] * (1 - v - w) + A[t, 1, c] * v + A[t, 2, c] * w
+
 def interp(ids, bc, tri_attr):
     """tri_attr: Tx3xC -> HxWxC (zeros where empty)."""
-    out = np.zeros(ids.shape + (tri_attr.shape[2],), np.float32); m = ids >= 0; t = ids[m]; v, w = bc[m][:, 0:1], bc[m][:, 1:2]
-    out[m] = tri_attr[t, 0] * (1 - v - w) + tri_attr[t, 1] * v + tri_attr[t, 2] * w
-    return out
+    out = np.zeros(ids.shape + (tri_attr.shape[2],), np.float32); _interp(ids, bc, np.ascontiguousarray(tri_attr, dtype=np.float32), out); return out
 
 def normals(V, F):
     n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); N = np.zeros_like(V)

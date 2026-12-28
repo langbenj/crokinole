@@ -55,7 +55,9 @@ def main():
     # faces outside the main face UV island are mouth bag, gums and sockets
     TV = np.array([t for i in body for t in ((FT[i][0], FT[i][1], FT[i][2]), (FT[i][0], FT[i][2], FT[i][3]))])[(V0[:, 2] > .52)[Ft].all(1)]
     par = sp.coo_matrix((np.ones(len(TV) * 2), (np.r_[TV[:, 0], TV[:, 1]], np.r_[TV[:, 1], TV[:, 2]])), (len(T), len(T))); comp = sp.csgraph.connected_components(par, directed=False)[1][TV[:, 0]]
-    main_c = np.bincount(comp).argmax(); inside = np.ones(n, bool); inside[np.unique(H[comp == main_c])] = False; open_ = open_ * ~inside; print('islands', len(np.unique(comp)), 'inside', inside.sum())
+    ids, comp = np.unique(comp, return_inverse=True); outc = np.array([esc[np.unique(H[comp == c])].mean() > .3 for c in range(len(ids))]); face_c = np.bincount(comp[X[H].mean(1)[:, 2] > 1.6]).argmax()
+    for c in range(len(ids)): u = T[TV[comp == c]]; print('island', c, 'faces', (comp == c).sum(), 'open', outc[c], 'uv', u.min((0, 1)).round(3), u.max((0, 1)).round(3), 'z', X[H[comp == c]][..., 2].min().round(3), X[H[comp == c]][..., 2].max().round(3))
+    outer_f = outc[comp]; inside = np.ones(n, bool); inside[np.unique(H[outer_f])] = False; open_ = open_ * ~inside; print('islands', len(np.unique(comp)), 'inside', inside.sum())
     # concavities that see themselves (sockets, nostrils, mouth bag, behind the ears) follow their neighbours instead of chasing the surface
     for lam in (60, 25, 10, 4, 1.5, .7, .3, .15):
         N = normals(X, H); p, dist, tri = trimesh.proximity.closest_point(scan, X)
@@ -70,7 +72,7 @@ def main():
     for _ in range(3):
         p, dist, tri = trimesh.proximity.closest_point(scan, X[inn]); sd = ((X[inn] - p) * sn[tri]).sum(1); want = -np.minimum(.0045, .9 * np.maximum(0, geo[inn] - .003)); push = np.minimum(0, want - sd); X[inn] += sn[tri] * push[:, None] * .9
     V[used] = X
-    np.savez(D + 'wrap.npz', V=V, Lt=Lt, ok=ok, q=q, cam=cam, used=used, hf=hf, comp=comp == main_c, inside=used[inside], V0=Vs, esc=esc)
+    np.savez(D + 'wrap.npz', V=V, Lt=Lt, ok=ok, q=q, cam=cam, used=used, hf=hf, comp=outer_f, isl=comp, face_c=face_c, inside=used[inside], V0=Vs, esc=esc)
     img = cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255.; ph = cv2.imread('/home/claude/concepts/man_face.png')[..., ::-1] / 255.
     puv = proj(q, V) / W; puv[:, 1] = 1 - puv[:, 1]; tg = [0, -.05, 1.63]
     row = lambda az: np.hstack([view([(sv, sf, suv, img)], tg, az, 5, 1.3, 13, 560), view([(V, hf, None, (.8, .62, .54))], tg, az, 5, 1.3, 13, 560), view([(V, hf, puv[hf], ph)], tg, az, 5, 1.3, 13, 560)])
