@@ -26,6 +26,7 @@ const actions: UiActions = {
   createRoom() { ui.show('loading', { message: 'Setting the table' }); net.start({ t: 'create' }); },
   joinRoom(c) { joining = true; ui.show('loading', { message: 'Finding the table' }); net.start({ t: 'join', code: c.trim().toUpperCase() }); },
   practice(level: Level) { net.leave(); endTable(); const s = ui.settings(); practice = new Practice(level, (m) => got(m, practice!), s); practice.start(); },
+  hold(on) { practice?.pause(on); },
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },

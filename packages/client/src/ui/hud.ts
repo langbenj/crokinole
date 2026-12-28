@@ -5,6 +5,8 @@ import { el, plural, setText, svg } from './dom.ts';
 import type { TabletopApi } from '../game/tabletop.ts';
 import { SKINS } from './store.ts';
 
+/** A plain drawn sign for a button. */
+const sign = (d: string) => svg('0 0 24 24', d, 'sign');
 
 export class Hud {
   readonly root = el('div', { class: 'hud', hidden: true });
@@ -22,16 +24,16 @@ export class Hud {
   private lastSecond = -1; private lastEffort = -1; private lastUp = 0; private lastSide = 0; private atLimit = false; private trayTimer = 0; private bubbleTimers: [number, number] = [0, 0];
 
   constructor(private a: { react(r: Reaction): void; menu(): void; pet(): void; pour(): void; rub(): void; tick(pitch?: number, gain?: number): void; announce(t: string): void }) {
-    this.menu = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Table menu', on: { click: () => { this.menu.blur(); a.menu(); } } });
-    this.react = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Reactions', 'aria-expanded': 'false', on: { click: () => this.toggle() } });
-    this.pet = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Pet the dog', 'aria-keyshortcuts': 'p', on: { click: () => { this.pet.blur(); a.pet(); } } });
+    this.menu = el('button', { class: 'key pause', type: 'button', 'aria-label': 'Pause', 'aria-keyshortcuts': 'Escape', on: { click: () => { this.toggle(false); this.menu.blur(); a.menu(); } } }, sign('<path d="M8 5v14M16 5v14" stroke-width="4.4"/>'), el('span', { text: 'Pause' }));
+    this.react = el('button', { class: 'key', type: 'button', 'aria-label': 'Say something', 'aria-expanded': 'false', on: { click: () => this.toggle() } }, sign('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7L7.5 20v-3.500H5A1.5 1.5 0 0 1 3.500 15V7A1.500 1.500 0 0 1 5 5.500z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.600"/>'), el('span', { text: 'Chat' }));
+    this.pet = el('button', { class: 'key', type: 'button', 'aria-label': 'Pet the dog', 'aria-keyshortcuts': 'p', on: { click: () => { this.toggle(false); this.pet.blur(); a.pet(); } } }, sign('<g fill="currentColor" stroke="none"><ellipse cx="12" cy="16" rx="4.800" ry="3.900"/><ellipse cx="5.400" cy="11.200" rx="1.900" ry="2.500" transform="rotate(-25 5.400 11.200)"/><ellipse cx="9.400" cy="7.200" rx="1.900" ry="2.600"/><ellipse cx="14.600" cy="7.200" rx="1.900" ry="2.600"/><ellipse cx="18.600" cy="11.200" rx="1.900" ry="2.500" transform="rotate(25 18.600 11.200)"/></g>'), el('span', { text: 'Pet' }));
     this.powder = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Take a pinch of powder', 'aria-keyshortcuts': 'o', on: { click: () => { this.powder.blur(); a.pour(); } } });
     this.heap = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Rub your disc in the powder', 'aria-keyshortcuts': 'o', on: { click: () => { this.heap.blur(); a.rub(); } } });
     REACTIONS.forEach((r, i) => this.tray.append(el('button', { type: 'button', 'aria-keyshortcuts': String(i + 1), on: { click: () => this.send(r) } }, reactionIcon(r), el('span', { text: REACTION_LABEL[r] }))));
     this.me.box.append(this.left, this.leftSr);
     this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
     this.says.append(this.lost, this.rule);
-    this.root.append(el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw), this.says, this.opp.bubble, this.me.bubble, this.loud, this.menu, this.react, this.pet, this.powder, this.heap, this.tray);
+    this.root.append(el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw), this.says, this.opp.bubble, this.me.bubble, this.loud, el('div', { class: 'keys', role: 'group', 'aria-label': 'Game' }, this.react, this.pet, this.menu), this.powder, this.heap, this.tray);
     this.opp.bubble.classList.add('theirs'); this.me.bubble.classList.add('mine');
     this.power(null); this.ruling(null); this.lost.hidden = true;
   }
