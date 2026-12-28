@@ -1,26 +1,31 @@
-import type { Stage } from './controls.ts';
-
-type Step = Stage | 'pull';
-const TEXT: Record<Step, [mouse: string, touch: string]> = {
-  float: ['Move the mouse to choose a spot. Click to set your disc down.', 'Slide your disc along the line. Let go to set it down.'],
-  set: ['Move the mouse to look around. Click the disc to aim, or right-click to pick it up.', 'Tap the disc to aim. Hold it to pick it up again.'],
-  armed: ['Pull back from the disc, then let go to shoot.', 'Pull back from the disc, then let go to shoot.'],
-  pull: ['Farther back is harder. Return to the disc to cancel.', 'Farther back is harder. Return to the disc to cancel.'],
+const LET_GO = 'Let go to shoot.', AGAIN = 'Right-click to aim again.';
+/** By what the controls say is going on: step, then method or what the player is using. */
+const TEXT: Record<string, string> = {
+  'float.mouse': 'Move the mouse to choose a spot. Click to set your disc down.', 'float.touch': 'Slide your disc along the line. Let go to set it down.', 'float.keys': 'A and D move your disc. Enter sets it down.',
+  'set.mouse': 'Click the disc to put your hand on it. Right-click lifts it again.', 'set.touch': 'Tap the disc to aim, or pull back from it. Hold it to pick it up.', 'set.keys': 'Enter puts your hand on the disc. Escape picks it up again.',
+  'aim.lock': 'Point at what you want to hit, then click.', 'load.lock': `Pull the mouse back for power. Click to shoot. ${AGAIN}`,
+  'aim.point': 'Point at what you want to hit. Hold the button for power.', 'load.point': `${LET_GO} ${AGAIN}`,
+  'aim.meter': 'Point at what you want to hit, then click.', 'load.meter': `Click to stop the power and shoot. ${AGAIN}`,
+  'aim.touch': 'Slide a finger to turn the arrow. Hold Power, let go to shoot.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
+  'armed.mouse': 'Move the mouse back to build power. Click to shoot.', 'pull.mouse': 'Click to shoot. Right-click takes your hand off.', 'armed.touch': 'Pull back from the disc, then let go to shoot.', 'pull.touch': 'Let go to shoot. Return to the disc to cancel.',
+  'armed.flick': 'Press behind the disc and swipe through it.', 'pull.flick': 'Swipe through the disc.',
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */
 export class Hint {
-  private tall = matchMedia('(orientation: portrait)'); private fit = () => { this.el.style.bottom = this.tall.matches ? '172px' : 'max(10px,env(safe-area-inset-bottom))'; };
-  private el = document.createElement('div'); private now: Step | null = null; private seen: Record<Step, number> = { float: 0, set: 0, armed: 0, pull: 0 }; private key = '';
+  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.bottom = t ? '222px' : 'max(4px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? 'calc(100% - 24px)' : 'max(200px,calc(100% - 372px))'; this.el.style.left = t ? '50%' : 'calc(50% + 26px)'; };
+  private el = document.createElement('div'); private now: string | null = null; private seen: Record<string, number> = {}; private key = '';
   constructor(parent: HTMLElement) {
     this.el.className = 'crok-hint'; this.el.setAttribute('role', 'status');
-    this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);max-width:min(440px,calc(100% - 24px));padding:7px 14px;background:#f6eed8;color:#231f1a;font:500 15px/1.3 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
-    // On an upright phone the score and seat cards fill the foot of the screen, so the line sits above them.
+    this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:4px 12px;background:#f6eed8;color:#231f1a;font:500 clamp(13.5px,1.1vw,17px)/1.25 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
+    // On an upright phone the score and seat cards fill the foot of the screen, and the fine-aim wheel lies over them, so the line sits above all three.
     this.fit(); this.tall.addEventListener('change', this.fit); parent.appendChild(this.el);
   }
-  show(step: Step | null, touch: boolean) {
-    if (step !== this.now) { if (this.now && step) this.seen[this.now]++; this.now = step; }
-    const on = step !== null && this.seen[step] < 3, key = on ? `${step}${touch}` : ''; if (key === this.key) return; this.key = key;
-    if (on) this.el.textContent = TEXT[step!][touch ? 1 : 0]; this.el.style.opacity = on ? '1' : '0';
+  show(say: string | null) {
+    if (say !== this.now) { if (this.now && say) this.seen[this.now] = (this.seen[this.now] ?? 0) + 1; this.now = say; }
+    const on = say !== null && (this.seen[say] ?? 0) < 3 && !!TEXT[say], key = on ? say : ''; if (key === this.key) return; this.key = key;
+    if (on) this.el.textContent = TEXT[say]!; this.el.style.opacity = on ? '1' : '0';
   }
+  /** A click with no power behind it: say again what is missing. */
+  bump() { if (this.now) { this.seen[this.now] = 0; this.key = ''; } if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.el.animate?.([{ marginBottom: '0' }, { marginBottom: '9px' }, { marginBottom: '0' }], { duration: 260, easing: 'ease-out' }); }
   dispose() { this.tall.removeEventListener('change', this.fit); this.el.remove(); }
 }

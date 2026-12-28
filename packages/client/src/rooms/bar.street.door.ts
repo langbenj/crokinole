@@ -85,20 +85,20 @@ export class Guest {
     if (u) { root.add(u.root); u.root.visible = true; u.shape(0, 0, 1); }
     const p = (this.person = new Person(o.actor, { x: DOOR.out.x, z: DOOR.out.z, yaw: -Math.PI / 2 }, 3 + Math.floor(this.rnd() * 50))), b = this.shared.busy; this.phase = 'comes';
     const stood = p.stood(STOOL), stay = 28 + this.rnd() * 45;
-    p.walk({ to: { x: 3.95, z: -3.04, yaw: -2.0 }, speed: 1.15 }).then(() => { this.door.open(true); this.shared.bus.emit('door', { who: o.name, way: 'in' }); }).wait(0.75)
-      .walk({ via: [[3.45, -3.42]], to: { ...DOOR.mat, yaw: -1.5 }, speed: 0.95 }).then(() => { this.phase = 'in'; this.door.open(false); })
+    p.walk({ to: { x: 3.95, z: -3.04, yaw: -2.0 }, speed: 1.15 }).next(() => { this.door.open(true); this.shared.bus.emit('door', { who: o.name, way: 'in' }); }).wait(0.75)
+      .walk({ via: [[3.45, -3.42]], to: { ...DOOR.mat, yaw: -1.5 }, speed: 0.95 }).next(() => { this.phase = 'in'; this.door.open(false); })
       .perform(2.1, (q, t) => ({ ...DOOR.mat, yaw: -1.5, pose: this.shiver(p, q, t) }))
-      .then(() => { b.release('guest'); b.claim('guest', [o.name, 'stool-window']); })
-      .walk({ via: APPROACH, to: { x: stood.x, z: stood.z, yaw: STOOL.yaw }, speed: 0.8 }).sit(STOOL).then(() => { this.phase = 'sits'; }).wait(stay, (q, t) => this.sits(p, q, t));
+      .next(() => { b.release('guest'); b.claim('guest', [o.name, 'stool-window']); })
+      .walk({ via: APPROACH, to: { x: stood.x, z: stood.z, yaw: STOOL.yaw }, speed: 0.8 }).sit(STOOL).next(() => { this.phase = 'sits'; }).wait(stay, (q, t) => this.sits(p, q, t));
     p.idle = (me) => this.leave(me); return true;
   }
   /** He has seen enough: out again, as soon as the door is free. */
   private leave(p: Person): void {
     if (this.phase !== 'sits') return; const b = this.shared.busy;
     if (!b.claim('guest-out', ['door'])) { p.wait(3, (q, t) => this.sits(p, q, t)); return; }
-    p.rise().then(() => { this.phase = 'goes'; }).walk({ via: APPROACH, to: { x: 2.83, z: -3.30, yaw: Math.PI / 2 }, speed: 0.85 }).then(() => { this.door.open(true); this.shared.bus.emit('door', { who: this.who!.name, way: 'out' }); })
+    p.rise().next(() => { this.phase = 'goes'; }).walk({ via: APPROACH, to: { x: 2.83, z: -3.30, yaw: Math.PI / 2 }, speed: 0.85 }).next(() => { this.door.open(true); this.shared.bus.emit('door', { who: this.who!.name, way: 'out' }); })
       .perform(0.5, (q) => ({ x: 2.83, z: -3.30, yaw: Math.PI / 2, pose: { ...p.stands(q), leftHand: p.own(3.18, FLOOR + 1.05, -3.12, { x: 2.83, z: -3.3, yaw: Math.PI / 2 }), leftPoint: [0, 1, 0.4], leftPalm: [0, 0, 1], leftGrip: 0.1 } }))
-      .walk({ via: [[3.5, -3.42]], to: { ...DOOR.out, yaw: Math.PI / 2 }, speed: 1.05 }).then(() => this.gone());
+      .walk({ via: [[3.5, -3.42]], to: { ...DOOR.out, yaw: Math.PI / 2 }, speed: 1.05 }).next(() => this.gone());
   }
   private gone(): void {
     const o = this.who!, u = this.u; this.door.open(false); this.shared.busy.release('guest'); this.shared.busy.release('guest-out'); this.shadow.removeFromParent(); this.person = null; this.who = null; this.phase = ''; this.cool = 14 + this.rnd() * 25; o.show(false); this.back(o, u);

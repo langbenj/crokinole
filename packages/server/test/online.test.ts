@@ -121,7 +121,7 @@ class BotClient {
     this.taken++;
     this.shotSeq = this.seq;
     // An unsteady hand on top of the bot: two steady ones can tie for ever, and misses fill the board with more to get wrong.
-    const shot = chooseShot(s, this.seat!, 'medium', this.rand);
+    const shot = chooseShot(s, this.seat!, 'hard', this.rand);
     const wobble = (size: number) => (this.rand() - 0.5) * 2 * size;
     const msg: ClientMsg = { t: 'shot', seq: this.seq, shot: { place: shot.place + wobble(0.5), aim: shot.aim + wobble(this.shake), power: shot.power + wobble(0.1) } };
     // Slower than the server's message limit of five a second.
@@ -202,6 +202,23 @@ describe('over real sockets', () => {
     ws[0].send('x'.repeat(5000));
     expect(await code).toBe(1009);
     await until(() => got[1]!.some((m) => m.t === 'peer' && !m.connected), 'peer notice');
+  });
+
+  it('a burst of other messages does not cost a shot', async () => {
+    await start();
+    const got: ServerMsg[][] = [[], []];
+    const ws = [open(), open()] as const;
+    ws.forEach((w, i) => {
+      w.on('open', () => { say(w, { t: 'hello', v: 1, name: 'x', skin: 'maple', env: 'bar' }); say(w, { t: 'quick' }); });
+      w.on('message', (d) => got[i]!.push(JSON.parse(d.toString()) as ServerMsg));
+    });
+    await until(() => got.every((g) => g.some((m) => m.t === 'state')), 'game');
+    const room = got.map((g) => g.find((m) => m.t === 'room')!), state = got[0]!.find((m) => m.t === 'state')!;
+    const i = room.findIndex((m) => m.seat === state.state.turn);
+    for (let n = 0; n < 40; n++) say(ws[i]!, { t: 'react', r: 'laugh' });
+    say(ws[i]!, { t: 'shot', seq: state.seq, shot: { place: 0, aim: 0, power: 0.4 } });
+    await until(() => got[1 - i]!.some((m) => m.t === 'shot'), 'the shot');
+    expect(got[i]!.some((m) => m.t === 'error' && m.code === 'rate')).toBe(true);
   });
 
   it('checks origin, path and connections per address', async () => {

@@ -70,7 +70,7 @@ export interface SceneApi {
   on<K extends keyof SceneEvents>(k: K, fn: SceneEvents[K]): () => void;
   dispose(): void;
 }
-export interface SceneOptions { quality: Quality; pathLine: boolean; realFlick: boolean; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
+export interface SceneOptions { quality: Quality; pathLine: boolean; realFlick: boolean; /** how the player aims and shoots; real flick, when on, goes before it */ control?: 'lock' | 'point' | 'pull' | 'meter'; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
 export interface SceneEvents {
   shot: (s: Shot) => void;
   pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene
