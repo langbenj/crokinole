@@ -138,20 +138,20 @@ def build(name, p):
 U = 'expression/units/caucasian/'; GREY = (0, 2.6, .8); O = lambda id, **k: ('outfits', dict(id=id, **k)); S = lambda i, **k: ('shoes', dict(id=f'shoes{i:02d}', **k)); HA = lambda id, **k: ('hair', dict(id=id, **k)); BR = lambda i, **k: ('eyebrows', dict(id=f'eyebrow{i:03d}', **k)); HAT = lambda id, **k: ('hats', dict(id=id, **k))
 PEOPLE = {
     # the man who pushes: tall, thin, long mackintosh, brown hat
-    'street-push': dict(gender='male', age=.82, muscle=.35, weight=.32, height=.55, skin='middleage_caucasian_male', eyes='grey', extra={'nose/nose-scale-vert-incr': .5, 'nose/nose-hump-incr': .5, 'head/head-rectangular': .5, 'cheek/l-cheek-volume-decr': .5, 'cheek/r-cheek-volume-decr': .5, 'ears/l-ear-scale-incr': .5, 'ears/r-ear-scale-incr': .5}, coat=dict(color=(.42, .31, .19), hem=.24, collar=.75, seed=2, rough=.5),
+    'street-push': dict(gender='male', age=.82, muscle=.35, weight=.32, height=.55, skin='middleage_caucasian_male', eyes='grey', extra={'nose/nose-scale-vert-incr': .5, 'nose/nose-hump-incr': .5, 'head/head-rectangular': .5, 'cheek/l-cheek-volume-decr': .5, 'cheek/r-cheek-volume-decr': .5, 'ears/l-ear-scale-incr': .5, 'ears/r-ear-scale-incr': .5}, coat=dict(color=(.50, .38, .25), hem=.24, collar=.75, seed=2, rough=.5),
         wear=[O('male_casualsuit02', tone=(.2, .5, 1)), S(1, tone=(.6, .5, 1)), HA('short04', tint=(.7, .66, .62)), BR(1), HAT('fedora01', tint=(.30, .22, .15), grow=(1.04, 1, 1.04))]),
     # walked by her dog: small, sixty, yellow oilskin with the hood up
     'street-ada': dict(gender='female', age=.86, muscle=.45, weight=.62, height=.40, skin='middleage_caucasian_female', eyes='blue', extra={'head/head-round': .5}, coat=dict(color=(.86, .56, .05), hem=.30, collar=.45, hood=.20, rubber=1, belt=False, flare=.2, seed=5, rough=.32, button=(.25, .18, .05)),
         wear=[O('female_casualsuit01', tone=(.3, .5, 1)), S(3, tint=(1.6, .3, .2)), HA('short03', tone=GREY), BR(5, tone=(0, 2, .6))]),
     # the man with the umbrella: stout, grey overcoat, bald with a rim of hair
-    'street-bram': dict(gender='male', age=.84, muscle=.5, weight=.92, height=.48, skin='old_caucasian_male', eyes='brown', extra={'neck/neck-double-incr': .7, 'stomach/stomach-pregnant-incr': .5, 'head/head-round': .5}, coat=dict(color=(.17, .19, .23), hem=.27, collar=.55, belt=False, flare=.08, seed=7, rough=.7),
+    'street-bram': dict(gender='male', age=.84, muscle=.5, weight=.92, height=.48, skin='old_caucasian_male', eyes='brown', extra={'neck/neck-double-incr': .7, 'stomach/stomach-pregnant-incr': .5, 'head/head-round': .5}, coat=dict(color=(.37, .40, .46), hem=.27, collar=.55, belt=False, flare=.08, seed=7, rough=.7),
         wear=[O('male_elegantsuit01', tone=(.4, .6, 1)), S(1, tone=(.4, .4, 1)), HA('short04', tint=(.55, .52, .5)), BR(3)]),
     # a girl of eight in a red raincoat: the nose on the glass
     'street-kid': dict(gender='female', ages=[('child', .92), ('young', .08)], muscle=.5, weight=.5, height=.45, skin='young_african_female', race={'african': 1}, eyes='darkbrown', extra={'head/head-round': .4}, coat=dict(color=(.62, .06, .05), hem=.32, collar=.35, hood=.16, rubber=1, belt=False, flare=.22, loose=.22, seed=9, rough=.3, button=(.7, .7, .65)),
         wear=[O('female_casualsuit02'), S(4), HA('braid01', tint=(.35, .28, .25)), BR(6)]),
     # passers-by
     'street-lena': dict(gender='female', age=.6, muscle=.45, weight=.42, height=.62, skin='middleage_asian_female', race={'asian': 1}, eyes='brown', coat=dict(color=(.34, .08, .10), hem=.22, collar=.7, seed=11, rough=.75), wear=[O('female_casualsuit01', tone=(.2, .3, 1)), S(1, tone=(.3, .4, 1)), HA('toigo_blunt_bob_with_bangs', tint=(.35, .3, .3)), BR(6)]),
-    'street-ken': dict(gender='male', age=.55, muscle=.6, weight=.5, height=.48, skin='young_african_male', race={'african': 1}, eyes='brown', coat=dict(color=(.09, .16, .135), hem=.45, collar=.4, hood=.22, belt=False, flare=.05, loose=.36, seed=13, rough=.6), wear=[O('male_casualsuit04', tone=(.8, .8, 1)), S(4), HA('short01', tint=(.35, .3, .28)), BR(2)]),
+    'street-ken': dict(gender='male', age=.55, muscle=.6, weight=.5, height=.48, skin='young_african_male', race={'african': 1}, eyes='brown', coat=dict(color=(.22, .33, .29), hem=.45, collar=.4, hood=.22, belt=False, flare=.05, loose=.36, seed=13, rough=.6), wear=[O('male_casualsuit04', tone=(.8, .8, 1)), S(4), HA('short01', tint=(.35, .3, .28)), BR(2)]),
 }
 if __name__ == '__main__':
     for n, p in PEOPLE.items():

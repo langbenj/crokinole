@@ -98,7 +98,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   };
 
   // ---------------------------------------------------------------- a nose against the glass
-  const kid = cast.kid, kw = kid.walker, KX = 2.18, KZ = -4.43, nose: Gag = {
+  const kid = cast.kid, kw = kid.walker, KX = 1.80, KZ = -4.43, nose: Gag = {
     id: 'nose', duration: 14.5, side: 0, cues: ['twenty', 'win'], uses: ['street-kid'],
     play(t) {
       kid.show(true); kid.light(1.75); const inn = stroll(t, 0, 2.3, 2.6, 0.5), out = stroll(t, 11.2, 3.0, 3.6, 0.5), turn = track(t, [[1.9, 0], [2.5, 1], [10.9, 1], [11.5, 0]]), close = track(t, [[2.4, 0], [3.1, 1], [6.1, 1], [6.35, 0], [8.7, 0], [9.2, 1], [10.5, 1], [10.9, 0.25], [11.3, 0]]);
@@ -203,7 +203,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   const nap = (cover: number, wipe: number): ActorPose => { // the same nap as always, but one hand has work to do
     const b = Math.sin(now() * PI * 0.4), g = sleeper.local(1.60, F + 0.925, -2.44);
     const base: ActorPose = { hips: [0, 0.545, 0.02], lean: -0.05 + 0.02 * b, tip: 0, sway: 0, bend: 0.20 + 0.02 * b, look: [0.12, 0.62 + 0.035 * b, 0.16], leftHand: [0.13, 0.60, 0.27], rightHand: [-0.12, 0.61, 0.27], leftPoint: [-0.75, -0.25, 0.7], rightPoint: [0.75, -0.25, 0.7], leftPalm: [0, -1, 0.1], rightPalm: [0, -1, 0.1], leftGrip: 0.4, rightGrip: 0.4, leftElbow: [1, -0.6, -0.2], rightElbow: [-1, -0.6, -0.2], leftFoot: [0.17, 0, 0.42], rightFoot: [-0.16, 0, 0.47], leftKnee: [0.25, 1, 0.5], rightKnee: [-0.25, 1, 0.5] };
-    const p = blend(base, { ...base, rightHand: g, rightPoint: [0.35, -0.05, 1], rightPalm: [0, -1, 0], rightGrip: 0.12, lean: 0.04 }, cover); return blend(p, { ...p, leftHand: [0.05, 1.12, 0.27], leftPoint: [-0.8, 0.5, 0.1], leftPalm: [-0.2, 0.1, -1], leftGrip: 0.2, look: [0.05, 0.5, 0.1 * Math.sin(now() * 8)] }, wipe);
+    const p = blend(base, { ...base, rightHand: g, rightPoint: [0.35, -0.05, 1], rightPalm: [0, -1, 0], rightGrip: 0.12, lean: 0.04 }, cover); return blend(p, { ...p, leftHand: [0.05, 1.00, 0.43], leftElbow: [0.6, -1, 0.1], leftPoint: [-0.6, 0.8, -0.1], leftPalm: [-0.2, 0.1, -1], leftGrip: 0.2, look: [0.05, 0.5, 0.1 * Math.sin(now() * 8)] }, wipe);
   };
   const dry: Gag = {
     id: 'shake-indoors', duration: 13.5, side: -1, uses: ['street-bram', 'door', 'sleeper'],
@@ -212,7 +212,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
       const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
       if (u < 0) me.show(me.gait(bIn.at(Math.max(0, t - 0.7))), T);
       else if (u < o0) {
-        shut = 0.86 - 0.55 * during(u, 2.6, 4.3, 0.2) + 0.1 * j; const s = me.stands(T), look = track(u, [[4.5, 0], [4.9, 1], [5.9, 1], [6.3, 0]]); // sees who has been sitting there
+        shut = 0.90 - 0.30 * during(u, 2.6, 4.3, 0.2) + 0.1 * j; const s = me.stands(T), look = track(u, [[4.5, 0], [4.9, 1], [5.9, 1], [6.3, 0]]); // sees who has been sitting there
         let p: ActorPose = blend(s, { ...s, lean: 0.12, bend: 0.12, twist: 0.10 * j, tip: 0.02 * j, look: [0.1, 0.35, 0], rightHand: [-0.08, me.hip * 1.18 + 0.07 * j, 0.44], rightPoint: [0.5, 0, 1], rightPalm: [0.4, -1, 0], rightGrip: 0.9, leftHand: [0.10, me.hip * 1.16 + 0.07 * j, 0.42], leftPoint: [-0.5, 0, 1], leftPalm: [-0.4, -1, 0], leftGrip: 0.9 }, during(u, 0.05, 4.4, 0.4)); p = blend(p, { ...p, look: [0.55, 0.28, 0], shrug: 0.5 * during(u, 5.0, 5.7, 0.25) }, look); me.show({ ...IB, pose: p }, T); pitch = mix(PI - 0.35, 1.95, during(u, 0.05, 4.4, 0.4)) + 0.25 * j; roll = 0.1 * j;
         if (sh > 0.6) { bram.actor.world('finger3-1_R', V); V.x -= 0.45; V.y += 0.05; inWater.throw(V, [-2.6, 1.6, 1.3], 0.9, 3, 0.12); }
       } else me.show(me.gait(bOut.at(u - o0)), T);
@@ -224,13 +224,13 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   };
 
   // ---------------------------------------------------------------- rare: it has been raining for a while now
-  const boat = rowingBoat(kit), BZ2 = -8.0; boat.root.visible = false; st.scene.add(boat.root); const row: Gag = {
+  const boat = rowingBoat(kit), BZ2 = -7.5; boat.root.visible = false; st.scene.add(boat.root); const row: Gag = {
     id: 'rowing-home', duration: 17, side: 0, uses: ['street-push', 'street-lena'], rare: true, ready: () => st.clear,
     play(t) {
-      st.closed = true; const ph = t / 2.1, c = ph - Math.floor(ph), hat = during(t, 6.3, 8.9, 0.4), x = 6.4 - t * 0.46 - (0.10 / PI) * (1 - Math.cos(ph * PI * 2)), y = ROAD + 0.12 + 0.018 * Math.sin(t * 2.2), rl = 0.03 * Math.sin(t * 1.5); boat.root.visible = true; push.show(true);
+      st.closed = true; const ph = t / 2.1, c = ph - Math.floor(ph), hat = during(t, 6.3, 8.9, 0.4), x = 6.4 - t * 0.46 - (0.10 / PI) * (1 - Math.cos(ph * PI * 2)), y = ROAD + 0.36 + 0.018 * Math.sin(t * 2.2), rl = 0.03 * Math.sin(t * 1.5); boat.root.visible = true; push.show(true);
       boat.root.position.set(x, y, BZ2); boat.root.rotation.set(0.02 * Math.sin(ph * PI * 2), -R, rl, 'YXZ');
       const pull = 0.5 - 0.5 * Math.cos(c * PI * 2), sweep = mix(0.55, -0.45, pull) * (1 - hat), dip = (c < 0.5 ? 0.24 : -0.10 * Math.sin((c - 0.5) * PI * 2)) * (1 - hat) - 0.12 * hat; boat.oars.forEach((o, i) => { const s = i ? -1 : 1; o.rotation.set(0, s * sweep, -s * dip, 'YXZ'); });
-      push.walker.place(x, y, BZ2, R); push.actor.root.rotation.set(0, R, -rl); lit(push, BZ2, 0.35); const hz = mix(0.52, 0.20, pull);
+      push.walker.place(x, y, BZ2, R); push.actor.root.rotation.set(0, R, -rl); lit(push, BZ2, 0.8); const hz = mix(0.52, 0.20, pull);
       const p: ActorPose = { hips: [0, 0.33, 0.02], lean: mix(0.30, -0.22, pull) * (1 - hat), bend: 0.12, look: [-0.05, 0.02, 0], leftHand: [0.16, 0.65, hz], rightHand: [-0.16, 0.65, hz], leftPoint: [-0.6, 0, 1], rightPoint: [0.6, 0, 1], leftPalm: [0, -1, 0], rightPalm: [0, -1, 0], leftGrip: 0.9, rightGrip: 0.9, leftFoot: [0.13, 0.02, 0.72], rightFoot: [-0.13, 0.02, 0.72], leftKnee: [0.2, 1, 0.4], rightKnee: [-0.2, 1, 0.4] };
       push.pose(blend(p, { ...p, look: [-1.05, 0.12 + 0.12 * during(t, 7.2, 8.0, 0.25), 0.05], rightHand: [-0.10, 1.10, 0.18], rightPoint: [0.55, 0.8, 0], rightPalm: [0.3, 0, -1], rightGrip: 0.4, rightElbow: [-1, -0.3, 0.2] }, hat)); // good evening
     },
