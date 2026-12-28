@@ -14,5 +14,5 @@ export function plainUi(root: HTMLElement, act: UiActions): UiApi {
       if (k === 'home') menu('Crokinole', [['Quick match', act.quick], ['Play a friend', act.createRoom], ['Practice: easy', () => act.practice('easy')], ['medium', () => act.practice('medium')], ['hard', () => act.practice('hard')]]);
       else menu(d?.message ?? (k === 'lobby' ? `Send this link: ${d?.link}` : k === 'loading' ? 'Loading' : k), k === 'loading' ? [] : [['Back', act.leave]]); draw(); },
     hud(x) { hud = line(x); draw(); }, ruling(t) { note = t ?? ''; draw(); }, roundEnd(r) { note = `Round: ${r.total[0]} to ${r.total[1]}`; draw(); },
-    gameEnd(x) { menu(x.state.winner === x.me ? 'You win' : 'You lose', [['Again', act.rematch], ['Leave', act.leave]]); }, seat() {}, power() {}, reaction(_f, r) { note = r; draw(); }, sound() {}, settings: () => s };
+    gameEnd(x) { menu(x.state.winner === undefined ? 'A draw' : x.state.winner === x.me ? 'You win' : 'You lose', [['Again', act.rematch], ['Leave', act.leave]]); }, seat() {}, power() {}, reaction(_f, r) { note = r; draw(); }, sound() {}, settings: () => s };
 }

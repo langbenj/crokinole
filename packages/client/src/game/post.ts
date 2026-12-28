@@ -73,6 +73,10 @@ export class Post {
     this.mDof.uniforms.rad!.value = h * 0.0125;
   }
 
+  /** Build the shaders of something about to appear, for the same target it will be drawn to, so its first picture does not stall. */
+  warm(what: THREE.Object3D, cam: THREE.Camera, scene: THREE.Scene): Promise<unknown> {
+    const r = this.r, tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.hdr); try { return r.compileAsync(what, cam, scene); } finally { r.setRenderTarget(null); r.toneMapping = tm; }
+  }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, still: boolean) {
     const r = this.r; this.nf.set(cam.near, cam.far); this.invP.copy(cam.projectionMatrixInverse);
     const tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping;

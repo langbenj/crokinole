@@ -26,12 +26,13 @@ export class Practice implements Session {
 
   shot(seq: number, shot: Shot) { if (seq !== this.seq || this.state.turn !== ME || this.state.phase !== 'aiming') { this.say({ t: 'error', code: 'stale', msg: 'The game has moved on' }); return; } this.play(ME, shot); }
   private play(seat: Seat, shot: Shot) {
+    if (this.state.phase !== 'aiming') return;
     const r = applyShot(this.state, shot); this.state = r.state; this.seq++;
     this.say({ t: 'shot', seq: this.seq, seat, shot, ruling: r.ruling, state: r.state, deadline: null, serverNow: Date.now() }); void this.next(r.sim.duration * 1000 + 900);
   }
   private async next(after: number) {
     const seq = this.seq; await wait(after); if (this.dead || seq !== this.seq) return;
-    if (this.state.phase === 'round_end') { await wait(RULES.roundPauseMs); if (this.dead || seq !== this.seq) return; this.state = nextRound(this.state); this.snapshot(); return; }
+    if (this.state.phase === 'round_end') { await wait(RULES.roundPauseMs); if (this.dead || seq !== this.seq) return; if (this.state.phase === 'round_end') { this.state = nextRound(this.state); this.snapshot(); } return; }
     if (this.state.phase !== 'aiming' || this.state.turn !== BOT) return;
     const t0 = performance.now(), shot = await this.think(); if (this.dead || seq !== this.seq) return;
     await wait(Math.max(0, 500 + Math.random() * 500 - (performance.now() - t0))); await this.aim(shot, seq); if (this.dead || seq !== this.seq) return; this.play(BOT, shot);

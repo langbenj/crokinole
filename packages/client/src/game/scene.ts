@@ -5,6 +5,7 @@ import { Controls } from './controls.ts';
 import { Guides } from './guides.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
+import { roomStandIn } from './standins.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { Post } from './post.ts';
 import { View } from './view.ts';
@@ -19,6 +20,8 @@ export interface GameScene extends SceneApi {
   celebrate(): void;
   /** Resolves when the board, room and people are in place. */
   readonly ready: Promise<void>;
+  /** Resolves when there is a board to play on. */
+  readonly board: Promise<void>;
   /** Test hooks. */
   readonly debug: SceneDebug;
 }
@@ -254,13 +257,22 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let roomAsk = 0, wantSkin: SkinId = 'maple';
   async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
   async function putRoom(env: EnvironmentId) {
-    const ask = ++roomAsk, r = await loadRoom(env, o.quality, renderer); if (ask !== roomAsk || disposed) { safely('room.dispose', () => r.dispose()); return; }
+    const ask = ++roomAsk; let r: RoomView | null = null;
+    // On a slow line play can start in a plain room; the real one takes its place when it is here.
+    const soon = room ? 0 : window.setTimeout(() => { if (!room && !disposed) useRoom(roomStandIn(renderer)); }, 5000);
+    try { r = await loadRoom(env, o.quality, renderer); if (ask === roomAsk && !disposed) await warm(r.root); } finally { clearTimeout(soon); }
+    if (ask !== roomAsk || disposed) { safely('room.dispose', () => r!.dispose()); return; }
+    useRoom(r);
+  }
+  /** Shaders built ahead of time, but never at the price of a long wait. */
+  const warm = (x: THREE.Object3D) => Promise.race([Promise.resolve().then(() => (post ? post.warm(x, view.cam, scene) : renderer.compileAsync(x, view.cam, scene))).catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]);
+  function useRoom(r: RoomView) {
     if (room) { const old = room; scene.remove(old.root); safely('room.dispose', () => old.dispose()); }
     room = r; scene.add(r.root); scene.environment = r.environment; scene.background = r.background;
   }
   async function putPeople() {
     const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
-    person = p; hand = h; scene.add(p.root, h.root); handKey = '?'; facing();
+    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; }
@@ -268,7 +280,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   setQuality(); raf = requestAnimationFrame(tick);
 
   const api: GameScene = {
-    ready: Promise.resolve(),
+    ready: Promise.resolve(), board: Promise.resolve(),
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     async setRoom(env) { await putRoom(env); },
@@ -306,7 +318,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     debug: { view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
-  const ready = Promise.all([putBoard(wantSkin), putPeople()]).then(() => {}); (api as { ready: Promise<void> }).ready = ready;
+  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putPeople()]).then(() => {}); Object.assign(api, { ready, board: boardIn });
   return api;
 }
 export type { Pose, Reaction, RoundScore, GameState, Mood };
