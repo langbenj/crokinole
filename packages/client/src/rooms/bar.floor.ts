@@ -17,7 +17,7 @@ import { floorKit, Glass, Pints, rail } from './bar.floor.kit.ts';
 
 const PI = Math.PI, H = (h: number) => FLOOR + h, TOP = 0.74;
 const T1 = { x: 2.50, z: -2.95, r: 0.28 }, T2 = { x: 1.06, z: -2.95, r: 0.33 };
-const TOM: Seat = { x: 2.28, z: -3.42, yaw: 0.42 }, LENA: Seat = { x: 2.99, z: -3.40, yaw: -0.70, out: [3.03, -2.96] }, ROLF: Seat = { x: 0.76, z: -3.42, yaw: 0.50 }, PAULA: Seat = { x: 1.38, z: -3.42, yaw: -0.50 };
+const TOM: Seat = { x: 2.25, z: -3.42, yaw: 0.42 }, LENA: Seat = { x: 3.01, z: -3.40, yaw: -0.70, out: [3.03, -2.96] }, ROLF: Seat = { x: 0.76, z: -3.42, yaw: 0.50 }, PAULA: Seat = { x: 1.38, z: -3.42, yaw: -0.50 };
 const BOARD = new THREE.Vector3(0, 0, 0), PLATE = new THREE.Vector3(1.16, H(TOP + 0.012), -2.74), DOG: Place = { x: 1.20, z: -2.46, yaw: -0.30 };
 
 /** Somebody with a glass in front of him: lifts it now and then. */
@@ -36,7 +36,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const k = floorKit(ctx, shared), { kit, root } = ctx, { busy, bus } = shared, offs: (() => void)[] = [];
   const cast = Promise.all([
     k.person('ines', { x: -2.4, z: 0.1, yaw: PI }, 7, 1.5), k.person('bert', { x: 2.4, z: 0.15, yaw: PI }, 3, 1.35), k.person('otis', { x: -2.4, z: 0.9, yaw: PI }, 5, 1.6),
-    k.person('tom', TOM, 11, 1.45), k.person('lena', LENA, 13, 1.7), k.person('rolf', ROLF, 17, 1.4), k.person('paula', PAULA, 19, 1.3)]);
+    k.person('tom', TOM, 11, 1.45), k.person('lena', LENA, 13, 2.3), k.person('rolf', ROLF, 17, 1.4), k.person('paula', PAULA, 19, 1.3)]);
   const dogs = k.beast('models/rooms/cafe/dog', ['pawL', 'pawR'], DOG.x, DOG.z, 1.25), cats = k.beast('models/rooms/kitchen/cat', ['pawL', 'pawR', 'shinL', 'shinR'], 0, -1.4, 1.4, { hips: 'root', thighL: 'legL', thighR: 'legR' }), pintSrc = await kit.glb('models/rooms/common/pint.glb');
   const [ines, bert, otis, tom, lena, rolf, paula] = (await cast) as [Person, Person, Person, Person, Person, Person, Person], dog = await dogs, cat = await cats;
   k.clear(2.12, 2.74, -2.68, -2.02, 1.0); k.clear(2.38, 2.86, -3.92, -3.40, 0.80); k.clear(0.38, 0.86, -3.88, -3.36, 0.80); // the photographed chair and two stools make room
@@ -77,7 +77,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
       const s = ease(wander(t, 61, 0.09) * 4), sigh = ease(Math.sin(t * 0.52) * 4 - 3), hy = b.hips![1];
       return { ...b, lean: 0.24, bend: 0.46 - 0.10 * sigh, shrug: 0.5 * sigh, look: [-0.3 + 0.2 * wander(t, 62, 0.1), 0.30 - 0.45 * s, 0.22], leftHand: [0.09, hy + 0.41, 0.41], leftPoint: [-0.25, 0.9, -0.25], leftPalm: [-0.6, 0.3, -0.7], leftElbow: [0.5, -1, 0.3], leftGrip: 0.45 };
     }
-    if (chapter >= 3) { const p = talk({ ...b, lean: 0.20, look: [0.72, 0.02, -0.08] }, t, 11, 0.8 * ease(-wander(t, 63, 0.1) * 4)); return laughing({ ...p, leftHand: tom.own(HOLD.x - 0.02, HOLD.y - 0.01, HOLD.z), leftPoint: [0.55, 0, 0.8], leftPalm: [0, -1, 0], leftGrip: 0.4 }, t, 11, 0.8 * together(t)); }
+    if (chapter >= 3) { const p = talk({ ...b, lean: 0.13, look: [0.72, 0.02, -0.08] }, t, 11, 0.8 * ease(-wander(t, 63, 0.1) * 4)); return laughing({ ...p, leftHand: tom.own(HOLD.x - 0.02, HOLD.y - 0.01, HOLD.z), leftPoint: [0.55, 0, 0.8], leftPalm: [0, -1, 0], leftGrip: 0.4 }, t, 11, 0.8 * together(t)); }
     // stiff: back straight, hands between his knees, sees to his bow tie again and again
     const tie = ease(wander(t, 64, 0.16) * 5 - 1.6), glance = ease(wander(t, 65, 0.2) * 5 - 1), hy = b.hips![1];
     const p: ActorPose = { ...sitting(tom, t), lean: 0.02, bend: 0.05 + 0.012 * Math.sin(t * 1.5), look: [mix(-0.35 + 0.3 * wander(t, 66, 0.15), 0.70, glance), 0.02 - 0.05 * glance, 0] };
@@ -86,7 +86,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const together = (t: number) => (chapter >= 3 ? ease(wander(t, 67, 0.13) * 3 - 0.9) * (1 - 0.6 * quiet) : 0);
   lena.sits = (t) => {
     const b = sitting(lena, t, {}, [TOP, 0.26]), hy = b.hips![1];
-    if (chapter >= 3) { const p = talk({ ...b, lean: 0.20, look: [-0.78, 0.0, 0.10] }, t, 13, 0.8 * ease(wander(t, 63, 0.1) * 4)); return laughing({ ...p, rightHand: lena.own(HOLD.x + 0.02, HOLD.y + 0.022, HOLD.z), rightPoint: [-0.55, -0.05, 0.8], rightPalm: [0, -1, 0], rightGrip: 0.4 }, t, 13, together(t)); }
+    if (chapter >= 3) { const p = talk({ ...b, lean: 0.13, look: [-0.78, 0.0, 0.10] }, t, 13, 0.8 * ease(wander(t, 63, 0.1) * 4)); return laughing({ ...p, rightHand: lena.own(HOLD.x + 0.02, HOLD.y + 0.022, HOLD.z), rightPoint: [-0.55, -0.05, 0.8], rightPalm: [0, -1, 0], rightGrip: 0.4 }, t, 13, together(t)); }
     const peek = ease(wander(t, 68, 0.16) * 5 - (chapter ? 0.2 : 1.8)), thumb = 0.006 * Math.sin(t * 9) * (wander(t, 69, 0.5) > 0 ? 1 : 0);
     return { ...b, lean: 0.10, look: [mix(-0.06, -0.72, peek), mix(0.36, 0.05, peek), 0.05], rightHand: [-0.06 + thumb, hy + 0.23, 0.33], rightPoint: [0.25, 0.75, 0.65], rightPalm: [0.35, 0.45, -0.8], rightGrip: 0.55, rightElbow: [-0.6, -1, 0] };
   };
@@ -181,8 +181,8 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   // ---- the first date, one chapter each time
   const elbow = (me: Person, u: number, t: number, slip: number, cheek: number): ActorPose => { // the easy lean: elbow on the table, chin on the fist
     const b = me.sits(t), hy = b.hips![1], in_ = during(u, 0.6, 99, 0.8), s = me === tom ? 1 : -1, near: 'left' | 'right' = me === tom ? 'left' : 'right';
-    const p: ActorPose = { ...sitting(me, t, {}, [TOP, 0.24]), lean: 0.20, bend: 0.30, tip: 0.10 * s, look: [0.62 * s, 0.0, 0.14 * s], [`${near}Hand`]: [s * 0.10, hy + 0.42, 0.40], [`${near}Point`]: [-s * 0.4, 0.8, -0.3], [`${near}Palm`]: [-s * 0.4, 0, -1], [`${near}Grip`]: 0.8, [`${near}Elbow`]: [s * 0.5, -1, 0.45] };
-    if (slip > 0) { p.lean = 0.20 + 0.34 * slip; p.bend = 0.30 + 0.25 * slip; p.tip = s * (0.10 + 0.20 * slip); p.look = [0.62 * s * (1 - slip) , 0.35 * slip, 0]; const h = p[`${near}Hand`]!; p[`${near}Hand`] = [h[0] + s * 0.13 * slip, h[1] - 0.44 * slip, h[2] + 0.03 * slip]; }
+    const p: ActorPose = { ...sitting(me, t, {}, [TOP, 0.24]), lean: 0.20, bend: 0.30, tip: 0.03 * s, look: [0.62 * s, 0.0, 0.14 * s], [`${near}Hand`]: [s * 0.10, hy + 0.42, 0.40], [`${near}Point`]: [-s * 0.4, 0.8, -0.3], [`${near}Palm`]: [-s * 0.4, 0, -1], [`${near}Grip`]: 0.8, [`${near}Elbow`]: [s * 0.5, -1, 0.45] };
+    if (slip > 0) { p.lean = 0.20 + 0.26 * slip; p.bend = 0.30 + 0.18 * slip; p.tip = s * (0.03 + 0.16 * slip); p.look = [0.62 * s * (1 - slip) , 0.35 * slip, 0]; const h = p[`${near}Hand`]!; p[`${near}Hand`] = [h[0] + s * 0.13 * slip, h[1] - 0.44 * slip, h[2] + 0.03 * slip]; }
     void cheek; return blend(b, p, in_);
   };
   const date: Gag = scene({
@@ -207,7 +207,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
         after(hit + 7, () => { chapter = 2; }); bus.emit('noise', { x: 2.6, y: H(TOP), z: -3, loud: 0.3 }); for (const p of [rolf, paula]) after(hit + 0.4, () => attend(p, head(lena), 4)); return 15;
       }
       if (ch === 2) { // he practises on the empty chair; she has come back
-        const chair = new THREE.Vector3(2.99, H(1.15), -3.40); lena.place = { x: 2.72, z: 0.35, yaw: PI }; lena.stop();
+        const chair = new THREE.Vector3(2.99, H(1.15), -3.40); lena.stop(); lena.seat = null; lena.place = { x: 2.72, z: 0.35, yaw: PI };
         const see = 9.2; tom.look(null);
         act(tom, see, (u, t) => { const b = sitting(tom, t, { lean: 0.16 }, [TOP, 0.24]), p = talk({ ...b, look: [0.85, 0.03, 0] }, t + 40, 11, 1.1 * during(u, 0.5, 8.6, 0.6)), heart = during(u, 4.6, 6.8, 0.5), hy = b.hips![1]; return [blend(p, { ...p, rightHand: [0.02, hy + 0.27, 0.20], rightPoint: [0.85, 0.35, 0], rightPalm: [0, 0, -1], rightGrip: 0.1, look: [0.85, 0.1 - 0.35 * during(u, 5.4, 6.6), 0.15] }, heart), { ...mouth(t + 40, 11, 1), sad: 0.7 }]; });
         act(tom, 5.2, (u, t) => { const b = sitting(tom, t, {}, [TOP, 0.24]), jolt = during(u, 0, 1.0, 0.12); return [{ ...b, shrug: 0.9 * jolt, lean: b.lean! - 0.14 * jolt, look: [track(u, [[0, 0.5], [0.25, 0.30], [3.6, 0.45], [4.6, 0.8]]), track(u, [[0, 0], [0.25, -0.32], [3.6, -0.30], [4.6, 0]]), 0] }, { oh: jolt, smile: 0.7 * ease((u - 1.6) / 1.2), sad: 0.8 * during(u, 0.7, 2.2) }]; });

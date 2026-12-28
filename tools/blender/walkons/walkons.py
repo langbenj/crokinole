@@ -52,7 +52,7 @@ PEOPLE = {
     # first date, far too dressed up
     'tom': dict(gender='male', age=.52, muscle=.42, weight=.38, height=.56, skin='young_caucasian_male', eyes='green', extra={'ears/l-ear-scale-incr': .6, 'ears/r-ear-scale-incr': .6, 'nose/nose-scale-vert-incr': .3},
         wear=[O('toigo_suit_with_jacket_and_bowtie'), S(1, tone=(.2, .35, 1)), H('short03', tint=(.95, .70, .52), tone=(.8, 1, 1)), brow(2, tint=(1.3, .8, .5))]),
-    'lena': dict(gender='female', age=.55, muscle=.45, weight=.48, height=.52, skin='young_african_female', race={'african': 1}, eyes='brown',
+    'lena': dict(gender='female', age=.55, muscle=.45, weight=.48, height=.52, skin='young_african_female', skintone=(.95, 1.45, .92), race={'african': 1}, eyes='brown',
         wear=[O('aethelraed_flapper_dress', fn=recolour((.05, .27, .20), .35)), S(3, tone=(.3, .6, 1)), H('afro01', tint=(.62, .48, .42)), brow(6)]),
     # friends of paula
     'rolf': dict(gender='male', age=.70, muscle=.5, weight=.58, height=.60, skin='middleage_caucasian_male', eyes='grey', extra={**SQ, 'chin/chin-prominent-incr': .3},

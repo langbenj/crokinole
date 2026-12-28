@@ -48,7 +48,8 @@ export class Pints extends Many {
 export interface Member { who: Person; cube: THREE.Vector3[]; gain: number; next: number }
 export function floorKit(ctx: RoomCtx, shared: BarShared) {
   const { kit, root } = ctx, low = kit.high ? '' : '-low', cast: Member[] = [];
-  const set = (values: THREE.Vector3[], c: AmbientCube, k = 1) => values.forEach((v, i) => v.lerp(P.set(...c[i]!), k));
+  /** People also get a little of the lamp over the board on the side that faces it, so their faces read from the chairs. */
+  const set = (values: THREE.Vector3[], c: AmbientCube, k = 1, z = 0, gain = 0) => values.forEach((v, i) => { P.set(...c[i]!); if (gain && i === (z < 0 ? 4 : 5)) P.add(new THREE.Vector3(0.11, 0.072, 0.040).multiplyScalar(gain)); v.lerp(P, k); });
   const spots = new Many(contact(kit, 1, 1, 0.62), 14); root.add(spots.group); for (const s of spots.meshes) s.mesh.renderOrder = 1; let nSpot = 0;
   const self = {
     kit, root, cast, spots,
@@ -87,7 +88,7 @@ export function floorKit(ctx: RoomCtx, shared: BarShared) {
       tables.forEach((t, i) => { T.set(i, M.compose(P.set(t.x, FLOOR + 0.706, t.z), Q.setFromAxisAngle(UP, i * 1.3), new THREE.Vector3(t.r, 1, t.r))); F.set(i, M.compose(P.set(t.x, FLOOR, t.z), Q.identity(), ONE)); self.shadow()(t.x, t.z, t.r * 2.9, t.r * 2.9); });
       return [C, T, F];
     },
-    relight(t: number): void { for (const c of cast) if (t > c.next) { c.next = t + 0.12; const p = c.who.actor.root.position; set(c.cube, shared.light(p.x, p.z, c.gain), 0.25); } },
+    relight(t: number): void { for (const c of cast) if (t > c.next) { c.next = t + 0.12; const p = c.who.actor.root.position; set(c.cube, shared.light(p.x, p.z, c.gain), 0.25, p.z, c.gain); } },
   };
   return self;
 }
