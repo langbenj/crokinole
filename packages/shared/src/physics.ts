@@ -43,8 +43,13 @@ export const PHYS = {
   /** Restitution of rim against lip, and of the underside against wood. Low: the disc rocks and loses energy. Assumed. */
   lipE: 0.3,
   floorE: 0.25,
-  /** Friction of the rim on the lip and of the tilted underside sliding over it. A smooth edge, line contact. Assumed. */
+  /** Friction of the rim striking the lip. A smooth, rounded edge. Assumed. */
   lipMu: 0.12,
+  /**
+   * Friction of a disc that leans in the hole. Real discs now and then hang there, half in, when the lean (about 0.22) is less than the friction.
+   * This is set low on purpose so that a disc which has tipped always slides in and nobody has to argue over a hanger.
+   */
+  leanMu: 0.05,
   /** Lever arm of a lip impact about the disc's centre of mass, as a fraction of the geometric one: friction on the lip resists pitching. Assumed. */
   lipLever: 0.4,
 
@@ -78,6 +83,9 @@ const LIP_R = BOARD.holeR + PHYS.lipRound;        // where the flat surface begi
  * through those points, which happens at this distance from the hole's centre: a good deal inside the lip.
  */
 export const HOLE_TIP_R = Math.sqrt(LIP_R * LIP_R - FLAT_R * FLAT_R);
+
+/** cos, sin of the rim points tested against the lip: 0, +-30 and +-60 degrees from the nearest. */
+const RIM_FAN = [1, 0, Math.sqrt(0.75), 0.5, Math.sqrt(0.75), -0.5, 0.5, Math.sqrt(0.75), 0.5, -Math.sqrt(0.75)];
 
 // ---- pegs, exact 8-fold symmetry ----
 const PEG_D = R + BOARD.pegR;
@@ -602,17 +610,22 @@ class Sim {
     const out: number[][] = [];
     const d = Math.sqrt(b.x * b.x + b.z * b.z);
     const ux = d > 1e-9 ? b.x / d : 0, uz = d > 1e-9 ? b.z / d : 1;
-    const ground = -HOLE_DEPTH, slope = b.tx * ux + b.tz * uz;
-    // Outermost rim point: the one that meets the lip.
-    const X = HOLE_R - R - d + ROUND;
-    if (X <= 0) out.push([0, 0, 1, ux * FLAT_R, uz * FLAT_R, b.y + slope * FLAT_R, 0]);
-    else {
+    const ground = -HOLE_DEPTH;
+    // Rim points facing the lip: the nearest one and, because a tilted disc digs in beside it, two on either side.
+    for (let k = 0; k < RIM_FAN.length; k += 2) {
+      const c = RIM_FAN[k]!, q = RIM_FAN[k + 1]!;
+      const sx = ux * c + uz * q, sz = uz * c - ux * q, slope = b.tx * sx + b.tz * sz;
+      const px = b.x + sx * FLAT_R, pz = b.z + sz * FLAT_R, far = Math.sqrt(px * px + pz * pz);
+      const X = LIP_R - far;
+      // Where the disc leans up out of the hole its sloping underside, not its rim, lies on the lip: the push is then square to the underside.
+      const lean = slope > 0 ? 1 : 0;
+      if (X <= 0) { out.push([-b.tx * lean, -b.tz * lean, 1, sx * FLAT_R, sz * FLAT_R, b.y + slope * FLAT_R, 0]); continue; }
       const Y = ROUND + b.y + slope * R;
       let nh = 1, ny = 0, gap = X - ROUND;
       if (Y > 0) { const l = Math.sqrt(X * X + Y * Y); nh = X / l; ny = Y / l; gap = l - ROUND; }
-      const lever = ny * R - nh * Math.max(0, DISC.h / 2 + b.y) * PHYS.lipLever;
-      out.push([-ux * nh, -uz * nh, ny, ux * lever, uz * lever, gap, 1]);
-      out.push([0, 0, 1, ux * FLAT_R, uz * FLAT_R, b.y + slope * FLAT_R - ground, 0]);
+      const hx = (-nh * px) / far - b.tx * lean * ny, hz = (-nh * pz) / far - b.tz * lean * ny, drop = Math.max(0, DISC.h / 2 + b.y) * PHYS.lipLever;
+      out.push([hx, hz, ny, sx * ny * R + hx * drop, sz * ny * R + hz * drop, gap, 1]);
+      if (k === 0) out.push([0, 0, 1, sx * FLAT_R, sz * FLAT_R, b.y + slope * FLAT_R - ground, 0]);
     }
     // Bridging points where the underside crosses the lip.
     if (d > LIP_R - FLAT_R && d < LIP_R + FLAT_R) {
@@ -664,11 +677,11 @@ class Sim {
     }
     // Friction from the load actually carried, shared between slide and spin.
     let grip = 0;
-    const tilted = b.tx * b.tx + b.tz * b.tz > 4e-4;
+    const leaning = b.tx * b.tx + b.tz * b.tz > 4e-4 && b.vx * b.vx + b.vz * b.vz < 0.0025;
     for (let k = 0; k < n; k++) {
       const c = rows[k]!, j = J[k]!;
       if (j <= 0) continue;
-      grip += j * c[2]! * (c[6] === 2 && tilted ? LIP_MU : this.mu);
+      grip += j * c[2]! * (leaning ? PHYS.leanMu : this.mu);
       const nh = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]!);
       if (c[6] !== 1 || nh < 1e-9) continue;
       const ux = -c[0]! / nh, uz = -c[1]! / nh;
