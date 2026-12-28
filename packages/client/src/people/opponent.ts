@@ -16,8 +16,8 @@ const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = () => new THR
 const headHome = v(-0.002, 0.442, 0.768);
 const AX = v(1), AY = v(0, 1), AZ = v(0, 0, 1);
 const SPINE = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'] as const;
-/** Share of the hip hinge, of the curl, and of roll and turn that each link takes. */
-const HINGE = [0.62, 0.8, 0.95, 1.05, 1.0], CURL = [-0.55, -0.15, 0.35, 0.8, 1.15], ROLL = [0.42, 0.7, 0.95, 1.1, 0.95], TURN = [0.12, 0.35, 0.65, 1, 0.8];
+/** Share of the hip hinge, of the curl, and of roll and turn that each link takes. He leans from the seat: pelvis and trunk go over as one piece, only the neck gives a little back. */
+const HINGE = [0.86, 0.94, 1, 1.02, 0.95], CURL = [-0.4, -0.12, 0.35, 0.8, 1.15], ROLL = [1, 1, 1, 0.97, 0.7], TURN = [0.12, 0.35, 0.65, 1, 0.8];
 /** Middle of the hips to the edge of the loaded cheek, and hip joint height over a loaded seat. */
 const CHEEK = 0.13, HIP_H = 0.092;
 
@@ -77,14 +77,20 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   let flickT = -1, time = 0, target: THREE.Vector3 | null = null, clearAim = false, held: THREE.Vector3 | null = null; const heldAt = v(0, 0.03, 0.3);
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
-  const chest = new Spring(0, 7), lift = new Spring(0, 9); let shooter: 'l' | 'r' = 'r';
+  const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r';
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
   const eye = v(), s = { a: 0.2, c: 0.35, r: 0 };
   let nextRest = 9, rest = 'folded', nextSacc = 0, nextLook = 3, lookUntil = 0, shift = 0; const sacc = v();
 
   const D = SPINE.map(q), Pn = SPINE.map(() => v()), tmp = v(), tq = q(), headQ = q();
+  /** Where his hips are when he has rolled by r over one cheek, which never leaves the chair: the contact point travels out to the loaded cheek, the other one comes up. */
+  function seat(r: number): void {
+    const piv = CHEEK * Math.sign(r) * smooth(Math.abs(r) / 0.12);
+    Pn[0]!.copy(hip0).add(v(piv * (1 - Math.cos(r)) + Math.sin(r) * hipDrop, Math.sin(Math.abs(r)) * Math.abs(piv) + Math.cos(r) * hipDrop, 0));
+  }
   /** Stacks the spine for the three unknowns (hinge a, curl c, roll r) and returns where the eyes end up. */
   function stack(a: number, c: number, r: number, turnY: number, stretch: number): THREE.Vector3 {
+    seat(r);
     for (let i = 0; i < 5; i++) {
       D[i]!.setFromAxisAngle(AY, turnY * TURN[i]!).multiply(tq.setFromAxisAngle(AZ, -r * ROLL[i]!)).multiply(tq.setFromAxisAngle(AX, -(a * HINGE[i]! + c * CURL[i]!) + (i === 0 ? 0.16 : i === 1 ? 0.05 : 0)));
       Pn[i + 1]!.subVectors(bind[i + 1]!, bind[i]!).multiplyScalar(1 + stretch).applyQuaternion(D[i]!).add(Pn[i]!);
@@ -157,14 +163,13 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     const h = headTransform({ side: ps.side.step(pose.side, dt), forward: ps.forward.step(pose.forward, dt), rise: ps.rise.step(pose.rise, dt), yaw: ps.yaw.step(pose.yaw, dt) }), effort = seatEffort(pose);
     if (time > nextRest) { nextRest = time + 8 + rand() * 14; if (!act && !forced) { rest = rand() < 0.68 ? 'folded' : 'apart'; shift = (rand() - 0.5) * 2; } }
     const still = act ? 0.35 : 1, E = v(h.x + drift(time, 5) * 0.0045 * still + shift * 0.004, h.y - B.slump + breath * 0.0018 * B.breath - laugh * 0.0045, h.z - B.lean + drift(time, 6) * 0.004 * still);
-    // --- pelvis: rolls over one cheek, which never leaves the chair
-    const tip = clamp(Math.abs(ps.side.x) * 0.24 + ps.rise.x * 0.4 + ps.forward.x * 0.05, 0, 0.46), side = Math.abs(h.x) < 0.02 ? -1 : Math.sign(h.x), tl = lift.step(tip * side, dt);
-    const piv = CHEEK * Math.sign(tl) * smooth(Math.abs(tl) / 0.12); // the contact point travels out to the loaded cheek
-    const hip = v(piv * (1 - Math.cos(tl)), SEAT_TOP + HIP_H + 0.018 * ps.rise.x + Math.sin(Math.abs(tl)) * Math.abs(piv), CHAIR_Z + 0.05 - clamp(0.145 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)) // he shuffles forward on the seat to lean in; never off it;
-    Pn[0]!.copy(hip).add(v(Math.sin(tl) * hipDrop, Math.cos(tl) * hipDrop, 0));
+    // --- hips: how far he goes over follows from where his head has to be; while he lines up he is never on both cheeks. What the roll does not give, a shuffle on the seat does
+    const side = Math.abs(h.x) > 0.02 ? Math.sign(h.x) : Math.sign(lean.x) || (shooter === 'r' ? 1 : -1), over = Math.asin(clamp(Math.abs(h.x) / 0.8, 0, 0.6)), want = lean.step(side * Math.min(0.42, over * 1.18 + (act ? 0.1 * (1 - over * 2.5) : 0) + ps.rise.x * 0.12), dt);
+    slide.step(clamp(h.x - 0.8 * Math.sin(want) - CHEEK * Math.sign(want) * (1 - Math.cos(want)), -0.075, 0.075), dt); const tl = lift.step(ps.rise.x * 0.14 * side, dt);
+    hip0.set(slide.x, SEAT_TOP + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.145 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
     // --- where he looks decides how the head sits
     const look3 = gazeTarget(), to = look3.clone().sub(eye.lengthSq() ? eye : E), gy = Math.atan2(to.x, -to.z), gp = Math.atan2(-to.y, Math.hypot(to.x, to.z));
-    const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw, dt, 6.5), hp = headPitch.step(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch, dt, 6.5), hr = -h.x * 0.28 + B.roll + drift(time, 9) * 0.008;
+    const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw, dt, 6.5), hp = headPitch.step(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch, dt, 6.5), hr = s.r * 0.3 + B.roll + drift(time, 9) * 0.008;
     headQ.setFromAxisAngle(AY, -hy).multiply(tq.setFromAxisAngle(AZ, -hr)).multiply(tq.setFromAxisAngle(AX, -hp + laugh * 0.016));
     // --- shoulders turn into the shot; hinge, curl and roll are solved so that the eyes land exactly on E
     const far = (m: number) => m * hands[m > 0 ? 'r' : 'l'].on.x * clamp((v(h.x + m * 0.2, 0.2, h.z + 0.08).distanceTo(discAt(as.place.x)) - 0.4) * 2.6, 0, 0.62), ty = chest.step(far(1) + far(-1) - hy * 0.22 + drift(time, 3) * 0.02 * still, dt);
@@ -179,7 +184,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     }
     er.subVectors(E, stack(s.a, s.c, s.r, ty, 0)); stack(s.a, s.c, s.r, ty, clamp(er.y / 0.62, -0.02, 0.045));
     const pel = rig.part('pelvis'); pel.pos.copy(Pn[0]!);
-    const hipQ = q().setFromAxisAngle(AY, ty * TURN[0]!).multiply(tq.setFromAxisAngle(AZ, -tl)).multiply(tq.setFromAxisAngle(AX, -(s.a * HINGE[0]! + s.c * CURL[0]!) + 0.16));
+    const hipQ = q().setFromAxisAngle(AY, ty * TURN[0]!).multiply(tq.setFromAxisAngle(AZ, -s.r * ROLL[0]! - tl)).multiply(tq.setFromAxisAngle(AX, -(s.a * HINGE[0]! + s.c * CURL[0]!) + 0.16));
     for (let i = 0; i < 5; i++) rig.set(SPINE[i]!, i === 0 ? hipQ : D[i]!);
     rig.set('head', headQ);
     const top = rig.has('spine3') ? 'spine3' : 'spine1', br = breath * B.breath, shrug = B.shrug + laugh * 0.0085;
