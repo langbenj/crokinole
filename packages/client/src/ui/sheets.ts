@@ -1,7 +1,7 @@
 import type { Settings } from '../contracts.ts';
 import { STEPS } from './drawings.ts';
 import { el, setText } from './dom.ts';
-import { cleanName, type Saved } from './store.ts';
+import { TRACKS, cleanName, type Saved } from './store.ts';
 
 function sheet(title: string, cls: string, onClose: () => void) {
   const h = el('h2', { text: title, id: `h-${cls}`, tabindex: '-1' });
@@ -45,6 +45,8 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
   { const i = el('input', { type: 'text', id: 's-name', maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); const keep = () => { const n = cleanName(i.value); i.value = n; if (n !== get().name) set({ name: n }); }; i.addEventListener('change', keep); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); }); sync.push(() => { i.value = get().name; }); body.append(el('div', { class: 'field' }, el('label', { for: 's-name', text: 'Playing as' }), i)); }
   range('volume', 'Volume', 0, 1, (v) => `${Math.round(v * 100)}%`);
   range('music', 'Music', 0, 1, (v) => `${Math.round(v * 100)}%`);
+  { const i = el('select', { id: 's-track', 'aria-describedby': 'n-track' }, ...TRACKS.map(([v, t]) => el('option', { value: v, text: t }))); i.addEventListener('change', () => set({ track: i.value as Saved['track'] })); sync.push(() => { i.value = get().track; });
+    body.append(el('div', { class: 'pick' }, el('label', { for: 's-track', text: 'Music in the rounds' }), i, el('p', { class: 'note', id: 'n-track', text: 'The menus always play the song.' }))); }
   check('muted', 'Mute all sound');
   radios('gags', 'Things happening in the room', [['full', 'Everything'], ['less', 'Less'], ['off', 'Off']], 'Never while you are lining up a shot.');
   radios('quality', 'Picture', [['high', 'Best looking'], ['low', 'Smoother']]);

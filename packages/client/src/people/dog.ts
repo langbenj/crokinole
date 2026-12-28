@@ -12,6 +12,8 @@ const ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3
 
 export interface Dog {
   readonly root: THREE.Group;
+  /** What a click can hit. */
+  readonly body: THREE.Object3D;
   /** Somebody turns to him: he looks up. */
   notice(on: boolean): void;
   /** 0..1 along the stroke, from between the ears to the back of the neck: where the palm lies and how. Null in between strokes. */
@@ -33,12 +35,12 @@ export async function createDog(quality: Quality): Promise<Dog> {
   g.scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = m.material as THREE.MeshStandardMaterial; k.metalness = 0; k.metalnessMap = null; k.roughness = 0.62; k.envMapIntensity = 1.9; k.emissive.set(0xffe2c4); k.emissiveMap = k.map; k.emissiveIntensity = 0.26; /* the lamp over the board does not reach the floor, but his eyes should */ if (k.map) k.map.anisotropy = 8; mats.push(k); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; });
   const AT = { x: 1.045, z: 0.50, yaw: Math.atan2(-1, 0.02) }; beast.place(AT.x, FLOOR, AT.z, AT.yaw);
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; void main(){ float r=length(u-.5)*2.; gl_FragColor=vec4(0.,0.,0.,.62*pow(max(0.,1.-r),1.4)); }' })); shade.position.set(AT.x, FLOOR + 0.004, AT.z); shade.renderOrder = 1; root.add(shade);
-  let out = 0; const shadeX = shade.position.x; let tailT = 0, breathT = 0, t = 0, near = 0, nearTo = 0, on = 0, onTo = 0, joy = 0, yaw = 0, pitch = 0, nextLook = 2, target = new THREE.Vector3(0, 0, 0), seen = false, tilt = 0; const eyes = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), ME = new THREE.Vector3(0.08, 0.44, 0.66);
+  let out = 0; const shadeX = shade.position.x; let tailT = 0, breathT = 0, t = 0, near = 0, nearTo = 0, on = 0, onTo = 0, joy = 0, yaw = 0, pitch = 0, nextLook = 2, target = new THREE.Vector3(0, 0, 0), seen = false, tilt = 0; const eyes = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), ME = new THREE.Vector3(0.36, 0.46, 0.64);
   const bone = (n: string) => beast.bones[n]!, head = () => bone('head');
   // the line of the stroke on the resting head and neck, in the joints' own frames; measured on the mesh
   const LINE = (g.scene.getObjectByName('dog-line')?.userData['line'] ?? g.scene.userData['line']) as { joint: string; at: [number, number, number]; up: [number, number, number] }[];
   const dog: Dog = {
-    root, eyes, gap(x) { if (x === out) return; out = x; beast.place(AT.x + x, FLOOR, AT.z, AT.yaw); shade.position.x = shadeX + x; }, notice(k) { nearTo = k ? 1 : 0; }, touch(k) { onTo = k; }, look(at) { seen = !!at; if (at) target.set(at.x, at.y, at.z); },
+    root, body: beast.root, eyes, gap(x) { if (x === out) return; out = x; beast.place(AT.x + x, FLOOR, AT.z, AT.yaw); shade.position.x = shadeX + x; }, notice(k) { nearTo = k ? 1 : 0; }, touch(k) { onTo = k; }, look(at) { seen = !!at; if (at) target.set(at.x, at.y, at.z); },
     stroke(u, at, along, up) {
       const n = LINE.length - 1, f = Math.min(n - 1e-4, Math.max(0, u * n)), i = Math.floor(f), k = f - i, pt = (j: number, o: THREE.Vector3) => { const l = LINE[j]!; return o.set(...l.at).applyMatrix4(bone(l.joint).matrixWorld); }, nm = (j: number, o: THREE.Vector3) => { const l = LINE[j]!; return o.set(...l.up).applyQuaternion(bone(l.joint).getWorldQuaternion(Q)); };
       const a = pt(i, new THREE.Vector3()), b = pt(i + 1, new THREE.Vector3()); along.copy(b).sub(a).normalize(); at.copy(a).lerp(b, k); up.copy(nm(i, new THREE.Vector3())).lerp(nm(i + 1, P), k).normalize();

@@ -298,7 +298,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
-    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming) && (controls.power ?? 0) < 0.01, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
@@ -312,7 +312,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     // The hand carries the disc until it is down, rests while I look around, and comes back behind the disc to shoot.
     const hs = o.leftHanded ? -1 : 1, a = my && !powder.job && (controls.aiming || controls.stage === 'armed') ? { place: controls.shownPlace * hs, aim: controls.aim * hs, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
     if (hk !== handKey) { handKey = hk; safely('hand', () => hand?.setAim(a)); /* null lets a flick finish before the hand goes back */ }
-    const carried = shooter && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setCarry(powder.job ? powder.at : mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine ? carried : null); });
+    const carried = shooter && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setPinch?.(powder.job === 'pour' ? powder.grip : null); hand?.setCarry(powder.job ? powder.at : mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine ? carried : null); });
     safely('dog', () => petting(dt));
     safely('hand.update', () => {
       if (!hand) return; if (view.apart !== away) { away = view.apart; hand.root.visible = !away; } const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
@@ -322,7 +322,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (view.kind === 'match') sendPose(); safely('tabletop', () => { tabletop.still = o.reducedMotion; tabletop.update(dt, view, cw || innerWidth, ch || innerHeight, o.leftHanded); });
   }
   function movingSpot() { let best = -1; for (const id of run!.ids) { const p = pieces.get(id); if (p && id === run!.shooter) best = id; } const p = pieces.get(best); return p ? look.copy(p.mesh.position) : look.set(0, 0, 0); }
-  function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.2; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
@@ -333,14 +333,18 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
   const idle = setInterval(() => { if (document.hidden && !paused && !disposed) { const now = performance.now(), dt = (now - last) / 1000; last = now; for (let left = Math.min(dt, 3); left > 0; left -= 0.1) step(Math.min(0.1, left)); } }, 400);
-  /** Is this spot of the screen on the dog? Head, chest and back as three balls. */
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), dogHits: THREE.Intersection[] = [], TABLE_TOP = -0.052, TABLE_EDGE = 0.585; let hoverAt = 0;
+  /** Is this spot of the screen on the dog? */
   function onDog(e: PointerEvent): boolean {
     if (!dog || view.kind !== 'match' || controls.loading || controls.placing || powder.job) return false; const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, m = (o.leftHanded ? -1 : 1), k = seat === 0 ? 1 : -1, h = dog.eyes;
-    for (const [dx, dy, dz, size] of [[0, 0, 0, 0.15], [0.14, -0.22, 0, 0.17], [0.32, -0.36, 0, 0.18]] as const) { const x = (h.x + dx) * m * k, y = h.y + dy, z = (h.z + dz) * k, c = view.cam.position, d = Math.hypot(x - c.x, y - c.y, z - c.z), q = view.project(x, y, z); look.set(x, y, z).applyMatrix4(view.cam.matrixWorldInverse); if (look.z > -0.05) continue; const pr = ((size / d) * canvas.clientHeight) / 2 / Math.tan((view.cam.fov * Math.PI) / 360); if (Math.hypot(px - q.x, py - q.y) < pr) return true; }
+    // his real shape first: head, back, legs, tail; then a little room round head, chest and back for a finger
+    ray.setFromCamera(ndc.set((px / r.width) * 2 - 1, 1 - (py / r.height) * 2), view.cam); const O = ray.ray.origin, Dn = ray.ray.direction, tt = (TABLE_TOP - O.y) / Dn.y, wood = tt > 0 && Math.max(Math.abs(O.x + Dn.x * tt), Math.abs(O.z + Dn.z * tt)) < TABLE_EDGE; if (wood) return false; // the table hides that part of him
+    dogHits.length = 0; ray.intersectObject(dog.body, true, dogHits); if (dogHits.length) return true;
+    for (const [dx, dy, dz, size] of [[0, 0, 0, 0.17], [0.14, -0.22, 0, 0.19], [0.32, -0.36, 0, 0.20]] as const) { const x = (h.x + dx) * m * k, y = h.y + dy, z = (h.z + dz) * k, c = view.cam.position, d = Math.hypot(x - c.x, y - c.y, z - c.z), q = view.project(x, y, z); look.set(x, y, z).applyMatrix4(view.cam.matrixWorldInverse); if (look.z > -0.05) continue; const pr = ((size / d) * canvas.clientHeight) / 2 / Math.tan((view.cam.fov * Math.PI) / 360); if (Math.hypot(px - q.x, py - q.y) < pr) return true; }
     return false;
   }
   canvas.addEventListener('pointerdown', (e) => { if (view.pet > 0.5) api.pet(); /* keep going */ else if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !mine && !e.buttons) canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !mine && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   // --- parts ---------------------------------------------------------------------------------------------------------------
@@ -448,7 +452,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (petLeft > 0 && view.kind !== 'match') petLeft = 0; const on = petLeft > 0; if (on && view.pet > 0.6) petLeft -= dt;
     view.petTo = on ? 1 : 0; dog.notice(on); reach += Math.sign((on && view.pet > 0.45 ? 1 : 0) - reach) * Math.min(Math.abs((on && view.pet > 0.45 ? 1 : 0) - reach), dt / 0.45);
     if (reach > 0) {
-      strokeT += dt; const T = 1.7, u = (strokeT % T) / T, down = u < 0.68, along = down ? smooth(u / 0.68) : 1 - smooth((u - 0.68) / 0.32); dog.stroke(along, petAt, petFwd, petUp); if (!down) petAt.addScaledVector(petUp, 0.05 * Math.sin(Math.PI * (u - 0.68) / 0.32)); dog.touch(down ? reach : 0.25 * reach);
+      strokeT += dt; const T = 1.7, u = (strokeT % T) / T, down = u < 0.68, along = down ? smooth(u / 0.68) : 1 - smooth((u - 0.68) / 0.32); dog.stroke(0.02 + 0.30 * along, petAt, petFwd, petUp); petAt.addScaledVector(petUp, 0.016 + 0.022 * along); /* on the coat, not in it */ if (!down) petAt.addScaledVector(petUp, 0.05 * Math.sin(Math.PI * (u - 0.68) / 0.32)); dog.touch(down ? reach : 0.25 * reach);
       dogHand.k = smooth(reach); if (hand) hand.root.visible = true;
     } else { strokeT = 0; dogHand.k = 0; dog.touch(0); }
     (hand as unknown as PetHand | null)?.setPet?.(reach > 0 ? dogHand : null); { // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture

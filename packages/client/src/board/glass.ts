@@ -65,7 +65,7 @@ if (uGlass.x > 0. && flat0 > .01 && R < ${f(BOARD.line10R + 0.0045)}) {
   roseGlow = deep * bed(P + T.xz / max(-T.y, .2) * .030) * (.80 + .55 * thread) * mix(.10, 1., walls);
   // The glass holds the light: it wanders inside every pane, so the whole body glows, and gathers where the pane ends, soft and bright along the lead.
   float rim = exp(-max(sd, 0.) / .0017), wide = exp(-max(sd, 0.) / .0042); vec3 milk = pow(dye, vec3(1.12));
-  roseGlow = roseGlow * .52 + milk * (.16 + .42 * wide) + milk * rim * 1.25 + dye * .35 * smoothstep(.0011, .0003, abs(sd - .0007)) * near;
+  roseGlow = roseGlow * .52 + milk * (.16 + .42 * wide) + milk * rim * .85 + dye * .35 * smoothstep(.0011, .0003, abs(sd - .0007)) * near;
   roseGlow = roseGlow * (1. - .50 * seed + 1.5 * spark) + spark * .10;
 #else
   vec3 dye = textureGrad(uGlassDye, gu, gx, gy).rgb, deep = dye; roseGlow = dye * bed(P) * .62 + dye * (.20 + .34 * exp(-max(sd, 0.) / .0042) + .85 * exp(-max(sd, 0.) / .0017));

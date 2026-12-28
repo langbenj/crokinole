@@ -51,6 +51,8 @@ export interface HandView {
   root: THREE.Object3D;                      // player's right forearm and hand, seat-0 frame
   setAim(aim: AimPreview | null): void;
   setCarry(p: { x: number; y: number; z: number } | null): void;
+  /** Fingertips pointing down round a pinch of powder instead of a disc: 0 closed .. 1 open. */
+  setPinch?(open: number | null): void;
   flick(): void;
   setIdle(): void;
   update(dt: number): void;

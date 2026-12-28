@@ -29,9 +29,9 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const tick = (pitch?: number, gain?: number) => audio.tick(pitch, gain);
 
   const apply = (p: Partial<Saved>, tell = true) => {
-    s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); audio.setMusic(s.music); ui.classList.toggle('still', s.reducedMotion);
+    s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); audio.setMusic(s.music, s.track); ui.classList.toggle('still', s.reducedMotion);
     if (p.skin) hud.setSkin(p.skin);
-    const { muted: _m, music: _u, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
+    const { muted: _m, music: _u, track: _t, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
 
   const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, pet: () => actions.pet(), pour: () => actions.pour(), rub: () => actions.rub(), tick, announce });
@@ -251,7 +251,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
         case 'error': error(d.message); break;
       }
     },
-    hud(h) { hudNow = h; if (view === 'result') { if (h.state.phase === 'game_end') result(h, wantedNow); return; } if (view === 'round' && h.state.phase === 'aiming') hidePanel(); hud.set(h); ui.classList.toggle('counting', view === 'round'); },
+    hud(h) { hudNow = h; if (h.state.phase === 'aiming') audio.round(`${h.state.round}`); if (view === 'result') { if (h.state.phase === 'game_end') result(h, wantedNow); return; } if (view === 'round' && h.state.phase === 'aiming') hidePanel(); hud.set(h); ui.classList.toggle('counting', view === 'round'); },
     ruling(t) { hud.ruling(t); },
     roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
     gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
@@ -259,7 +259,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     power(p) { hud.power(p); },
     reaction(from, r) { hud.bubble(from, r); },
     sound(e) { audio.sound(e); },
-    settings() { const { muted: _m, music: _u, ...rest } = s; return { ...rest, name: rest.name || 'Guest' }; },
+    settings() { const { muted: _m, music: _u, track: _t, ...rest } = s; return { ...rest, name: rest.name || 'Guest' }; },
     setSkin(k) { hud.setSkin(k); },
   };
   return api;
