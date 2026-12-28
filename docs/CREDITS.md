@@ -4,6 +4,7 @@
 - Surface photographs (dark planks, plaster, tiles, oak and so on): Poly Haven, CC0 1.0, via the npm package `fitout-assets` 1.2.0 (authors listed in its LICENSES.md: Amal Kumar, Rob Tuytel, Dimitrios Savva, Jenelle van Heerden, Charlotte Baglioni, James Ray Cock, Kuutti Siitonen and others).
 - Curtain print, night street, garden, oak table top, sailing boat and pointer pictures, tabby cat mesh: generated for this project (docs: coordinator's concepts folder).
 - Everything else in the two rooms: modelled here in Blender (barscene.py, kitchenscene.py).
+- Bar guests who walk about (Ines, Bert, Otis, Paula, Rolf, Tom, Lena): the same CC0 MakeHuman bodies, clothes, face shapes and rig from `ara3d-data`; cloth repainted, apron and waistcoat, face shapes, shading and one-picture packing made here (tools/blender/walkons). Dog, cat and goose: the meshes of the cafe, kitchen and cottage, listed under those rooms.
 
 ## Interface and sound (ui)
 - Young Serif (Copyright 2023 The Young Serif Project Authors) and Cabin (Copyright 2018 The Cabin Project Authors): SIL Open Font License 1.1, unmodified latin subsets from the npm packages `@fontsource/young-serif` and `@fontsource-variable/cabin`. Licences sit beside the files in packages/client/public/fonts.
