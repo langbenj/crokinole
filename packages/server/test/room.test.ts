@@ -140,48 +140,6 @@ describe('turns', () => {
     expect(b.last('timeout').state.shotsLeft).toEqual([7, 8]);
   });
 
-  it('a scratch costs the disc and the turn, and only on your own turn', () => {
-    const { a, b, clock } = table(), seq = a.last('state').seq;
-    b.say({ t: 'scratch', seq }); a.say({ t: 'scratch', seq: seq + 5 });
-    expect(a.all('timeout')).toHaveLength(0);
-    a.say({ t: 'scratch', seq }); a.say({ t: 'scratch', seq });
-    expect(b.all('timeout')).toHaveLength(1);
-    expect(b.last('timeout')).toMatchObject({ seat: 0, why: 'scratch', state: { turn: 1, shotsLeft: [7, 8] } });
-    // The other side first watches the fall, so that time is not taken off their clock.
-    expect(b.last('timeout').deadline).toBe(clock.now() + 4_500 + CLOCK);
-    b.say({ t: 'scratch', seq: b.last('timeout').seq });
-    expect(a.last('timeout')).toMatchObject({ seat: 1, why: 'scratch', state: { turn: 0, shotsLeft: [7, 7] } });
-  });
-
-  it('a fall and the shot clock at the same moment cost one disc, whichever comes first', () => {
-    for (const fallFirst of [true, false]) {
-      const { a, b, clock } = table(), seq = a.last('state').seq;
-      clock.advance(CLOCK + (fallFirst ? 749 : 750));
-      a.say({ t: 'scratch', seq });
-      clock.advance(1);
-      expect(b.all('timeout')).toHaveLength(1);
-      expect(b.last('timeout').why).toBe(fallFirst ? 'scratch' : undefined);
-      expect(b.last('timeout').state).toMatchObject({ turn: 1, shotsLeft: [7, 8] });
-      a.say({ t: 'shot', seq, shot: softShot });
-      expect(a.last('error').code).toBe('stale');
-      expect(b.all('shot')).toHaveLength(0);
-    }
-  });
-
-  it('a fall with the last disc ends the round, and falls after that do nothing', () => {
-    const { a, b, clock } = table();
-    const now = () => { const m = a.got.filter((x) => x.t === 'state' || x.t === 'timeout').at(-1)!; return m as Extract<typeof m, { seq: number }>; };
-    for (let i = 0; i < 16; i++) (now().state.turn === 0 ? a : b).say({ t: 'scratch', seq: now().seq });
-    expect(now()).toMatchObject({ t: 'timeout', why: 'scratch', deadline: null, state: { phase: 'round_end', shotsLeft: [0, 0], points: [1, 1] } });
-    const seq = now().seq;
-    a.say({ t: 'scratch', seq }); b.say({ t: 'scratch', seq });
-    expect(now().seq).toBe(seq);
-    clock.advance(4_500 + 7_999);
-    expect(now().seq).toBe(seq);
-    clock.advance(1);
-    expect(now()).toMatchObject({ t: 'state', seq: seq + 1, state: { phase: 'aiming', round: 2, shotsLeft: [8, 8] } });
-  });
-
   it('still takes a shot inside the grace period', () => {
     const { a, clock } = table();
     clock.advance(CLOCK + 500);
@@ -233,21 +191,12 @@ describe('reconnecting', () => {
     expect(a.last('state')).toMatchObject({ deadline, state: { turn: 0 } });
   });
 
-  it('a fall survives a drop right after it, from either side', () => {
-    const { a, b, tokenA, tokenB, peer } = table();
-    a.say({ t: 'scratch', seq: a.last('state').seq });
-    a.drop(); b.drop();
-    const a2 = peer('Ann', { token: tokenA }), b2 = peer('Bob', { token: tokenB });
-    for (const p of [a2, b2]) expect(p.last('state').state).toMatchObject({ turn: 1, shotsLeft: [7, 8], phase: 'aiming' });
-    expect(b2.last('state').deadline).not.toBe(null);
-  });
-
   it('leaves nothing behind after many games, however they end', () => {
     const { peer, lobby, clock } = setup({}, 0);
     for (let i = 0; i < 60; i++) {
       const a = peer('Ann', {}), b = peer('Bob', {});
       a.say({ t: 'quick' }); b.say({ t: 'quick' });
-      a.say({ t: 'scratch', seq: a.last('state').seq });
+      a.say({ t: 'shot', seq: a.last('state').seq, shot: softShot });
       if (i % 3 === 0) { a.say({ t: 'leave' }); a.drop(); b.drop(); }
       else if (i % 3 === 1) { b.drop(); a.drop(); }
       else { b.drop(); clock.advance(70_000); a.drop(); }

@@ -15,8 +15,6 @@ export interface TabletopApi {
   spots: Partial<Record<SpotId, HTMLElement>>;
   write(t: TableText | null): void;
   power(p: number | null): void;
-  /** effort 0..1, side -1 left / 1 right, up as in SceneEvents.leanLimit. */
-  cheeks(effort: number, side: number, up: number): void;
   rack(on: boolean): void;
 }
 
@@ -56,8 +54,8 @@ export class Tabletop implements TabletopApi {
   /** Called when the tray has moved, so the discs in it can follow. */
   moved: () => void = () => {};
   private score = sheet(512, 160); private turn = sheet(384, 160); private keep: Array<{ dispose(): void }> = [];
-  private turnMat!: THREE.MeshStandardMaterial; private pads: THREE.Object3D[] = []; private at = new Map<SpotId, { o: THREE.Object3D; r: number; hx: number; hz: number; y0: number; press: number }>();
-  private text: TableText | null = null; private pw: number | null = null; private pwShown = -1; private lean = { l: 0, r: 0 }; private leanTo = { l: 0, r: 0 };
+  private turnMat!: THREE.MeshStandardMaterial; private at = new Map<SpotId, { o: THREE.Object3D; r: number; hx: number; hz: number; y0: number; press: number }>();
+  private text: TableText | null = null; private pw: number | null = null; private pwShown = -1;
   private rackOn = false; private rackZ = 0; private rackU = 1; private trayU = 1; private glow = 0; private key = ''; private seen = ''; private wood = new Map<string, HTMLImageElement>(); private woodT: THREE.Texture;
   private rings = new Map<SpotId, THREE.MeshStandardMaterial>(); private faces: Array<() => void> = [];
   readonly powder: Powder;
@@ -102,10 +100,6 @@ export class Tabletop implements TabletopApi {
     this.mesh(this.block(TW, TH, TD, 0.007, 0.0016, [hole]), wood, t); this.mesh(new THREE.BoxGeometry(TW - 0.006, FLOOR, TD - 0.006).translate(0, FLOOR / 2, 0), this.woodMat(0x8d7464), t); this.shade(t, TW, TD);
     const a = this.plate(this.score, 0.094, 0.0265), b = this.plate(this.turn, 0.069, 0.0265, { emissive: 0xffc168, emissiveIntensity: 0, emissiveMap: this.turn.t }); this.turnMat = b.face;
     a.g.position.set(-TW / 2 + 0.006 + 0.047, TH, -TD / 2 + 0.0185); b.g.position.set(TW / 2 - 0.006 - 0.0345, TH, -TD / 2 + 0.0185); t.add(a.g, b.g);
-    // the seat: two leather cushions, one for each cheek
-    const seat = new THREE.Group(); seat.name = 'seat'; this.near.add(seat); this.shade(seat, 0.062, 0.036); this.mesh(this.block(0.062, 0.006, 0.036, 0.004), wood, seat);
-    const hide = this.mat({ color: 0x7a2a1c, roughness: 0.5 }), stud = this.mat({ color: GOLD, metalness: 1, roughness: 0.3 });
-    for (const s of [-1, 1]) { const hinge = new THREE.Group(); hinge.position.set(s * 0.0008, 0.006, 0); seat.add(hinge); const c = this.mesh(this.block(0.028, 0.0105, 0.031, 0.009, 0.0042), hide, hinge, s * 0.0148, 0, 0); this.mesh(new THREE.SphereGeometry(0.0021, 12, 8).scale(1, 0.5, 1), stud, c, 0, 0.0104, 0); this.pads.push(hinge); }
   }
   /** Where disc i of those left lies in the tray, seat frame, and how it leans on its neighbour. */
   slot(i: number, out: THREE.Vector3): number {
@@ -161,7 +155,6 @@ export class Tabletop implements TabletopApi {
   // --- words ---------------------------------------------------------------------------------------------------------------
   write(t: TableText | null) { this.text = t; this.paint(); }
   power(p: number | null) { this.pw = p; const q = p === null ? -1 : Math.round(p * 50); if (q !== this.pwShown) { this.pwShown = q; this.paintTurn(); } }
-  cheeks(e: number, side: number, up: number) { const all = up > 1 ? 1.5 : 0, one = up > 1 ? 1.5 : e; this.leanTo.l = side > 0 ? one : all; this.leanTo.r = side < 0 ? one : all; }
   rack(on: boolean) { this.rackOn = on; }
   private paint() {
     const k = JSON.stringify(this.text); if (k === this.seen) return; this.seen = k; const x = this.text;
@@ -177,13 +170,13 @@ export class Tabletop implements TabletopApi {
 
   // --- where things lie ----------------------------------------------------------------------------------------------------
   private layout(w: number, h: number) {
-    const a = w / h, k = `${a.toFixed(3)}${this.lefty}`; if (k === this.key) return; this.key = k; const tall = a < 0.8, m = this.lefty && tall ? -1 : 1 /* beside the board the right side belongs to the tray for sunk discs */, wide = a >= 1.5, seat = this.near.getObjectByName('seat')!, y = TABLE;
+    const a = w / h, k = `${a.toFixed(3)}${this.lefty}`; if (k === this.key) return; this.key = k; const tall = a < 0.8, m = this.lefty && tall ? -1 : 1 /* beside the board the right side belongs to the tray for sunk discs */, wide = a >= 1.5, y = TABLE;
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
     // Tall: between the rim and the table's near edge. Wide: beside the board, the slate and the buttons halfway along so they show on both players' turns.
-    if (tall) { put(this.tray, -0.076, 0.489); put(this.at.get('react')!.o, 0.056, 0.491); put(seat, 0.126, 0.493); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158, 0.411); }
-    else if (wide) { put(this.tray, -0.334, 0.392, 0.16); coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); put(seat, -0.465, 0.2, 0.3); put(this.powder.dish, -0.462, 0.075); }
-    else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); put(seat, -0.405, 0.262, 0.42); put(this.powder.dish, -0.44, 0.145); }
+    if (tall) { put(this.tray, -0.076, 0.489); put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158, 0.411); }
+    else if (wide) { put(this.tray, -0.334, 0.392, 0.16); coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); put(this.powder.dish, -0.462, 0.075); }
+    else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); put(this.powder.dish, -0.44, 0.145); }
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
     const k2 = tall ? 1 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
@@ -198,7 +191,6 @@ export class Tabletop implements TabletopApi {
     this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
     for (const id of ['menu', 'pet'] as const) { const mb = this.at.get(id)!.o; mb.visible = !home; mb.scale.setScalar(Math.max(0.001, 1 - this.trayU)); }
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); this.turnMat.emissiveIntensity = this.glow;
-    for (const s of ['l', 'r'] as const) this.lean[s] += (this.leanTo[s] - this.lean[s]) * (1 - Math.exp(-dt * 16)); this.pads[0]!.rotation.z = -this.lean.l * 0.5; this.pads[0]!.position.y = 0.006 + this.lean.l * 0.004; this.pads[1]!.rotation.z = this.lean.r * 0.5; this.pads[1]!.position.y = 0.006 + this.lean.r * 0.004;
     // the buttons over their things
     for (const [id, p] of this.at) {
       const e = this.spots[id]; if (!e) continue; const start = HOMELY.has(id), on = this.off.has(id) ? false : start ? home && this.rackOn && this.rackU < 0.6 : view.kind === 'match' && this.trayU < 0.05 && view.pet < 0.3; if (e.hidden === on) e.hidden = !on; if (!on) continue;

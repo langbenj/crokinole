@@ -1,11 +1,10 @@
 import { REACTIONS, RULES, type Reaction, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud } from '../contracts.ts';
-import { REACTION_LABEL, SEAT_VIEW, reactionIcon, seatDrawing } from './drawings.ts';
+import { REACTION_LABEL, reactionIcon } from './drawings.ts';
 import { el, plural, setText, svg } from './dom.ts';
 import type { TabletopApi } from '../game/tabletop.ts';
 import { SKINS } from './store.ts';
 
-const LIMIT_TEXT = 'One cheek stays on the chair';
 
 export class Hud {
   readonly root = el('div', { class: 'hud', hidden: true });
@@ -13,8 +12,6 @@ export class Hud {
   private left = el('div', { class: 'left', 'aria-hidden': 'true' }); private leftSr = el('span', { class: 'sr' });
   private says = el('div', { class: 'says' }); private rule = el('p', { class: 'ruling', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
   private lost = el('p', { class: 'notice', role: 'alert' });
-  private gauge = el('div', { class: 'slip seat', role: 'img', 'aria-label': 'Seated' }, svg(SEAT_VIEW, seatDrawing(), 'chair'));
-  private limit = el('p', { class: 'limit', role: 'status' });
   private pw = el('div', { class: 'slip power', 'aria-hidden': 'true' }); private pwN = el('b'); private pwDisc = el('i');
   private tray = el('div', { class: 'tray', hidden: true, role: 'group', 'aria-label': 'Reactions' });
   readonly react: HTMLButtonElement; readonly menu: HTMLButtonElement; readonly pet: HTMLButtonElement; readonly powder: HTMLButtonElement; readonly heap: HTMLButtonElement;
@@ -34,9 +31,9 @@ export class Hud {
     this.me.box.append(this.left, this.leftSr);
     this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
     this.says.append(this.lost, this.rule);
-    this.root.append(this.big, el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw, this.gauge), this.says, this.opp.bubble, this.me.bubble, this.loud, el('div', { class: 'gaugewrap' }, this.limit), this.menu, this.react, this.pet, this.powder, this.heap, this.tray);
+    this.root.append(el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw), this.says, this.opp.bubble, this.me.bubble, this.loud, this.menu, this.react, this.pet, this.powder, this.heap, this.tray);
     this.opp.bubble.classList.add('theirs'); this.me.bubble.classList.add('mine');
-    this.power(null); this.seat(0); this.ruling(null); this.lost.hidden = true;
+    this.power(null); this.ruling(null); this.lost.hidden = true;
   }
 
   private slip(cls: string) {
@@ -94,21 +91,6 @@ export class Hud {
     if (t) this.ruleTimer = window.setTimeout(() => this.ruling(null), 7000);
   }
 
-  /** up: 1 = nearly over, 2 = off the chair. The cheek on the chair stays down until then. effort 0..1. side < 0 leans left, > 0 leans right: the far pad comes up. Without it the last side is kept. */
-  seat(effort: number, side?: number, up = 0): void {
-    const e = Math.max(0, Math.min(1, Number.isFinite(effort) ? effort : 0)), s = side === undefined || Math.abs(side) < 0.02 ? this.lastSide || 1 : Math.sign(side);
-    if (Math.abs(e - this.lastEffort) < 0.004 && s === this.lastSide && Math.abs(up - this.lastUp) < 0.004) return;
-    this.lastEffort = e; this.lastUp = up; const o = up > 1 ? 2.4 : 0, far = up > 1 ? 2.4 : e; this.lastSide = s; const g = this.gauge;
-    g.style.setProperty('--l', String(s > 0 ? far : o)); g.style.setProperty('--r', String(s < 0 ? far : o));
-    const at = this.atLimit ? e > 0.93 : e > 0.985;
-    const say = up > 1 ? 'You fell off the chair' : at ? LIMIT_TEXT : ''; setText(this.limit, say); this.limit.parentElement!.classList.toggle('off', up > 1); this.table?.cheeks(e, s, up); this.shout(up > 1 ? 'Scratch!' : up > 0 ? 'Watch your cheeks!' : '');
-    if (at !== this.atLimit) { this.atLimit = at; if (at) this.a.tick(0.6, 1); }
-    g.setAttribute('aria-label', up > 1 ? say : e < 0.05 ? 'Seated' : at ? LIMIT_TEXT : 'Leaning, one side of the seat lifted');
-  }
-
-  private big = el('p', { class: 'cheeks', role: 'alert' });
-  private shout(t: string): void { if (this.big.textContent === t) return; const warn = t && t !== 'Scratch!'; this.big.textContent = t; this.big.classList.toggle('on', !!t); if (warn) this.a.tick(0.5, 1); }
-
   power(p: number | null): void {
     this.table?.power(p); this.pw.classList.toggle('off', p === null); if (p === null) return;
     const v = Math.max(0, Math.min(1, Number.isFinite(p) ? p : 0)); setText(this.pwN, String(Math.round(v * 100))); this.pwDisc.style.setProperty('--p', String(v));
@@ -128,5 +110,5 @@ export class Hud {
     clearTimeout(this.bubbleTimers[mine ? 0 : 1]); this.bubbleTimers[mine ? 0 : 1] = window.setTimeout(() => { p.bubble.hidden = true; }, 2600);
     if (!mine) this.a.announce(`${this.h.names[from]}: ${REACTION_LABEL[r]}`);
   }
-  reset(): void { this.h = null; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.power(null); this.seat(0); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
+  reset(): void { this.h = null; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.power(null); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
 }

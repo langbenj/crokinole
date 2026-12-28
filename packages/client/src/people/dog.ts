@@ -21,6 +21,8 @@ export interface Dog {
   readonly eyes: THREE.Vector3;
   look(at: { x: number; y: number; z: number } | null): void;
   update(dt: number): void;
+  /** Some tables are wider: he sits this much further out. */
+  gap(x: number): void;
   dispose(): void;
 }
 
@@ -29,31 +31,33 @@ export async function createDog(quality: Quality): Promise<Dog> {
   const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/pets/rottweiler${quality === 'high' ? '' : '-low'}.glb`), beast = new Beast(g.scene, ['pawL', 'pawR']), root = new THREE.Group(); root.name = 'rottweiler'; root.add(beast.root);
   const mats: THREE.MeshStandardMaterial[] = [];
   g.scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = m.material as THREE.MeshStandardMaterial; k.metalness = 0; k.metalnessMap = null; k.roughness = 0.62; k.envMapIntensity = 1.9; k.emissive.set(0xffe2c4); k.emissiveMap = k.map; k.emissiveIntensity = 0.26; /* the lamp over the board does not reach the floor, but his eyes should */ if (k.map) k.map.anisotropy = 8; mats.push(k); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; });
-  const AT = { x: 0.90, z: 0.50, yaw: Math.atan2(-1, 0.02) }; beast.place(AT.x, FLOOR, AT.z, AT.yaw);
+  const AT = { x: 1.045, z: 0.50, yaw: Math.atan2(-1, 0.02) }; beast.place(AT.x, FLOOR, AT.z, AT.yaw);
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; void main(){ float r=length(u-.5)*2.; gl_FragColor=vec4(0.,0.,0.,.62*pow(max(0.,1.-r),1.4)); }' })); shade.position.set(AT.x, FLOOR + 0.004, AT.z); shade.renderOrder = 1; root.add(shade);
-  let t = 0, near = 0, nearTo = 0, on = 0, onTo = 0, joy = 0, yaw = 0, pitch = 0, nextLook = 2, target = new THREE.Vector3(0, 0, 0), seen = false, tilt = 0; const eyes = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), ME = new THREE.Vector3(0.08, 0.44, 0.66);
+  let out = 0; const shadeX = shade.position.x; let tailT = 0, breathT = 0, t = 0, near = 0, nearTo = 0, on = 0, onTo = 0, joy = 0, yaw = 0, pitch = 0, nextLook = 2, target = new THREE.Vector3(0, 0, 0), seen = false, tilt = 0; const eyes = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), ME = new THREE.Vector3(0.08, 0.44, 0.66);
   const bone = (n: string) => beast.bones[n]!, head = () => bone('head');
   // the line of the stroke on the resting head and neck, in the joints' own frames; measured on the mesh
   const LINE = (g.scene.getObjectByName('dog-line')?.userData['line'] ?? g.scene.userData['line']) as { joint: string; at: [number, number, number]; up: [number, number, number] }[];
   const dog: Dog = {
-    root, eyes, notice(k) { nearTo = k ? 1 : 0; }, touch(k) { onTo = k; }, look(at) { seen = !!at; if (at) target.set(at.x, at.y, at.z); },
+    root, eyes, gap(x) { if (x === out) return; out = x; beast.place(AT.x + x, FLOOR, AT.z, AT.yaw); shade.position.x = shadeX + x; }, notice(k) { nearTo = k ? 1 : 0; }, touch(k) { onTo = k; }, look(at) { seen = !!at; if (at) target.set(at.x, at.y, at.z); },
     stroke(u, at, along, up) {
       const n = LINE.length - 1, f = Math.min(n - 1e-4, Math.max(0, u * n)), i = Math.floor(f), k = f - i, pt = (j: number, o: THREE.Vector3) => { const l = LINE[j]!; return o.set(...l.at).applyMatrix4(bone(l.joint).matrixWorld); }, nm = (j: number, o: THREE.Vector3) => { const l = LINE[j]!; return o.set(...l.up).applyQuaternion(bone(l.joint).getWorldQuaternion(Q)); };
       const a = pt(i, new THREE.Vector3()), b = pt(i + 1, new THREE.Vector3()); along.copy(b).sub(a).normalize(); at.copy(a).lerp(b, k); up.copy(nm(i, new THREE.Vector3())).lerp(nm(i + 1, P), k).normalize();
-      root.updateWorldMatrix(true, false); const inv = root.parent ? root.parent.matrixWorld.clone().invert() : new THREE.Matrix4(); at.applyMatrix4(inv); along.transformDirection(inv); up.transformDirection(inv);
+      root.updateWorldMatrix(true, false); const inv = root.matrixWorld.clone().invert(); /* his own seat frame, whichever chair and hand the player has */ at.applyMatrix4(inv); along.transformDirection(inv); up.transformDirection(inv);
     },
     update(dt) {
       t += dt; const k = (v: number, to: number, s: number) => v + (to - v) * (1 - Math.exp(-dt * s)); near = k(near, nearTo, 4); on = k(on, onTo, 9); joy = k(joy, onTo > 0.3 ? 1 : 0, onTo > 0.3 ? 1.6 : 0.5);
       if (!seen && (nextLook -= dt) < 0) { nextLook = 2.5 + 5 * Math.abs(wander(t, 3, 0.37)); const r = Math.abs(wander(t, 9, 0.71)); target.set(...(r < 0.35 ? [0, 0, 0] : r < 0.6 ? [0, 0.45, -0.7] : r < 0.8 ? ME.toArray() : [-1.5, 0, -1.6]) as [number, number, number]); }
       // look at the target; at whoever pets him, more and more
-      const goal = P.copy(target).lerp(ME, ease(near)); head().getWorldPosition(eyes); root.updateWorldMatrix(true, false); const inv = root.parent ? root.parent.matrixWorld.clone().invert() : new THREE.Matrix4(); eyes.applyMatrix4(inv);
+      const goal = P.copy(target).lerp(ME, ease(near)); head().getWorldPosition(eyes); root.updateWorldMatrix(true, false); const inv = root.matrixWorld.clone().invert(); /* his own seat frame, whichever chair and hand the player has */ eyes.applyMatrix4(inv);
       const dx = goal.x - eyes.x, dz = goal.z - eyes.z, a = Math.atan2(Math.sin(Math.atan2(dx, dz) - AT.yaw), Math.cos(Math.atan2(dx, dz) - AT.yaw)), e = Math.atan2(goal.y - eyes.y - 0.04, Math.hypot(dx, dz));
       yaw = k(yaw, Math.max(-1.35, Math.min(1.35, a)), 4.5); pitch = k(pitch, Math.max(-0.45, Math.min(1.0, e)), 4.5); tilt = k(tilt, near > 0.5 && on < 0.2 ? 0.22 * Math.sign(wander(t, 5, 0.13)) : 0, 2.5);
-      const pant = Math.sin(t * (joy > 0.4 ? 9 : 2.1)) * (0.008 + 0.006 * joy), lean = 0.05 * joy, push = 0.10 * on, wagS = Math.sin(t * (6 + 7 * joy)) * (0.12 + 0.55 * Math.max(joy, 0.5 * near)), wig = Math.sin(t * (6 + 7 * joy) - 0.8) * 0.007 * joy;
+      // his own clocks, added up step by step: a speed that changes must never be multiplied by the whole time gone by, or he whirrs like a fan
+      tailT += dt * (1.6 + 3.2 * joy); breathT += dt * (1.5 + 1.8 * joy);
+      const pant = Math.sin(breathT) * (0.008 + 0.004 * joy), lean = 0.05 * joy, push = 0.10 * on, wagS = Math.sin(tailT) * (0.10 + 0.32 * Math.max(joy, 0.5 * near)), wig = Math.sin(tailT - 0.8) * 0.006 * joy;
       const pose: Record<string, Turn> = {
         root: [0, wig, lean * 0.4 + wig], spine: [pant * 0.6, -wig, lean * 0.5], chest: [pant, 0.10 * yaw, lean * 0.4],
-        neck: [-0.40 * pitch - push * 0.5 + 0.02 * wander(t, 1, 0.11), 0.42 * yaw, 0.35 * tilt], head: [-0.52 * pitch - push + 0.03 * wander(t, 2, 0.17), 0.48 * yaw + 0.05 * on * Math.sin(t * 2.4), 0.65 * tilt + 0.09 * on * Math.sin(t * 2.4 + 0.7)],
-        earL: [mix(0, 0.10, on), 0, mix(0.05 * Math.max(0, wander(t, 7, 0.4)), -0.22, on)], earR: [mix(0, 0.10, on), 0, mix(-0.05 * Math.max(0, wander(t, 8, 0.4)), 0.22, on)], tail1: [0, wagS, 0], tail2: [0, wagS * 1.2, 0],
+        neck: [-0.40 * pitch - push * 0.5 + 0.02 * wander(t, 1, 0.11), 0.42 * yaw, 0.35 * tilt], head: [-0.52 * pitch - push + 0.03 * wander(t, 2, 0.17), 0.48 * yaw + 0.05 * on * Math.sin(t * 1.1), 0.65 * tilt + 0.09 * on * Math.sin(t * 1.1 + 0.7)],
+        earL: [mix(0, 0.10, on), 0, mix(0.05 * Math.max(0, wander(t, 7, 0.4)), -0.22, on)], earR: [mix(0, 0.10, on), 0, mix(-0.05 * Math.max(0, wander(t, 8, 0.4)), 0.22, on)], tail1: [0, wagS, 0], tail2: [0, Math.sin(tailT - 0.6) * (0.12 + 0.38 * Math.max(joy, 0.5 * near)), 0],
       };
       beast.pose(pose, { grounded: false }); root.updateMatrixWorld(true); void seen;
     },

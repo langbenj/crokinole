@@ -36,15 +36,10 @@ const num = (x: number, y: number, t: string, size = 1.7) => `<text x="${x}" y="
 const arrow = (d: string, c = RED) => `<path d="${d}" fill="none" stroke="${c}" stroke-width=".3" stroke-linecap="round" stroke-linejoin="round"/>`;
 const cross = (x: number, y: number, r = 1.1) => arrow(`M${x - r} ${y - r}l${2 * r} ${2 * r}M${x + r} ${y - r}l${-2 * r} ${2 * r}`);
 
-export const SEAT_VIEW = '0 0 120 58';
-/** Chair seat from the front: two cushion pads on a rail. */
-export const seatDrawing = () => `<path d="M8 44h104v6H8zM16 50h7v8h-7zM97 50h7v8h-7z" fill="${WALNUT}"/>
-<g class="pad pad-l"><path d="M13 44c-5-4-4-18 4-20 10-2 28-2 36 0 6 2 7 16 3 20z" fill="${MAPLE}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 38c12 2 26 2 38 0" fill="none" stroke="${INK}" stroke-width="1.4"/><circle cx="35" cy="30" r="1.8" fill="${INK}"/></g>
-<g class="pad pad-r"><path d="M64 44c-4-4-3-18 3-20 8-2 26-2 36 0 8 2 9 16 4 20z" fill="${MAPLE}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M66 38c12 2 26 2 38 0" fill="none" stroke="${INK}" stroke-width="1.4"/><circle cx="85" cy="30" r="1.8" fill="${INK}"/></g>`;
 
 const crop = '-13.5 1.2 27 15';
 export const STEPS: ReadonlyArray<{ title: string; text: string; art: () => SVGSVGElement }> = [
-  { title: 'Set your disc and flick', text: 'Move your disc along the outer line and click to set it down. Click it to put your hand on it. Point at your target, hold the button for power and let go to shoot. On a touch screen, pull back from the disc and let go.',
+  { title: 'Set your disc and flick', text: 'Move your disc along the outer line and click to set it down. Point at your target, hold the button for power and let go to shoot. On a touch screen, pull back from the disc and let go.',
     art: () => svg(crop, `${board()}${arrow('M3 10.5L.6 2.6M.2 3.9l.4-1.3 1.1.7')}${disc(3.3, 11.54, true)}${arrow('M-1.5 14.2A14 14 0 0 1-8.2 11.6M-7 11.7l-1.2-.1.3 1.1', CREAM)}${arrow('M7 12.3A14 14 0 0 0 9.7 10.3M8.6 10.5l1.1-.2-.1 1.1', CREAM)}`) },
   { title: 'Hit one of theirs', text: 'If your opponent has a disc on the board, your shot must touch one, straight on or off another disc. If it does not, it comes off the board, along with any of your own discs it hit.',
     art: () => svg(crop, `${board()}${arrow('M-2 10.5L.4 7.1')}${disc(-2.6, 11.7, true)}${disc(.9, 6.4, true, .5)}${disc(1.8, 5.1, false)}${arrow('M2.5 4.3L4.7 1.9M4.5 3.1l.2-1.2-1.2.1')}${arrow('M-3 10.5L-6.5 5', INK)}${disc(-6.9, 4.4, true, .5)}${cross(-6.9, 4.4)}`) },
@@ -52,8 +47,6 @@ export const STEPS: ReadonlyArray<{ title: string; text: string; art: () => SVGS
     art: () => svg(crop, `${board(`<circle r="4" fill="${CREAM}"/>`)}${arrow('M2.6 10.6L.9 3.9')}${disc(2.8, 11.7, true)}${disc(.7, 3.2, true, .999)}${disc(-5, 6, true, .5)}${cross(-5, 6)}`) },
   { title: 'Count the round', text: 'A disc in the hole is 20 and is set aside at once. The rest score 15, 10 or 5. On a line, it takes the lower number, and on the outer line it is out. The higher total earns 2 points, a tie 1 each. Most points after four rounds wins.',
     art: () => svg('-15.8 -4.6 31.6 17.6', `${board()}${num(0, 2.9, '15', 1.5)}${num(0, 6.6, '10', 2.2)}${num(0, 10.4, '5', 2.2)}<circle r=".95" fill="${CREAM}" stroke="${INK}" stroke-width=".16"/>${num(0, -1.5, '20', 1.5)}${disc(-3.45, 7.22, false)}${num(-4.3, 10.9, '5', 2.2).replace(INK, RED)}${arrow('M-3.8 8.3l-.3.8')}`) },
-  { title: 'One cheek stays on the chair', text: 'Move the mouse, or drag beside the board, to lean and look from other angles. Part of your seat must stay on the chair. If both cheeks leave it, that is a scratch: you lose the disc and the turn.',
-    art: () => svg('0 0 270 150', `<rect width="270" height="150" fill="${PALE}"/><g transform="translate(8 52)">${seatDrawing().replace('pad pad-r"', '" transform="rotate(-16 64 44) translate(0 -9)"')}</g><g transform="translate(142 52)">${seatDrawing().replace('pad pad-l"', '" transform="translate(0 -24)"').replace('pad pad-r"', '" transform="translate(0 -24)"')}</g><path d="M56 130l8 8 16-18" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M194 120l16 18M210 120l-16 18" stroke="${RED}" stroke-width="5" stroke-linecap="round"/>`) },
 ];
 
 /** The rose of the stained-glass board, small enough to read at chip size. */

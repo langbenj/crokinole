@@ -123,10 +123,6 @@ export class Lobby {
         if (s.at) s.at.room.shot(s.at.seat, msg.seq, msg.shot);
         else this.error(peer, 'not_your_turn', 'You are not in a game');
         break;
-      case 'scratch':
-        if (s.at) s.at.room.scratch(s.at.seat, msg.seq);
-        break;
-      // Late ones after a room has closed are normal, so these pass silently.
       case 'pose':
         s.at?.room.pose(s.at.seat, msg.pose, msg.aim);
         break;

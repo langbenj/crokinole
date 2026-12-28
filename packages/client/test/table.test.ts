@@ -28,7 +28,7 @@ describe('my own shot', () => {
 function quiet(turn: 0 | 1 = 0) {
   const turns: Array<[boolean, number | null]> = [], aims: unknown[] = [], sent: Array<[string, number]> = [], plays: Array<() => void> = [], falls: Array<() => void> = [];
   const scene = { setTurn: (m: boolean, id: number | null) => turns.push([m, id]), setOpponent: (o: { aim?: unknown }) => { if ('aim' in o) aims.push(o.aim); }, setTally() {}, showScoring: async () => {}, celebrate() {}, setBoard() {}, tumble: () => new Promise<void>((ok) => falls.push(ok)), play: () => new Promise<void>((ok) => plays.push(ok)) };
-  const ui = { hud() {}, ruling() {}, show() {}, roundEnd() {}, gameEnd() {} }, session = { online: true, shot: (seq: number) => sent.push(['shot', seq]), scratch: (seq: number) => sent.push(['scratch', seq]) };
+  const ui = { hud() {}, ruling() {}, show() {}, roundEnd() {}, gameEnd() {} }, session = { online: true, shot: (seq: number) => sent.push(['shot', seq]) };
   const table = new Table(scene as never, ui as never, session as never, () => 0), state = newGame(turn);
   const say = (m: object) => table.take({ deadline: 5, serverNow: 0, ...m } as never), again = () => say({ t: 'state', seq: 4, state }); vi.stubGlobal('window', globalThis); again();
   return { table, state, turns, aims, sent, plays, falls, say, again };
@@ -42,10 +42,6 @@ describe('a bad line', () => {
     const r = applyShot(q.state, { place: 0, aim: 0, power: 0.4 }); q.say({ t: 'shot', seq: 5, seat: 0, shot: { place: 0, aim: 0, power: 0.4 }, ruling: r.ruling, state: r.state }); const n = q.turns.length; q.table.refused(); expect(q.turns.length).toBe(n);
     q.plays[0]!(); await settled(); expect(q.table.state!.shotsLeft).toEqual([7, 8]); expect(q.plays.length).toBe(1);
   });
-  test('a fall lost with it is reported again, and there is no shooting in between', () => {
-    const q = quiet(); q.table.scratch(); q.table.shoot({ place: 0, aim: 0, power: 0.4 }); q.again();
-    expect(q.sent).toEqual([['scratch', 4], ['scratch', 4]]); expect(q.plays.length).toBe(0);
-  });
   test('a refused shot puts the disc back in the hand', () => {
     const q = quiet(); q.table.shoot({ place: 0, aim: 0, power: 0.4 }); q.turns.length = 0; q.table.refused();
     expect(q.turns).toEqual([[false, null], [true, q.state.nextDiscId]]); // the same turn twice would lay nothing out
@@ -58,10 +54,6 @@ describe('the other player', () => {
     q.say({ t: 'shot', seq: 5, seat: 0, shot: { place: 0, aim: 0, power: 0.4 }, ruling: r.ruling, state: r.state });
     const aim = { place: 0.3, aim: 0, drag: 0 }, pose = { side: 0, forward: 0, rise: 0, yaw: 0 }; q.table.pose(pose, aim); q.table.pose(pose);
     q.plays[0]!(); await settled(); expect(q.table.state!.turn).toBe(1); expect(q.aims.at(-1)).toEqual(aim);
-    q.say({ t: 'timeout', seq: 6, seat: 1, why: 'scratch', state: { ...r.state, turn: 0 } }); expect(q.falls.length).toBe(1); expect(q.table.state!.turn).toBe(1); // my turn begins when he sits again
-    q.falls[0]!(); await settled(); expect(q.table.state!.turn).toBe(0); expect(q.aims.at(-1)).toBe(null);
-  });
-  test('leaving while he is on the floor ends the match quietly', async () => {
-    const q = quiet(1); await settled(); q.say({ t: 'timeout', seq: 5, seat: 1, why: 'scratch', state: { ...q.state, turn: 0 } }); q.table.close(); q.falls[0]!(); await settled(); expect(q.turns.at(-1)).toEqual([false, null]); expect(q.table.state!.turn).toBe(1);
+    q.say({ t: 'timeout', seq: 6, seat: 1, state: { ...r.state, turn: 0 } }); await settled(); expect(q.table.state!.turn).toBe(0); expect(q.aims.at(-1)).toBe(null);
   });
 });

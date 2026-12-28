@@ -63,14 +63,16 @@ if (uGlass.x > 0. && flat0 > .01 && R < ${f(BOARD.line10R + 0.0045)}) {
   float seed = smoothstep(.63, .70, h2) * clear * near, spark = smoothstep(.80, .95, h2) * clear * near;
   vec3 deep = pow(max(dye, vec3(.0015)), vec3(thick));
   roseGlow = deep * bed(P + T.xz / max(-T.y, .2) * .030) * (.80 + .55 * thread) * mix(.10, 1., walls);
-  roseGlow *= 1. - .38 * smoothstep(.0022, .0, sd); roseGlow += dye * .30 * smoothstep(.0011, .0003, abs(sd - .0007)) * near;      // drawn thicker into the lead, and light caught in the cut edge
+  // The glass holds the light: it wanders inside every pane, so the whole body glows, and gathers where the pane ends, soft and bright along the lead.
+  float rim = exp(-max(sd, 0.) / .0017), wide = exp(-max(sd, 0.) / .0042); vec3 milk = pow(dye, vec3(1.12));
+  roseGlow = roseGlow * .52 + milk * (.16 + .42 * wide) + milk * rim * 1.25 + dye * .35 * smoothstep(.0011, .0003, abs(sd - .0007)) * near;
   roseGlow = roseGlow * (1. - .50 * seed + 1.5 * spark) + spark * .10;
 #else
-  vec3 dye = textureGrad(uGlassDye, gu, gx, gy).rgb, deep = dye; roseGlow = dye * bed(P) * (1. - .38 * smoothstep(.0022, .0, sd));
+  vec3 dye = textureGrad(uGlassDye, gu, gx, gy).rgb, deep = dye; roseGlow = dye * bed(P) * .62 + dye * (.20 + .34 * exp(-max(sd, 0.) / .0042) + .85 * exp(-max(sd, 0.) / .0017));
   roseG = vec2(0.);
 #endif
   float old = .8 + .5 * (h - .4);
   vec3 lead = mix(vec3(.105, .110, .120) * old, vec3(.30, .31, .32), tin * .8) * (1. - .6 * smoothstep(-.0005, .0001, sd));
-  base = mix(base, deep * .42, pane); base = mix(base, lead, came); roseGlow *= pane * uGlass.x;
+  base = mix(base, deep * .42, pane); base = mix(base, lead, came); roseGlow = (roseGlow * pane + textureLod(uGlassDye, gu, 4.6).rgb * came * (1. - tin * .5) * .15) * uGlass.x; // and spills over the lead between two panes
 }`;
 export const ROSE_ROUGH = /* glsl */ `roughnessFactor = mix(roughnessFactor, mix(.55, .36, tin), came * (1. - line)); roughnessFactor = mix(roughnessFactor, .5, pane * (1. - line));`;

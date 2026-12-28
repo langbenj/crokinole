@@ -23,7 +23,6 @@ export type ClientMsg =
   | { t: 'quick' }
   | { t: 'cancel_quick' }
   | { t: 'shot'; seq: number; shot: Shot } // seq = expected state seq
-  | { t: 'scratch'; seq: number }  // both cheeks left the chair: the disc and the turn are lost
   | { t: 'pose'; pose: Pose; aim?: AimPreview } // at most 15 per second
   | { t: 'react'; r: Reaction }
   | { t: 'rematch' }
@@ -38,7 +37,7 @@ export type ServerMsg =
   | { t: 'state'; seq: number; state: GameState; deadline: number | null; serverNow: number }
   /** A shot was accepted. Clients play simulate(before, seat, shot) then settle on state. deadline covers the next turn and already allows for playback. */
   | { t: 'shot'; seq: number; seat: Seat; shot: Shot; ruling: Ruling; state: GameState; deadline: number | null; serverNow: number }
-  | { t: 'timeout'; seq: number; seat: Seat; why?: 'scratch'; state: GameState; deadline: number | null; serverNow: number }
+  | { t: 'timeout'; seq: number; seat: Seat; state: GameState; deadline: number | null; serverNow: number }
   | { t: 'pose'; pose: Pose; aim?: AimPreview }
   | { t: 'react'; r: Reaction }
   | { t: 'peer'; connected: boolean; graceUntil?: number }

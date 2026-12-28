@@ -35,8 +35,6 @@ export class View {
   reduced = false; seat: Seat = 0;
   /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
   close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0; private den = 1; private zoom = ZOOM;
-  /** tip: how far the second cheek is off the chair, 0..1. fall: 0 seated, 1 on the floor. side: which way, -1 left, 1 right. */
-  tip = 0; fall = 0; side = 1;
   /** Turning to the dog beside the chair: 0..1, and where his head is, seat frame. */
   pet = 0; petTo = 0; petAt = { x: 0.5, y: -0.05, z: 0.75 };
 
@@ -99,14 +97,12 @@ export class View {
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
     }
     const bk = ss(this.back) * (1 - this.close); if (bk > 0) {
-      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); x += (x * 0.5 + 0.05 + 0.13 * tall - x) * bk; y += (0.64 + 0.51 * tall - y) * bk; z += (1.10 - 0.15 * tall - z) * bk; yaw += (yaw * 0.5 + 0.05 + 0.025 * tall - yaw) * bk; pitch += (0.33 + 0.225 * tall - pitch) * bk; // an upright phone looks from higher up, so that the table and not the floor fills the foot of the picture
+      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); x += (x * 0.5 + 0.06 + 0.16 * tall - x) * bk; y += (0.64 + 0.51 * tall - y) * bk; z += (1.10 - 0.15 * tall - z) * bk; yaw += (yaw * 0.5 + 0.07 + 0.03 * tall - yaw) * bk; pitch += (0.33 + 0.225 * tall - pitch) * bk; // an upright phone looks from higher up, so that the table and not the floor fills the foot of the picture
     }
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
     }
     if (this.pet > 0) { const p = ss(this.pet), t = this.petAt, sx = Math.sign(t.x); x += (sx * 0.07 - x) * p; y += (0.43 - y) * p; z += (0.60 - z) * p; const dx = t.x - x, dz = z - t.z; yaw += (Math.atan2(dx, dz) - yaw) * p; pitch += (Math.atan2(y - t.y, Math.hypot(dx, dz)) - pitch) * p; }
-    if (this.tip > 0) { const g = this.tip ** 1.4, sway = this.reduced ? 0 : 0.022 * Math.sin(this.t * 13) * this.tip * (1 - this.tip * 0.6); x += this.side * (0.075 * g + sway * 0.5); y -= 0.02 * g; roll -= this.side * 0.17 * g + sway; }
-    if (this.fall > 0) { const f = this.fall; x += this.side * 0.48 * f; z += 0.3 * f; y += (-0.42 - y) * f; roll -= this.side * 0.62 * f; pitch += (-0.42 - pitch) * f; yaw += (-this.side * 0.1 - yaw) * f; }
     cam.position.set(x * s, y, z * s);
     cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, roll, 'YXZ');
     cam.updateMatrixWorld();
@@ -116,7 +112,7 @@ export class View {
     const p = headTransform(pose), a = Math.SQRT1_2 * BOARD.outerLineR, pitch = Math.atan2(p.y, p.z - look.z), z = p.z - a, depth = z * Math.cos(pitch) + p.y * Math.sin(pitch);
     return a / (depth * Math.tan(this.fov / 2) * (1 - this.zoom) * (this.w / this.h));
   }
-  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0 || this.den > 0 || this.pet > 0; }
+  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.den > 0 || this.pet > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
   get apart() { return this.wide > 0.01 || this.den > 0.01 || (this.back > 0.12 && this.pet < 0.35); }
 

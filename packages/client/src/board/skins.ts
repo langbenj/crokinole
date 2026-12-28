@@ -111,7 +111,7 @@ export const SKINS: Record<SkinId, Skin> = {
     surface: { bump: 0.00006, coat: 0.5, coatRough: 0.2, rough: 1 },
     lines: { colors: [0xe6bd66, 0xe6bd66, 0xe6bd66, 0xe6bd66], rough: 0.32, metal: 0.8, glow: 0, depth: 0.00004, wear: 0.02 },
     wear: { scratch: 1, dust: 0.03, dustColor: 0xf0e6d8 },
-    glass: { lamp: 2.3, spill: 4.2 },
+    glass: { lamp: 1.5, spill: 6.0 },
     rail: { bump: 0.00008, coat: 0.5, coatRough: 0.24, tint: 0xffffff, strip: { color: 0xe6bd66, color2: 0xe6bd66, glow: 0, v: 0.0492, half: 0.0010 } },
     ditch: { tint: 0xa09890, coat: 0.12, dust: 0.03, dustColor: 0xf0e6d8 },
     peg: { kind: 'post', body: 0xf3ead6, bodyRough: 0.3, bodyMetal: 0, pin: 0xe6bd66, pinRough: 0.3, pinMetal: 1 }, // ivory: brass was lost against the glass

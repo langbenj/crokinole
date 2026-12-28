@@ -170,7 +170,7 @@ export function attachGateway(server: Server, lobby: Lobby, clock: Clock, cfg: S
       }
       peer.lastMessage = clock.now();
       // Counted apart, so that a burst of reactions never costs anyone their shot.
-      if (!(msg?.t === 'shot' || msg?.t === 'scratch' ? peer.moves : peer.rest).take()) {
+      if (!(msg?.t === 'shot' ? peer.moves : peer.rest).take()) {
         peer.rateNotice();
         if (++peer.strikes > MAX_STRIKES) ws.close(CLOSE.POLICY, 'flooding');
         return;

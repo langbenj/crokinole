@@ -35,5 +35,4 @@ describe('own hand', () => {
       H.setIdle(); H.setAim({ place: 0, aim: line, drag }); H.settle(1); H.flick(); H.setAim(null); const t = H.strikeAt(); for (let i = 0; i < 40; i++) H.update(t / 40);
       const p = tip('index').sub(new THREE.Vector3(0, 0, BOARD.outerLineR)), far = p.x * Math.sin(line) - p.z * Math.cos(line); expect(far, `${line} ${drag}`).toBeGreaterThan(-DISC.r - 0.016); expect(far, `${line} ${drag}`).toBeLessThan(-DISC.r + 0.006); expect(p.y).toBeLessThan(0.03); }
   });
-  test('on the floor the hand hangs on to the edge of the table', () => { H.setIdle(); for (const s of [-1, 1]) { H.setFall(1, s); H.settle(0.5); const w = H.rig.at('hand_r'); expect(w.y).toBeGreaterThan(-0.09); expect(w.y).toBeLessThan(0); expect(Math.abs(w.z - 0.58)).toBeLessThan(0.05); } H.setFall(0, 1); });
 });

@@ -102,20 +102,18 @@
 .ui .hud { position: absolute; inset: 0; }
 .ui .spot { pointer-events: auto; position: absolute; left: 0; top: 0; z-index: 1; } .ui .spot.round { border-radius: 50%; }
 .ui .spot:focus-visible { outline: 3px solid #ffd98a; outline-offset: 2px; box-shadow: 0 0 0 7px #0008; }
-.ui :is(.says p, .limit, .bubble, .hurry) { color: #fff3da; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 2px 14px #000c; }
+.ui :is(.says p, .bubble, .hurry) { color: #fff3da; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 2px 14px #000c; }
 .ui .says { position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(88%, 620px); display: grid; gap: 4px; text-align: center; }
 .ui .says p { font: 400 clamp(19px, 1.7vw, 26px)/1.25 var(--display); text-wrap: balance; } .ui .says p.empty { visibility: hidden; height: 0; } .ui .says .notice { color: #ffd0a0; }
-.ui .gaugewrap { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); } .ui .limit { font: 400 20px/1.2 var(--display); text-align: center; } .ui .limit:empty { display: none; } .ui .off .limit { color: #ffb09a; }
+
 .ui .hurry { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); font: 400 clamp(64px, 9vw, 120px)/1 var(--display); color: #ffd98a; }
 .ui .bubble { position: absolute; display: flex; align-items: center; gap: 10px; font: 400 clamp(22px, 2vw, 30px)/1.1 var(--display); white-space: nowrap; }
 .ui .bubble.theirs { left: 58%; top: 15%; } .ui .bubble.mine { left: 50%; bottom: 29%; transform: translateX(-50%); }
 .ui .bubble .icon, .ui .tray .icon { padding: 5px; border-radius: 50%; color: #2b1808; background: radial-gradient(circle at 38% 30%, #f3d6a2, #d9ab6c 70%, #b98548); box-shadow: 0 3px 8px #000a, inset 0 0 0 1px #fff3, inset 0 0 0 4px #7a4c2c33; } .ui .bubble .icon { width: 50px; height: 50px; }
 .ui .tray { pointer-events: auto; position: absolute; left: 50%; bottom: calc(27% + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 92px); gap: 6px 4px; padding: 14px 16px 12px; border-radius: 14px; z-index: 3; }
 .ui .tray button { display: grid; justify-items: center; gap: 4px; padding: 4px 0; font-size: 15px; line-height: 1.15; } .ui .tray .icon { width: 58px; height: 58px; transition: transform .15s; } .ui .tray button:hover .icon { transform: translateY(-3px); }
-.ui .chair { display: block; width: 100%; }
-.ui .cheeks { position: absolute; left: 50%; top: 21%; transform: translate(-50%, -50%); width: max-content; max-width: 94%; font: 400 clamp(40px, 7.4vw, 118px)/1 var(--display); color: #fff3da; text-align: center; text-wrap: balance; text-shadow: 0 0 2px #000, 0 3px 0 #a5281c, 0 5px 22px #000c; } .ui .cheeks:not(.on), .ui.counting .cheeks { visibility: hidden; }
 .ui .place-wait { min-height: 1.4em; font-size: 1em; margin-top: 4px; }
-.ui.counting :is(.says, .spot, .hurry, .bubble, .gaugewrap, .tray) { visibility: hidden; }
+.ui.counting :is(.says, .spot, .hurry, .bubble, .tray) { visibility: hidden; }
 
 /* Sheets */
 .ui .sheet { position: fixed; inset: 0 auto 0 0; margin: 0; width: calc(var(--pw) + var(--edge)); max-width: 100vw; height: 100%; max-height: none; border: 0; padding: 0; color: var(--ink); overflow: hidden; }
@@ -151,7 +149,7 @@
 }
 /* Tall screens: the board fills the width, so the bottom corners have to be small */
 @media (orientation: portrait) {
-  .ui .cheeks { top: 31%; font-size: clamp(44px, 12vw, 118px); }
+  
 }
 @media (orientation: portrait) and (min-width: 641px) {
 }

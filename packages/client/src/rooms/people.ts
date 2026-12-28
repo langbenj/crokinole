@@ -215,7 +215,7 @@ export class Actor {
  */
 export const GONE: Record<string, { people: string[]; jokes: string[] }> = {
   bar: { people: ['customer', 'darter', 'nana'], jokes: ['dart-ceiling', 'crooked-picture', 'pint-slide'] },
-  hall: { people: ['rolf', 'paula', 'bert', 'tom', 'lena', 'ines', 'otis', 'rosa', 'dev', 'jan', 'theo'], jokes: ['nap', 'urn'] },
+  hall: { people: ['rolf', 'paula', 'bert', 'tom', 'lena', 'ines', 'otis', 'rosa', 'dev', 'jan', 'theo'], jokes: ['nap', 'urn', 'referee-cheek'] },
   cafe: { people: ['waiter', 'theo', 'nadia', 'emil', 'hugo'], jokes: ['waiter-stack', 'rulebook', 'lost-die', 'window-mirror', 'more-foam', 'everybody-stops'] },
   kitchen: { people: [], jokes: [] }, cottage: { people: [], jokes: [] },
 };

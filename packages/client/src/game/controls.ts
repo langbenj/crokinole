@@ -44,7 +44,7 @@ interface Grab { a: number; b: number; c: number; d: number; m: number; ox: numb
 const TYPING = 'input,textarea,select,[contenteditable=""],[contenteditable=true]';
 /** Lean per screen: a drag across this share of the screen reaches the end of the free part and starts to feel heavy. */
 const LEAN_SPAN = 0.55;
-/** On my turn a finger that looks around needs about three quarters of the screen to go off the chair. */
+/** On my turn a finger that looks around needs about three quarters of the screen to lean all the way. */
 const TOUCH_LOOK = 0.55;
 
 const KIND = { lock: makeMethod('lock').constructor, point: makeMethod('point').constructor, meter: makeMethod('meter').constructor } as const;
@@ -90,7 +90,7 @@ export class Controls {
   /** My turn: bent over the board. The mouse moves the disc while it floats and the head all the time. */
   get close() { return this.h.view.kind === 'match' && this.h.view.closeTo > 0; }
   engage(on: boolean) {
-    const v = this.h.view, to = on && v.kind === 'match' && !this.peer.fallen ? 1 : 0; if (to === v.closeTo) return; v.closeTo = to;
+    const v = this.h.view, to = on && v.kind === 'match' ? 1 : 0; if (to === v.closeTo) return; v.closeTo = to;
     if (to) { this.releaseDrag('lean'); this.h.lean.hold(false); this.peer.begin(); if (this.mouse && !this.touch) this.peerAt(this.mouse); } else this.h.lean.recentre();
   }
   private peerAt(p: { x: number; y: number }) {
@@ -138,7 +138,7 @@ export class Controls {
   private setDown(t = performance.now()) { if (this.stage !== 'float') return; this.stage = 'set'; this.h.setDown?.(); if (this.direct) this.begin(t); }
   /** Pointing needs nothing between setting down and aiming; pulling and flicking start from the disc. */
   private get direct() { return this.method !== 'pull' && this.method !== 'flick'; }
-  private begin(t: number) { if (this.touch) this.start(new HoldMethod(), 'touch', t); else if (this.keyed || !this.mouse) this.start(new HoldMethod(), 'keys', t); else { const k = this.method; if (k === 'pull' || k === 'flick') return; this.start(makeMethod(k), 'mouse', t); this.h.canvas.style.cursor = 'crosshair'; } }
+  private begin(t: number) { if (this.touch) this.start(new HoldMethod(), 'touch', t); else if (this.keyed || !this.mouse) this.start(new HoldMethod(), 'keys', t); else { const k = this.method; if (k === 'pull' || k === 'flick') return; this.start(makeMethod(k), 'mouse', t); this.h.canvas.style.cursor = 'none'; } }
   /** The disc is in the hand again and goes where the pointer goes. False if it was not down. */
   pickUp(): boolean {
     if (!this.h.ready() || this.aiming || this.stage === 'float') return false;
@@ -164,7 +164,7 @@ export class Controls {
   }
   private letGo(t: number) { const m = this.m; if (!m || m.phase !== 'load' || !(m instanceof HoldMethod)) return; const s = m.release(t); if (s) this.fire(s); else this.h.nothing?.(); }
   /** The mouse may be anywhere by now, so it has to come back to the middle before it can cost the balance. */
-  private handOff() { this.cancel(); this.stage = 'set'; this.peer.park(); }
+  private handOff() { this.cancel(); this.stage = 'set'; this.peer.settle(); }
   private shootNow(t: number) {
     if (!this.h.ready()) return; if (this.pull.power === null) { this.h.nothing?.(); return; }
     const s = this.pull.release(t); if (s) this.fire(s);
@@ -207,14 +207,14 @@ export class Controls {
     if (e.button === 2 && this.pickUp()) { this.h.canvas.style.cursor = 'grabbing'; return; }
     const free = e.button === 0 && !this.aiming && !this.placing && !this.pressing && this.h.ready(), what = free ? this.pick(p.x, p.y, touch) : null;
     if (free && this.stage === 'armed' && (what === 'disc' || (what === null && this.h.options().realFlick && this.behindDisc(p)))) { this.take(e, p, touch); return; }
-    if (free && this.stage === 'set' && what === 'disc' && !touch && this.method !== 'flick') { if (this.method !== 'pull') { this.start(makeMethod(this.method), 'mouse', e.timeStamp); this.h.canvas.style.cursor = 'crosshair'; } else { this.stage = 'armed'; this.take(e, p, touch); } return; }
+    if (free && this.stage === 'set' && what === 'disc' && !touch && this.method !== 'flick') { if (this.method !== 'pull') { this.start(makeMethod(this.method), 'mouse', e.timeStamp); this.h.canvas.style.cursor = 'none'; } else { this.stage = 'armed'; this.take(e, p, touch); } return; }
     if (free && this.stage === 'float' && touch && what) { this.finger = p.x; this.drags.set(e.pointerId, { id: e.pointerId, kind: 'place', ...p, touch, look: false }); this.floatTo(p.x); return; }
     if (free) { this.drags.set(e.pointerId, { id: e.pointerId, kind: 'press', ...p, touch, look: false, disc: this.stage === 'set' && what === 'disc' });
       clearTimeout(this.holdTimer); const id = e.pointerId, held = this.drags.get(id)!;
       if (touch && held.disc) this.holdTimer = window.setTimeout(() => { if (this.drags.get(id) === held && held.kind === 'press' && this.pickUp()) { held.kind = 'place'; this.finger = held.x; } }, HOLD_MS);
       return;
     }
-    if (this.h.view.kind !== 'match' || this.peer.fallen || (this.close && !touch)) return;
+    if (this.h.view.kind !== 'match' || (this.close && !touch)) return;
     this.drags.set(e.pointerId, { id: e.pointerId, kind: 'lean', ...p, touch, look: e.button === 2 }); this.h.lean.hold(true);
   }
 
@@ -273,7 +273,7 @@ export class Controls {
   /** The mouse with a pointing method. A second button pressed while the first is down arrives as a move. */
   private steer(e: PointerEvent, p: { x: number; y: number }) {
     const m = this.m!; if (m.phase === 'load') { if (e.button === 2 && (e.buttons & 2)) { m.undo(); this.by0 = -1; } else m.slide(p.y, e.timeStamp); return; }
-    this.pointAt(p, e.timeStamp); this.h.canvas.style.cursor = 'crosshair';
+    this.pointAt(p, e.timeStamp); this.h.canvas.style.cursor = 'none';
   }
   /** The pointer aims. */
   private follow(e: PointerEvent) {

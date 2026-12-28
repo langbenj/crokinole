@@ -15,7 +15,7 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { seat(effort: number, side?: number, up?: number): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; setSkin(skin: SkinId): void }
+export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; setSkin(skin: SkinId): void }
 
 type View = 'loading' | 'home' | 'practice' | 'online' | 'boards' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
@@ -255,7 +255,6 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     ruling(t) { hud.ruling(t); },
     roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
     gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
-    seat(e, side, up) { hud.seat(e, side, up); },
     opening(env) { setText(placeWait, env ? `Opening ${PLACES[env]}` : ''); },
     power(p) { hud.power(p); },
     reaction(from, r) { hud.bubble(from, r); },
