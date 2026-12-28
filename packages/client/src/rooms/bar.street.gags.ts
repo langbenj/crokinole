@@ -138,7 +138,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
 
   // ---------------------------------------------------------------- the man who pushes
   const push = cast.push; let person: Person | null = null, visit = 0; const m2 = new Marks();
-  const F = FLOOR, inside: AmbientCube = shared.light(2.7, -3.3, 1.15), S: Place = { x: 3.62, z: -3.52, yaw: -R }, IN: Place = { x: 2.74, z: -3.40, yaw: -R + 0.5 }, HD = DOOR.handle;
+  const F = FLOOR, inside: AmbientCube = shared.light(2.7, -3.3, 1.45), S: Place = { x: 3.62, z: -3.52, yaw: -R }, IN: Place = { x: 2.74, z: -3.40, yaw: -R + 0.5 }, HD = DOOR.handle;
   const toStage = () => { root.add(push.actor.root); push.cube(inside); push.actor.root.position.y = F; person ??= new Person(push.actor, S, 4); person.held = true; push.show(true); };
   const come = planWalk({ from: { x: 5.0, z: -3.45, yaw: -R }, to: S, speed: 1.2 }), away = planWalk({ from: S, to: { x: 5.0, z: -3.35 }, speed: 1.0 }), stepIn = planWalk({ from: S, via: [[3.1, -3.45]], to: IN, speed: 1.0 }), planBack = planWalk({ from: { x: 0, z: 0, yaw: 0 }, to: { x: 0, z: 1.9 }, speed: 1.4 });
   const flat = (me: Person, at: Place, y: number, z: number, s: 1 | -1, g = 0.06): ActorPose => { const h = me.own(at.x < DOOR.x ? DOOR.x - 0.045 : DOOR.x + 0.085, F + y, z, at); return s > 0 ? { leftHand: h, leftPoint: [-0.1, 1, 0.12], leftPalm: [0, 0, 1], leftGrip: g, leftElbow: [0.7, -1, -0.1] } : { rightHand: h, rightPoint: [0.1, 1, 0.12], rightPalm: [0, 0, 1], rightGrip: g, rightElbow: [-0.7, -1, -0.1] }; };

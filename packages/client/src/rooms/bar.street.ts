@@ -50,6 +50,6 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
       st.update(dt, t, calm); walkers.update(dt, t, calm); guest.update(dt, t); door.update(dt, t); jokes.update(dt, t);
       for (const p of panes) { p.dirty = true; p.uniforms.t.value = t; p.uniforms.gust.value = st.wind * 0.35; }
     },
-    dispose() { guest.dispose(); door.dispose(); for (const o of hidden) o.visible = true; for (const p of panes) p.mesh.removeFromParent(); },
+    dispose() { for (const o of [st.scene, ...people.map((q) => q.actor.root)]) o.traverse((c) => (c as THREE.SkinnedMesh).skeleton?.dispose()); guest.dispose(); door.dispose(); for (const o of hidden) o.visible = true; for (const p of panes) p.mesh.removeFromParent(); },
   };
 }
