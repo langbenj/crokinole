@@ -26,7 +26,7 @@ const section = (x: number, y0: number, y1: number, w: number, e = 4, n = 28): V
 
 export interface Vehicle { root: THREE.Group; length: number; /** where its lamps are, metres from its middle, nose toward +x */ head: V3; tail: V3; wheels: THREE.Object3D[] }
 
-export function car(kit: Kit, color: number, kind: 'saloon' | 'van' = 'saloon'): Vehicle {
+export function car(kit: Kit, color: number, kind: 'saloon' | 'van' = 'saloon', parked = false): Vehicle {
   const root = new THREE.Group(), v = kind === 'van', parts: THREE.BufferGeometry[] = [], seg = kit.high ? 28 : 16;
   const body: [number, number, number, number][] = v ? [[-2.2, 0.5, 1.0, 1.5], [-2.15, 0.32, 1.12, 1.74], [-1.6, 0.26, 1.14, 1.8], [1.0, 0.26, 1.12, 1.8], [1.7, 0.28, 1.0, 1.76], [2.1, 0.32, 0.86, 1.62], [2.2, 0.42, 0.72, 1.4]] : [[-2.2, 0.48, 0.86, 1.3], [-2.12, 0.34, 0.98, 1.62], [-1.5, 0.24, 1.0, 1.76], [0, 0.22, 0.96, 1.78], [1.1, 0.24, 0.92, 1.76], [1.8, 0.28, 0.82, 1.66], [2.12, 0.34, 0.72, 1.46], [2.2, 0.42, 0.62, 1.2]];
   parts.push(paint(loft(body.map((b) => section(...b, 4, seg))), color));
@@ -37,11 +37,12 @@ export function car(kit: Kit, color: number, kind: 'saloon' | 'van' = 'saloon'):
   for (const [x0, x1] of v ? [[0.0, 0.62], [0.7, 1.5]] : [[-1.66, -1.02], [-0.96, -0.44], [-0.37, 0.4], [0.46, 1.06]]) { const N = 5; parts.push(paint(loft(Array.from({ length: N + 1 }, (_, i) => { const q = at(x0! + ((x1! - x0!) * i) / N), h = q[2] - 0.9; return section(q[0], 0.93, Math.max(0.94, q[2] - 0.05 * Math.min(1, h * 4)) , q[3] + 0.02, 5, seg); }), true), 0x07090b)); }
   for (const x of v ? [0.66, -0.7] : [-0.4, 0.62, -1.15]) for (const z of [-1, 1]) parts.push(paint(box(0.012, 0.5, 0.012, x, 0.62, z * (v ? 0.9 : 0.885)), 0x050506)); // door gaps
   for (const z of [-1, 1]) parts.push(paint(box(0.13, 0.1, 0.16, v ? 1.05 : 0.72, 0.98, z * 0.9), color)); // mirrors
-  const wheels: THREE.Object3D[] = [], tyre = kit.keep(mergeGeometries([paint(new THREE.CylinderGeometry(0.33, 0.33, 0.2, 26).rotateX(Math.PI / 2), 0x08080a), ...Array.from({ length: 5 }, (_, i) => paint(box(0.06, 0.46, 0.215, 0, 0, 0).rotateZ((i * Math.PI) / 5), 0x8a8d92))])!);
+  const wheels: THREE.Object3D[] = [], one = mergeGeometries([paint(new THREE.CylinderGeometry(0.33, 0.33, 0.2, 26).rotateX(Math.PI / 2), 0x08080a), ...Array.from({ length: 5 }, (_, i) => paint(box(0.06, 0.46, 0.215, 0, 0, 0).rotateZ((i * Math.PI) / 5), 0x8a8d92))])!, tyre = kit.keep(mergeGeometries([0.8, -0.8].map((z) => one.clone().translate(0, 0, z)))!); // both wheels of an axle
   const mat = kit.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.25, envMapIntensity: 1.6 }));
   parts.push(...[[1.32], [-1.32]].map(([x]) => paint(rod([x!, 0.33, -0.7], [x!, 0.33, 0.7], 0.12), 0x050505)));
-  root.add(new THREE.Mesh(kit.keep(mergeGeometries(parts)!), mat));
-  for (const x of [1.32, -1.32]) for (const s of [-1, 1]) { const w = new THREE.Mesh(tyre, mat); w.position.set(x, 0.33, s * 0.8); root.add(w); wheels.push(w); }
+  if (parked) parts.push(...[1.32, -1.32].map((x) => tyre.clone().translate(x, 0.33, 0)));
+  root.add(new THREE.Mesh(kit.keep(mergeGeometries(parts)!), mat)); if (parked) return { root, length: 4.4, head: [2.2, 0.64, 0], tail: [-2.2, 0.85, 0], wheels };
+  for (const x of [1.32, -1.32]) { const w = new THREE.Mesh(tyre, mat); w.position.set(x, 0.33, 0); root.add(w); wheels.push(w); }
   const w = v ? 0.66 : 0.6, lamp = mergeGeometries([paint(new THREE.SphereGeometry(0.1, 12, 8).scale(0.5, 0.8, 1.5).translate(2.1, 0.64, w), 0xffffff), paint(new THREE.SphereGeometry(0.1, 12, 8).scale(0.5, 0.8, 1.5).translate(2.1, 0.64, -w), 0xffffff), ...[w, -w].map((z) => paint(box(0.06, 0.14, 0.3, -2.13, v ? 0.92 : 0.8, z), 0xff1206))])!;
   const lm = kit.keep(new THREE.MeshBasicMaterial({ vertexColors: true })); lm.color.setScalar(7); root.add(new THREE.Mesh(kit.keep(lamp), lm));
   return { root, length: 4.4, head: [2.2, 0.64, 0], tail: [-2.2, 0.85, 0], wheels };
@@ -54,8 +55,8 @@ export async function bus(kit: Kit): Promise<Vehicle> {
   const mat = kit.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.1, envMapIntensity: 1.2 })); root.add(new THREE.Mesh(kit.keep(mergeGeometries(parts)!), mat));
   const wm = kit.keep(new THREE.MeshBasicMaterial({ map })); wm.color.setRGB(1.35, 1.2, 0.98);
   const panes = [1, -1].map((s) => { const g = new THREE.PlaneGeometry(L - 0.35, 1.18); if (s < 0) g.rotateY(Math.PI); return g.translate(0, 1.85, s * 1.256); }); root.add(new THREE.Mesh(kit.keep(mergeGeometries(panes)!), wm));
-  const wheels: THREE.Object3D[] = [], tyre = kit.keep(mergeGeometries([paint(new THREE.CylinderGeometry(0.48, 0.48, 0.28, 28).rotateX(Math.PI / 2), 0x08080a), paint(new THREE.CylinderGeometry(0.24, 0.24, 0.3, 20).rotateX(Math.PI / 2), 0x85807a), paint(box(0.07, 0.4, 0.31, 0, 0, 0), 0x3a3836)])!);
-  for (const x of [3.4, -2.9]) for (const s of [-1, 1]) { const w = new THREE.Mesh(tyre, mat); w.position.set(x, 0.48, s * 1.13); root.add(w); wheels.push(w); }
+  const wheels: THREE.Object3D[] = [], one = mergeGeometries([paint(new THREE.CylinderGeometry(0.48, 0.48, 0.28, 28).rotateX(Math.PI / 2), 0x08080a), paint(new THREE.CylinderGeometry(0.24, 0.24, 0.3, 20).rotateX(Math.PI / 2), 0x85807a), paint(box(0.07, 0.4, 0.31, 0, 0, 0), 0x3a3836)])!, tyre = kit.keep(mergeGeometries([1.13, -1.13].map((z) => one.clone().translate(0, 0, z)))!);
+  for (const x of [3.4, -2.9]) { const w = new THREE.Mesh(tyre, mat); w.position.set(x, 0.48, 0); root.add(w); wheels.push(w); }
   const lm = kit.keep(new THREE.MeshBasicMaterial({ vertexColors: true })); lm.color.setScalar(7); root.add(new THREE.Mesh(kit.keep(mergeGeometries([...[-0.85, 0.85].map((z) => paint(new THREE.SphereGeometry(0.13, 12, 8).scale(0.4, 1, 1).translate(5.2, 0.85, z), 0xffffff)), ...[-0.95, 0.95].map((z) => paint(box(0.05, 0.26, 0.14, -5.2, 1.1, z), 0xff1206)), paint(box(0.03, 0.24, 1.3, 5.2, 2.72, 0), 0x9a4a08)])!), lm));
   return { root, length: L, head: [5.2, 0.85, 0], tail: [-5.2, 1.1, 0], wheels };
 }
@@ -102,7 +103,7 @@ export function bicycle(kit: Kit): { root: THREE.Group; wheels: THREE.Object3D[]
 export function rowingBoat(kit: Kit): { root: THREE.Group; oars: THREE.Group[] } {
   const root = new THREE.Group(), st = 13, ring = (u: number, inner: number): V3[] => { const w = 0.62 * Math.sin(Math.PI * (0.10 + 0.78 * u)) ** 0.75 - inner, z = -1.6 + 3.3 * u, sheer = 0.34 + 0.22 * (u - 0.45) ** 2 * 4, keel = -0.16 + 0.42 * Math.max(0, u - 0.78) ** 1.3 * 4 + inner; return Array.from({ length: 15 }, (_, i) => { const q = (i / 14) * 2 - 1, a = Math.abs(q); return [Math.sign(q) * w * a ** 0.55, keel + (sheer - keel) * a ** 2.4 + 0.008 * Math.sin(a * 22), z] as V3; }); };
   const skin = (inner: number) => { const pos: number[] = [], idx: number[] = []; for (let i = 0; i < st; i++) pos.push(...ring(i / (st - 1), inner).flat()); for (let r = 0; r < st - 1; r++) for (let k = 0; k < 14; k++) { const a = r * 15 + k; idx.push(a, a + 1, a + 16, a, a + 16, a + 15); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
-  const wood = 0x6b3f1c, white = 0xb8b2a2, mat = kit.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }));
+  const wood = 0x6b3f1c, white = 0xe8e0cc, mat = kit.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }));
   const parts = [paint(skin(0), white), paint(skin(0.02), wood), ...[-0.75, 0.05, 0.95].map((z) => paint(box(1.05 - 0.2 * Math.abs(z), 0.03, 0.24, 0, 0.2, z), wood)), paint(rod([0, 0.4, 1.62], [0, 1.0, 1.62], 0.014), wood)];
   root.add(new THREE.Mesh(kit.keep(mergeGeometries(parts)!), mat));
   const lamp = new THREE.Mesh(kit.keep(new THREE.SphereGeometry(0.06, 12, 10)), kit.keep(new THREE.MeshBasicMaterial({ color: 0xffa040 }))); (lamp.material as THREE.MeshBasicMaterial).color.multiplyScalar(6); lamp.position.set(0, 1.03, 1.62); root.add(lamp);

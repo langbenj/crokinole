@@ -1,6 +1,6 @@
 /**
  * The bar's front door, in the right-hand corner by the window. The painted wall gets a real hole there, behind it a small lobby,
- * in front a real door that opens outward: pull from the street, push from the bar. Guests come in wet, sit by the window, leave.
+ * in front a real door that opens outward: pull from the street, push from the bar. Guests come in wet, stand at the window, leave.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -67,9 +67,14 @@ export class Door {
   dispose(): void { this.group.removeFromParent(); for (const { m, was } of this.holes) { m.fragmentShader = was; m.needsUpdate = true; } }
 }
 
-/** The stool under the right end of the window. He sits with the window at his side and the room before him. */
-export const STOOL = { x: 2.62, z: -3.66, yaw: -1.15, h: 0.74, rung: 0.27 };
-const APPROACH: [number, number][] = [[2.36, -3.34]];
+/** Standing room at the right end of the window: an elbow on the shelf, the street at his side, the room before him. */
+export const SPOT = { x: 2.64, z: -3.60, yaw: -1.05 };
+/** Turn on when no furniture stands between the door and the window (strip x 2.2..3.2, z -3.75..-3.05). */
+export const WAY_IN = { free: false };
+/** The way in is free: no furniture there, and nobody standing in it. mine = people who may be there. */
+export function wayIn(root: THREE.Object3D, mine: (o: THREE.Object3D) => boolean): boolean {
+  return WAY_IN.free && !root.children.some((o) => o.name.startsWith('actor-') && o.visible && !mine(o) && o.position.x > 2.15 && o.position.x < 3.3 && o.position.z > -3.85 && o.position.z < -2.95);
+}
 
 /** Somebody from the street who is in the bar right now. */
 export class Guest {
@@ -80,23 +85,23 @@ export class Guest {
   get here(): boolean { return !!this.person; }
   /** May he come in? Takes the door and the stool. */
   admit(o: Outsider, u: Umbrella | null): boolean {
-    if (this.person || this.cool > 0 || !this.shared.busy.claim('guest', [o.name, 'door', 'stool-window'])) return false;
+    if (this.person || this.cool > 0 || !wayIn(this.ctx.root, (q) => q === o.actor.root) || !this.shared.busy.claim('guest', [o.name, 'door', 'shelf-right'])) return false;
     const { root } = this.ctx; this.who = o; this.u = u; o.show(true); root.add(o.actor.root); o.cube(this.shared.light(2.5, -3.3, 1.15)); o.actor.root.position.y = FLOOR; o.actor.root.add(this.shadow);
     if (u) { root.add(u.root); u.root.visible = true; u.shape(0, 0, 1); }
     const p = (this.person = new Person(o.actor, { x: DOOR.out.x, z: DOOR.out.z, yaw: -Math.PI / 2 }, 3 + Math.floor(this.rnd() * 50))), b = this.shared.busy; this.phase = 'comes';
-    const stood = p.stood(STOOL), stay = 28 + this.rnd() * 45;
+    const stay = 28 + this.rnd() * 45;
     p.walk({ to: { x: 3.95, z: -3.04, yaw: -2.0 }, speed: 1.15 }).next(() => { this.door.open(true); this.shared.bus.emit('door', { who: o.name, way: 'in' }); }).wait(0.75)
       .walk({ via: [[3.45, -3.42]], to: { ...DOOR.mat, yaw: -1.5 }, speed: 0.95 }).next(() => { this.phase = 'in'; this.door.open(false); })
       .perform(2.1, (q, t) => ({ ...DOOR.mat, yaw: -1.5, pose: this.shiver(p, q, t) }))
-      .next(() => { b.release('guest'); b.claim('guest', [o.name, 'stool-window']); })
-      .walk({ via: APPROACH, to: { x: stood.x, z: stood.z, yaw: STOOL.yaw }, speed: 0.8 }).sit(STOOL).next(() => { this.phase = 'sits'; }).wait(stay, (q, t) => this.sits(p, q, t));
+      .next(() => { b.release('guest'); b.claim('guest', [o.name, 'shelf-right']); })
+      .walk({ to: SPOT, speed: 0.7 }).next(() => { this.phase = 'sits'; }).wait(stay, (q, t) => this.sits(p, q, t));
     p.idle = (me) => this.leave(me); return true;
   }
   /** He has seen enough: out again, as soon as the door is free. */
   private leave(p: Person): void {
     if (this.phase !== 'sits') return; const b = this.shared.busy;
     if (!b.claim('guest-out', ['door'])) { p.wait(3, (q, t) => this.sits(p, q, t)); return; }
-    p.rise().next(() => { this.phase = 'goes'; }).walk({ via: APPROACH, to: { x: 2.83, z: -3.30, yaw: Math.PI / 2 }, speed: 0.85 }).next(() => { this.door.open(true); this.shared.bus.emit('door', { who: this.who!.name, way: 'out' }); })
+    p.next(() => { this.phase = 'goes'; }).walk({ to: { x: 2.83, z: -3.30, yaw: Math.PI / 2 }, speed: 0.85 }).next(() => { this.door.open(true); this.shared.bus.emit('door', { who: this.who!.name, way: 'out' }); })
       .perform(0.5, (q) => ({ x: 2.83, z: -3.30, yaw: Math.PI / 2, pose: { ...p.stands(q), leftHand: p.own(3.18, FLOOR + 1.05, -3.12, { x: 2.83, z: -3.3, yaw: Math.PI / 2 }), leftPoint: [0, 1, 0.4], leftPalm: [0, 0, 1], leftGrip: 0.1 } }))
       .walk({ via: [[3.5, -3.42]], to: { ...DOOR.out, yaw: Math.PI / 2 }, speed: 1.05 }).next(() => this.gone());
   }
@@ -109,8 +114,8 @@ export class Guest {
     return { ...s, twist: 0.30 * j, turn: 0.08 * j, tip: 0.02 * j, bend: 0.18 * k + 0.12 * m, shrug: 0.5 * k, look: [-0.25 * j, 0.25 * k + 0.35 * m, 0.1 * j], leftHand: [0.30 + 0.03 * j, p.hip * 1.02, 0.16 + 0.05 * k], rightHand: [-0.30, p.hip * (0.98 + 0.07 * m * Math.sin(q * 23)), 0.12 + 0.18 * m] };
   }
   private sits(p: Person, q: number, t: number): ActorPose {
-    const s = p.sits(t), out = smooth(wander(t, 5, 0.06) * 3), l = p.own(2.45, FLOOR + 1.10, -3.86, STOOL); // now the street, now the room; an elbow on the window shelf
-    return { ...s, rightHand: l, rightPoint: [0.3, -0.1, 1], rightPalm: [0, -1, 0], rightElbow: [-1, -0.4, -0.3], look: [-1.0 * out + (s.look?.[0] ?? 0) * (1 - out) + 0.15, 0.1 - 0.05 * out, 0.05] };
+    const s = p.stands(t), out = smooth(wander(t, 5, 0.06) * 3), l = p.own(2.40, FLOOR + 1.10, -3.86, SPOT); // now the street, now the room; an elbow on the window shelf
+    return { ...s, tip: 0.10, lean: 0.05, rightHand: l, rightPoint: [0.3, -0.1, 1], rightPalm: [0, -1, 0], rightElbow: [-1, -0.4, -0.3], look: [-1.0 * out + (s.look?.[0] ?? 0) * (1 - out) + 0.15, 0.1 - 0.05 * out, 0.05] };
   }
   private readonly v = new THREE.Vector3();
   update(dt: number, t: number): void {

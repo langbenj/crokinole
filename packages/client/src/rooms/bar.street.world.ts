@@ -77,7 +77,7 @@ void main(){ float a = 0.; for (int i = 0; i < 2; i++) { vec2 q = p / k; q.x += 
     for (const [c, k] of [[0x20262c, 'saloon'], [0x5a5d5e, 'van'], [0x3d0d0c, 'saloon']] as const) s.vehicle(car(kit, c, k), false);
     s.vehicle(await bus(kit), true);
     // two that stay parked across the road
-    for (const [c, x, k] of [[0x2b3a35, 5.4, 'saloon'], [0x1b2230, 12.4, 'van']] as const) { const v = car(kit, c, k); v.root.position.set(x, ROAD, FAR_KERB + 1.1); v.root.rotation.y = Math.PI; v.root.children[v.root.children.length - 1]!.visible = false; scene.add(v.root); }
+    for (const [c, x, k] of [[0x2b3a35, 5.4, 'saloon'], [0x1b2230, 12.4, 'van']] as const) { const v = car(kit, c, k, true); v.root.position.set(x, ROAD, FAR_KERB + 1.1); v.root.rotation.y = Math.PI; scene.add(v.root); }
     s.bike = bicycle(kit); s.bike.root.visible = false; scene.add(s.bike.root);
     return s;
   }
@@ -132,12 +132,12 @@ export class Passers {
   onExit: ((who: Outsider) => boolean) | null = null;
   constructor(private readonly st: Street, private readonly names: string[]) {}
   /** He comes out of the door and goes on his way. */
-  comeOut(who: Outsider): void { if (!this.st.busy.claim(`walk:${who.name}`, [who.name])) return; this.trips.push({ who, way: -1, z: -5.9, from: 6.6, to: -2.6, x: 0, speed: 1.35, bike: false, far: 0 }); }
+  comeOut(who: Outsider): void { if (!this.st.busy.claim(`walk:${who.name}`, [who.name])) return; this.trips.push({ who, way: -1, z: -5.5, from: 6.6, to: -2.6, x: 0, speed: 1.35, bike: false, far: 0 }); }
   give(name: string, u: Umbrella): void { this.brolly.set(name, u); this.st.scene.add(u.root); u.root.visible = false; }
   private start(): void {
-    const { rnd, st } = this, free = this.names.filter((n) => n !== this.last && !this.trips.some((t) => t.who.name === n) && st.people.has(n) && st.busy.free([n])); if (!free.length) return;
+    const { rnd, st } = this, quiet = st.t % 53 > 38 /* leave some people for the jokes */, free = this.names.filter((n) => n !== this.last && !(quiet && n !== 'street-bram') && !this.trips.some((t) => t.who.name === n) && st.people.has(n) && st.busy.free([n])); if (!free.length) return;
     const n = free[Math.floor(rnd() * free.length)]!, who = st.people.get(n)!; if (!st.busy.claim(`walk:${n}`, [n])) return; this.last = n;
-    const bike = n === 'street-ken' && rnd() < 0.45, far = !bike && rnd() < 0.35 ? 1 : 0, way = rnd() < 0.5 ? 1 : -1, z = bike ? KERB - 0.8 : far ? -15.7 - rnd() : -5.7 - rnd() * 0.8;
+    const bike = n === 'street-ken' && rnd() < 0.45, far = !bike && rnd() < 0.35 ? 1 : 0, way = rnd() < 0.5 ? 1 : -1, z = bike ? KERB - 0.8 : far ? -15.7 - rnd() : -5.3 - rnd() * 0.5;
     const lo = far ? -6 : -2.6, hi = far ? 17 : bike ? 9 : 6.6; this.trips.push({ who, way, z, from: way > 0 ? lo : hi, to: way > 0 ? hi : lo, x: 0, speed: bike ? 3.6 : 1.25 + rnd() * 0.5, bike, far });
   }
   /** Everybody it moves is off the street. */

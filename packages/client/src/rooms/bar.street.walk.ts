@@ -1,5 +1,4 @@
 /** Walking for people in coats: feet stay where they are put, because every pose follows from the distance walked. */
-import * as THREE from 'three';
 import type { Actor, ActorPose } from './people.ts';
 import { clamp01, smooth } from './gags.ts';
 
@@ -40,27 +39,9 @@ export class Walker {
   }
 }
 
-/** A smooth way across the floor. at(s) = where, and which way you face, after s metres. */
-export class Path {
-  readonly length: number; private readonly pts: THREE.Vector2[] = []; private readonly len: number[] = [0];
-  constructor(way: [number, number][]) {
-    const c = new THREE.CatmullRomCurve3(way.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), n = way.length * 16;
-    for (let i = 0; i <= n; i++) { const p = c.getPoint(i / n); this.pts.push(new THREE.Vector2(p.x, p.z)); if (i) this.len.push(this.len[i - 1]! + this.pts[i]!.distanceTo(this.pts[i - 1]!)); }
-    this.length = this.len[n]!;
-  }
-  private point(s: number): [number, number] {
-    const q = Math.max(0, Math.min(this.length, s)); let i = 1; while (i < this.len.length - 1 && this.len[i]! < q) i++;
-    const a = this.pts[i - 1]!, b = this.pts[i]!, k = (q - this.len[i - 1]!) / Math.max(1e-6, this.len[i]! - this.len[i - 1]!); return [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k];
-  }
-  at(s: number): { x: number; z: number; yaw: number } {
-    const [x, z] = this.point(s), a = this.point(Math.min(this.length - 0.02, s) - 0.14), b = this.point(Math.max(0.02, s) + 0.14); return { x, z, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) };
-  }
-}
 /** Distance covered on a walk of `len` metres that starts at t0 and takes T seconds, with a soft start and stop; and how much of a walk it is. */
 export function stroll(t: number, t0: number, T: number, len: number, soft = 0.5): { s: number; k: number } {
   const u = Math.max(0, Math.min(T, t - t0)), v = len / (T - soft), r = soft;
   const s = u < r ? (v * u * u) / (2 * r) : u > T - r ? len - (v * (T - u) ** 2) / (2 * r) : v * (u - r / 2);
   return { s, k: clamp01(Math.min(u / 0.35, (T - u) / 0.35)) };
 }
-/** Shortest way round between two headings. */
-export const turnTo = (a: number, b: number, k: number): number => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * smooth(k); };
