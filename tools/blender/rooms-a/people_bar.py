@@ -21,5 +21,5 @@ if __name__ == '__main__':
     for n, p in PEOPLE.items():
         if names and n not in names: continue
         b.humans.build(n, p)
-        for suf, a in (('', ['--tex', '768', '--q', '84', '--simplify', '.5', '--error', '.003']), ('-low', ['--tex', '256', '--q', '76', '--simplify', '.22', '--error', '.03'])):
+        for suf, a in (('', ['--tex', '512', '--q', '84', '--simplify', '.5', '--error', '.003']), ('-low', ['--tex', '256', '--q', '76', '--simplify', '.22', '--error', '.03'])):
             print(subprocess.run(['node', f'{HERE}/../rooms-b/pack.mjs', f'{b.TMP}/{n}.glb', f'{out}/{n}{suf}.glb', *a], capture_output=True, text=True).stdout.strip().split('\n')[-1])
