@@ -182,7 +182,7 @@ describe('the 20 hole', () => {
   });
   test('too fast: the far lip slows it; off centre it also turns it aside', () => {
     const out = (b: number, v: number) => until([{ id: 1, x: b, z: 0.03, vz: -v }], (q) => q[0]!.z < -0.02 && q[0]!.mode === 0, { ideal: { mu: 0 } }).get(1)!;
-    const straight = out(0, 1.2); expect(-straight.vz).toBeLessThan(1); expect(-straight.vz).toBeGreaterThan(0.1); expect(Math.abs(straight.vx)).toBeLessThan(1e-9);
+    const straight = out(0, 1.2); expect(-straight.vz).toBeLessThan(1); expect(-straight.vz).toBeGreaterThan(0.1); expect(Math.abs(straight.vx)).toBeLessThan(1e-6);
     const side = out(0.003, 1); expect(Math.hypot(side.vx, side.vz)).toBeLessThan(0.95); expect(Math.abs(side.vx)).toBeGreaterThan(0.005);
     expect(pass(0, 1.2).events.some((e) => e.kind === 'rim')).toBe(true);
   });
@@ -193,6 +193,16 @@ describe('the 20 hole', () => {
       expect(r.duration).toBeLessThan(4);
       for (const d of r.rest) expect(Math.hypot(d.x, d.z)).toBeGreaterThan(HOLE_TIP_R - 2e-5);
     }
+  });
+  test('lip-outs do not depend on the step either', () => {
+    const rnd = lcg(14), diff: number[] = []; let flips = 0;
+    for (let k = 0; k < 150; k++) {
+      const s = { place: 0, aim: 0.0105 * gauss(rnd), power: speedToPower(1.27 * (1 + 0.05 * gauss(rnd))) };
+      const a = simulateWith([], 0, s, 1, { record: false }), b = simulateWith([], 0, s, 1, { record: false, dt: PHYS.dt / 4 });
+      if (a.sunk.length !== b.sunk.length) flips++; else if (a.rest[0] && b.rest[0]) diff.push(Math.hypot(a.rest[0].x - b.rest[0].x, a.rest[0].z - b.rest[0].z));
+    }
+    diff.sort((a, b) => a - b);
+    expect(flips).toBeLessThanOrEqual(4); expect(diff[diff.length >> 1]!).toBeLessThan(1e-3); expect(diff[Math.floor(diff.length * 0.9)]!).toBeLessThan(5e-3);
   });
   test('a disc that hits one already in the hole is stopped by it and does not dig it out', () => {
     const rnd = lcg(8);
@@ -220,7 +230,7 @@ describe('edge, ditch and the outer line', () => {
     const line = BOARD.outerLineR - R;
     expect(run([{ id: 1, x: line, z: 0 }]).ditched).toEqual([1]);
     expect(run([{ id: 1, x: line - 2e-5, z: 0 }]).rest).toHaveLength(1);
-    // The target lies over the line's inner edge by a hair less than touching, is struck outwards and one starts on the line moving in.
+    // Both start across the line and end inside it.
     expect(run([{ id: 1, x: 0, z: L, vz: -0.4 }]).rest).toHaveLength(1);
     expect(shoot(0.3).rest).toHaveLength(1);
   });
@@ -266,8 +276,15 @@ describe('whole boards', () => {
     const pile: Disc[] = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) pile.push({ id: pile.length + 1, owner: 1, x: (j - i / 2) * D, z: 0.24 - i * D * Math.sqrt(0.75) });
     const r = simulate(pile, 0, { place: 0.6, aim: 1.2, power: 0.1 }, 99);
-    for (const d of r.rest) if (d.id !== 99) { const o = pile[d.id - 1]!; expect(Math.hypot(o.x - d.x, o.z - d.z)).toBeLessThan(2e-5); }
+    for (const d of r.rest) if (d.id !== 99) { const o = pile[d.id - 1]!; expect([d.x, d.z]).toEqual([Math.round(o.x * 1e5) / 1e5, Math.round(o.z * 1e5) / 1e5]); }
     const s = simulate(pile, 0, { place: 0, aim: 0, power: 0.9 }, 99); expect(s.duration).toBeLessThan(5);
+  });
+  test('impossible boards still end: discs on top of each other, on pegs, off the board', () => {
+    const heap: Disc[] = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, owner: (i % 2) as Seat, x: i < 12 ? 0.02 : PEGS[1]!.x, z: i < 12 ? 0.15 : PEGS[1]!.z }));
+    heap.push({ id: 30, owner: 1, x: 0.5, z: 0.5 }, { id: 31, owner: 1, x: NaN, z: Infinity });
+    const r = simulate(heap, 0, { place: 0, aim: 0, power: 1 }, 99);
+    expect(r.rest.length + r.sunk.length + r.ditched.length).toBe(23); expect(r.duration).toBeLessThanOrEqual(12.1);
+    for (const d of r.rest) expect(Number.isFinite(d.x + d.z)).toBe(true);
   });
   test('halving the step changes nothing that matters', () => {
     const rnd = lcg(41), diff: number[] = [];

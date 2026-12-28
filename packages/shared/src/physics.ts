@@ -207,6 +207,8 @@ export interface Body {
   /** Underside centre height, underside slopes and their rates. */
   y: number; vy: number; tx: number; tz: number; tvx: number; tvz: number;
   awake: boolean; landed: boolean; airborne: boolean; lastRim: number; lifted: boolean;
+  /** Has moved during this shot. */
+  moved: boolean;
 }
 
 interface Contact {
@@ -231,6 +233,8 @@ export interface SimOptions {
 }
 
 const TOUCH = 1e-7;
+/** At the hole: a gap under CLOSED metres is a contact, and one closing faster than KNOCK m/s rebounds. */
+const CLOSED = 2e-6, KNOCK = 0.05;
 const abs = (v: number): number => (v < 0 ? -v : v);
 
 /** First time in [0, h] at which two centres d apart, with relative velocity v and acceleration a, are `rad` apart while closing. -1 if never. */
@@ -282,7 +286,7 @@ class Sim {
   add(id: number, x: number, z: number, vx: number, vz: number, w: number): void {
     const b: Body = {
       id, mode: SURFACE, x, z, vx, vz, w, ang: 0, a: 0, aw: 0, ax: 0, az: 0, y: 0, vy: 0, tx: 0, tz: 0, tvx: 0, tvz: 0,
-      awake: false, landed: false, airborne: false, lastRim: -1, lifted: false,
+      awake: false, landed: false, airborne: false, lastRim: -1, lifted: false, moved: false,
     };
     const d = Math.sqrt(x * x + z * z);
     if (d < HOLE_TIP_R - 2e-5) this.enterHole(b);
@@ -321,6 +325,7 @@ class Sim {
       if (b.mode === DITCH) continue;
       if (b.vx !== 0 || b.vz !== 0) {
         const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), v1 = v - b.a * h;
+        b.moved = true;
         b.x += h * (b.vx + 0.5 * b.ax * h); b.z += h * (b.vz + 0.5 * b.az * h);
         if (v1 <= 1e-9) { b.vx = 0; b.vz = 0; } else { const k = v1 / v; b.vx *= k; b.vz *= k; }
       }
@@ -484,7 +489,8 @@ class Sim {
       for (const c of work) {
         const i = c.i, j = c.j, o = j ?? PEGS[c.peg]!;
         const dx = o.x - i.x, dz = o.z - i.z, d = Math.sqrt(dx * dx + dz * dz), over = (j ? D : PEG_D) - d;
-        if (over < 1e-9) continue;
+        // Two discs that were left a rounding error too close last time, and have not been touched since, stay where they are.
+        if (over < 1e-9 || (over < 1.5e-5 && !i.moved && !(j && j.moved))) continue;
         if (over > worst) worst = over;
         const nx = d > 1e-9 ? dx / d : 0, nz = d > 1e-9 ? dz / d : 1;
         const fi = i.mode === HOLE && i.landed ? 0 : 1, fj = !j || (j.mode === HOLE && j.landed) ? 0 : 1;
@@ -583,6 +589,7 @@ class Sim {
       const travel = PHYS.holeTravel * (this.dt / PHYS.dt);
       if (v * k > travel) k = travel / v;
       const list = this.bodies.filter((b) => b.mode === HOLE && b.awake);
+      for (const b of list) k = Math.min(k, this.holeReach(b));
       for (const b of list) this.holeForces(b, k);
       this.hold();
       this.flow(k);
@@ -656,6 +663,17 @@ class Sim {
     return this.rowCount;
   }
 
+  /** Time until the next blow against lip or wood, so that a substep ends on it and the push has the direction of the true point of contact. */
+  private holeReach(b: Body): number {
+    const n = this.holeRows(b), r = this.rows;
+    let t = 1;
+    for (let o = 0; o < 7 * n; o += 7) {
+      const gap = r[o + 5]!, vn = r[o]! * b.vx + r[o + 1]! * b.vz + r[o + 2]! * b.vy + r[o + 3]! * b.tvx + r[o + 4]! * b.tvz;
+      if (gap > CLOSED && vn < -KNOCK && gap < -vn * t) t = gap / -vn;
+    }
+    return Math.max(t, 1e-6);
+  }
+
   private rowJ = new Float64Array(16);
   private rowT = new Float64Array(16);
   private rowK = new Float64Array(16);
@@ -666,8 +684,8 @@ class Sim {
       const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!, gap = r[o + 5]!, kind = r[o + 6]!;
       const vn = hx * b.vx + hz * b.vz + ny * b.vy + jx * b.tvx + jz * b.tvz;
       // A closed contact rebounds; an open one may close by no more than its gap.
-      let target = gap > 1e-6 ? -gap / h : 0;
-      if (vn < -0.05 && gap < -vn * h) {
+      let target = gap > CLOSED ? -gap / h : 0;
+      if (vn < -KNOCK && gap <= CLOSED) {
         target = -(kind === 1 ? PHYS.lipE : PHYS.floorE) * vn;
         const nh = Math.sqrt(hx * hx + hz * hz);
         if (kind === 1 && nh > 0.1 && this.time - b.lastRim > 0.004) { this.log('rim', b.id, undefined, -vn, b.x - (hx / nh) * R, b.z - (hz / nh) * R); b.lastRim = this.time; }

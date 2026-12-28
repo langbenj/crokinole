@@ -13,7 +13,7 @@ exports[`determinism > golden shot: guards against any silent change of the phys
     ],
   ],
   "ditched": [],
-  "frames": 30,
+  "frames": 32,
   "rest": [
     {
       "id": 1,
@@ -30,8 +30,8 @@ exports[`determinism > golden shot: guards against any silent change of the phys
     {
       "id": 3,
       "owner": 1,
-      "x": -0.0183,
-      "z": -0.09897,
+      "x": 0.00362,
+      "z": -0.11117,
     },
     {
       "id": 99,
