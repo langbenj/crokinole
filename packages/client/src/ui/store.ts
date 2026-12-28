@@ -1,5 +1,6 @@
 import { DISC_IDS, ENVIRONMENT_IDS, SKIN_IDS, type DiscId, type EnvironmentId, type SkinId } from '@crok/shared';
 import type { Settings } from '../contracts.ts';
+import type { TrackId } from './audio/engine.ts';
 
 export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string; rose?: boolean }> = {
   maple: { name: 'Maple', note: 'Honey maple in a walnut rail', discs: ['#e9cfa6', '#2a2725'], field: '#d9a862', rail: '#5c3a24', line: '#24231f' },
@@ -15,7 +16,9 @@ export const DISC_NAMES: Record<DiscId, string> = { board: 'Made for the board',
 export const PLACES: Record<EnvironmentId, string> = { bar: 'Corner bar', kitchen: 'Kitchen', cottage: 'Cottage', hall: 'Community hall', cafe: 'Café' };
 
 const KEY = 'crokinole.settings.v1';
-export interface Saved extends Settings { muted: boolean; music: number }
+/** Tunes for the rounds, as the settings show them. */
+export const TRACKS: ReadonlyArray<[TrackId, string]> = [['random', 'A different one each round'], ['swing', 'Corner Table Swing'], ['maple', 'Maple and Rye'], ['pegs', 'Barrelhouse Pegs'], ['accordion', 'Accordion for Two'], ['cool', 'Cool Hand'], ['anthem', 'Tavern Anthem, no singing']];
+export interface Saved extends Settings { muted: boolean; music: number; track: TrackId }
 const media = (q: string) => { try { return matchMedia(q).matches; } catch { return false; } };
 const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -28,7 +31,7 @@ export function load(): Saved {
   const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
   return {
     disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
-    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
+    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
     gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before
     sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
   };

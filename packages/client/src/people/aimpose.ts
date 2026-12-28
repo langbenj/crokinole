@@ -13,13 +13,16 @@ export function shotDir(place: number, aim: number, out = new THREE.Vector3()): 
 
 /** Holding a disc by its edge, as one picks up a checker: thumb on the near side, index and middle finger on the far side. D is the middle of the disc, anywhere in reach. */
 const PINCH: HandShape = { index: [40, 34, 20, 0], middle: [28, 52, 30, 0], ring: [23, 64, 36, 2], pinky: [18, 66, 36, 5], thumb: SHAPES.loaded.thumb };
-export function carryPose(arm: Arm, D: THREE.Vector3, shoulder: THREE.Vector3): FlickPose {
-  const m = arm.side === 'r' ? 1 : -1, a = Math.atan2((D.x - shoulder.x) * m, -(D.z - shoulder.z)) - 0.18, pitch = 0.07, roll = 0.2; // the hand goes on in the line of the forearm; the fingers do the reaching
+/** The three fingers come together, pointing down, as one takes salt. */
+const SALT: HandShape = { index: [50, 38, 18, 0], middle: [52, 40, 18, 0], ring: [50, 56, 30, 1], pinky: [44, 62, 34, 3], thumb: SHAPES.loaded.thumb };
+/** salt: null for a disc, or how far the fingers are open round a pinch of powder, 0..1. */
+export function carryPose(arm: Arm, D: THREE.Vector3, shoulder: THREE.Vector3, salt: number | null = null): FlickPose {
+  const m = arm.side === 'r' ? 1 : -1, a = Math.atan2((D.x - shoulder.x) * m, -(D.z - shoulder.z)) - 0.18, pitch = salt === null ? 0.07 : 0.42, roll = salt === null ? 0.2 : 0.12, HOLD = salt === null ? PINCH : SALT, gap = salt === null ? 2 * DISC.r + 0.0155 : 0.014 + 0.02 * salt; // the hand goes on in the line of the forearm; the fingers do the reaching
   const flat = new THREE.Vector3(Math.sin(a) * m, 0, -Math.cos(a)), right = new THREE.Vector3().crossVectors(flat, UP).multiplyScalar(m);
   const fwd = flat.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(UP, -Math.sin(pitch)), up = new THREE.Vector3().crossVectors(right, fwd).multiplyScalar(m), back = up.multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)).normalize();
   const q = arm.orient(fwd, back), across = flat.clone().multiplyScalar(0.86).addScaledVector(right, 0.5).normalize(), id = new THREE.Quaternion();
-  const local = across.clone().applyQuaternion(q.clone().invert()), tip = arm.reach(PINCH, 'index', id), shape: HandShape = { ...PINCH, thumb: arm.thumbTo(tip.clone().addScaledVector(local, -(2 * DISC.r + 0.0155)), PINCH.thumb) };
-  const at = (h: THREE.Quaternion) => D.clone().sub(arm.reach(shape, 'index', h).add(arm.reach(shape, 'thumb', h)).multiplyScalar(0.5)).addScaledVector(UP, -0.0005 - 0.0025 * clamp((D.y - 0.006) / 0.012)); // pads on the edge of the disc, no lower than the board allows
+  const local = across.clone().applyQuaternion(q.clone().invert()), tip = arm.reach(HOLD, 'index', id), shape: HandShape = { ...HOLD, thumb: arm.thumbTo(tip.clone().addScaledVector(local, -gap), HOLD.thumb) };
+  const at = (h: THREE.Quaternion) => D.clone().sub(arm.reach(shape, 'index', h).add(arm.reach(shape, 'thumb', h)).multiplyScalar(0.5)).addScaledVector(UP, salt === null ? -0.0005 - 0.0025 * clamp((D.y - 0.006) / 0.012) : 0.004); // pads on the edge of the disc, no lower than the board allows
   return { wrist: at(q), q, shape, fwd, back, load: 0, over: 0, at };
 }
 /** From one hold to another: c = 0 the flick, 1 the grip. In between the hand opens and lifts clear of the disc. */

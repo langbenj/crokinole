@@ -2,6 +2,8 @@ import type { EnvironmentId } from '@crok/shared';
 import { renderGrain, renderHit, renderPhrase, renderRoom, renderTick, type HitKind } from './dsp.ts';
 
 export interface SoundEvent { kind: HitKind | 'slide'; speed: number; pan: number }
+/** The choice in the settings: one tune, or another one every round. */
+export type TrackId = 'random' | 'swing' | 'maple' | 'pegs' | 'accordion' | 'cool' | 'anthem';
 export type Phrase = 'win' | 'tie' | 'loss' | 'match';
 
 const ROOM_SECONDS: Record<EnvironmentId, number> = { bar: 0.4, kitchen: 0.32, cottage: 0.35, hall: 1.1, cafe: 0.45 };
@@ -84,8 +86,12 @@ export class Mixer {
   phrase(which: Phrase, when = this.ctx.currentTime): void { this.fire(renderPhrase(which, this.ctx.sampleRate), 0, when); }
 }
 
-/** The theme: sung once, then its instrumental goes round from the band's first hit to its last, 64 beats later. */
-const THEME = { file: 'theme.mp3', from: 43.377, to: 73.25619, home: 0.5, sung: 0.4 /* at the table, while they sing */, table: 0.26 };
+/** What plays: the song with its words over the menus, and in every round one of the loops. from..to is the part that goes round, in seconds; the files hold a little more on both sides. */
+interface Tune { file: string; from: number; to: number; start: number; level: number }
+const SONG: Tune = { file: 'theme.mp3', from: 0.02, to: 73.25619, start: 0, level: 0.5 };
+const loop = (id: string, length: number): Tune => ({ file: `loop-${id}.mp3`, from: 0.4, to: 0.4 + length, start: 0.4, level: 0.42 });
+const LOOPS: Record<Exclude<TrackId, 'random'>, Tune> = { swing: loop('swing', 28.904), maple: loop('maple', 30.5753), pegs: loop('pegs', 31.1937), accordion: loop('accordion', 28.6121), cool: loop('cool', 29.8009), anthem: { file: 'theme.mp3', from: 43.377, to: 73.25619, start: 43.377, level: 0.26 } };
+const NAMES = Object.keys(LOOPS) as Array<keyof typeof LOOPS>;
 const FADE = 2.5; // seconds two copies of a bed overlap; also hides the encoder's padding
 
 class Engine {
@@ -94,29 +100,37 @@ class Engine {
   private beds = new Map<EnvironmentId, Promise<AudioBuffer | null>>();
   private bedGain: GainNode | null = null; private bedTimer = 0; private bedSerial = 0;
   private armed = false;
-  private music = 0.6; private atTable = false; private themeFile: Promise<ArrayBuffer | null> | null = null; private themeGain: GainNode | null = null; private themeOn = false; private singing = false;
+  private music = 0.6; private atTable = false; private track: TrackId = 'random'; private drawn: keyof typeof LOOPS = NAMES[Math.floor(Math.random() * NAMES.length)]!; private roundKey = '';
+  private files = new Map<string, Promise<AudioBuffer | null>>(); private now: { tune: Tune; gain: GainNode; src: AudioBufferSourceNode } | null = null; private wanted: Tune | null = null;
 
-  private fetchTheme() { return (this.themeFile ??= fetch(`${import.meta.env.BASE_URL}audio/${THEME.file}`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)); }
-  private themeLevel() { return Math.pow(this.music, 1.6) * (!this.atTable ? THEME.home : this.singing ? THEME.sung : THEME.table) * 1.6; }
-  /** Starts with the first tap; whoever is at the table already gets the instrumental only. Never starts silent: the song would be over before it is heard. */
-  private startTheme(): void {
-    if (this.themeOn || !this.ctx || !this.mix || this.muted || this.music <= 0) return; this.themeOn = true; const ctx = this.ctx, mix = this.mix, sung = !this.atTable; // the first tap is often the one that starts a game
-    void this.fetchTheme().then((b) => (b ? ctx.decodeAudioData(b) : null)).then((buf) => {
-      if (!buf) { this.themeOn = false; this.themeFile = null; return; }
-      const s = ctx.createBufferSource(), g = this.themeGain = ctx.createGain(); s.buffer = buf; s.loop = true; s.loopStart = THEME.from; s.loopEnd = Math.min(THEME.to, buf.duration); s.connect(g); g.connect(mix.bed);
-      this.singing = sung; if (sung) window.setTimeout(() => { this.singing = false; this.themeTo(1.2); }, THEME.from * 1000);
-      g.gain.value = 0; g.gain.setTargetAtTime(this.themeLevel(), ctx.currentTime, sung ? 0.03 : 0.8); s.start(0, sung ? 0 : THEME.from);
-    }).catch(() => { this.themeOn = false; this.themeFile = null; });
+  private file(name: string): Promise<AudioBuffer | null> {
+    let f = this.files.get(name); const ctx = this.ctx!;
+    if (!f) { f = fetch(`${import.meta.env.BASE_URL}audio/${name}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => ctx.decodeAudioData(b)).catch(() => { this.files.delete(name); return null; }); this.files.set(name, f); }
+    return f;
   }
-  setMusic(v: number): void { this.music = Math.max(0, Math.min(1, v)); this.themeTo(0.05); this.startTheme(); }
-  /** During a game the music steps back behind the discs. */
-  table(on: boolean): void { if (on === this.atTable) return; this.atTable = on; this.themeTo(0.9); }
-  private themeTo(time: number) { if (this.themeGain && this.ctx) this.themeGain.gain.setTargetAtTime(this.themeLevel(), this.ctx.currentTime, time); }
+  private tune(): Tune { return this.atTable ? LOOPS[this.track === 'random' ? this.drawn : this.track] : SONG; }
+  private tuneLevel(t: Tune) { return Math.pow(this.music, 1.6) * t.level * 1.6; }
+  /** Puts on what belongs here now and fades out what was playing. Never starts silent: a song would be over before it is heard. */
+  private playTune(): void {
+    if (!this.ctx || !this.mix || this.muted || this.music <= 0) return; const t = this.tune(), ctx = this.ctx, mix = this.mix; if (this.wanted === t) return; this.wanted = t;
+    void this.file(t.file).then((buf) => {
+      if (this.wanted !== t) return; if (!buf) { this.wanted = null; return; } this.fadeTune(t === SONG ? 0.25 : 0.5);
+      const src = ctx.createBufferSource(), gain = ctx.createGain(); src.buffer = buf; src.loop = true; src.loopStart = t.from; src.loopEnd = Math.min(t.to, buf.duration); src.connect(gain); gain.connect(mix.bed);
+      gain.gain.value = 0; gain.gain.setTargetAtTime(this.tuneLevel(t), ctx.currentTime, t === SONG ? 0.03 : 0.25); src.start(0, t.start); this.now = { tune: t, gain, src };
+    });
+  }
+  private fadeTune(time: number): void { const n = this.now, c = this.ctx; this.now = null; if (!n || !c) return; n.gain.gain.cancelScheduledValues(c.currentTime); n.gain.gain.setTargetAtTime(0, c.currentTime, time); n.src.stop(c.currentTime + time * 6); n.src.onended = () => n.gain.disconnect(); }
+  setMusic(v: number, track: TrackId = this.track): void { this.music = Math.max(0, Math.min(1, v)); this.track = track; if (this.now && this.ctx) this.now.gain.gain.setTargetAtTime(this.tuneLevel(this.now.tune), this.ctx.currentTime, 0.05); this.playTune(); }
+  private draw(): void { const rest = NAMES.filter((n) => n !== this.drawn); this.drawn = rest[Math.floor(Math.random() * rest.length)]!; }
+  /** The menus have the song, the table has the loops. */
+  table(on: boolean): void { if (on === this.atTable) return; this.atTable = on; if (on) this.draw(); else this.roundKey = ''; this.playTune(); }
+  /** Call with something that names the round: a new one draws another tune, never the same twice running. */
+  round(key: string): void { if (key === this.roundKey) return; const first = !this.roundKey; this.roundKey = key; if (first) return; /* drawn on sitting down */ this.draw(); if (this.atTable) this.playTune(); }
 
   /** Browsers only allow sound after a gesture. Safe to call more than once. */
   arm(): void {
     if (this.armed || typeof window === 'undefined') return;
-    this.armed = true; window.setTimeout(() => { if (!this.muted && this.music > 0) void this.fetchTheme(); }, 1200);
+    this.armed = true; window.setTimeout(() => { if (!this.muted && this.music > 0) void fetch(`${import.meta.env.BASE_URL}audio/${SONG.file}`).then((r) => r.arrayBuffer()).catch(() => {}); /* waits in the browser's cache for the first tap */ }, 1200);
     const unlock = () => {
       if (!this.ctx) this.open();
       if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
@@ -134,7 +148,7 @@ class Engine {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.mix = new Mixer(this.ctx, this.level());
       if (this.env) { this.mix.setRoom(this.env); this.startBed(this.env); }
-      this.startTheme();
+      this.playTune();
     } catch { this.ctx = null; this.mix = null; }
   }
 
@@ -144,7 +158,7 @@ class Engine {
 
   setVolume(v: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, v)); this.muted = muted;
-    if (this.mix && this.ctx) this.mix.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02); if (!muted) this.startTheme();
+    if (this.mix && this.ctx) this.mix.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02); if (!muted) this.playTune();
   }
   sound(e: SoundEvent): void { this.ready()?.sound(e); }
   tick(pitch?: number, gain?: number): void { this.ready()?.tick(pitch, gain); }
