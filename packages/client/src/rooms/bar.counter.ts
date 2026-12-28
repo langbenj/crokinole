@@ -13,6 +13,7 @@ import { drift, gate, walk } from './crowd.ts';
 import type { BarShared } from './bar.shared.ts';
 import { BELL, FONTS, SPOUTS, clothHung, clothMix, clothOnHead, clothPad, makeProps, type Pint } from './bar.props.ts';
 import type { BarTv } from './bar.tv.ts';
+import { mouseGag } from './bar.mouse.ts';
 
 type V3 = [number, number, number];
 const H = (h: number) => FLOOR + h, BAR = H(1.07);
@@ -358,6 +359,10 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
     reset() { P.bell.rotation.set(0, 0, 0); P.rope.visible = true; P.rope.position.copy(P.bell.position); P.rope.rotation.set(0, 0, 0); bar.root.position.x = HOME; bar.root.rotation.y = 0; glassHeld = false; },
   };
 
+  const mouse = mouseGag({
+    kit, root, light: shared.light(-2.3, -2.7, 2.0), counter: BAR, home: HOME, stand: (t, x) => inAisle(bar, t, x, 0.955, lean(), 0), grab: (side, at, e) => grab(bar, side, at, e), over, pose: (p) => bar.pose(p), shelf: () => under(bar),
+  });
+
   // ------------------------------------------------ Mel
   const shiftBar = new Shift('bartender', [wipe, polish, short, till, chat, watch, pour], shared, rnd, [2.2, 5.0]);
   const shiftGuest = new Shift('customer', [sip, nibble, phone, lookOver], shared, rndG, [2.0, 6.0]);
@@ -491,10 +496,29 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
       reset() { towelHeld = false; towel.shape(clothHung(0.15, 0.52, 0.052, 0.52)); one.visible = false; bar.root.rotation.y = 0; },
     };
 
+    /** The picture is only there while she holds the set. */
+    const aerial: Gag = {
+      id: 'mel-tv', duration: 27, side: -1, uses: ['mel', 'tv'], cues: ['miss'],
+      play(t) {
+        const spot = { x: -0.60, z: -3.60 }, go = track(t, [[2.2, 0], [3.6, 1], [23.6, 1], [25.2, 0]]), v = Math.abs(track(t + 0.05, [[2.2, 0], [3.6, 1], [23.6, 1], [25.2, 0]]) - go) / 0.05, k = smooth(v * 1.6), turn = track(t, [[2.0, 0], [2.8, 1], [24.0, 1], [25.0, 0]]);
+        m.root.position.set(mix(MEL, spot.x, go), FLOOR, mix(AISLE, spot.z, go)); m.root.rotation.y = 1.95 * turn - (t > 23.6 ? 3.4 * gate(t, 23.8, 25.0, 0.5) : 0);
+        let p = blend(idle(), walk(go * 0.9, k, HIP), k);
+        // touch: picture. let go: snow. touch: picture. She sees how the evening will go.
+        const touch = Math.max(gate(t, 4.6, 5.3, 0.12), gate(t, 6.8, 9.2, 0.25), gate(t, 10.6, 21.4, 0.3)), slap = gate(t, 4.3, 5.3, 0.25), side: V3 = [-0.475, H(1.93), -4.00], away: V3 = [-0.52, H(1.62), -3.90];
+        const hp: V3 = [0, 1, 2].map((i) => mix(away[i]!, side[i]!, Math.max(touch, slap * 0.8))) as V3; p = over(p, { leftHand: m.wristFor(L(m, hp), [0.25, 0.85, 0.3], [0.6, 0, 0.7], 0.015), leftPoint: [0.25, 0.85, 0.3], leftPalm: [0.6, 0, 0.7], leftGrip: 0.15, leftElbow: [0.8, -0.8, -0.1] }, gate(t, 3.6, 22.2, 0.6));
+        // arm goes to sleep, she changes feet, she rests her head on it
+        const long = gate(t, 11.5, 21.2, 1), dr = Math.sin((t - 11) * 1.1); p.tip = 0.05 * long * dr; p.sway = -0.05 * long * dr; p.shrug = 0.3 * gate(t, 9.0, 10.2, 0.3) + 0.5 * gate(t, 15.0, 16.4, 0.4);
+        p.look = [track(t, [[0.4, 0], [1.0, 0.55], [2.4, 0.4], [3.6, 0.15], [5.2, 0.15], [5.7, -0.75], [6.3, 0.15], [8.0, 0.15], [8.5, -0.8], [9.4, 0.2], [10.8, 0.2], [11.8, -0.9], [14.6, -0.9], [15.4, 0.1], [17.0, 0.1], [17.6, -0.9], [20.6, -0.9], [21.0, 0.2], [22.6, 0.2], [23.4, -0.2]]), track(t, [[0.4, 0.1], [1.0, -0.2], [3.6, -0.25], [5.7, 0.05], [6.3, -0.2], [8.5, 0.05], [9.3, -0.2], [11.8, 0.1], [15, -0.15], [17, 0.35], [20.6, 0.2], [21.0, -0.3], [22.6, -0.2], [23.4, 0.3]]), 0.22 * gate(t, 17.4, 20.8, 0.6)]; m.pose(p);
+        // the last straw: she lets go for good, and the picture stays. It is somebody's fireplace.
+        const want = t < 0.9 ? null : t < 4.55 ? 'snow' : t < 5.3 ? 'match' : t < 6.85 ? 'snow' : t < 9.15 ? 'match' : t < 10.65 ? 'snow' : t < 21.0 ? 'match' : t < 21.35 ? 'snow' : 'fire'; if (want && tv.channel() !== want) tv.show(want, 30);
+      },
+      reset() { m.root.rotation.y = 0; m.root.position.set(MEL, FLOOR, AISLE); tv.show('fire', 9); },
+    };
+
     const shift = new Shift('mel', [drying, flick, peek, tvLook, crouch], shared, rndM, [1.2, 4.0]); shift.rest = 4; let age = 0;
     stack(mel.tower);
     return {
-      shift, gags: [pull, topple, toss],
+      shift, gags: [pull, topple, toss, aerial],
       update(dt) { age += dt; if (shift.update(dt)) { if (!shift.job) { let p = inAisle(m, 0, x0, HIP, idle(), 0); if (age < 2.2) p = blend({ ...p, hips: [0, 0.42, -0.1], lean: 0.3, bend: 0.4, leftHand: [0.2, 0.6, 0.3], rightHand: [-0.2, 0.6, 0.3] }, p, smooth((age - 0.6) / 1.5)); m.pose(react ? reactMel(p) : p); } } },
     };
   }
@@ -503,10 +527,10 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   // ------------------------------------------------ who hears what
   bus.on('noise', (e) => { if (e.loud > 0.4 && !react) startled = 0; }); let startled = -1;
   bus.on('order', (e) => { orders.push(e); }); const orders: { who: string; x: number }[] = [];
-  void tv; root.userData['shifts'] = { bar: shiftBar, guest: shiftGuest, get mel() { return shiftMel; } };
+  root.userData['shifts'] = { bar: shiftBar, guest: shiftGuest, get mel() { return shiftMel; } };
 
   return {
-    gags: [cocktail, peanuts, bell], hire,
+    gags: [cocktail, peanuts, bell, mouse], hire,
     cue(kind) { react = { kind, t: 0 }; },
     resetCustomer() { glassHeld = false; }, resetBartender() { bar.root.position.set(HOME, FLOOR, AISLE); bar.root.rotation.y = 0; },
     update(dt, t, aiming) {
