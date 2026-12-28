@@ -190,8 +190,8 @@ export class Tabletop implements TabletopApi {
     const go = (v: number, to: number, s: number) => (this.still ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s)), home = view.kind === 'home', was = this.trayU;
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
     this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
-    for (const id of ['menu', 'pet'] as const) { const mb = this.at.get(id)!.o; mb.visible = !home; mb.scale.setScalar(Math.max(0.001, 1 - this.trayU)); }
-    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.166 : 0.46, this.petSeat.y, t ? 0.524 : 0.488); else mb.position.copy(this.petSeat); mb.visible = !atHome || this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, atHome ? (this.trayU * 2 - 1) * (t ? 0.72 : 1) : 1 - 2 * this.trayU)); } // the paw is on the start screen too, beside the small tiles
+    for (const id of ['menu', 'react'] as const) this.at.get(id)!.o.visible = false; // these are buttons on the glass now, top right
+    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.166 : 0.46, this.petSeat.y, t ? 0.524 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (t ? 0.72 : 1))); } // the paw is on the start screen too, beside the small tiles
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); this.turnMat.emissiveIntensity = this.glow;
     // the buttons over their things
     for (const [id, p] of this.at) {

@@ -38,7 +38,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const panel = el('main', { class: 'panel', tabindex: '-1' });
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet(() => tick());
-  const table = tableSheet({ settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), muted: () => s.muted, mute: (muted) => apply({ muted }) });
+  const table = tableSheet({ settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone: () => !hudNow || hudNow.deadline === null, muted: () => s.muted, mute: (muted) => apply({ muted }) });
   const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el);
   root.append(ui);
   audio.arm(); apply({}, false); hud.setSkin(s.skin);
@@ -222,11 +222,12 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   }
 
   ui.addEventListener('keydown', (e) => {
-    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (view === 'boards' || view === 'practice' || view === 'online') { home(true); } }
+    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'boards' || view === 'practice' || view === 'online') { home(true); } }
     if (t.closest('.panel, dialog, .tray')) e.stopPropagation(); // the scene listens on window for its own keys
   });
   const keys = (e: KeyboardEvent) => {
     if (hud.root.hidden || view || e.ctrlKey || e.metaKey || e.altKey || e.repeat || ui.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') { if (!hud.closeTray()) table.open(); return; }
     if (e.key === 'p' || e.key === 'P') { actions.pet(); return; }
     if (e.key === 'o' || e.key === 'O') { if (!hud.heap.hidden) actions.rub(); else actions.pour(); return; }
     const r = REACTIONS[Number(e.key) - 1]; if (r && e.key.length === 1) hud.send(r);
@@ -235,11 +236,11 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   window.setInterval(() => { if (!hud.root.hidden) hud.tick(); }, 250);
 
   const api: Ui = {
-    wire(t) { tableTop = t; hud.table = t; t.spots.menu = hud.menu; t.spots.react = hud.react; t.spots.pet = hud.pet; t.spots.powder = hud.powder; t.spots.heap = hud.heap; if (view === 'home') home(false); },
+    wire(t) { tableTop = t; hud.table = t; t.spots.powder = hud.powder; t.spots.heap = hud.heap; if (view === 'home') home(false); },
     cover: (on) => cover(on),
     show(screen: Screen, d = {}) {
       if (screen !== 'loading' && screen !== 'match') cover(false); else if (d.message) cover(false);
-      const playing = screen === 'match'; if (playing && tableTop) tableTop.spots.pet = hud.pet; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
+      const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
       if (!playing) { hud.reset(); if (screen !== 'result') hudNow = null; if (table.el.open) table.el.close(); }
       switch (screen) {
         case 'loading': loading(d.progress, d.message); break;

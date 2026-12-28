@@ -87,7 +87,7 @@ export interface Settings extends SceneOptions { /** my discs, and those of the 
 export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   practice(level: 'easy' | 'medium' | 'hard'): void;
-  leave(): void; rematch(): void; react(r: Reaction): void; pet(): void; /** Pinch of powder from the dish into the gutter. */ pour(): void; /** Rub the disc in it. */ rub(): void;
+  leave(): void; /** The pause menu is open: against the computer the game stands still. */ hold(on: boolean): void; rematch(): void; react(r: Reaction): void; pet(): void; /** Pinch of powder from the dish into the gutter. */ pour(): void; /** Rub the disc in it. */ rub(): void;
   settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place'): void;
 }
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
