@@ -1,3 +1,4 @@
+# Older than the manifests in public/films: cat, raccoon and firewood were placed by hand afterwards. Do not run it over them.
 import json,sys
 CX=1.12;CZ=-1.82
 F=float(sys.argv[1]);D='public/films/'

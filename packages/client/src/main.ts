@@ -14,7 +14,7 @@ let ambience: (env: EnvironmentId | null) => void = () => {};
 addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 
 /** Extras the real interface offers on top of the contract. */
-type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void };
+type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void; askName?(go: () => void): void };
 let joining = false;
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'maple', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
@@ -89,7 +89,7 @@ const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.setti
 const ui = await makeUi();
 ui.show('loading', { progress: 0.1 });
 { // keep the board clear of whatever panel is open
-  const panel = uiRoot.querySelector<HTMLElement>('.panel'), sheets = [...uiRoot.querySelectorAll<HTMLElement>('dialog.choose')]; const fit = () => { const s = sheets.find((d) => (d as HTMLDialogElement).open), r = s ? s.getBoundingClientRect() : panel!.hidden || panel!.classList.contains('v-home') ? null : panel!.getBoundingClientRect(); if (!r?.width) scene?.setCovered(0, 0); else if (r.width < innerWidth * 0.7) scene?.setCovered(r.right, 0); else scene?.setCovered(0, innerHeight - r.top); };
+  const panel = uiRoot.querySelector<HTMLElement>('.panel'), sheets = [...uiRoot.querySelectorAll<HTMLElement>('dialog.choose')]; const fit = () => { const s = sheets.find((d) => (d as HTMLDialogElement).open), r = s ? s.getBoundingClientRect() : panel!.hidden || /v-(home|name)/.test(panel!.className) ? null : panel!.getBoundingClientRect(); if (!r?.width) scene?.setCovered(0, 0); else if (r.width < innerWidth * 0.7) scene?.setCovered(r.right, 0); else scene?.setCovered(0, innerHeight - r.top); };
   if (panel) { const ro = new ResizeObserver(fit); ro.observe(panel); for (const d of sheets) ro.observe(d); addEventListener('resize', fit); setTimeout(fit, 1500); }
 }
 try {
@@ -98,7 +98,7 @@ try {
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n) => { const p = 0.2 + 0.75 * (1 - Math.exp(-n / 45)); /* how many files there will be is not known at the start */ if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
   await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 }); await scene.steady(); /* everything is there and moving before anybody sees it */
-  const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { actions.joinRoom(c); } else home();
+  const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { const u = ui as RealUi, go = () => actions.joinRoom(c); if (u.askName) { ui.show('home'); u.askName(go); } else go(); } else home();
   setTimeout(() => void scene?.preload(ENVIRONMENT_IDS), 1500);
   if (import.meta.env.DEV) (window as unknown as { __crok: Record<string, unknown> }).__crok.booted = true;
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }

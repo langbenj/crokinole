@@ -4,6 +4,7 @@ import type { BuiltRoom, RoomCtx } from './index.ts';
 import { backdrop, loadBaked, type LightInfo } from './baked.ts';
 import { cottageGags } from './cottage.gags.ts';
 import { Busy } from './gags.ts';
+import { lift } from './hall.game.ts';
 import light from './cottage.light.json';
 
 /** Same as SUN in tools/blender/rooms-b/cottage.py. */
@@ -14,6 +15,8 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const room = await loadBaked(ctx, light as LightInfo);
   // The fly screens' weave is finer than a pixel from the table and shimmered with every move of head or door: an even haze looks the same and stands still.
   root.traverse((o) => { const x = o as THREE.Mesh, m = x.material as THREE.MeshStandardMaterial | undefined; if (m?.name !== 'screen') return; if (m.map) { m.map = null; m.color.setRGB(0.022, 0.022, 0.022); m.opacity = 0.2; m.roughness = 1; m.envMapIntensity = 0; m.depthWrite = false; m.needsUpdate = true; } x.renderOrder = 2; });
+  // The coiled line that lay where the filmed wood pile stands now would stick out of it.
+  lift(kit, room.scene, (p) => p.x > 1.7 && p.x < 2.75 && p.z > -1.75 && p.z < -0.95 && p.y > -0.79 && p.y < -0.35, new THREE.Vector3());
   const size = kit.high ? '' : '-low';
   root.add(
     await backdrop(kit, `textures/rooms/cottage/lake${size}.webp`, { azimuth: 180, strength: 3.5, span: 125, aspect: 21 / 9, tint: 0xffe9cb }),

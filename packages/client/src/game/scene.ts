@@ -13,6 +13,7 @@ import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
+import { seated, type Drawn } from './seated.ts';
 import { Tabletop, type TabletopApi } from './tabletop.ts';
 import { View } from './view.ts';
 
@@ -357,8 +358,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const kept = new Map<EnvironmentId, Kept>();
   let roomIn = () => {}; const firstRoom = new Promise<void>((ok) => { roomIn = ok; });
   let roomAsk = 0, wantSkin: SkinId = 'maple';
-  let discWish: [DiscId, DiscId] = ['board', 'board'];
-  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
+  let discWish: [DiscId, DiscId] = ['board', 'board']; let discTurn = false;
+  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat, discTurn); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
   /** The man and the player's hand carry their own soft light: match it to the room and to the side of the table they sit on. */
   let roomEnv: EnvironmentId = 'bar';
   function lightPeople(): void {
@@ -477,11 +478,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
 
   setQuality(); raf = requestAnimationFrame(tick);
 
-  const api: GameScene = {
+  const api: Drawn = {
     ready: Promise.resolve(), board: Promise.resolve(), tabletop,
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
-    setDiscs(ids) { discWish = [...ids]; board?.setDiscs?.(discWish, seat); },
+    setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
     async setRoom(env) { await putRoom(env); }, preload,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
 const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 5000))) return; }
@@ -524,6 +525,6 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
   const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putPeople(), putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn });
-  return api;
+  return seated(api);
 }
 export type { Pose, Reaction, RoundScore, GameState, Mood };

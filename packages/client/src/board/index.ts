@@ -98,10 +98,10 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
 
     worn = id; dressDiscs();
   }
-  let worn: SkinId = skin, picks: [DiscId, DiscId] = ['board', 'board'], keep: Seat = 0;
+  let worn: SkinId = skin, picks: [DiscId, DiscId] = ['board', 'board'], keep: Seat = 0, turned = false;
   function dressDiscs(): void {
     const [scratch, , grain] = shared, c = (u: { value: unknown }, hex: number) => (u.value as Color).set(hex); if (!grain) return;
-    const looks = pairLooks(picks, worn, keep); looks.forEach((d, i) => (uS.uDiscCol!.value as Color[])[i]!.set(d.light).lerp(new Color(d.dark), 0.5));
+    const looks = turned ? pairLooks([picks[1], picks[0]], worn, keep === 0 ? 1 : 0).reverse() : pairLooks(picks, worn, keep); looks.forEach((d, i) => (uS.uDiscCol!.value as Color[])[i]!.set(d.light).lerp(new Color(d.dark), 0.5));
     pool.forEach((list, owner) => list.forEach(({ u, m, tone }) => {
       const d = looks[owner]!; u.uArt!.value = d.art ?? 0;
       u.uGrain!.value = grain; u.uScratch!.value = scratch;
@@ -117,7 +117,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
 
   return {
     root, setSkin,
-    setDiscs(ids: [DiscId, DiscId], mine: Seat = 0) { picks = [...ids]; keep = mine; dressDiscs(); },
+    setDiscs(ids: [DiscId, DiscId], mine: Seat = 0, swapped = false) { picks = [...ids]; keep = mine; turned = swapped; dressDiscs(); },
     makeDisc(owner: Seat) {
       const m = new Mesh(discG, pool[owner]![made[owner]!++ % VARIANTS]!.m);
       m.name = 'disc'; m.castShadow = m.receiveShadow = true; m.userData.owner = owner;

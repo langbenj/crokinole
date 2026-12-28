@@ -190,11 +190,14 @@ boxes: [[V(TX - 0.96, 0, TZ - 0.37), V(TX + 0.96, 0.75, TZ + 0.37)], [V(TX - 0.2
 
 /** Plain canvas with creases and a sewn hem; no words. */
 function clothTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 200; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 400; const g = c.getContext('2d')!; g.scale(2, 2);
   g.fillStyle = '#e9e0cc'; g.fillRect(0, 0, 1024, 200);
   for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${i % 2 ? '90,70,40' : '255,250,235'},0.05)`; const h = i % 3 === 0; g.fillRect(Math.random() * 1024, Math.random() * 200, h ? 26 : 1, h ? 1 : 14); }
   for (let i = 1; i < 8; i++) { g.fillStyle = 'rgba(80,60,35,0.13)'; g.fillRect(i * 128, 0, 2, 200); g.fillStyle = 'rgba(255,255,245,0.25)'; g.fillRect(i * 128 + 2, 0, 2, 200); }
   g.fillStyle = '#8f2f26'; g.fillRect(0, 22, 1024, 9); g.fillRect(0, 169, 1024, 9); g.strokeStyle = 'rgba(70,50,30,0.35)'; g.setLineDash([5, 3]); g.strokeRect(6, 6, 1012, 188);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const TEXT = 'CROKINOLE TOURNAMENT', font = (px: number) => `${px}px 'Young Serif', Georgia, serif`;
+  const paint = () => { g.setLineDash([]); g.font = font(100); g.font = font(Math.min(92, (100 * 930) / g.measureText(TEXT).width)); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(TEXT); g.fillStyle = '#8a241c'; g.fillText(TEXT, 512, 100 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); t.needsUpdate = true; };
+  void document.fonts.load(font(80), TEXT).then(paint, paint); return t;
 }
 

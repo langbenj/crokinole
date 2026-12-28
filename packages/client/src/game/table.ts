@@ -6,7 +6,7 @@ import type { GameScene } from './scene.ts';
 import { safely } from './parts.ts';
 
 type Play = Extract<ServerMsg, { t: 'state' | 'shot' | 'timeout' }>;
-const REASON = { missed_opponent: 'No opposing disc touched. The shot comes off.', not_in_fifteen: 'With no opposing disc on the board, the shot must stay in the centre ring.', timeout: 'Out of time.' } as const;
+const REASON = { missed_opponent: 'No opposing disc touched. The shot comes off.', not_in_fifteen: 'With no opposing disc on the board, the shot must stay in the center ring.', timeout: 'Out of time.' } as const;
 
 export class Table {
   state: GameState | null = null; me: Seat = 0; names: [string, string] = ['', '']; connected: [boolean, boolean] = [true, true];

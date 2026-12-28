@@ -180,6 +180,7 @@
 .ui.counting .keys { visibility: hidden; } .petting .ui .keys { opacity: 0; pointer-events: none; } .petting .ui .key { pointer-events: none; }
 .ui .sheet.table { inset: 0; margin: auto; width: min(420px, calc(100vw - 32px)); height: fit-content; max-height: calc(100% - 32px); border-radius: 18px; } .ui .sheet.table header { justify-content: center; padding: 26px 28px 0; } .ui .sheet.table .body { padding: 4px 28px 28px; } .ui .sheet.table .note { text-align: center; margin: 0 0 16px; }
 .ui .sheet.table .list { gap: 10px; } .ui .sheet.table .list button { text-align: center; min-height: 58px; border: 1.500px solid #e0b46a59; border-radius: 12px; font-size: 24px; } .ui .sheet.table .list button:hover { text-decoration: none; background: #e0b46a26; } .ui .sheet.table .list .main { border: 0; }
+@media (min-width: 641px) and (max-width: 1160px) { .ui .says { left: calc(14px + env(safe-area-inset-left)); transform: none; width: auto; right: calc(262px + env(safe-area-inset-right)); } }
 @media (max-width: 640px) { .ui .key { min-width: 58px; height: 60px; padding: 0 8px; font-size: 14px; } .ui .key.pause { min-width: 78px; font-size: 16px; } .ui .key .sign { width: 26px; height: 26px; } .ui .says { top: calc(82px + env(safe-area-inset-top)); } .ui .tray { top: calc(82px + env(safe-area-inset-top)); } }
 @media (max-height: 500px) { .ui .key { height: 52px; min-width: 54px; } .ui .key .sign { width: 22px; height: 22px; } .ui .tray { top: calc(72px + env(safe-area-inset-top)); grid-template-columns: repeat(6, 78px); } }
 
@@ -188,3 +189,9 @@
 .ui .sheet.choose header .plain { color: var(--ink); } .ui .sheet.choose fieldset + fieldset { margin-top: 18px; }
 .ui .sheet.table .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .ui .sheet.table .list .three button { font-size: clamp(16px, 4.6vw, 20px); padding: 0 4px; }
 @media (max-aspect-ratio: 4/5) { .ui .sheet.choose { max-height: 50%; } }
+
+/* Who is playing: a card near the top, so that a phone's keyboard has the lower half to itself */
+.ui .panel.v-name { inset: max(14px, 13vh) auto auto 50%; transform: translateX(-50%); width: min(430px, calc(100% - 28px)); max-height: none; padding: 26px 28px 20px; border-radius: 16px; }
+.ui .who { display: grid; gap: 14px; text-align: center; } .ui .who label { font: 400 30px/1.15 var(--display); color: #edc67e; text-shadow: 0 -1px 0 #0009, 0 2px 8px #0008; }
+.ui .who input[type=text] { height: 58px; text-align: center; font: 400 28px/1 var(--display); border: 1.5px solid #e0b46a80; border-radius: 10px; background: #0005; padding: 0 12px; } .ui .who .main { min-height: 56px; font-size: 24px; } .ui .who .plain { justify-self: center; }
+@media (max-height: 480px) { .ui .panel.v-name { top: 6px; padding: 10px 20px 8px; } .ui .who { gap: 6px; grid-template-columns: 1fr auto; } .ui .who label { grid-column: 1 / -1; font-size: 21px; } .ui .who input[type=text] { height: 46px; font-size: 22px; } .ui .who .main { min-height: 46px; font-size: 20px; } .ui .who .plain { grid-column: 1 / -1; min-height: 32px; font-size: 16px; } }

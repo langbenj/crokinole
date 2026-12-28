@@ -15,9 +15,9 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void }
+export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void }
 
-type View = 'loading' | 'home' | 'practice' | 'online' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+type View = 'loading' | 'home' | 'practice' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
@@ -82,19 +82,25 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     return nav;
   }
 
-  /** What to call the player. Only another person ever sees it, so it is asked where that matters. */
-  function nameField(id: string): HTMLElement {
-    const name = el('input', { type: 'text', id, maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); name.value = s.name;
-    const keep = () => { const n = cleanName(name.value); name.value = n; if (n !== s.name) apply({ name: n }); };
-    name.addEventListener('change', keep); name.addEventListener('blur', keep); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
-    return el('div', { class: 'field' }, el('label', { for: id, text: 'Playing as' }), name);
+  let named = false;
+  /**
+   * Before the first game of a visit: who is playing? The last name is filled in. Called straight from the tap that wants to play, because
+   * a phone brings up its keyboard only for a field that is given the focus within a tap.
+   */
+  function askName(go: () => void): void {
+    if (named) { go(); return; }
+    const name = el('input', { type: 'text', id: 'name', maxlength: '16', autocomplete: 'nickname', autocapitalize: 'words', autocorrect: 'off', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'go', inputmode: 'text', 'data-focus': '' });
+    name.value = s.name; name.addEventListener('focus', () => name.select());
+    const form = el('form', { class: 'who' }, el('label', { for: 'name', text: 'What’s your name?' }), name, el('button', { type: 'submit', class: 'main', text: 'Play' }), button('Back', 'plain', () => actions.leave()));
+    form.addEventListener('submit', (e) => { e.preventDefault(); tick(); named = true; const n = cleanName(name.value); if (n !== s.name) apply({ name: n }); name.blur(); go(); });
+    put('name', true, form);
   }
 
   let tableTop: TabletopApi | null = null;
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Quick match', () => askName(() => actions.practice('easy'))), spot('online', 'Play online', () => askName(online)), spot('practice', 'Practice', () => askName(practice)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]!.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -102,7 +108,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   function online(): void {
     put('online', true, heading('Play online'), el('p', { class: 'lead', text: 'Play a real person, wherever they are.' }),
-      menu([['Find an opponent', () => { queue(); actions.quick(); }], ['Play a friend', () => { friend({}); actions.createRoom(); }]], 'Play online', true), nameField('name'),
+      menu([['Find an opponent', () => { queue(); actions.quick(); }], ['Play a friend', () => { friend({}); actions.createRoom(); }]], 'Play online', true),
       el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }
 
@@ -206,7 +212,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   }
 
   ui.addEventListener('keydown', (e) => {
-    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'practice' || view === 'online') { home(true); } }
+    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'practice' || view === 'online' || view === 'name') { home(true); } }
     if (t.closest('.panel, dialog, .tray')) e.stopPropagation(); // the scene listens on window for its own keys
   });
   const keys = (e: KeyboardEvent) => {
@@ -221,7 +227,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   const api: Ui = {
     wire(t) { tableTop = t; hud.table = t; t.spots.powder = hud.powder; t.spots.heap = hud.heap; if (view === 'home') home(false); },
-    cover: (on) => cover(on),
+    cover: (on) => cover(on), askName,
     show(screen: Screen, d = {}) {
       if (screen !== 'loading' && screen !== 'match') cover(false); else if (d.message) cover(false);
       const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
