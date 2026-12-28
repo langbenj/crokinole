@@ -73,6 +73,6 @@ export class Practice implements Session {
   }
   pose() {} 
   react(r: Reaction) { if (r === 'gg' || Math.random() < 0.5) setTimeout(() => this.say({ t: 'react', r: r === 'gg' ? 'gg' : r === 'oops' ? 'laugh' : 'nice' }), 900 + Math.random() * 900); }
-  rematch() { if (this.state.phase !== 'game_end') return; this.say({ t: 'rematch_wanted', seat: ME }); setTimeout(() => { if (!this.dead) this.fresh(); }, 700); }
+  rematch() { if (this.state.phase !== 'game_end') return; this.say({ t: 'rematch_wanted', seat: ME }); setTimeout(() => { if (!this.dead && this.state.phase === 'game_end') this.fresh(); }, 700); }
   leave() { this.dead = true; this.worker?.terminate(); this.ask.clear(); }
 }

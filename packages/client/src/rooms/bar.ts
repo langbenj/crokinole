@@ -8,6 +8,13 @@ import { FLOOR, type AmbientCube } from './kit.ts';
 import { ballistic, easeBack, easeIn, easeOut, smooth, track, type Gag } from './gags.ts';
 import { blend, loadActor, type Actor, type ActorPose } from './people.ts';
 import { rainWindow } from './glass.ts';
+import { Busy } from './gags.ts';
+import { counter } from './bar.counter.ts';
+import { makeTv } from './bar.tv.ts';
+import { Bus, PLAN, type BarPart, type BarShared } from './bar.shared.ts';
+
+/** The rest of the bar. Any of these may be missing. */
+const PARTS = import.meta.glob(['./bar.street.ts', './bar.floor.ts']) as Record<string, () => Promise<{ build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> }>>;
 
 const DIR = 'models/rooms/bar', COMMON = 'models/rooms/common';
 const H = (h: number) => FLOOR + h;
@@ -21,7 +28,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     // half a stop over the measured light, so the jokes read from across the room; the customer sits in his own
     // shadow under the wall lamp, so he also gets a warm lift on the sides that face the room
     const lift = n === 'customer' ? [0.20, 0.28, 0.06, 0, 0.30, 0] : [0, 0, 0, 0, 0, 0];
-    const cube = cubes[n]!.map((c, i) => [c[0] * 1.6 + lift[i]!, c[1] * 1.6 + lift[i]! * 0.72, c[2] * 1.6 + lift[i]! * 0.46]) as AmbientCube;
+    const up = n === 'bartender' ? 2.3 : 1.6, cube = cubes[n]!.map((c, i) => [c[0] * up + lift[i]!, c[1] * up + lift[i]! * 0.72, c[2] * up + lift[i]! * 0.46]) as AmbientCube;
     const a = await loadActor(kit, n, cube);
     a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a;
   };
@@ -108,7 +115,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   };
 
   const rest = (which: 'all' | 'bar' | 'sleeper' | 'darts' | 'picture' = 'all') => {
-    if (which === 'all' || which === 'bar') { bartender.pose(idleBartender(now)); customer.pose(idleCustomer(now)); pint.position.set(...PINT0); pint.rotation.set(0, 0, 0); pint.visible = true; }
+    if (which === 'all' || which === 'bar') { if (which === 'bar') { bartender.pose(idleBartender(now)); customer.pose(idleCustomer(now)); } pint.position.set(...PINT0); pint.rotation.set(0, 0, 0); pint.visible = true; }
     if (which === 'all' || which === 'sleeper') sleeper.pose(sleep(now));
     if (which === 'all' || which === 'darts') { darter.pose(idleDarter(now)); dartInHand(); }
     if (which === 'all' || which === 'picture') setPicture(0);
@@ -226,14 +233,41 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     reset() { rest('picture'); rest('darts'); },
   };
 
-  rest();
+  slide.uses = ['bartender', 'customer', 'pint', 'counter']; doze.uses = ['sleeper']; sign.uses = ['bartender', 'neon']; darts.uses = ['darter']; crooked.uses = ['darter', 'picture'];
+
+  // ---------------------------------------------------------------- the rest of the room, once it is on screen
+  const busy = new Busy(), bus = new Bus(), parts: BarPart[] = [];
+  const SPOTS: [string, number, number][] = [['bartender', -2.4, -3.4], ['customer', -1.04, -1.93], ['sleeper', 1.75, -2.8], ['darter', 1.0, 3.2], ['table', 0, 1.0]];
+  const light = (x: number, z: number, up = 1): AmbientCube => {
+    const w = SPOTS.map(([n, a, b]) => [n, 1 / ((x - a) ** 2 + (z - b) ** 2 + 0.05) ** 1.5] as const), sum = w.reduce((a, [, k]) => a + k, 0);
+    return [0, 1, 2, 3, 4, 5].map((i) => [0, 1, 2].map((c) => w.reduce((a, [n, k]) => a + cubes[n]![i]![c]! * k, 0) / sum * 1.6 * up)) as AmbientCube;
+  };
+  const shared: BarShared = {
+    light, busy, bus, plan: PLAN, actors: { bartender, customer, sleeper, darter },
+    async person(name, x, z, yaw, up = 1) { const a = await loadActor(kit, name, light(x, z, up)); a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a; },
+  };
+
+  const tv = makeTv(kit, [-0.13, H(2.02), -4.05], 0.03, light(0.3, -3.6, 1.2)); root.add(tv.mesh);
+  const work = counter(ctx, shared, idleCustomer, idleBartender, tv);
+
+  rest(); rest('bar');
   nearNeon.setScalar(1); farNeon.setScalar(1);
   return {
     environment, background: new THREE.Color(0x050302), exposure: 1,
-    gags: [slide, doze, sign, darts, crooked],
-    update(_dt, t) {
-      now = t; w0.tick(t); w1.tick(t);
-      rest();
+    gags: [slide, doze, sign, darts, crooked, ...work.gags], busy,
+    cue(kind) { bus.emit('cue', { kind }); work.cue(kind); if (kind === 'twenty') tv.show('replay', 9); },
+    async later(alive) {
+      const gags: Gag[] = [];
+      const mel = await shared.person('mel', -0.92, -3.34, 0, 1.45); if (!alive()) return []; gags.push(...work.hire(mel));
+      await Promise.all(Object.entries(PARTS).map(async ([name, load]) => {
+        try { const p = await (await load()).build(ctx, shared); if (!alive()) { p.dispose?.(); return; } parts.push(p); gags.push(...p.gags); } catch (e) { console.warn(name, e); }
+      }));
+      return gags;
+    },
+    dispose() { for (const p of parts) p.dispose?.(); },
+    update(dt, t, calm) {
+      now = t; for (const p of parts) p.update?.(dt, t, calm); w0.tick(t); w1.tick(t);
+      rest(); tv.update(dt); work.update(dt, t, calm);
       const hum = 1 + 0.02 * Math.sin(t * 13.1) + 0.015 * Math.sin(t * 31.7); nearNeon.setScalar(hum); farNeon.setScalar(2 - hum);
     },
   };
