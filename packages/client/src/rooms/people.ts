@@ -56,7 +56,11 @@ export class Actor {
     const inv = this.root.matrixWorld.clone().invert();
     scene.traverse((o) => {
       if ((o as THREE.Bone).isBone) { this.bones[o.name] = o as THREE.Bone; this.rest[o.name] = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv); }
-      if ((o as THREE.Mesh).isMesh) { o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; }
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = false; o.receiveShadow = false;
+        // a roomy fixed sphere round the whole figure: whoever sits behind the viewer costs nothing
+        if ((o as THREE.SkinnedMesh).isSkinnedMesh) { (o as THREE.SkinnedMesh).boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0).applyMatrix4(o.matrixWorld.clone().invert()), 1.6 / Math.max(1e-6, o.matrixWorld.getMaxScaleOnAxis())); o.frustumCulled = true; } else o.frustumCulled = false;
+      }
     });
     this.hipRest = this.rest['root']!.clone();
     this.height = this.rest['head']!.y;
@@ -182,6 +186,16 @@ export class Actor {
   world(n: string, out = new THREE.Vector3()): THREE.Vector3 { this.root.updateMatrixWorld(true); return out.setFromMatrixPosition(this.bones[n]!.matrixWorld); }
   /** Board-space point as this actor's own metres, for hands. Root must not be scaled. */
   local(x: number, y: number, z: number): V3 { this.root.updateMatrixWorld(true); const p = this.root.worldToLocal(new THREE.Vector3(x, y, z)); return [p.x, p.y, p.z]; }
+  /**
+   * Where the wrist must go so that the palm closes round `at` (actor space): the way to give a hand something to hold.
+   * depth = distance from the palm to the middle of the thing, along = from the wrist toward the fingers.
+   */
+  wristFor(at: V3, point: V3, palm: V3, depth = 0.035, along = 0.085): V3 {
+    const p = v(point).normalize(), n = v(palm); n.addScaledVector(p, -n.dot(p)).normalize();
+    return [at[0] - p.x * along - n.x * depth, at[1] - p.y * along - n.y * depth, at[2] - p.z * along - n.z * depth];
+  }
+  /** The mouth in board space, after posing. */
+  mouth(out = new THREE.Vector3()): THREE.Vector3 { this.root.updateMatrixWorld(true); return out.set(0, 0.015, 0.105).applyMatrix4(this.bones['head']!.matrixWorld); }
   /** Hangs a prop from a joint. Offset in the joint's rest frame (actor axes). */
   hold(n: string, prop: THREE.Object3D, offset: V3 = [0, 0, 0]): void { prop.position.set(...offset); this.bones[n]!.add(prop); }
 }

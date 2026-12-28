@@ -166,6 +166,7 @@
 /* Tall screens: the board fills the width, so the bottom corners have to be small */
 @media (orientation: portrait) {
   .ui .clock.loud { left: 0; bottom: 100%; min-width: 80px; padding: 12px 10px 14px; }
+  .ui .cheeks { top: 31%; font-size: clamp(44px, 12vw, 118px); }
 }
 @media (orientation: portrait) and (min-width: 641px) {
   .ui .me { width: 164px; padding: 6px 10px 9px 14px; } .ui .me .id { min-height: 40px; } .ui .me .name { font-size: 17px; } .ui .me .turn { font-size: 14px; } .ui .me .tally { gap: 8px; } .ui .me .tally p { font-size: 13px; } .ui .me :is(.tally b, .clock:not(.loud)) { font-size: 20px; }
