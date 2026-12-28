@@ -11,7 +11,8 @@ export interface Disc { id: number; owner: Seat; x: number; z: number }
  * aim:   angle from "straight at the board centre from the placed position"; positive = to the shooter's right.
  * power: 0..1, mapped to speed by powerToSpeed().
  */
-export interface Shot { place: number; aim: number; power: number }
+/** wax: the disc was rubbed in gliding powder first, so it slides further. Absent when it was not. */
+export interface Shot { place: number; aim: number; power: number; wax?: true }
 
 /** Lean in the player's own frame, each -1..1 except forward and rise which are 0..1. Combined effort is limited by clampPose. */
 export interface Pose { side: number; forward: number; rise: number; yaw: number }

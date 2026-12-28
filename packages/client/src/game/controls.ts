@@ -2,8 +2,8 @@
  * Pointer, touch, wheel and keyboard. A turn has three steps:
  *   float  the disc hangs over the line and follows the mouse; a click sets it down
  *   set    the disc stays where it is; a click on it puts the hand on it, a right-click (or a long press) picks it up again
- *   armed  the hand is on the disc and the camera stands still. How direction and power are given is up to the method the player chose (methods.ts):
- *          the arrow runs to the cursor and a press gives power, or, with `pull`, the mouse moves away from the disc for both. Right-click goes back a step.
+ *   armed  the hand is on the disc and the camera stands still. The line runs to the cursor; holding the button gives power, letting go shoots.
+ *          Right-click goes back a step. (methods.ts still knows other ways; the game offers only this one.)
  * A finger: pull back from the disc and let go, or tap the disc, turn the arrow by sliding anywhere and hold the power button.
  * The keyboard: Enter goes on, left and right aim, holding Space gives power, Escape goes back.
  * All through my turn the mouse also moves the head, so the camera leans with it; on the other player's turn a drag leans.
@@ -102,7 +102,7 @@ export class Controls {
   }
   /** Pointing methods, while the hand is on the disc. */
   private m: PointMethod | null = null; private by0 = -1; private button: HTMLButtonElement;
-  get method(): MethodId | 'flick' { const o = this.h.options(); return o.realFlick ? 'flick' : o.control ?? 'lock'; }
+  get method(): MethodId | 'flick' { const o = this.h.options(); return o.realFlick ? 'flick' : o.control ?? 'point'; }
   /** Where the cursor points on the board, while it does. */
   target: { x: number; z: number } | null = null;
   get aiming() { return this.pull.active || this.swipe.active || !!this.m?.active; }
@@ -134,7 +134,11 @@ export class Controls {
     const v = this.h.view, seat = this.h.seat(), at = (a: number) => { const p = placePosition(seat, a); return v.project(p.x, DISC.h / 2, p.z).x; };
     let lo = clampPlace(-9), hi = clampPlace(9); for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (at(m) < x) lo = m; else hi = m; } this.setPlace((lo + hi) / 2);
   }
-  private setDown() { if (this.stage !== 'float') return; this.stage = 'set'; this.h.setDown?.(); }
+  /** Once it is down the hand goes on it and the line stands at once. */
+  private setDown(t = performance.now()) { if (this.stage !== 'float') return; this.stage = 'set'; this.h.setDown?.(); if (this.direct) this.begin(t); }
+  /** Pointing needs nothing between setting down and aiming; pulling and flicking start from the disc. */
+  private get direct() { return this.method !== 'pull' && this.method !== 'flick'; }
+  private begin(t: number) { if (this.touch) this.start(new HoldMethod(), 'touch', t); else if (this.keyed || !this.mouse) this.start(new HoldMethod(), 'keys', t); else { const k = this.method; if (k === 'pull' || k === 'flick') return; this.start(makeMethod(k), 'mouse', t); this.h.canvas.style.cursor = 'crosshair'; } }
   /** The disc is in the hand again and goes where the pointer goes. False if it was not down. */
   pickUp(): boolean {
     if (!this.h.ready() || this.aiming || this.stage === 'float') return false;
@@ -142,8 +146,8 @@ export class Controls {
   }
   private holdTimer = 0; private keyed = false; private heldFor = 0; private finger = 0;
   /** One step on, for the keyboard; false when there is nothing to do. */
-  private next(): boolean { if (!this.h.ready() || this.aiming) return false; if (this.stage === 'float') this.setDown(); else if (this.stage === 'set') this.handOn(); else return false; return true; }
-  private back(): boolean { if (!this.h.ready()) return false; if (this.stage === 'armed') { if (!this.m?.undo()) this.handOff(); } else return this.pickUp(); return true; }
+  private next(): boolean { if (!this.h.ready() || this.aiming) return false; if (this.stage === 'float') { this.keyed = true; this.touch = false; this.setDown(); } else if (this.stage === 'set') this.handOn(); else return false; return true; }
+  private back(): boolean { if (!this.h.ready()) return false; if (this.stage === 'armed') { if (!this.m?.undo()) { this.handOff(); if (this.direct) this.pickUp(); } } else return this.pickUp(); return true; }
   /** Keyboard: straight at the middle hole, no power yet. With the real flick on, only the arrow. */
   private handOn() { this.stage = 'armed'; if (this.method !== 'flick') this.start(new HoldMethod(), 'keys', performance.now()); }
   private start(m: PointMethod, led: 'mouse' | 'keys' | 'touch', t: number, aim = 0) {
@@ -191,14 +195,14 @@ export class Controls {
     (document.activeElement as HTMLElement | null)?.blur?.();
     try { this.h.canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone, or synthetic */ }
     this.touch = touch; if (!touch) this.mouse = p;
-    if (e.button === 2 && this.stage === 'armed' && this.h.ready()) { if (this.m?.undo()) return; this.handOff(); this.h.canvas.style.cursor = 'default'; return; }
+    if (e.button === 2 && this.stage === 'armed' && this.h.ready()) { if (this.m?.undo()) return; this.handOff(); this.h.canvas.style.cursor = 'default'; if (this.direct && this.pickUp()) this.h.canvas.style.cursor = 'grabbing'; return; }
     if (this.led && e.button === 0) {
       if (!this.h.ready()) return;
       if (this.led === 'mouse' && !touch) { if (this.m) { this.by0 = e.pointerId; this.press(e.timeStamp, p.y); } else this.shootNow(e.timeStamp); return; }
       const on = this.pick(p.x, p.y, touch) === 'disc';
       if (touch && this.m && !on) { this.led = 'touch'; this.showButton(true); this.drags.set(e.pointerId, { id: e.pointerId, kind: 'turn', ...p, touch, look: false, t: e.timeStamp }); return; }
       if (!touch && this.method !== 'pull' && this.method !== 'flick') { this.start(makeMethod(this.method), 'mouse', e.timeStamp, this.aim); return; }
-      this.cancel(); if (this.pick(p.x, p.y, touch) === 'disc') { this.take(e, p, touch); return; } // another hand takes over
+      this.cancel(); if (touch && this.direct) this.stage = 'set'; /* pull back, tap or hold, as on a disc just set down */ else if (this.pick(p.x, p.y, touch) === 'disc') { this.take(e, p, touch); return; } // another hand takes over
     }
     if (e.button === 2 && this.pickUp()) { this.h.canvas.style.cursor = 'grabbing'; return; }
     const free = e.button === 0 && !this.aiming && !this.placing && !this.pressing && this.h.ready(), what = free ? this.pick(p.x, p.y, touch) : null;
@@ -342,6 +346,7 @@ export class Controls {
   private keyLoad(t: number) { if (!this.h.ready()) return; if (!(this.m instanceof HoldMethod)) this.start(new HoldMethod(), 'keys', t, this.aim); if (this.m!.phase === 'point') { this.m!.press(t, 0); this.aim = this.m!.aim; } }
 
   update(dt: number) {
+    if (this.stage === 'armed' && !this.m && !this.aiming && !this.drags.size && this.direct && this.h.ready()) this.begin(performance.now()); // whatever interrupted it is over
     if (this.m && (this.method === 'flick' || (this.led === 'mouse' && this.method === 'pull') || (this.led === 'mouse' && this.m.constructor !== makeMethodKind(this.method)))) this.handOff(); // another method was chosen in the settings
     if (this.pull.active && this.led === 'mouse' && this.method !== 'pull') this.handOff();
     if (this.m && this.led === 'mouse' && this.m.phase === 'point' && this.mouse) this.pointAt(this.mouse, performance.now()); // the camera may still be settling

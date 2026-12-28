@@ -57,7 +57,7 @@ export interface BarShared {
   light(x: number, z: number, up?: number): AmbientCube;
   /** Loads models/rooms/common/people/<name>.glb, lit for the spot, standing there, added to the room. */
   person(name: string, x: number, z: number, yaw: number, up?: number): Promise<Actor>;
-  actors: { bartender: Actor; customer: Actor; sleeper: Actor; darter: Actor };
+  actors: { bartender: Actor; customer: Actor; darter: Actor };
   /**
    * Who is taken: claim(who, names) before you move somebody from ambient life, release(who) after. Gags claim their
    * `uses` by themselves. Names in use: bartender customer sleeper darter pint neon stool-left stool-right counter tv door.

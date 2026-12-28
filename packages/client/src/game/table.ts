@@ -48,10 +48,10 @@ export class Table {
     const g = this.guess;
     if (m.t === 'shot') {
       this.seq = m.seq;
-      if (g && m.seat === this.me && m.seq === g.seq + 1 && g.shot.place === m.shot.place && g.shot.aim === m.shot.aim && g.shot.power === m.shot.power) { await g.done; this.guess = null; }
+      if (g && m.seat === this.me && m.seq === g.seq + 1 && g.shot.place === m.shot.place && g.shot.aim === m.shot.aim && g.shot.power === m.shot.power && g.shot.wax === m.shot.wax) { await g.done; this.guess = null; }
       else {
         this.guess = null; const before = this.state; if (!before) { this.settle(m); return; }
-        const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling);
+        const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling, m.shot.wax);
       }
       if (this.closed) return; this.verdict(m.seat, m.ruling);
     } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.why === 'scratch' ? (m.seat === this.me ? 'Both cheeks left the chair. You lose the disc and the turn.' : `${this.names[m.seat]} fell off the chair. Scratch.`) : m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); if (m.t === 'timeout' && m.why === 'scratch' && m.seat !== this.me) { await this.scene.tumble(); if (this.closed) return; } }
@@ -84,7 +84,7 @@ export class Table {
     const st = this.state; if (!st || st.phase !== 'aiming' || st.turn !== this.me || this.guess || this.fell === this.seq || this.closed) return;
     const shot = resolveShot(st.board, this.me, raw), r = applyShot(st, shot); this.watch(this.me, r.sim, r.ruling);
     // The guess has to stand before the shot is sent: an answer can come back within this very call, and would otherwise play the shot a second time and cut the first one off.
-    const seq = this.seq; this.guess = { seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) }; this.session.shot(seq, shot);
+    const seq = this.seq; this.guess = { seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling, shot.wax) }; this.session.shot(seq, shot);
   }
   /** Off the chair: the turn goes to the other player. */
   scratch() { const st = this.state; if (st?.phase === 'aiming' && st.turn === this.me && !this.guess && !this.closed) { this.fell = this.seq; this.session.scratch(this.seq); } }

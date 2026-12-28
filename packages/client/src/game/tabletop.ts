@@ -1,13 +1,14 @@
 /**
- * The interface as things on the table: a slate, the player's tray with his remaining discs, brass buttons, and on the start screen a rack of discs.
+ * The interface as things on the table: the player's tray with the score and his remaining discs, brass buttons, and on the start screen a rack of discs.
  * Everything is a real object in the room's own light. Buttons stay HTML: each lies, invisible, over the object it belongs to, so keys and screen readers work.
  * Positions are in the seat frame (the player at +z), metres.
  */
 import * as THREE from 'three';
 import { BOARD, DISC, type Seat } from './core.ts';
+import { HEAP, Powder } from './powder.ts';
 import type { View } from './view.ts';
 
-export type SpotId = 'menu' | 'react' | 'quick' | 'online' | 'practice' | 'boards' | 'howto' | 'settings';
+export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'practice' | 'boards' | 'howto' | 'settings';
 export interface TableText { them: string; theirs: number; mine: number; round: string; twenties: [number, number]; turn: 'me' | 'them' | null; clock: number | null; hurry: boolean }
 /** What the interface may do with the table. */
 export interface TabletopApi {
@@ -22,6 +23,7 @@ export interface TabletopApi {
 const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = Math.asin(Math.min(0.6, DISC.h / STEP));
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
 const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true], ['practice', ['Practice'], true], ['boards', ['Boards', 'and', 'places'], false]];
+const HOMELY = new Set<SpotId>(['quick', 'online', 'practice', 'boards', 'howto', 'settings']);
 const DR = 0.056, DT = 0.017;
 type Ctx = CanvasRenderingContext2D;
 
@@ -53,17 +55,22 @@ export class Tabletop implements TabletopApi {
   spots: Partial<Record<SpotId, HTMLElement>> = {};
   /** Called when the tray has moved, so the discs in it can follow. */
   moved: () => void = () => {};
-  private slate = sheet(768, 640); private score = sheet(512, 160); private turn = sheet(384, 160); private keep: Array<{ dispose(): void }> = [];
+  private score = sheet(512, 160); private turn = sheet(384, 160); private keep: Array<{ dispose(): void }> = [];
   private turnMat!: THREE.MeshStandardMaterial; private pads: THREE.Object3D[] = []; private at = new Map<SpotId, { o: THREE.Object3D; r: number; hx: number; hz: number; y0: number; press: number }>();
   private text: TableText | null = null; private pw: number | null = null; private pwShown = -1; private lean = { l: 0, r: 0 }; private leanTo = { l: 0, r: 0 };
   private rackOn = false; private rackZ = 0; private rackU = 1; private trayU = 1; private glow = 0; private key = ''; private seen = ''; private wood = new Map<string, HTMLImageElement>(); private woodT: THREE.Texture;
   private rings = new Map<SpotId, THREE.MeshStandardMaterial>(); private faces: Array<() => void> = [];
+  readonly powder: Powder;
+  /** Buttons that lead nowhere just now. */
+  readonly off = new Set<SpotId>();
   still = false; seat: Seat = 0; private lefty = false;
 
   constructor() {
     this.root.name = 'tabletop'; this.root.add(this.near, this.far, this.start); this.near.add(this.tray);
-    this.woodT = new THREE.TextureLoader().load(`${DIR}walnut.webp`); this.woodT.colorSpace = THREE.SRGBColorSpace; this.woodT.wrapS = this.woodT.wrapT = THREE.RepeatWrapping; this.woodT.anisotropy = 8; this.keep.push(this.woodT, this.slate.t, this.score.t, this.turn.t);
-    this.buildTray(); this.buildSlate(); this.buildButtons(); this.buildRack(); this.paint();
+    this.woodT = new THREE.TextureLoader().load(`${DIR}walnut.webp`); this.woodT.colorSpace = THREE.SRGBColorSpace; this.woodT.wrapS = this.woodT.wrapT = THREE.RepeatWrapping; this.woodT.anisotropy = 8; this.keep.push(this.woodT, this.score.t, this.turn.t);
+    this.powder = new Powder(this.woodMat(0xb98a68), this.mat({ color: GOLD, metalness: 1, roughness: 0.3 })); this.near.add(this.powder.dish); this.root.add(this.powder.heap, this.powder.dust); this.shade(this.powder.dish, 0.062, 0.062, true); this.powder.heap.position.set(HEAP.x, HEAP.y, HEAP.z);
+    this.at.set('powder', { o: this.powder.dish, r: 0.031, hx: 0.031, hz: 0.031, y0: TABLE, press: 0 }); this.at.set('heap', { o: this.powder.heap, r: 0.02, hx: 0.02, hz: 0.02, y0: HEAP.y, press: 0 }); this.rings.set('powder', this.powder.dishMat); this.rings.set('heap', this.powder.heapMat);
+    this.buildTray(); this.buildButtons(); this.buildRack(); this.paint();
     const again = () => { this.seen = ''; this.paint(); this.faces.forEach((f) => f()); };
     void Promise.all([document.fonts?.load('400 40px "Young Serif"'), document.fonts?.load('700 40px Cabin')]).then(again, again);
     for (const n of ['maple-surface', 'walnut-surface']) { const i = new Image(); i.onload = () => { this.wood.set(n, i); this.faces.forEach((f) => f()); }; i.src = `${DIR}board/${n}.lo.webp`; }
@@ -110,34 +117,6 @@ export class Tabletop implements TabletopApi {
   get traySlide() { return this.slide(this.trayU); }
   private slide(u: number) { return u * u * 0.42; }
 
-  // --- the slate -----------------------------------------------------------------------------------------------------------
-  private slateG = new THREE.Group();
-  private buildSlate() {
-    const g = this.slateG, W = 0.2, H = 0.168, F = 0.013, tilt = new THREE.Group(), frame = this.woodMat(0xffd2a6, 5); g.add(tilt); tilt.rotation.x = -0.42; tilt.position.y = 0.002; this.far.add(g);
-    for (const s of [-1, 1]) { const v = this.mesh(this.block(F, 0.011, H, 0.002), frame, tilt); v.rotation.x = Math.PI / 2; v.position.set(s * (W / 2 - F / 2), H / 2, -0.005); const h = this.mesh(this.block(W, 0.0116, F, 0.002), frame, tilt); h.rotation.x = Math.PI / 2; h.position.set(0, s > 0 ? H - F / 2 : F / 2, -0.0052); }
-    const stone = this.mesh(new THREE.PlaneGeometry(W - F * 1.6, H - F * 1.6), this.mat({ map: this.slate.t, roughness: 0.92 }), tilt, 0, H / 2, 0.0005); stone.castShadow = false;
-    const leg = this.mesh(this.block(0.012, 0.006, H * 0.86, 0.002), frame, g); leg.rotation.x = Math.PI / 2 + 0.36; leg.position.set(0, H * 0.4, -0.098); this.shade(g, W, 0.09, false, 0.5).position.z = -0.03;
-    const chalk = this.mesh(new THREE.CylinderGeometry(0.0042, 0.0046, 0.036, 14).rotateZ(Math.PI / 2).rotateY(0.3), this.mat({ color: 0xf1ede2, roughness: 1 }), g, -0.05, 0.0046, 0.02); this.shade(chalk, 0.034, 0.01, false, 0.4).position.y = -0.0042;
-  }
-  private chalk() {
-    const { g, w, h, t } = this.slate, r = noise(11), x = this.text; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#23282a'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(210,220,215,${0.012 + r() * 0.02})`; g.beginPath(); g.ellipse(r() * w, r() * h, 60 + r() * 170, 14 + r() * 40, r() * 3, 0, 7); g.fill(); }
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const k = c.getContext('2d')!; k.textBaseline = 'middle'; k.fillStyle = k.strokeStyle = '#f3f0e6'; k.lineCap = 'round';
-    const line = (y: number, a = 60, b = w - 60) => { k.lineWidth = 5; k.beginPath(); k.moveTo(a, y + 2); k.quadraticCurveTo(w / 2, y - 5, b, y + 3); k.stroke(); };
-    if (!x) { k.textAlign = 'center'; fit(k, 'Fancy a game?', HAND, 104, w - 110); k.fillText('Fancy a game?', w / 2, h * 0.45); line(h * 0.6, 190, w - 190); }
-    else {
-      const row = (y: number, name: string, n: number, tw: number, on: boolean) => {
-        k.textAlign = 'right'; fit(k, String(n), HAND, 190, 250); k.fillText(String(n), w - 60, y + 4); k.textAlign = 'left'; fit(k, name, HAND, 124, w - 370); k.fillText(name, 62, y - (tw ? 22 : 0));
-        k.lineWidth = 9; for (let i = 0; i < Math.min(tw, 12); i++) { const p = 70 + i * 20 + Math.floor(i / 5) * 14; k.beginPath(); if (i % 5 === 4) { k.moveTo(p - 88, y + 66); k.lineTo(p - 6, y + 36); } else { k.moveTo(p, y + 34); k.lineTo(p - 3, y + 70); } k.stroke(); }
-        if (on) { k.beginPath(); k.moveTo(22, y - 34); k.lineTo(46, y - 10); k.lineTo(22, y + 14); k.closePath(); k.fill(); }
-      };
-      row(132, x.them, x.theirs, x.twenties[1], x.turn === 'them'); line(250); row(362, 'You', x.mine, x.twenties[0], x.turn === 'me'); line(478);
-      k.textAlign = 'center'; const foot = x.turn === 'them' && x.clock !== null ? `${x.round}  ·  ${x.clock} s` : x.round; fit(k, foot, HAND, 64, w - 120); k.fillText(foot, w / 2, 550);
-    }
-    k.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 5200; i++) { k.fillStyle = `rgba(0,0,0,${r() * 0.55})`; k.fillRect(r() * w, r() * h, 1 + r() * 3.2, 1 + r() * 2.2); }
-    g.globalAlpha = 0.95; g.drawImage(c, 0, 0); g.globalAlpha = 1; t.needsUpdate = true;
-  }
-
   // --- brass buttons -------------------------------------------------------------------------------------------------------
   private coin(id: SpotId, to: THREE.Object3D, r: number, draw: (g: Ctx) => void) {
     const o = new THREE.Group(), s = sheet(320, 320), rim = this.mat({ color: GOLD, metalness: 1, roughness: 0.3 }), face = this.mat({ map: s.t, metalness: 0.72, roughness: 0.38, emissive: 0xffc168, emissiveIntensity: 0, emissiveMap: s.t }), H = 0.0095; this.keep.push(s.t); to.add(o);
@@ -146,6 +125,7 @@ export class Tabletop implements TabletopApi {
     const paint = () => brass(s, draw); this.faces.push(paint); paint(); this.at.set(id, { o, r, hx: r, hz: r, y0: TABLE, press: 0 });
   }
   private buildButtons() {
+    this.coin('pet', this.far, 0.036, (g) => { g.beginPath(); g.ellipse(160, 200, 56, 46, 0, 0, 7); g.fill(); for (const [x, y, a] of [[84, 146, -0.5], [130, 100, -0.15], [190, 100, 0.15], [236, 146, 0.5]] as const) { g.beginPath(); g.ellipse(x, y, 22, 31, a, 0, 7); g.fill(); } });
     this.coin('menu', this.far, 0.036, (g) => { g.lineWidth = 20; g.lineCap = 'round'; for (const y of [108, 160, 212]) { g.beginPath(); g.moveTo(96, y); g.lineTo(224, y); g.stroke(); } });
     this.coin('react', this.near, 0.031, (g) => { g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.arc(160, 146, 84, Math.PI * 0.62, Math.PI * 2.47); g.lineTo(96, 262); g.closePath(); g.stroke(); for (const x of [132, 190]) { g.beginPath(); g.arc(x, 128, 11, 0, 7); g.fill(); } g.beginPath(); g.arc(161, 146, 42, 0.35, Math.PI - 0.35); g.stroke(); });
   }
@@ -184,8 +164,8 @@ export class Tabletop implements TabletopApi {
   cheeks(e: number, side: number, up: number) { const all = up > 1 ? 1.5 : 0, one = up > 1 ? 1.5 : e; this.leanTo.l = side > 0 ? one : all; this.leanTo.r = side < 0 ? one : all; }
   rack(on: boolean) { this.rackOn = on; }
   private paint() {
-    const k = JSON.stringify(this.text); if (k === this.seen) return; this.seen = k; this.chalk(); const x = this.text, n = x?.mine ?? 0;
-    brass(this.score, (g) => { engrave(g, `YOU: ${n} PTS`, 88, 440, 256, 84, 2); for (const px of [22, 490]) { g.beginPath(); g.arc(px, 80, 7, 0, 7); g.fill(); } }); this.paintTurn();
+    const k = JSON.stringify(this.text); if (k === this.seen) return; this.seen = k; const x = this.text;
+    brass(this.score, (g) => { engrave(g, `YOU ${x?.mine ?? 0}  ·  ${(x?.them ?? 'Walt').toUpperCase()} ${x?.theirs ?? 0}`, 76, 470, 256, 60, 2); engrave(g, (x?.round ?? '').toUpperCase(), 42, 420, 256, 122, 1); }); this.paintTurn();
   }
   private paintTurn() {
     const x = this.text, p = this.pw; if (!this.turnMat) return;
@@ -201,9 +181,10 @@ export class Tabletop implements TabletopApi {
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
     // Tall: between the rim and the table's near edge. Wide: beside the board, the slate and the buttons halfway along so they show on both players' turns.
-    if (tall) { put(this.tray, -0.076, 0.489); put(this.at.get('react')!.o, 0.056, 0.491); put(seat, 0.126, 0.493); coin('menu', -0.345, -0.462); this.slateG.position.set(0.3, y, -0.45); this.slateG.rotation.y = -0.16; }
-    else if (wide) { put(this.tray, -0.334, 0.392, 0.16); coin('menu', -0.525, -0.2); coin('react', -0.52, -0.105); put(seat, -0.465, 0.2, 0.3); this.slateG.position.set(0.485, y, -0.2); this.slateG.rotation.y = -0.5; }
-    else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('react', -0.315, -0.475); put(seat, -0.405, 0.262, 0.42); this.slateG.position.set(0.33, y, -0.45); this.slateG.rotation.y = -0.2; }
+    if (tall) { put(this.tray, -0.076, 0.489); put(this.at.get('react')!.o, 0.056, 0.491); put(seat, 0.126, 0.493); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158, 0.411); }
+    else if (wide) { put(this.tray, -0.334, 0.392, 0.16); coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); put(seat, -0.465, 0.2, 0.3); put(this.powder.dish, -0.462, 0.075); }
+    else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); put(seat, -0.405, 0.262, 0.42); put(this.powder.dish, -0.44, 0.145); }
+    this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
     const k2 = tall ? 1 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
     tile('howto', tall ? -0.066 : -0.313, tall ? 0.527 : 0.492); tile('settings', tall ? 0.066 : 0.313, tall ? 0.527 : 0.492); this.moved();
@@ -215,19 +196,19 @@ export class Tabletop implements TabletopApi {
     const go = (v: number, to: number, s: number) => (this.still ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s)), home = view.kind === 'home', was = this.trayU;
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
     this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
-    const mb = this.at.get('menu')!.o; mb.visible = !home; mb.scale.setScalar(Math.max(0.001, 1 - this.trayU));
+    for (const id of ['menu', 'pet'] as const) { const mb = this.at.get(id)!.o; mb.visible = !home; mb.scale.setScalar(Math.max(0.001, 1 - this.trayU)); }
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); this.turnMat.emissiveIntensity = this.glow;
     for (const s of ['l', 'r'] as const) this.lean[s] += (this.leanTo[s] - this.lean[s]) * (1 - Math.exp(-dt * 16)); this.pads[0]!.rotation.z = -this.lean.l * 0.5; this.pads[0]!.position.y = 0.006 + this.lean.l * 0.004; this.pads[1]!.rotation.z = this.lean.r * 0.5; this.pads[1]!.position.y = 0.006 + this.lean.r * 0.004;
     // the buttons over their things
     for (const [id, p] of this.at) {
-      const e = this.spots[id]; if (!e) continue; const start = id !== 'menu' && id !== 'react', on = start ? home && this.rackOn && this.rackU < 0.6 : view.kind === 'match' && this.trayU < 0.05; if (e.hidden === on) e.hidden = !on; if (!on) continue;
-      const hot = e.matches(':hover, :focus-visible'), down = e.matches(':active'); p.press += ((down ? -0.5 : hot ? 1 : 0) - p.press) * (this.still ? 1 : 1 - Math.exp(-dt * 18)); const ring = this.rings.get(id)!; ring.emissiveIntensity = Math.max(0, p.press) * (start ? 0.3 : 0.35) + (id === 'quick' ? 0.07 : 0); p.o.position.y = p.y0 + p.press * 0.0045;
+      const e = this.spots[id]; if (!e) continue; const start = HOMELY.has(id), on = this.off.has(id) ? false : start ? home && this.rackOn && this.rackU < 0.6 : view.kind === 'match' && this.trayU < 0.05 && view.pet < 0.3; if (e.hidden === on) e.hidden = !on; if (!on) continue;
+      const hot = e.matches(':hover, :focus-visible'), down = e.matches(':active'); p.press += ((down ? -0.5 : hot ? 1 : 0) - p.press) * (this.still ? 1 : 1 - Math.exp(-dt * 18)); const ring = this.rings.get(id)!; ring.emissiveIntensity = Math.max(0, p.press) * (start ? 0.3 : 0.35) + (id === 'quick' ? 0.07 : 0); p.o.position.y = p.y0 + p.press * (id === 'heap' ? 0 : 0.0045);
       p.o.updateWorldMatrix(true, false); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const steps = p.hx === p.hz ? 12 : 4;
       for (let i = 0; i < steps; i++) { const t = steps === 4 ? 0 : (i / steps) * Math.PI * 2; this.a.set(steps === 4 ? (i & 1 ? p.hx : -p.hx) : Math.cos(t) * p.r, 0.01, steps === 4 ? (i & 2 ? p.hz : -p.hz) : Math.sin(t) * p.r).applyMatrix4(p.o.matrixWorld); const q = view.project(this.a.x, this.a.y, this.a.z); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
       const W = Math.max(46, x1 - x0), H = Math.max(46, y1 - y0), cx = Math.min(w - W / 2 - 2, Math.max(W / 2 + 2, (x0 + x1) / 2)), cy = Math.min(h - H / 2 - 2, Math.max(H / 2 + 2, (y0 + y1) / 2)), css = `${(cx - W / 2).toFixed(1)}px,${(cy - H / 2).toFixed(1)}px,${W.toFixed(1)},${H.toFixed(1)}`;
       if (e.dataset.at !== css) { e.dataset.at = css; e.style.transform = `translate(${(cx - W / 2).toFixed(1)}px,${(cy - H / 2).toFixed(1)}px)`; e.style.width = `${W.toFixed(1)}px`; e.style.height = `${H.toFixed(1)}px`; }
     }
   }
-  dispose() { this.root.removeFromParent(); this.keep.forEach((k) => k.dispose()); }
+  dispose() { this.root.removeFromParent(); this.keep.forEach((k) => k.dispose()); this.powder.dispose(); }
 }
 void BOARD;

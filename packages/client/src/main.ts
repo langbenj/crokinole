@@ -14,7 +14,7 @@ let ambience: (env: EnvironmentId | null) => void = () => {};
 addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 
 /** Extras the real interface offers on top of the contract. */
-type RealUi = UiApi & { seat(effort: number, side?: number, up?: number): void; opening?(env: EnvironmentId | null): void; setSkin?(skin: SkinId): void };
+type RealUi = UiApi & { seat(effort: number, side?: number, up?: number): void; opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId): void };
 let joining = false;
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'maple', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
@@ -29,6 +29,7 @@ const actions: UiActions = {
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
+  pet() { scene?.pet(); }, pour() { scene?.pour(); }, rub() { scene?.rub(); },
   settings(s) { scene?.setOptions(pickOptions(s)); if (!table) { const { skin, env } = ui.settings(); if (env === worn.env) { void dress(skin, env); return; } const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); }); } },
   previewBoards(on) { if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
 };
@@ -38,8 +39,12 @@ async function makeUi(): Promise<UiApi> {
   try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const mod = await get(), u = mod.createUi(uiRoot, actions); if (mod.playAmbience) ambience = mod.playAmbience; partStatus['ui.createUi'] = 'real'; return u; }
   catch (e) { console.warn('[game] plain interface:', e); partStatus['ui.createUi'] = 'stand-in'; return plainUi(uiRoot, actions); }
 }
-async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) { a.push(scene.setRoom(env)); safely('ambience', () => ambience(env)); } if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); await Promise.all(a); }
+let roomJob: Promise<void> = Promise.resolve();
+async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) { roomJob = scene.setRoom(env); safely('ambience', () => ambience(env)); } if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); await Promise.all([...a, roomJob]); }
 
+/** A table in another place: the curtain stays down until that place is ready, but never so long that the turn is lost. */
+let dressing: Promise<void> = Promise.resolve();
+function curtain(p: Promise<void>) { dressing = p; let done = false; void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (done || dressing !== p) return; (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]).then(() => scene?.steady()).then(() => { if (dressing === p) (ui as RealUi).cover?.(false); }); }, 60); }
 function endTable() { table?.close(); table = null; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
 function home(message?: string) { url('/'); scene?.setSeat(0); scene?.setView('home'); scene?.setOpponent({ present: true, aim: null, mood: 'waiting' }); const s = ui.settings(); void dress(s.skin, s.env); if (message) ui.show('error', { message }); else ui.show('home'); }
 
@@ -51,7 +56,7 @@ function got(m: ServerMsg, from: Session) {
       joining = net.joining && from.online;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
-      scene.setSeat(m.seat); void dress(m.skin, m.env); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
+      scene.setSeat(m.seat); curtain(dress(m.skin, m.env)); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
       if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
@@ -77,8 +82,8 @@ try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); ui.wire?.(scene.tabletop); scene.setView('home');
   scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e, up) => { const d = scene!.debug, close = d.view.closeTo > 0; (ui as RealUi).seat(close ? Math.min(1, Math.abs(d.lean.pose.side) * 1.12) : e, close || up === 2 ? d.controls.peer.side : d.lean.pose.side, up); }); scene.on('scratch', () => table?.scratch()); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
-  ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n, all) => { const p = 0.2 + 0.75 * (n / Math.max(all, 12)); if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
-  await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 15000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 });
+  ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n) => { const p = 0.2 + 0.75 * (1 - Math.exp(-n / 45)); /* how many files there will be is not known at the start */ if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
+  await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 }); await scene.steady(); /* everything is there and moving before anybody sees it */
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { actions.joinRoom(c); } else home();
   setTimeout(() => void scene?.preload(ENVIRONMENT_IDS), 1500);
   if (import.meta.env.DEV) (window as unknown as { __crok: Record<string, unknown> }).__crok.booted = true;

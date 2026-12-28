@@ -12,6 +12,8 @@ export const PHYS = {
   g: 9.81,
   /** Sliding friction, disc on waxed maple. Chosen so that 1.15 m/s just reaches the centre from the shooting line: v^2 / (2 g 0.3048) = 0.221. */
   mu: 0.221,
+  /** The same for a disc just rubbed in gliding powder: it runs about 45 % further at the same speed. Assumed; powders differ. */
+  muWax: 0.152,
   /** Ring on which a disc bears, metres. Playing discs are slightly hollow with an eased edge, so neither the centre nor the rim touches. Assumed. */
   ringInner: 0.007,
   ringOuter: 0.0145,
@@ -170,7 +172,7 @@ export function nearestFreePlace(board: readonly Disc[], seat: Seat, place: numb
 
 /** The shot as it will actually be played: finite, in range, on the input grid, and moved off any disc in the way. simulate() applies it itself. */
 export function resolveShot(board: readonly Disc[], seat: Seat, shot: Shot): Shot {
-  return { place: nearestFreePlace(board, seat, shot.place), aim: cleanAim(shot.aim), power: cleanPower(shot.power) };
+  return { place: nearestFreePlace(board, seat, shot.place), aim: cleanAim(shot.aim), power: cleanPower(shot.power), ...(shot.wax === true ? { wax: true as const } : {}) };
 }
 
 export interface FirstContact { x: number; z: number; kind: 'disc' | 'peg' | 'none'; id?: number }
@@ -216,6 +218,8 @@ export interface Body {
   awake: boolean; landed: boolean; airborne: boolean; lastRim: number; lifted: boolean;
   /** Has moved during this shot. */
   moved: boolean;
+  /** Its own sliding friction on the board. */
+  mu: number;
 }
 
 interface Contact {
@@ -290,10 +294,10 @@ class Sim {
     this.pegE = o.pegE ?? PHYS.pegE; this.pegMu = o.pegMu ?? PHYS.pegMu;
   }
 
-  add(id: number, x: number, z: number, vx: number, vz: number, w: number): void {
+  add(id: number, x: number, z: number, vx: number, vz: number, w: number, mu = this.mu): void {
     const b: Body = {
       id, mode: SURFACE, x, z, vx, vz, w, ang: 0, a: 0, aw: 0, ax: 0, az: 0, y: 0, vy: 0, tx: 0, tz: 0, tvx: 0, tvz: 0,
-      awake: false, landed: false, airborne: false, lastRim: -1, lifted: false, moved: false,
+      awake: false, landed: false, airborne: false, lastRim: -1, lifted: false, moved: false, mu,
     };
     const d = Math.sqrt(x * x + z * z);
     if (d < HOLE_TIP_R - 2e-5) this.enterHole(b);
@@ -312,7 +316,7 @@ class Sim {
   private friction(b: Body, h: number): void {
     const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
     if (b.mode !== SURFACE || (v === 0 && b.w === 0)) { b.a = 0; b.aw = 0; b.ax = 0; b.az = 0; return; }
-    const wa = abs(b.w), F = this.mu * PHYS.g, G = F * RO * INV_I;
+    const wa = abs(b.w), F = b.mu * PHYS.g, G = F * RO * INV_I;
     let a: number, aw: number;
     if (wa === 0) { a = F; aw = 0; } else {
       let s = v / (v + wa * RO);
@@ -738,7 +742,7 @@ class Sim {
       if (j <= 0) continue;
       if (r[o + 6] === 0) down = true;
       const hx = r[o]!, hz = r[o + 1]!;
-      grip += j * r[o + 2]! * (leaning ? PHYS.leanMu : this.mu);
+      grip += j * r[o + 2]! * (leaning ? PHYS.leanMu : b.mu);
       const nh = Math.sqrt(hx * hx + hz * hz);
       if (r[o + 6] !== 1 || nh < 1e-9) continue;
       const ux = -hx / nh, uz = -hz / nh;
@@ -863,7 +867,7 @@ export function simulateWith(board: readonly Disc[], seat: Seat, shot: Shot, dis
   if (opt.bodies) for (const b of opt.bodies) sim.add(b.id, b.x, b.z, b.vx ?? 0, b.vz ?? 0, b.w ?? 0);
   else {
     const s = resolveShot(board, seat, shot), p = placePosition(seat, s.place), v = shotVelocity(seat, s);
-    sim.add(discId, p.x, p.z, v.x, v.z, 0);
+    sim.add(discId, p.x, p.z, v.x, v.z, 0, s.wax && opt.ideal?.mu === undefined ? PHYS.muWax : undefined);
     // Order by distance from the shot disc: the result cannot depend on ids or on the order of `board`.
     const others = board.filter((d) => d.id !== discId).map((d) => ({ d, x: finite(d.x), z: finite(d.z) }))
       .map((o) => ({ ...o, q: (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) }))

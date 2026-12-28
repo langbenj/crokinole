@@ -24,7 +24,7 @@ export function cleanName(raw: unknown): string {
 
 export function cleanShot(v: unknown): Shot | null {
   if (!isObj(v) || !num(v.place) || !num(v.aim) || !num(v.power)) return null;
-  return { place: clampPlace(v.place) + 0, aim: clamp(v.aim, -MAX_AIM, MAX_AIM), power: clamp(v.power, 0, 1) };
+  return { place: clampPlace(v.place) + 0, aim: clamp(v.aim, -MAX_AIM, MAX_AIM), power: clamp(v.power, 0, 1), ...(v.wax === true ? { wax: true as const } : {}) };
 }
 
 export function cleanPose(v: unknown): Pose | null {

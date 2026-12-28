@@ -37,6 +37,8 @@ export class View {
   close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0; private den = 1; private zoom = ZOOM;
   /** tip: how far the second cheek is off the chair, 0..1. fall: 0 seated, 1 on the floor. side: which way, -1 left, 1 right. */
   tip = 0; fall = 0; side = 1;
+  /** Turning to the dog beside the chair: 0..1, and where his head is, seat frame. */
+  pet = 0; petTo = 0; petAt = { x: 0.5, y: -0.05, z: 0.75 };
 
   resize(w: number, h: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
@@ -66,9 +68,9 @@ export class View {
     const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
     this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
-    const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
+    this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const dn = this.denU(), f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - this.zoom * this.close) * (1 - dn) + this.startTan() * dn)) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const dn = this.denU(), f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - this.zoom * this.close * (1 - this.pet)) * (1 - 0.34 * this.pet) * (1 - dn) + this.startTan() * dn)) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
@@ -96,6 +98,7 @@ export class View {
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
     }
+    if (this.pet > 0) { const p = ss(this.pet), t = this.petAt, sx = Math.sign(t.x); x += (sx * 0.07 - x) * p; y += (0.43 - y) * p; z += (0.60 - z) * p; const dx = t.x - x, dz = z - t.z; yaw += (Math.atan2(dx, dz) - yaw) * p; pitch += (Math.atan2(y - t.y, Math.hypot(dx, dz)) - pitch) * p; }
     if (this.tip > 0) { const g = this.tip ** 1.4, sway = this.reduced ? 0 : 0.022 * Math.sin(this.t * 13) * this.tip * (1 - this.tip * 0.6); x += this.side * (0.075 * g + sway * 0.5); y -= 0.02 * g; roll -= this.side * 0.17 * g + sway; }
     if (this.fall > 0) { const f = this.fall; x += this.side * 0.48 * f; z += 0.3 * f; y += (-0.42 - y) * f; roll -= this.side * 0.62 * f; pitch += (-0.42 - pitch) * f; yaw += (-this.side * 0.1 - yaw) * f; }
     cam.position.set(x * s, y, z * s);
@@ -107,7 +110,7 @@ export class View {
     const p = headTransform(pose), a = Math.SQRT1_2 * BOARD.outerLineR, pitch = Math.atan2(p.y, p.z - look.z), z = p.z - a, depth = z * Math.cos(pitch) + p.y * Math.sin(pitch);
     return a / (depth * Math.tan(this.fov / 2) * (1 - this.zoom) * (this.w / this.h));
   }
-  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0 || this.den > 0; }
+  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0 || this.den > 0 || this.pet > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
   get apart() { return this.wide > 0.01 || this.den > 0.01; }
 

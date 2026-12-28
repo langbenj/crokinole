@@ -80,6 +80,9 @@
 .ui .picks label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 0; }
 
 .ui .v-loading { justify-content: center; }
+.ui .curtain { position: absolute; inset: 0; z-index: 30; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 8vw 6vh; background: radial-gradient(ellipse at 50% 42%, #0000 0, #000a 78%), linear-gradient(#1a0e07cc, #1a0e07cc), #1a0e07 url('/textures/walnut.webp') center / cover; transition: opacity .6s ease; }
+.ui .curtain.up { opacity: 0; pointer-events: none; } .ui .curtain .brand { width: min(100%, 560px); } .ui .curtain .racked { width: min(78%, 380px); } .ui .curtain .racked img { transition: opacity .25s; } .ui .curtain .lead { color: #e9cf9d; text-shadow: 0 1px 3px #000; margin-top: 10px; }
+.ui .curtain.busy .racked img { animation: wait 1.6s ease-in-out infinite; } .ui .curtain.busy .racked img:nth-child(2) { animation-delay: 0.1s; } .ui .curtain.busy .racked img:nth-child(3) { animation-delay: 0.2s; } .ui .curtain.busy .racked img:nth-child(4) { animation-delay: 0.3s; } .ui .curtain.busy .racked img:nth-child(5) { animation-delay: 0.4s; } .ui .curtain.busy .racked img:nth-child(6) { animation-delay: 0.5s; } .ui .curtain.busy .racked img:nth-child(7) { animation-delay: 0.6s; } .ui .curtain.busy .racked img:nth-child(8) { animation-delay: 0.7s; } @keyframes wait { 0%, 60%, 100% { opacity: 1; } 30% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { .ui .curtain.busy .racked img { animation: none; } }
 .ui .racked { display: flex; margin-top: 34px; } .ui .racked img { width: 12.5%; opacity: 0; } .ui .racked img.in { opacity: 1; }
 .ui .v-loading .lead { margin-top: 10px; }
 

@@ -1,6 +1,6 @@
 /**
  * Neighbourhood bar at night. Scenery: tools/blender/rooms-a/barscene.py, projected.
- * -z half: bar with bartender and customer, sleeper by the wet window. +z half: darts, window, jukebox.
+ * -z half: bar with bartender and customer, a couple and their dog by the wet window. +z half: darts, window, jukebox.
  */
 import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
@@ -36,14 +36,13 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const prop = async (path: string, cube?: AmbientCube) => { const o = (await kit.glb(path)).scene; if (cube) kit.ambient(o, cube, 1); return o; };
 
   const nearGlow = { value: new THREE.Color(1, 1, 1) }, farGlow = { value: new THREE.Color(1, 1, 1) };
-  const [scene, environment, table, lamp, bartender, customer, sleeper, darter, pint, dart, picture, w0, w1] = await Promise.all([
+  const [scene, environment, table, lamp, bartender, customer, darter, pint, dart, picture, w0, w1] = await Promise.all([
     kit.projected(root, `${DIR}/room${low}.glb`, DIR, { glare: { near: nearGlow, far: farGlow } }),
     kit.environment(`${DIR}/env.hdr`),
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
     prop(`${COMMON}/pendant.glb`),
     person('bartender', -2.42, -3.34, 0),
     person('customer', -0.99, -1.92, Math.PI + 1.65),
-    person('sleeper', 1.75, -3.0, 0),
     person('darter', 0.98, 3.38, Math.PI / 2),
     prop(`${COMMON}/pint.glb`, cubes['bartender']),
     prop(`${COMMON}/dart.glb`, cubes['darter']),
@@ -115,9 +114,8 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     picture.position.set(1.90 - cx, H(1.68) + cy + y, 4.235); picture.rotation.set(0, Math.PI, a);
   };
 
-  const rest = (which: 'all' | 'bar' | 'sleeper' | 'darts' | 'picture' = 'all') => {
+  const rest = (which: 'all' | 'bar' | 'darts' | 'picture' = 'all') => {
     if (which === 'all' || which === 'bar') { if (which === 'bar') { bartender.pose(idleBartender(now)); customer.pose(idleCustomer(now)); } pint.position.set(...PINT0); pint.rotation.set(0, 0, 0); pint.visible = true; }
-    if (which === 'all' || which === 'sleeper') sleeper.pose(sleep(now));
     if (which === 'darts') { darter.pose(idleDarter(now)); dartInHand(); }
     if (which === 'all' || which === 'picture') setPicture(0);
   };
@@ -160,16 +158,6 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   };
 
   /** He tips. He keeps tipping. He is fine. */
-  const doze: Gag = {
-    id: 'sleeper', duration: 10.5, side: -1, cues: ['miss'],
-    play(t) {
-      const tip = track(t, [[0, 0], [1.4, 0.22], [1.9, 0.20], [4.0, 0.60], [4.9, 0.66], [5.05, 0.72], [5.38, -0.24, easeOut], [5.8, 0.10], [6.2, -0.03], [6.6, 0], [7.6, 0], [9.2, 0.12], [10.5, 0]]);
-      const wake = track(t, [[5.0, 0], [5.28, 1, easeOut], [6.3, 0.95], [7.5, 0]]);
-      const nod = track(t, [[7.3, 0], [7.6, 0.18, easeIn], [8.0, 0]]);
-      sleeper.pose(sleep(now, tip, wake, nod));
-    },
-    reset() { rest('sleeper'); },
-  };
 
   /** The sign flickers. He slaps it. It is fixed. It is not fixed. */
   const sign: Gag = {
@@ -234,17 +222,17 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     reset() { rest('picture'); rest('darts'); },
   };
 
-  slide.uses = ['bartender', 'customer', 'pint', 'counter']; doze.uses = ['sleeper']; sign.uses = ['bartender', 'neon']; darts.uses = ['darter']; crooked.uses = ['darter', 'picture'];
+  slide.uses = ['bartender', 'customer', 'pint', 'counter']; sign.uses = ['bartender', 'neon']; darts.uses = ['darter']; crooked.uses = ['darter', 'picture'];
 
   // ---------------------------------------------------------------- the rest of the room, once it is on screen
   const busy = new Busy(), bus = new Bus(), parts: BarPart[] = [];
-  const SPOTS: [string, number, number][] = [['bartender', -2.4, -3.4], ['customer', -1.04, -1.93], ['sleeper', 1.75, -2.8], ['darter', 1.0, 3.2], ['table', 0, 1.0]];
+  const SPOTS: [string, number, number][] = [['bartender', -2.4, -3.4], ['customer', -1.04, -1.93], ['darter', 1.0, 3.2], ['table', 0, 1.0]];
   const light = (x: number, z: number, up = 1): AmbientCube => {
     const w = SPOTS.map(([n, a, b]) => [n, 1 / ((x - a) ** 2 + (z - b) ** 2 + 0.05) ** 1.5] as const), sum = w.reduce((a, [, k]) => a + k, 0);
     return [0, 1, 2, 3, 4, 5].map((i) => [0, 1, 2].map((c) => w.reduce((a, [n, k]) => a + cubes[n]![i]![c]! * k, 0) / sum * 1.6 * up)) as AmbientCube;
   };
   const shared: BarShared = {
-    light, busy, bus, plan: PLAN, actors: { bartender, customer, sleeper, darter },
+    light, busy, bus, plan: PLAN, actors: { bartender, customer, darter },
     async person(name, x, z, yaw, up = 1) { const a = await loadActor(kit, name, light(x, z, up)); a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a; },
   };
 
@@ -257,11 +245,10 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   nearNeon.setScalar(1); farNeon.setScalar(1);
   return {
     environment, background: new THREE.Color(0x050302), exposure: 1,
-    gags: [slide, doze, sign, darts, crooked, ...work.gags], busy,
+    gags: [slide, sign, darts, crooked, ...work.gags], busy,
     cue(kind) { bus.emit('cue', { kind }); work.cue(kind); lane.cue(kind); if (kind === 'twenty') tv.show('replay', 9); },
     async later(alive) {
       const gags: Gag[] = [];
-      const mel = await shared.person('mel', -0.92, -3.34, 0, 1.45); if (!alive()) return []; gags.push(...work.hire(mel));
       const nana = await shared.person('nana', 1.92, 2.58, -Math.PI / 2 - 0.55, 1.9); if (!alive()) return gags; gags.push(...lane.join(nana));
       await Promise.all(Object.entries(PARTS).map(async ([name, load]) => {
         try { const p = await (await load()).build(ctx, shared); if (!alive()) { p.dispose?.(); return; } p.update?.(0, now, true); parts.push(p); gags.push(...p.gags); } catch (e) { console.warn(name, e); }

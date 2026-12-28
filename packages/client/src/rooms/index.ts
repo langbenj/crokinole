@@ -52,6 +52,8 @@ export interface RoomViewDev extends RoomView {
   scheduler: GagScheduler;
   /** The extras are in. */
   ready(): boolean;
+  /** Fetches the extras now and resolves when everybody and everything is in place. */
+  complete(): Promise<void>;
 }
 
 export async function createRoom(env: EnvironmentId, quality: Quality): Promise<RoomViewDev> {
@@ -75,14 +77,15 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
 
   let t = 0, side = scheduler.viewerSide;
   let disposed = false, begun = !built.later, done = begun;
-  /** Starts with the first frame, so nothing is fetched before the room is seen. */
+  /** Asked for by the scene, which shows a room only when it is whole; or with the first frame where nobody asks. */
   const more = async () => {
     begun = true;
     try { const g = await built.later!(() => !disposed); if (!disposed) scheduler.add(...g); } catch (e) { console.warn(`rooms/${env}: extras`, e); }
     done = true;
   };
+  let whole: Promise<void> | null = null; const complete = () => (whole ??= begun ? Promise.resolve() : more());
   return {
-    root,
+    root, complete,
     environment: built.environment,
     background: built.background,
     exposure: built.exposure,
@@ -90,7 +93,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
     ready: () => done,
     update(dt, c) {
       if (disposed) return;
-      if (!begun) void more();
+      if (!begun) void complete();
       const d = Math.min(dt, 0.1);
       t += d;
       if (scheduler.viewerSide !== side) { side = scheduler.viewerSide; scheduler.stop(); } // the other chair: whatever was playing is behind the viewer now

@@ -178,14 +178,18 @@ export class Arm {
     const clav = rig.has(this.n('clavicle')) ? rig.delta(this.n('clavicle')).clone() : q(), rot = q();
     const tU = twistOf(clav.invert().multiply(qU), this.upDir);
     const twU = rig.has(this.n('upperarm_twist'));
-    rig.set(this.n('upperarm'), qU.clone().multiply(rot.setFromAxisAngle(this.upDir, -tU * (twU ? 0.55 : 0.25))));
+    let tL = twistOf(qL.clone().invert().multiply(hand), this.loDir); if (this.roll.upper) { while (tL - this.lastRoll > Math.PI) tL -= 2 * Math.PI; while (tL - this.lastRoll < -Math.PI) tL += 2 * Math.PI; if (Math.abs(tL) > 1.25 * Math.PI) tL -= Math.sign(tL) * 2 * Math.PI; this.lastRoll = tL; } // no jump from one half turn to the other
+    rig.set(this.n('upperarm'), qU.clone().multiply(rot.setFromAxisAngle(this.upDir, -tU * (twU ? 0.55 : 0.25) + tL * this.roll.upper)));
     if (twU) rig.set(this.n('upperarm_twist'), qU);
-    const tL = twistOf(qL.clone().invert().multiply(hand), this.loDir), twL = rig.has(this.n('lowerarm_twist'));
-    rig.set(this.n('lowerarm'), qL.clone().multiply(rot.setFromAxisAngle(this.loDir, tL * (twL ? 0.22 : 0.45))));
-    if (twL) rig.set(this.n('lowerarm_twist'), qL.clone().multiply(rot.setFromAxisAngle(this.loDir, tL * 0.8)));
+    const twL = rig.has(this.n('lowerarm_twist'));
+    rig.set(this.n('lowerarm'), qL.clone().multiply(rot.setFromAxisAngle(this.loDir, tL * (twL ? this.roll.lower : 0.45))));
+    if (twL) rig.set(this.n('lowerarm_twist'), qL.clone().multiply(rot.setFromAxisAngle(this.loDir, tL * this.roll.twist)));
     rig.set(this.n('hand'), hand);
     for (const f of DIGITS) { let flex = 0; for (let i = 1; i <= 3; i++) { const r = this.local(shape, f, i, flex); flex = r.flex; rig.set(this.n(`${f}${i}`), hand.clone().multiply(r.q)); } }
   }
+  /** How much of the forearm's roll is already there at the elbow, at mid-forearm and before the wrist. A bare arm turns along its length; the player's own is sleeved, so his can turn at the elbow and arrive at the wrist whole. */
+  private lastRoll = 0;
+  roll = { upper: 0, lower: 0.22, twist: 0.8 };
   reset(): void { this.started = false; }
 
   // ---- the opponent's arm: skin contact and joint limits

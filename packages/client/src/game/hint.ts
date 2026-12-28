@@ -4,10 +4,11 @@ const TEXT: Record<string, string> = {
   'float.mouse': 'Move the mouse to choose a spot. Click to set your disc down.', 'float.touch': 'Slide your disc along the line. Let go to set it down.', 'float.keys': 'A and D move your disc. Enter sets it down.',
   'set.mouse': 'Click the disc to put your hand on it. Right-click lifts it again.', 'set.touch': 'Tap the disc to aim, or pull back from it. Hold it to pick it up.', 'set.keys': 'Enter puts your hand on the disc. Escape picks it up again.',
   'aim.lock': 'Point at what you want to hit, then click.', 'load.lock': `Pull the mouse back for power. Click to shoot. ${AGAIN}`,
-  'aim.point': 'Point at what you want to hit. Hold the button for power.', 'load.point': `${LET_GO} ${AGAIN}`,
+  'aim.point': 'Point at what you want to hit. Hold the button for power. Right-click picks the disc up.', 'load.point': `${LET_GO} ${AGAIN}`,
   'aim.meter': 'Point at what you want to hit, then click.', 'load.meter': `Click to stop the power and shoot. ${AGAIN}`,
-  'aim.touch': 'Slide a finger to turn the arrow. Hold Power, let go to shoot.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
+  'aim.touch': 'Pull back from the disc to shoot. Or slide a finger to turn the line, then hold Power.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
   'armed.mouse': 'Move the mouse back to build power. Click to shoot.', 'pull.mouse': 'Click to shoot. Right-click takes your hand off.', 'armed.touch': 'Pull back from the disc, then let go to shoot.', 'pull.touch': 'Let go to shoot. Return to the disc to cancel.',
+  'powder.rub': 'Tap the powder in the gutter to rub your disc in it.', 'powder.ready': 'Powdered: this disc slides further, so shoot softer.',
   'armed.flick': 'Press behind the disc and swipe through it.', 'pull.flick': 'Swipe through the disc.',
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */

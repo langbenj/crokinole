@@ -36,27 +36,19 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
     sync.push(() => { i.value = String(get()[key]); paint(); });
     body.append(el('div', { class: 'range' }, el('label', { for: `s-${key}`, text: label }), out, i));
   };
-  const check = (key: 'muted' | 'pathLine' | 'realFlick' | 'leftHanded' | 'reducedMotion', label: string, note?: string) => {
+  const check = (key: 'muted' | 'realFlick' | 'leftHanded' | 'reducedMotion', label: string, note?: string) => {
     const i = el('input', { type: 'checkbox', 'aria-describedby': note ? `n-${key}` : undefined });
     i.addEventListener('change', () => set({ [key]: i.checked }));
     sync.push(() => { i.checked = get()[key]; });
     body.append(el('div', { class: 'check' }, el('label', {}, i, el('span', { text: label })), note && el('p', { class: 'note', id: `n-${key}`, text: note })));
   };
   { const i = el('input', { type: 'text', id: 's-name', maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); const keep = () => { const n = cleanName(i.value); i.value = n; if (n !== get().name) set({ name: n }); }; i.addEventListener('change', keep); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); }); sync.push(() => { i.value = get().name; }); body.append(el('div', { class: 'field' }, el('label', { for: 's-name', text: 'Playing as' }), i)); }
-  { // one choice over two stored settings
-    const ways: Array<[string, string, string]> = [['lock', 'Point, click, pull', 'Point at your target and click. Pull the mouse back for power, click to shoot.'], ['point', 'Point and hold', 'Point at your target. Hold the button for power, let go to shoot.'],
-      ['pull', 'Pull back', 'Pull away from the disc like a slingshot: one move for aim and power.'], ['meter', 'Two clicks', 'Click to fix the aim, click again to stop the moving power.'], ['flick', 'Real flick', 'Swipe through the disc. Faster is harder.']];
-    const fs = el('fieldset', { class: 'ways' }, el('legend', { text: 'How you shoot' })), now = () => (get().realFlick ? 'flick' : get().control ?? 'lock');
-    for (const [v, t, n] of ways) { const i = el('input', { type: 'radio', name: 's-control', value: v }); i.addEventListener('change', () => { if (i.checked) set(v === 'flick' ? { realFlick: true } : { realFlick: false, control: v as Saved['control'] }); }); sync.push(() => { i.checked = now() === v; }); fs.append(el('label', {}, i, el('span', {}, el('b', { text: t }), el('span', { class: 'note', text: n })))); }
-    body.append(fs);
-  }
   range('volume', 'Volume', 0, 1, (v) => `${Math.round(v * 100)}%`);
   range('music', 'Music', 0, 1, (v) => `${Math.round(v * 100)}%`);
   check('muted', 'Mute all sound');
   radios('gags', 'Things happening in the room', [['full', 'Everything'], ['less', 'Less'], ['off', 'Off']], 'Never while you are lining up a shot.');
   radios('quality', 'Picture', [['high', 'Best looking'], ['low', 'Smoother']]);
   range('sensitivity', 'Aim sensitivity', 0.5, 2, (v) => `${v.toFixed(2)}×`);
-  check('pathLine', 'Show the path line', 'Draws where your disc is headed.');
   check('leftHanded', 'Left-handed');
   check('reducedMotion', 'Reduce motion');
   return { open() { sync.forEach((f) => f()); d.showModal(); h.focus(); }, el: d };

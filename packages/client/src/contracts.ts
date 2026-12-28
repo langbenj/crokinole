@@ -61,7 +61,7 @@ export interface SceneApi {
   setSkin(skin: SkinId): Promise<void>;
   setRoom(env: EnvironmentId): Promise<void>;
   setBoard(discs: Disc[]): void;
-  play(before: Disc[], seat: Seat, discId: number, sim: SimResult, ruling: Ruling): Promise<void>;
+  play(before: Disc[], seat: Seat, discId: number, sim: SimResult, ruling: Ruling, /** the disc was rubbed in powder */ wax?: boolean): Promise<void>;
   setTurn(mine: boolean, nextDiscId: number | null): void;
   setOpponent(o: { pose?: Pose; aim?: AimPreview | null; mood?: Mood; reaction?: Reaction; present?: boolean }): void;
   showScoring(score: RoundScore, state: GameState): Promise<void>; // brief overhead view
@@ -86,7 +86,7 @@ export interface Settings extends SceneOptions { name: string; skin: SkinId; env
 export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   practice(level: 'easy' | 'medium' | 'hard'): void;
-  leave(): void; rematch(): void; react(r: Reaction): void;
+  leave(): void; rematch(): void; react(r: Reaction): void; pet(): void; /** Pinch of powder from the dish into the gutter. */ pour(): void; /** Rub the disc in it. */ rub(): void;
   settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place'): void;
 }
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';

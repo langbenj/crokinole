@@ -3,10 +3,11 @@ import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
+import { createDog, type Dog } from '../people/dog.ts';
 import { Guides } from './guides.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
-import { roomStandIn } from './standins.ts';
+import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { Post } from './post.ts';
 import { Tabletop, type TabletopApi } from './tabletop.ts';
@@ -20,8 +21,15 @@ export interface GameScene extends SceneApi {
   setCovered(left: number, bottom: number): void;
   /** The other player goes off his chair and climbs back on. Resolves when he sits again. */
   tumble(): Promise<void>;
+  /** Reach over and pet the dog beside the chair; again while petting: a little longer. */
+  pet(): void;
+  /** A pinch of powder from the dish into the gutter; then rub the disc of this turn in it, so that it slides further. */
+  pour(): void;
+  rub(): void;
   /** The end of a game: the room may join in. */
   celebrate(): void;
+  /** Resolves when pictures come evenly, or after five seconds. */
+  steady(): Promise<void>;
   /** Build these rooms while nothing else is going on. */
   preload(all: readonly EnvironmentId[]): Promise<void>;
   /** Resolves when the board, room and people are in place. */
@@ -53,7 +61,7 @@ function gpuClass(r: THREE.WebGLRenderer): 'software' | 'weak' | 'strong' {
   return 'strong';
 }
 
-const DEFAULTS: SceneOptions = { quality: 'high', pathLine: false, realFlick: false, gags: 'full', reducedMotion: false, sensitivity: 1, leftHanded: false };
+const DEFAULTS: SceneOptions = { quality: 'high', pathLine: false, realFlick: false, gags: 'full', reducedMotion: false, sensitivity: 1, leftHanded: false, control: 'point' };
 const TOP = DISC.h / 2, TABLE = -0.052, DITCH_Y = -BOARD.ditchDepth + DISC.h / 2, DITCH_R = BOARD.surfaceR + BOARD.ditchWidth / 2;
 const smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
@@ -151,7 +159,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   /** Until it is set down a disc is in its player's hand, a little above the line. It gets there from beside the board, where the hand rests. */
   const FLOAT = 0.026, FROM = { x: 0.3, y: -0.012, z: 0.455 }, TAKE = 0.5; let hover = 0, hoverT = 0, landed = true, takeT = 0; const inHand = { x: 0, y: 0, z: 0 };
-  const holding = () => nextId !== null && !run && !spent && (mine ? controls.stage === 'float' : fallT < 0 && (!oppAim || !!oppAim.hold));
+  const powder = tabletop.powder; let waxed = false, busyWas = false; const holding = () => nextId !== null && !run && !spent && (mine ? controls.stage === 'float' && !powder.job : fallT < 0 && (!oppAim || !!oppAim.hold));
   function floatDisc(dt: number) {
     const up = holding(); hoverT += dt; takeT += dt;
     if (up) { hover += (FLOAT + (o.reducedMotion ? 0 : Math.sin(hoverT * 2.6) * 0.0016) - hover) * (1 - Math.exp(-dt * 11)); landed = false; }
@@ -160,8 +168,20 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function placeShooter() {
     if (!shooter) return;
     const pl = mine ? controls.shownPlace : oppShown?.place ?? 0, p = placePosition(shooter.owner, pl), k = turn(shooter.owner), u = o.reducedMotion ? 1 : smooth(takeT / TAKE), h = mine && o.leftHanded ? -1 : 1;
-    inHand.x = FROM.x * h + (p.x * k - FROM.x * h) * u; inHand.z = FROM.z + (p.z * k - FROM.z) * u; inHand.y = FROM.y + (TOP + hover - FROM.y) * u + 0.035 * Math.sin(Math.PI * u); shooter.mesh.position.set(inHand.x * k, inHand.y, inHand.z * k);
+    inHand.x = FROM.x * h + (p.x * k - FROM.x * h) * u; inHand.z = FROM.z + (p.z * k - FROM.z) * u; inHand.y = FROM.y + (TOP + hover - FROM.y) * u + 0.035 * Math.sin(Math.PI * u); shooter.mesh.position.set(inHand.x * k, inHand.y, inHand.z * k); if (mine && powder.job === 'rub') { const q = powder.at; shooter.mesh.position.set(q.x * k * h, q.y, q.z * k); }
   }
+  /** The dish and the heap are on the hand's other side; for a left-hander everything about the powder is mirrored with him. */
+  const side = () => (o.leftHanded ? -1 : 1);
+  function powdering(dt: number) {
+    const f = side(), was = powder.job; const d = powder.dish.position, home = shooter && mine ? { x: inHand.x * f, y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }; void d;
+    const done = powder.update(dt, home); powder.heap.position.x = HEAP.x * f; powder.dust.scale.x = f; if (done === 'rub' && shooter && mine) { waxed = true; }
+    if (was === 'rub' && shooter && mine && powder.left < rubFrom) powder.coat(shooter.mesh);
+    const free = view.kind === 'match' && !powder.job && !controls.loading && !controls.placing && !controls.peer.fallen && view.pet < 0.2, set = (id: 'powder' | 'heap', on: boolean) => { if (on) tabletop.off.delete(id); else tabletop.off.add(id); };
+    set('powder', free && powder.left < 3); set('heap', free && powder.left > 0 && !waxed && mine && nextId !== null && !run && !spent && !!shooter);
+    const busy = !!powder.job && powder.scraping; if (busy) emit('sound', { kind: 'slide', speed: powder.job === 'rub' ? 0.22 : 0.05, pan: -0.5 * f }); else if (busyWas) emit('sound', { kind: 'slide', speed: 0, pan: 0 }); busyWas = busy;
+  }
+  let rubFrom = 0;
+  const powderSay = () => (powder.job ? null : waxed ? 'powder.ready' : powder.left > 0 ? 'powder.rub' : null);
   /** Discs out of play lie in the ditch until the round is over, spaced so none overlap. */
   function toDitch(mesh: THREE.Object3D, ang: number, from: 'edge' | 'hand', delay = 0) {
     const gap = (2 * DISC.r + 0.002) / DITCH_R; let a = ang;
@@ -173,8 +193,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- controls ------------------------------------------------------------------------------------------------------------
   const hint = new Hint(canvas.parentElement ?? document.body);
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
-    ready: () => mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
-    shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
+    ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
+    shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
 
   let poseAt = 0, poseKey = '', effortWas = -1, tipWas = 0, powerWas: number | null = null, handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
@@ -225,6 +245,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (r.settled) return; r.settled = true; run = null; if (animate) tell(r);
     emit('sound', { kind: 'slide', speed: 0, pan: 0 });
     const keep = new Set(r.ruling.board.map((d) => d.id)); let wait = 0; const credit: [number, number] = [...r.ruling.twenties];
+    for (const id of r.ids) { const p = pieces.get(id); if (p) powder.wipe(p.mesh); }
     for (const id of r.ids) {
       const p = pieces.get(id); if (!p || keep.has(id)) continue; pieces.delete(id);
       if (!animate) { drop(p.mesh); continue; }
@@ -281,13 +302,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
     const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
-    floatDisc(dt); placeShooter();
+    powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(show && !peer.fallen ? controls.say : null, o.leftHanded);
-    if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
-    guides.load(seat, controls.shownPlace, show && controls.loading ? controls.power ?? 0 : null, show ? controls.target : null);
+    hint.show(show && !peer.fallen && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
+    if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
@@ -297,9 +317,10 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       if (c.t >= c.delay + c.dur) { carries.splice(carries.indexOf(c), 1); c.done?.(); }
     }
     // The hand carries the disc until it is down, rests while I look around, and comes back behind the disc to shoot.
-    const hs = o.leftHanded ? -1 : 1, a = my && (controls.aiming || controls.stage === 'armed') ? { place: controls.shownPlace * hs, aim: controls.aim * hs, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
+    const hs = o.leftHanded ? -1 : 1, a = my && !powder.job && (controls.aiming || controls.stage === 'armed') ? { place: controls.shownPlace * hs, aim: controls.aim * hs, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
     if (hk !== handKey) { handKey = hk; safely('hand', () => hand?.setAim(a)); /* null lets a flick finish before the hand goes back */ }
-    const carried = shooter && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setCarry(mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine && fallT < 0 ? carried : null); });
+    const carried = shooter && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setCarry(powder.job ? powder.at : mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine && fallT < 0 ? carried : null); });
+    safely('dog', () => petting(dt));
     safely('hand.update', () => {
       if (!hand) return; if (view.apart !== away) { away = view.apart; hand.root.visible = !away; } const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
       const h = hand as HandView & { setLean?(p: Pose): void; setFall?(f: number, side: number): void }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.setFall?.(view.fall, peer.side * m); h.update(beat); });
@@ -333,6 +354,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
   const idle = setInterval(() => { if (document.hidden && !paused && !disposed) { const now = performance.now(), dt = (now - last) / 1000; last = now; for (let left = Math.min(dt, 3); left > 0; left -= 0.1) step(Math.min(0.1, left)); } }, 400);
+  canvas.addEventListener('pointerdown', () => { if (view.pet > 0.5) api.pet(); }); // keep going
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   // --- parts ---------------------------------------------------------------------------------------------------------------
@@ -358,6 +380,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     k.made = (async () => {
       const r = await loadRoom(env, o.quality, renderer); if (disposed) return r;
       if ((r as { standIn?: boolean }).standIn) k.stale = true; // try again next time
+      await Promise.race([(r as RoomView & { complete?(): Promise<void> }).complete?.(), nap(60_000)]); if (disposed) return r; // nobody walks into a room that is already on screen
       await warm(r.root, r, () => k.urgent); k.view = r; return r;
     })();
     k.made.catch(() => { if (kept.get(env) === k) kept.delete(env); }); kept.set(env, k); return k;
@@ -373,9 +396,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const nap = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)), quiet = () => view.kind !== 'match' && !document.hidden;
   async function putRoom(env: EnvironmentId) {
     const ask = ++roomAsk; let r: RoomView | null = null;
-    // On a slow line play can start in a plain room; the real one takes its place when it is here.
-    const soon = room ? 0 : window.setTimeout(() => { if (!room && !disposed) useRoom(roomStandIn(renderer)); }, 5000);
-    const k = prepare(env, true); try { r = await k.made; } finally { clearTimeout(soon); }
+    const k = prepare(env, true); r = await k.made;
     if (ask !== roomAsk || disposed) return; // still kept, for when it is wanted
     k.used = performance.now(); useRoom(r); roomEnv = env; lightPeople(); roomIn(); trim();
   }
@@ -424,12 +445,28 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** Is anybody sitting there? Remembered for when he is not loaded yet. */
   let here = true;
   async function putPeople() {
-    await Promise.race([firstRoom, new Promise((ok) => setTimeout(ok, 9000))]);
+    await Promise.race([firstRoom, nap(60_000)]);
     const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
     await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
+
+  // --- the dog -------------------------------------------------------------------------------------------------------------
+  let dog: Dog | null = null, petLeft = 0, reach = 0, strokeT = 0; const petAt = new THREE.Vector3(), petFwd = new THREE.Vector3(), petUp = new THREE.Vector3(), dogHand = { at: petAt, fwd: petFwd, back: petUp, k: 0 };
+  type PetHand = { setPet?(p: typeof dogHand | null): void };
+  async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); }
+  function petting(dt: number) {
+    if (!dog) return; const m = o.leftHanded ? -1 : 1; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m;
+    if (petLeft > 0 && view.kind !== 'match') petLeft = 0; const on = petLeft > 0; if (on && view.pet > 0.6) petLeft -= dt;
+    view.petTo = on ? 1 : 0; dog.notice(on); reach += Math.sign((on && view.pet > 0.45 ? 1 : 0) - reach) * Math.min(Math.abs((on && view.pet > 0.45 ? 1 : 0) - reach), dt / 0.45);
+    if (reach > 0) {
+      strokeT += dt; const T = 1.7, u = (strokeT % T) / T, down = u < 0.68, along = down ? smooth(u / 0.68) : 1 - smooth((u - 0.68) / 0.32); dog.stroke(along, petAt, petFwd, petUp); if (!down) petAt.addScaledVector(petUp, 0.05 * Math.sin(Math.PI * (u - 0.68) / 0.32)); dog.touch(down ? reach : 0.25 * reach);
+      dogHand.k = smooth(reach); if (hand) hand.root.visible = true;
+    } else { strokeT = 0; dogHand.k = 0; dog.touch(0); }
+    (hand as unknown as PetHand | null)?.setPet?.(reach > 0 ? dogHand : null); view.petAt = { x: (dog.eyes.x) * m, y: dog.eyes.y - 0.06, z: dog.eyes.z };
+    dog.look(run ? { x: 0, y: 0, z: 0 } : null); dog.update(dt);
+  }
 
   setQuality(); raf = requestAnimationFrame(tick);
 
@@ -438,25 +475,28 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     async setRoom(env) { await putRoom(env); }, preload,
+    async steady() { // the first pictures are the slow ones: wait until they come evenly
+const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 5000))) return; }
+    },
     setBoard(d) {
       if (run) { const r = run; settle(r, false); }
       boardNow = d.map((x) => ({ ...x })); layOut(boardNow); guides.setBlocks(boardNow, seat);
-      if (!d.length) { for (const x of ditch) drop(x.mesh); ditch.length = 0; }
+      if (!d.length) { for (const x of ditch) drop(x.mesh); ditch.length = 0; powder.clear(); }
       if (!controls.aiming) controls.setPlace(controls.place);
     },
-    play(before, s, discId, sim, ruling) {
+    play(before, s, discId, sim, ruling, wax) {
       if (run) settle(run, false);
       return new Promise<void>((done) => {
         if (!board) { boardNow = ruling.board; done(); return; }
         layOut(before); spent = true;
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
-        const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
+        if (wax) powder.coat(mesh); waxed = false; const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
         run = { play: new Playback(sim, ids), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
       });
     },
-    setTurn(m, id) { const fresh = spent || m !== mine || id !== nextId; spent = false; mine = m; nextId = id; if (fresh) { controls.reset(); oppAim = oppShown = null; setShooter(); } },
+    setTurn(m, id) { const fresh = spent || m !== mine || id !== nextId; spent = false; mine = m; nextId = id; if (fresh) { waxed = false; if (powder.job === 'rub') powder.stop(); controls.reset(); oppAim = oppShown = null; setShooter(); } },
     setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
     setOpponent(x) {
       if (x.pose) oppLean.side = x.pose.side; if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
@@ -468,15 +508,18 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       loseShooter(); nextId = null; oppAim = oppShown = null; if (!person || o.reducedMotion) { safely('person.react', () => person?.react('oops')); return new Promise<void>((ok) => setTimeout(ok, 1200)); }
       fallSide = Math.sign(oppLean.side) || 1; fallT = 0; fallHit = fallUp = false; (person as Falls).hold?.('open'); return new Promise<void>((ok) => { fallDone = ok; });
     },
+    pour() { if (view.kind !== 'match' || powder.job || controls.peer.fallen || view.pet > 0.2 || powder.left > 2) return; controls.cancel(); powder.start('pour', shooter && mine ? { x: inHand.x * side(), y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }, o.reducedMotion); },
+    rub() { if (powder.job || !powder.left || waxed || !(mine && nextId !== null && !run && !spent && shooter)) return; controls.cancel(); rubFrom = powder.left; powder.start('rub', { x: inHand.x * side(), y: inHand.y, z: inHand.z }, o.reducedMotion); },
+    pet() { if (powder.job || !dog || view.kind !== 'match' || controls.peer.fallen) return; controls.cancel(); petLeft = petLeft > 0 ? Math.max(petLeft, 3.4) : 5.1; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.reset(); view.fall = view.tip = 0; if (fallT >= 0) { fallT = SAT; topple(0.001); } controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); dog?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
-  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putPeople()]).then(() => {}); Object.assign(api, { ready, board: boardIn });
+  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putPeople(), putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn });
   return api;
 }
 export type { Pose, Reaction, RoundScore, GameState, Mood };

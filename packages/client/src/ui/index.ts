@@ -15,7 +15,7 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { seat(effort: number, side?: number, up?: number): void; opening(env: EnvironmentId | null): void; setSkin(skin: SkinId): void }
+export interface Ui extends UiApi { seat(effort: number, side?: number, up?: number): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; setSkin(skin: SkinId): void }
 
 type View = 'loading' | 'home' | 'practice' | 'online' | 'boards' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
@@ -34,7 +34,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     const { muted: _m, music: _u, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
 
-  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, tick, announce });
+  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, pet: () => actions.pet(), pour: () => actions.pour(), rub: () => actions.rub(), tick, announce });
   const panel = el('main', { class: 'panel', tabindex: '-1' });
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet(() => tick());
@@ -159,12 +159,20 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     if (keepFocus || d.message) panel.querySelector<HTMLInputElement>('#join')?.focus();
   }
 
+  // The loading screen hides the table and the room until both are whole and moving.
+  const rack = Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' })), bar = el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...rack);
+  const curtain = el('div', { class: 'curtain', hidden: true }, el('div', { class: 'brand' }, el('img', { src: titleUrl, alt: 'Crokinole' })), bar, el('p', { class: 'lead', role: 'status', text: 'Setting the table' })); ui.append(curtain);
+  let lifting = 0;
+  function cover(on: boolean, progress = -1): void {
+    if (on) { clearTimeout(lifting); curtain.hidden = false; curtain.classList.remove('up'); curtain.classList.toggle('busy', progress < 0); bar.setAttribute('aria-valuenow', String(Math.round(Math.max(0, progress) * 100))); rack.forEach((c, i) => c.classList.toggle('in', progress < 0 || i < Math.round(progress * 8))); }
+    else if (!curtain.hidden && !curtain.classList.contains('up')) { curtain.classList.add('up'); lifting = window.setTimeout(() => { curtain.hidden = true; }, 700); }
+  }
+
   function loading(progress = 0, message?: string): void {
+    if (!message) { cover(true, progress); return; }
     if (message && view === 'lobby') { const n = panel.querySelector('.lead'); if (n) setText(n, `${message}.`); return; } // stay put while the server answers
-    const n = Math.round(Math.max(0, Math.min(1, progress)) * 8);
-    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, el('img', { src: titleUrl, alt: '' })), el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' }))), el('p', { class: 'lead', role: 'status' }), el('div', { class: 'foot', hidden: true }, button('Back to the start', 'plain', () => { actions.leave(); home(true); })));
-    setText(panel.querySelector('.lead')!, message ?? 'Setting the table'); panel.querySelector<HTMLElement>('.foot')!.hidden = !message; // a wait for the server must have a way out
-    const bar = panel.querySelector<HTMLElement>('.racked')!; bar.hidden = !!message; bar.setAttribute('aria-valuenow', String(Math.round(progress * 100))); [...bar.children].forEach((c, i) => c.classList.toggle('in', i < n));
+    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, el('img', { src: titleUrl, alt: '' })), el('p', { class: 'lead', role: 'status' }), el('div', { class: 'foot' }, button('Back to the start', 'plain', () => { actions.leave(); home(true); }))); // a wait for the server must have a way out
+    setText(panel.querySelector('.lead')!, message);
   }
 
   function error(message?: string): void {
@@ -216,14 +224,18 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   });
   const keys = (e: KeyboardEvent) => {
     if (hud.root.hidden || view || e.ctrlKey || e.metaKey || e.altKey || e.repeat || ui.querySelector('dialog[open]')) return;
+    if (e.key === 'p' || e.key === 'P') { actions.pet(); return; }
+    if (e.key === 'o' || e.key === 'O') { if (!hud.heap.hidden) actions.rub(); else actions.pour(); return; }
     const r = REACTIONS[Number(e.key) - 1]; if (r && e.key.length === 1) hud.send(r);
   };
   window.addEventListener('keydown', keys);
   window.setInterval(() => { if (!hud.root.hidden) hud.tick(); }, 250);
 
   const api: Ui = {
-    wire(t) { tableTop = t; hud.table = t; t.spots.menu = hud.menu; t.spots.react = hud.react; if (view === 'home') home(false); },
+    wire(t) { tableTop = t; hud.table = t; t.spots.menu = hud.menu; t.spots.react = hud.react; t.spots.pet = hud.pet; t.spots.powder = hud.powder; t.spots.heap = hud.heap; if (view === 'home') home(false); },
+    cover: (on) => cover(on),
     show(screen: Screen, d = {}) {
+      if (screen !== 'loading' && screen !== 'match') cover(false); else if (d.message) cover(false);
       const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
       if (!playing) { hud.reset(); if (screen !== 'result') hudNow = null; if (table.el.open) table.el.close(); }
       switch (screen) {

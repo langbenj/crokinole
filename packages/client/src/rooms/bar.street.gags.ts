@@ -198,31 +198,6 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
     reset() { door.set(0); tail.visible = false; off(push); st.scene.add(push.actor.root); push.actor.root.position.y = Y; visit++; },
   };
 
-  // ---------------------------------------------------------------- he only came in to shake his umbrella where it is dry
-  let guest: Person | null = null; const m3 = new Marks(), sleeper = shared.actors.sleeper, IB: Place = { x: 2.72, z: -3.36, yaw: -R + 0.35 }, bIn = planWalk({ from: { x: 4.9, z: -3.4, yaw: -R }, via: [[3.5, -3.44]], to: IB, speed: 1.0 }), bOut = planWalk({ from: IB, via: [[3.4, -3.42]], to: { x: 4.9, z: -3.4 }, speed: 1.0 });
-  const nap = (cover: number, wipe: number): ActorPose => { // the same nap as always, but one hand has work to do
-    const b = Math.sin(now() * PI * 0.4), g = sleeper.local(1.60, F + 0.925, -2.44);
-    const base: ActorPose = { hips: [0, 0.545, 0.02], lean: -0.05 + 0.02 * b, tip: 0, sway: 0, bend: 0.20 + 0.02 * b, look: [0.12, 0.62 + 0.035 * b, 0.16], leftHand: [0.13, 0.60, 0.27], rightHand: [-0.12, 0.61, 0.27], leftPoint: [-0.75, -0.25, 0.7], rightPoint: [0.75, -0.25, 0.7], leftPalm: [0, -1, 0.1], rightPalm: [0, -1, 0.1], leftGrip: 0.4, rightGrip: 0.4, leftElbow: [1, -0.6, -0.2], rightElbow: [-1, -0.6, -0.2], leftFoot: [0.17, 0, 0.42], rightFoot: [-0.16, 0, 0.47], leftKnee: [0.25, 1, 0.5], rightKnee: [-0.25, 1, 0.5] };
-    const p = blend(base, { ...base, rightHand: g, rightPoint: [0.35, -0.05, 1], rightPalm: [0, -1, 0], rightGrip: 0.12, lean: 0.04 }, cover); return blend(p, { ...p, leftHand: [0.05, 1.00, 0.43], leftElbow: [0.6, -1, 0.1], leftPoint: [-0.6, 0.8, -0.1], leftPalm: [-0.2, 0.1, -1], leftGrip: 0.2, look: [0.05, 0.5, 0.1 * Math.sin(now() * 8)] }, wipe);
-  };
-  const dry: Gag = {
-    id: 'shake-indoors', duration: 13.5, side: -1, uses: ['street-bram', 'door', 'sleeper'], ready: () => wayIn(root, () => false),
-    play(t) {
-      m3.start(t); const T = now(); if (m3.at(t, 0)) { root.add(bram.actor.root, U.root); guest ??= new Person(bram.actor, IB, 8); guest.held = true; door.open(true); }
-      bram.cube(inside); bram.actor.root.position.y = F; const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
-      if (u < 0) me.show(me.gait(bIn.at(Math.max(0, t - 0.7))), T);
-      else if (u < o0) {
-        shut = 0.90 - 0.30 * during(u, 2.6, 4.3, 0.2) + 0.1 * j; const s = me.stands(T), look = track(u, [[4.5, 0], [4.9, 1], [5.9, 1], [6.3, 0]]); // sees who has been sitting there
-        let p: ActorPose = blend(s, { ...s, lean: 0.12, bend: 0.12, twist: 0.10 * j, tip: 0.02 * j, look: [0.1, 0.35, 0], rightHand: [-0.08, me.hip * 1.18 + 0.07 * j, 0.44], rightPoint: [0.5, 0, 1], rightPalm: [0.4, -1, 0], rightGrip: 0.9, leftHand: [0.10, me.hip * 1.16 + 0.07 * j, 0.42], leftPoint: [-0.5, 0, 1], leftPalm: [-0.4, -1, 0], leftGrip: 0.9 }, during(u, 0.05, 4.4, 0.4)); p = blend(p, { ...p, look: [0.55, 0.28, 0], shrug: 0.5 * during(u, 5.0, 5.7, 0.25) }, look); me.show({ ...IB, pose: p }, T); pitch = mix(PI - 0.35, 1.95, during(u, 0.05, 4.4, 0.4)) + 0.25 * j; roll = 0.1 * j;
-        if (sh > 0.6) { bram.actor.world('finger3-1_R', V); V.x -= 0.45; V.y += 0.05; inWater.throw(V, [-2.6, 1.6, 1.3], 0.9, 3, 0.12); }
-      } else me.show(me.gait(bOut.at(u - o0)), T);
-      if (m3.at(t, t1 - 0.3)) door.open(false); if (m3.at(t, t1 + o0 - 0.1)) door.open(true); if (m3.at(t, 12.6)) door.open(false);
-      bram.actor.world('finger3-1_R', U.root.position); U.root.visible = bram.actor.root.visible; U.root.rotation.set(pitch, bram.actor.root.rotation.y, roll, 'YXZ'); U.shape(0, 0, shut, 2 * j);
-      if (u > 1 && u < 7.6) sleeper.pose(nap(track(u, [[2.9, 0], [3.5, 1], [6.6, 1], [7.6, 0]]), during(u, 1.5, 2.6, 0.35))); m3.step(t);
-    },
-    reset() { off(bram); U.root.visible = false; U.shape(0); st.scene.add(bram.actor.root, U.root); door.open(false); },
-  };
-
   // ---------------------------------------------------------------- rare: it has been raining for a while now
   const boat = rowingBoat(kit), BZ2 = -7.5; boat.root.visible = false; st.scene.add(boat.root); const row: Gag = {
     id: 'rowing-home', duration: 17, side: 0, uses: ['street-push', 'street-lena'], rare: true, ready: () => st.clear,
@@ -238,7 +213,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   };
 
   return {
-    gags: [wind, walkies, nose, splash, pushes, dry, row],
+    gags: [wind, walkies, nose, splash, row],
     update(dt, t) {
       water.tick(t); inWater.tick(t); if (sheet > 0) { sheet += dt * 0.42; if (sheet >= 1) sheet = 0; }
       print.k = Math.max(0, print.k - dt / 45); paws.k = Math.max(0, paws.k - dt / 50); for (const f of fog) { f.hold -= dt; if (f.hold < 0) f.k = Math.max(0, f.k - dt / 6); }
