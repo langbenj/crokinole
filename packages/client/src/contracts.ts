@@ -1,6 +1,6 @@
 /** Client module contracts. Frozen: additive changes only, and tell the integrator. World space = board space of constants.ts (metres, y = 0 is the playing surface). */
 import type * as THREE from 'three';
-import type { AimPreview, Disc, EnvironmentId, GameState, Pose, Reaction, RoundScore, Ruling, Seat, Shot, SimResult, SkinId } from '@crok/shared';
+import type { AimPreview, Disc, EnvironmentId, GameState, Pose, Reaction, RoundScore, Ruling, Seat, ShotGrade, Shot, SimResult, SkinId } from '@crok/shared';
 
 export type Quality = 'high' | 'low';
 
@@ -36,6 +36,10 @@ export interface PersonView {
   flick(): void;
   setMood(mood: Mood): void;
   react(r: Reaction): void;
+  /** Face and body react to how good a finished shot was. own = he took it; otherwise the player did. Strength follows grade.q. */
+  reactToShot(grade: ShotGrade, own: boolean): void;
+  /** While discs are moving: live anticipation, 0 calm .. 1 breath held (e.g. a disc creeping at the 20 hole). */
+  anticipate(tension: number): void;
   lookAt(target: THREE.Vector3 | null): void; // in root's parent space
   update(dt: number): void;
   dispose(): void;
