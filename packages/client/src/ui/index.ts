@@ -132,7 +132,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   function friend(d: { code?: string; link?: string; message?: string }): void {
     if (d.code) lobby = { code: d.code.toUpperCase(), link: d.link ?? '' }; else if (!d.message) lobby = { code: '', link: '' };
-    const { code, link } = lobby, typed = view === 'lobby' ? panel.querySelector<HTMLInputElement>('#join')?.value ?? '' : '', keepFocus = view === 'lobby' && document.activeElement?.id === 'join';
+    const { code, link } = lobby, told = d.message ?? (d.code && view === 'lobby' ? panel.querySelector('#join-bad')?.textContent : ''), typed = view === 'lobby' ? panel.querySelector<HTMLInputElement>('#join')?.value ?? '' : '', keepFocus = view === 'lobby' && document.activeElement?.id === 'join';
     const big = el('p', { class: 'code', 'aria-label': code ? `Table code ${code.split('').join(' ')}` : 'Getting a code' }, ...Array.from({ length: CODE_LENGTH }, (_, i) => el('span', { text: code[i] ?? '\u00a0' })));
     const copy = button('Copy link', 'main', () => {
       const done = () => { setText(copy, 'Link copied'); announce('Link copied.'); window.setTimeout(() => setText(copy, 'Copy link'), 2500); };
@@ -141,8 +141,8 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     });
     copy.disabled = !code;
     const note = el('p', { class: 'lead', text: code ? 'Send the link or read out the code. The game starts when they sit down.' : 'Getting you a table.' });
-    const err = el('p', { class: 'bad', role: 'alert', id: 'join-bad' }); if (d.message) err.textContent = d.message;
-    const join = el('input', { type: 'text', id: 'join', maxlength: String(CODE_LENGTH), autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'go', 'aria-describedby': 'join-bad', 'aria-invalid': d.message ? 'true' : undefined });
+    const err = el('p', { class: 'bad', role: 'alert', id: 'join-bad' }); if (told) err.textContent = told;
+    const join = el('input', { type: 'text', id: 'join', maxlength: String(CODE_LENGTH), autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'go', 'aria-describedby': 'join-bad', 'aria-invalid': told ? 'true' : undefined });
     join.value = typed; join.addEventListener('input', () => { join.value = join.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); err.textContent = ''; join.removeAttribute('aria-invalid'); });
     const go = el('button', { type: 'submit', class: 'plain', text: 'Join' });
     const form = el('form', { class: 'join' }, el('label', { for: 'join', text: 'Have a code from a friend?' }), el('div', { class: 'row' }, join, go), err);

@@ -46,6 +46,7 @@ class WsPeer implements Peer {
   private cancelProbe: (() => void) | null = null;
   readonly frames: TokenBucket;
   readonly poses: TokenBucket;
+  readonly moves: TokenBucket;
   readonly rest: TokenBucket;
   readonly reactions: TokenBucket;
 
@@ -54,6 +55,7 @@ class WsPeer implements Peer {
     // Raw frames, before parsing. Wide enough for a phone that catches up after a few silent seconds.
     this.frames = new TokenBucket(clock, 100, 300);
     this.poses = new TokenBucket(clock, 20, 6);
+    this.moves = new TokenBucket(clock, 5, 10);
     this.rest = new TokenBucket(clock, 5, 20);
     this.reactions = new TokenBucket(clock, 1, 4);
   }
@@ -167,7 +169,8 @@ export function attachGateway(server: Server, lobby: Lobby, clock: Clock, cfg: S
         return;
       }
       peer.lastMessage = clock.now();
-      if (!peer.rest.take()) {
+      // Counted apart, so that a burst of reactions never costs anyone their shot.
+      if (!(msg?.t === 'shot' || msg?.t === 'scratch' ? peer.moves : peer.rest).take()) {
         peer.rateNotice();
         if (++peer.strikes > MAX_STRIKES) ws.close(CLOSE.POLICY, 'flooding');
         return;
