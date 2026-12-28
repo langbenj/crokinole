@@ -97,10 +97,10 @@ def chair(g, x, z, turn=0, mat='stool'):
         for i in range(5): box((.034, .36, .012), ((i - 2) * .068, H(.63), .205), m, .004, rot=(.10, 0, 0))
     return group(mk, x, 0, z, turn)
 def neon(g, pts, col, s=9, r=.0055, cyclic=False):
-    o = tube(pts, r, glow('neon', col, s), 'neon', cyclic=cyclic); o.data.resolution_u = 10; return o
+    o = tube(pts, r, glow('neon', col, s), 'neon', cyclic=cyclic, layer='neon'); o.data.resolution_u = 10; return o
 def round_table(g, x, z, r=.36, h=.74):
     lathe([(0, 0), (r - .02, 0), (r, .010), (r, .026), (r - .012, .034), (0, .034)], (x, H(h - .034), z), g['bar'], 56, 'rt'); lathe([(0, 0), (.21, 0), (.215, .018), (.06, .05), (.035, .09), (.030, h - .10), (.075, h - .05), (.09, h - .034), (0, h - .034)], (x, F, z), g['iron'], 32, 'rtb')
-def pendant(g, x, y, z, r=.15, watts=48, col=(1, .62, .30)):
+def pendant(g, x, y, z, r=.15, watts=75, col=(1, .62, .30)):
     lathe([(.022, .115), (.03, .105), (.075, .085), (r * .93, .03), (r, 0), (r - .003, 0), (r * .92, .026), (.07, .078), (.02, .10)], (x, y, z), g['shade'], 40, 'shade'); lathe([(0, 0), (.028, .02), (.030, .04), (.014, .075), (0, .08)], (x, y + .012, z), g['bulb'], 16, 'bulb')
     tube([(x, y + .11, z), (x, H(C), z)], .0035, g['black'], smooth=False); point((x, y - .015, z), col, watts, .035)
 
@@ -190,14 +190,14 @@ def build():
     stool(g, .62, -3.62, .5); stool(g, 2.62, -3.66, .2)
     for x, k in ((.80, 1), (2.35, 4), (2.46, 0)): bottle(g, x, H(1.055), -D + .16, k, 'gb')
     lathe([(0, 0), (.032, 0), (.036, .055), (.033, .055), (.030, .006), (0, .006)], (2.05, H(1.055), -D + .15), g['clear'], 20); lathe([(0, 0), (.028, 0), (.028, .02), (0, .02)], (2.05, H(1.062), -D + .15), glow('cand', (1, .42, .10), 5), 16); point((2.05, H(1.16), -D + .15), (1, .45, .14), .5, .02)
-    round_table(g, 1.72, -2.62); chair(g, 2.32, -2.62, math.pi / 2)  # the sleeper sits here looking to -x
-    pint(g, 1.60, H(.74), -2.52, .55); lathe([(0, 0), (.047, 0), (.047, .004), (0, .004)], (1.86, H(.74), -2.80), g['paper'], 28); bottle(g, 1.80, H(.74), -2.84, 1, 'gb')
-    lathe([(0, 0), (.034, 0), (.038, .055), (.035, .055), (.031, .006), (0, .006)], (1.60, H(.74), -2.80), g['gr'], 20); lathe([(0, 0), (.028, 0), (.028, .02), (0, .02)], (1.60, H(.747), -2.80), glow('cand2', (1, .42, .10), 7), 16); point((1.60, H(.86), -2.80), (1, .45, .14), .9, .02)
-    chair(g, 1.10, -2.95, -math.pi / 2 + .5)
-    for (c, y, w, h, m) in ((-1.35, 1.62, .34, .26, 'boat'), (-2.05, 1.66, .26, .34, 'dog'), (-2.95, 1.62, .38, .28, 'boat')): frame(g, c, H(y), w, h, m, x=W - .003, face=-1)
+    round_table(g, 1.75, -2.42); chair(g, 1.75, -3.02, math.pi)  # the sleeper sits here looking to +z
+    pint(g, 1.60, H(.74), -2.42, .55); lathe([(0, 0), (.047, 0), (.047, .004), (0, .004)], (1.90, H(.74), -2.36), g['paper'], 28); bottle(g, 1.98, H(.74), -2.50, 1, 'gb')
+    lathe([(0, 0), (.034, 0), (.038, .055), (.035, .055), (.031, .006), (0, .006)], (1.76, H(.74), -2.26), g['gr'], 20); lathe([(0, 0), (.028, 0), (.028, .02), (0, .02)], (1.76, H(.747), -2.26), glow('cand2', (1, .42, .10), 7), 16); point((1.76, H(.86), -2.26), (1, .45, .14), .9, .02)
+    chair(g, 2.42, -2.35, math.pi / 2 - .3)
+    for (c, y, w, h, m) in ((-1.35, 1.62, .34, .26, 'boat'), (-2.02, 1.66, .26, .34, 'dog'), (-3.15, 1.62, .38, .28, 'boat')): frame(g, c, H(y), w, h, m, x=W - .003, face=-1)
     for (c, y, w, h, m) in ((-1.15, 1.70, .28, .36, 'dog'), (-1.75, 1.66, .36, .27, 'boat')): frame(g, c, H(y), w, h, m, x=-W + .003, face=1)
     Scene.layer = 'small'
-    pendant(g, -2.45, H(1.86), -2.66); pendant(g, -1.30, H(1.86), -2.66); pendant(g, 1.72, H(1.80), -2.62, watts=30)
+    pendant(g, -2.45, H(1.86), -2.66); pendant(g, -1.30, H(1.86), -2.66); pendant(g, 1.75, H(1.92), -2.50, watts=60)
 
     # ================================================= far half: darts, second window, jukebox
     Scene.layer = 'big'
@@ -242,7 +242,11 @@ def build():
     pint(g, -1.66, H(.74), 3.02, .25); pint(g, -1.92, H(.74), 3.16, .9, 'stout')
     for x, k in ((.02, 0), (.12, 1), (2.05, 4)): bottle(g, x, H(1.05), D - .10, k, 'gb')
     pint(g, .62, H(1.05), D - .12, .5); pint(g, 1.42, H(1.05), D - .13, .85)
-    frame(g, 1.35, H(1.66), .42, .32, 'boat', z=D - .003, face=-1)
+    Scene.layer = 'big'
+    span(.14, .27, F, H(2.03), 3.31, 3.45, g['wain'], .008); span(.10, W, H(2.03), H(2.19), 3.30, 3.46, g['wainx'], .008); extrude([(.27, H(2.03)), (.55, H(2.03)), (.27, H(1.75))], .07, (0, 0, 3.38), g['wain'], 'z', .005)
+    Scene.layer = 'small'
+    for a_, b_, y_, p_ in ((3.02, W - .004, 1.50, .15), (3.80, W - .004, 1.98, -.2), (3.55, W - .004, 1.28, .1)):
+        for o in glb('/tmp/crok-rooms-a/raw_props/dart.glb', (b_, H(y_), a_), -math.pi / 2 + p_): pass
     for (c, y, w, h, m) in ((1.35, 1.62, .34, .26, 'boat'), (2.0, 1.66, .26, .34, 'dog')): frame(g, c, H(y), w, h, m, x=W - .003, face=-1)
     for (c, y, w, h, m) in ((1.25, 1.66, .28, .36, 'dog'),): frame(g, c, H(y), w, h, m, x=-W + .003, face=1)
     # coats on hooks
@@ -252,7 +256,15 @@ def build():
         o = lathe([(.02, 1.0), (.06, .97), (.13, .90), (.155, .7), (.17, .4), (.185, .08), (.17, .06)], (x, H(.72), D - .13), m, 28); o.scale = (1, .5, 1); tex = bpy.data.textures.new('w', 'CLOUDS'); tex.noise_scale = .11; d = o.modifiers.new('d', 'DISPLACE'); d.texture = tex; d.strength = .06; q = o.modifiers.new('s', 'SUBSURF'); q.levels = q.render_levels = 1; o.modifiers.move(1, 0)
     zz = D - .10
     neon(g, [(-2.30, H(1.55), zz), (-2.16, H(1.72), zz), (-2.02, H(1.55), zz), (-1.88, H(1.72), zz), (-1.74, H(1.55), zz)], (.10, .9, .35), 5); neon(g, [(-1.45 + .10 * math.cos(t), H(1.62) + .10 * math.sin(t), zz) for t in [i * math.tau / 10 for i in range(10)]], (1, .10, .30), 7, cyclic=True)
-    point((-1.8, H(1.6), zz - .12), (.6, .3, .3), 1.4, .1); pendant(g, -1.75, H(1.80), 3.10, watts=34); pendant(g, .6, H(1.95), 2.9, watts=40)
+    point((-1.8, H(1.6), zz - .12), (.6, .3, .3), 1.4, .1); pendant(g, -1.75, H(1.80), 3.10, watts=60); pendant(g, .6, H(1.95), 2.9, watts=70)
+
+    # wall lamps, and a strip under the bar top that washes the panelling
+    Scene.layer = 'small'
+    for sx in (-1, 1):
+        for zz_ in ((-2.52, 2.05) if sx > 0 else (-1.45, 1.75)):
+            x = sx * W; lathe([(0, 0), (.045, 0), (.04, .015), (0, .018)], (x, H(1.62), zz_), g['brass'], 24, rot=(0, 0, sx * math.pi / 2)); tube([(x, H(1.62), zz_), (x - sx * .09, H(1.60), zz_), (x - sx * .11, H(1.66), zz_)], .007, g['brass'])
+            lathe([(.038, 0), (.052, .03), (.062, .09), (.0605, .09), (.050, .03), (.036, 0)], (x - sx * .11, H(1.67), zz_), glow('scn', (1, .52, .22), 3.2), 28); point((x - sx * .16, H(1.80), zz_), (1, .58, .27), 34, .05)
+    area(((bx0 + bx1) / 2, H(.995), zf + .10), ((bx0 + bx1) / 2, F, zf + .04), (2.3, .03), (1, .60, .28), 16); area((.95, H(1.99), 3.18), (1.2, F, 3.3), (.9, .1), (1, .68, .38), 14)
 
     # ================================================= centre: stand-ins for what the browser draws live
     Scene.layer = 'table'
@@ -262,18 +274,19 @@ def build():
     chair(g, 0, .85); chair(g, 0, -.85, math.pi)
     spot((0, 1.02, 0), (0, -.05, 0), (1, .70, .42), 85, 118, .5, .05); point((0, 1.15, 0), (1, .62, .30), 5, .1)
     # two soft fills so the corners never go to pure black
-    area((0, H(C - .05), -2.2), (0, F, -2.2), (3.6, 2.2), (1, .62, .36), 24); area((0, H(C - .05), 2.2), (0, F, 2.2), (3.6, 2.2), (1, .62, .36), 24)
+    area((0, H(C - .05), -2.2), (0, F, -2.2), (4.4, 2.8), (1, .64, .38), 85); area((0, H(C - .05), 2.2), (0, F, 2.2), (4.4, 2.8), (1, .64, .38), 85)
     return g
 
-LAYERS = ('shell', 'big', 'small')
+LAYERS = ('shell', 'big', 'small', 'neon')
 if __name__ == '__main__':
     a = sys.argv[1:]; build(); cmd = a[0]
     if cmd == 'preview':
         for v in (a[1] if len(a) > 1 else 'near,far').split(','): preview(f'/tmp/crok-rooms-a/bar_{v}.jpg', -1 if v == 'near' else 1, int(a[2]) if len(a) > 2 else 960, int(a[3]) if len(a) > 3 else 24, hide=())
+    elif cmd == 'half': pass
     elif cmd == 'export': os.makedirs(OUT, exist_ok=True); export('/tmp/crok-rooms-a/bar_raw.glb', LAYERS)
     elif cmd == 'render':  # render [near|far|both] [layers|all] [width] [spp]
         os.makedirs(OUT, exist_ok=True); w = a[1] if len(a) > 1 else 'both'; ly = None if len(a) < 3 or a[2] == 'all' else a[2].split(',')
         for n, sd in (('near', -1), ('far', 1)):
             if w in (n, 'both'): render_half(OUT, sd, LAYERS, int(a[3]) if len(a) > 3 else 2048, int(a[4]) if len(a) > 4 else 28, only=ly)
     elif cmd == 'probes':
-        capture(OUT); json.dump({k: ambient_cube((x, H(1.2), z)) for k, (x, z) in dict(bartender=(-1.9, -3.4), customer=(-1.32, -1.93), sleeper=(2.2, -2.62), darter=(.95, 3.4), table=(0, 1.0)).items()}, open(OUT + '/probes.json', 'w'))
+        capture(OUT); json.dump({k: ambient_cube((x, H(1.2), z)) for k, (x, z) in dict(bartender=(-1.9, -3.4), customer=(-1.32, -1.93), sleeper=(1.75, -2.8), darter=(1.0, 3.2), table=(0, 1.0)).items()}, open(OUT + '/probes.json', 'w'))

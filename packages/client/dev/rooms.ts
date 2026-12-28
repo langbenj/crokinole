@@ -21,13 +21,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 50), innerWidth / innerHeight, 0.05, 40);
+const camera = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 54), innerWidth / innerHeight, 0.05, 40);
 let view = q.get('view') ?? 'near';
-function look(v = view, x = Number(q.get('x') ?? 0), pitch = Number(q.get('pitch') ?? 0.06)) {
+function look(v = view, x = Number(q.get('x') ?? 0), pitch = Number(q.get('pitch') ?? -13)) {
   view = v;
   const s = v === 'far' ? -1 : 1;
   camera.position.set(x * s, HEAD_REST.y, HEAD_REST.z * s);
-  camera.lookAt(x * s * 0.3, pitch, -0.6 * s);
+  camera.rotation.set((pitch * Math.PI) / 180, s > 0 ? 0 : Math.PI, 0, 'YXZ'); // the game watches at 13 to 15 degrees down
 }
 
 function standInBoard(): THREE.Group {
@@ -67,7 +67,7 @@ const api = {
   shot(o: { view?: string; x?: number; pitch?: number; gag?: string; t?: number; step?: number; fov?: number; pos?: number[]; at?: number[] } = {}) {
     look(o.view ?? view, o.x, o.pitch);
     if (o.pos) { camera.position.fromArray(o.pos); camera.lookAt(new THREE.Vector3().fromArray(o.at ?? [0, 0, 0])); }
-    camera.fov = o.fov ?? Number(q.get('fov') ?? 50); camera.updateProjectionMatrix();
+    camera.fov = o.fov ?? Number(q.get('fov') ?? 54); camera.updateProjectionMatrix();
     room.update(o.step ?? 0.016, { calm: true, gags: 'full' });
     if (o.gag) { room.scheduler.start(o.gag); room.scheduler.time = o.t ?? 0; room.scheduler.active?.play(o.t ?? 0); }
     renderer.render(scene, camera);

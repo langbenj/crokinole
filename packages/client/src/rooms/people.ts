@@ -180,6 +180,8 @@ export class Actor {
 
   /** World position of a joint after posing, for putting things in hands. */
   world(n: string, out = new THREE.Vector3()): THREE.Vector3 { this.root.updateMatrixWorld(true); return out.setFromMatrixPosition(this.bones[n]!.matrixWorld); }
+  /** Board-space point as this actor's own metres, for hands. Root must not be scaled. */
+  local(x: number, y: number, z: number): V3 { this.root.updateMatrixWorld(true); const p = this.root.worldToLocal(new THREE.Vector3(x, y, z)); return [p.x, p.y, p.z]; }
   /** Hangs a prop from a joint. Offset in the joint's rest frame (actor axes). */
   hold(n: string, prop: THREE.Object3D, offset: V3 = [0, 0, 0]): void { prop.position.set(...offset); this.bones[n]!.add(prop); }
 }

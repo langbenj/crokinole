@@ -1,10 +1,229 @@
+/**
+ * Neighbourhood bar at night. Scenery: tools/blender/rooms-a/barscene.py, projected.
+ * -z half: bar with bartender and customer, sleeper by the wet window. +z half: darts, window, jukebox.
+ */
 import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
+import { FLOOR, type AmbientCube } from './kit.ts';
+import { ballistic, easeBack, easeIn, easeOut, smooth, track, type Gag } from './gags.ts';
+import { blend, loadActor, type Actor, type ActorPose } from './people.ts';
+import { rainWindow } from './glass.ts';
 
-/** Placeholder: bare table and chairs until the real room lands. */
+const DIR = 'models/rooms/bar', COMMON = 'models/rooms/common';
+const H = (h: number) => FLOOR + h;
+const BAR = H(1.07);
+
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
-  const { root, kit } = ctx;
-  root.add(await kit.tableSet());
-  root.add(kit.keyLight());
-  return { environment: kit.plainEnvironment(), background: new THREE.Color(0x15110e), exposure: 1, gags: [] };
+  const { root, kit } = ctx, low = kit.high ? '' : '-low';
+  const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
+  const person = async (n: string, x: number, z: number, yaw: number) => {
+    const a = await loadActor(kit, n, cubes[n]);
+    a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a;
+  };
+  const prop = async (path: string, cube?: AmbientCube) => { const o = (await kit.glb(path)).scene; if (cube) kit.ambient(o, cube, 1); return o; };
+
+  const [scene, environment, table, lamp, bartender, customer, sleeper, darter, pint, dart, picture, w0, w1] = await Promise.all([
+    kit.projected(root, `${DIR}/room${low}.glb`, DIR),
+    kit.environment(`${DIR}/env.hdr`),
+    kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
+    prop(`${COMMON}/pendant.glb`),
+    person('bartender', -1.95, -3.34, 0),
+    person('customer', -1.30, -1.88, Math.PI - 0.12),
+    person('sleeper', 1.75, -3.0, 0),
+    person('darter', 0.98, 3.38, Math.PI / 2),
+    prop(`${COMMON}/pint.glb`, cubes['bartender']),
+    prop(`${COMMON}/dart.glb`, cubes['darter']),
+    prop(`${DIR}/framed-boat.glb`, cubes['darter']),
+    rainWindow(kit, { x0: 0.42, x1: 2.92, y0: H(0.98), y1: H(2.32), z: -4.21, image: `${DIR}/street.webp`, offset: 0.45 }),
+    rainWindow(kit, { x0: -0.75, x1: -2.75, y0: H(0.98), y1: H(2.32), z: 4.21, image: `${DIR}/street.webp`, offset: 0.8 }),
+  ]);
+  root.add(table, w0.mesh, w1.mesh, pint, dart, picture);
+  const key = kit.keyLight({ color: 0xffb874, candela: 7.5, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
+  root.add(key);
+  lamp.position.y = 1.0; lamp.traverse((o) => { o.castShadow = false; }); root.add(lamp);
+  const nearNeon = scene.get('near-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined;
+  const farNeon = scene.get('far-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined;
+
+  // ---------------------------------------------------------------- idle life: pure functions of time
+  let now = 0;
+  const breathe = (t: number, rate = 0.25, d = 0) => Math.sin((t + d) * Math.PI * 2 * rate);
+  const PINT0: [number, number, number] = [-1.72, BAR, -2.56];
+  const DARTPOS = new THREE.Vector3(), Q = new THREE.Quaternion(), FWD = new THREE.Vector3(0, 0, -1), TMP = new THREE.Vector3();
+
+  const idleBartender = (t: number): ActorPose => {
+    const w = t * 0.9, wipe = smooth((Math.sin(t * 0.21) + 0.35) * 3); // spells of wiping, spells of leaning
+    const y = 1.115;
+    return {
+      hips: [0.02 * Math.sin(t * 0.4), 0.955, 0], lean: 0.10, bend: 0.22 + 0.012 * breathe(t), sway: 0.03 * Math.sin(t * 0.4),
+      look: [0.28 * Math.sin(t * 0.17) + 0.18, 0.24 + 0.05 * Math.sin(t * 0.33), 0.03],
+      rightHand: [-0.20 + 0.10 * Math.sin(w * 3) * wipe, y, 0.50 + 0.05 * Math.cos(w * 3) * wipe], rightPoint: [0.35, -0.1, 1], rightPalm: [0, -1, 0], rightGrip: 0.3,
+      leftHand: [0.33, y, 0.44], leftPoint: [-0.25, -0.1, 1], leftPalm: [0, -1, 0], leftGrip: 0.35,
+      leftFoot: [0.13, 0, 0.02], rightFoot: [-0.14, 0, -0.05],
+    };
+  };
+  const seatedBar: ActorPose = {
+    hips: [0, 0.835, 0], lean: 0.12, bend: 0.34, look: [0, 0.18, 0],
+    leftHand: [0.13, 1.115, 0.55], rightHand: [-0.16, 1.115, 0.50], leftPoint: [-0.8, 0, 0.6], rightPoint: [0.8, 0, 0.6], leftPalm: [0, -1, 0], rightPalm: [0, -1, 0], leftGrip: 0.4, rightGrip: 0.45,
+    leftElbow: [0.9, -0.5, 0], rightElbow: [-0.9, -0.5, 0],
+    leftFoot: [0.15, 0.30, 0.24], rightFoot: [-0.15, 0.30, 0.22], leftKnee: [0.35, 0.2, 1], rightKnee: [-0.35, 0.2, 1],
+  };
+  const idleCustomer = (t: number): ActorPose => ({ ...seatedBar, bend: 0.34 + 0.010 * breathe(t, 0.23, 1), look: [0.30 * smooth(Math.sin(t * 0.13) * 2) + 0.06 * Math.sin(t * 0.7), 0.16 + 0.04 * Math.sin(t * 0.41), 0.04] });
+  /** tip: + = toward his left (screen right). wake: 0 asleep .. 1 upright and startled. */
+  const sleep = (t: number, tip = 0, wake = 0, nod = 0): ActorPose => ({
+    hips: [0, 0.545, 0.02], lean: -0.05 + 0.02 * breathe(t, 0.2), tip: tip * 0.55, bend: 0.20 + 0.02 * breathe(t, 0.2) - wake * 0.22, sway: tip * 0.6,
+    look: [0.12 * (1 - wake), (0.62 + 0.035 * breathe(t, 0.2, 0.4)) * (1 - wake) - 0.12 * wake + nod, 0.16 * (1 - wake) + tip * 0.75],
+    leftHand: [0.13 + tip * 0.10, 0.60 + 0.03 * tip, 0.27], rightHand: [-0.12 + tip * 0.10, 0.61, 0.27], leftPoint: [-0.75, -0.25, 0.7], rightPoint: [0.75, -0.25, 0.7], leftPalm: [0, -1, 0.1], rightPalm: [0, -1, 0.1], leftGrip: 0.4, rightGrip: 0.4,
+    leftElbow: [1, -0.6, -0.2], rightElbow: [-1, -0.6, -0.2],
+    leftFoot: [0.17, 0, 0.42], rightFoot: [-0.16, 0, 0.47], leftKnee: [0.25, 1, 0.5], rightKnee: [-0.25, 1, 0.5],
+  });
+  const stand: ActorPose = { hips: [0, 0.99, 0], leftFoot: [0.11, 0, -0.16], rightFoot: [-0.10, 0, 0.17], leftKnee: [0.4, 0, 1], rightKnee: [0, 0, 1], leftHand: [0.30, 1.02, 0.16], leftGrip: 0.45, leftPoint: [-0.3, -0.5, 1], leftPalm: [-1, 0, 0] };
+  /** draw: 0 = arm ready in front of the eye, 1 = drawn back to the cheek, -0.9 = thrown through. */
+  const throwing = (t: number, draw: number): ActorPose => ({
+    ...stand, hips: [0, 0.985, 0.02 + 0.015 * Math.sin(t * 0.8)], lean: 0.08, turn: 0.42, bend: 0.03, look: [-0.40, 0.04, -0.03],
+    rightHand: [-0.17, 1.60 - 0.05 * Math.max(0, draw) + 0.02 * Math.min(0, draw), 0.42 - 0.20 * draw], rightElbow: [-0.45, -1, 0.15], rightPoint: [0, 0.75 - 0.9 * Math.max(0, -draw), 0.65], rightPalm: [0.55, 0.2, 0.8], rightGrip: 0.5 - 0.35 * Math.max(0, -draw),
+  });
+  const idleDarter = (t: number): ActorPose => {
+    const k = smooth((Math.sin(t * 0.23) + 0.1) * 3), rest: ActorPose = { ...stand, hips: [0.02 * Math.sin(t * 0.5), 0.99, 0], turn: 0.3, bend: 0.05 + 0.01 * breathe(t, 0.25, 2), look: [-0.25 + 0.1 * Math.sin(t * 0.3), 0.10, 0.05], rightHand: [-0.17, 1.20, 0.30], rightElbow: [-0.5, -1, -0.1], rightPoint: [0.5, 0.4, 1], rightPalm: [0.8, -0.3, 0.2], rightGrip: 0.55 };
+    return blend(rest, throwing(t, 0.35 + 0.35 * Math.sin(t * 3.2)), k);
+  };
+  const setDart = (pos: THREE.Vector3, dir: THREE.Vector3) => { dart.position.copy(pos); dart.quaternion.copy(Q.setFromUnitVectors(FWD, TMP.copy(dir).normalize())); };
+  const dartInHand = (spin = 0) => {
+    darter.world('finger2-2_R', DARTPOS); const tip = darter.world('finger1-3_R', new THREE.Vector3()); DARTPOS.lerp(tip, 0.5).add(new THREE.Vector3(0.05, 0.01, 0));
+    setDart(DARTPOS, new THREE.Vector3(1, 0.12 + spin, 0.02));
+  };
+  const setPicture = (a: number, y = 0) => { // hangs from its left nail once the right one lets go
+    const c = Math.cos(a), s = Math.sin(a), px = -0.17, py = 0.16; // nail relative to the centre, as seen from the room
+    const cx = px - (px * c - py * s), cy = py - (px * s + py * c);
+    picture.position.set(1.90 - cx, H(1.68) + cy + y, 4.235); picture.rotation.set(0, Math.PI, a);
+  };
+
+  const rest = (which: 'all' | 'bar' | 'sleeper' | 'darts' | 'picture' = 'all') => {
+    if (which === 'all' || which === 'bar') { bartender.pose(idleBartender(now)); customer.pose(idleCustomer(now)); pint.position.set(...PINT0); pint.rotation.set(0, 0, 0); pint.visible = true; }
+    if (which === 'all' || which === 'sleeper') sleeper.pose(sleep(now));
+    if (which === 'all' || which === 'darts') { darter.pose(idleDarter(now)); dartInHand(); }
+    if (which === 'all' || which === 'picture') setPicture(0);
+  };
+
+  // ---------------------------------------------------------------- the jokes
+  /** The perfect slide, except nobody stops it. */
+  const slide: Gag = {
+    id: 'pint-slide', duration: 10.4, side: -1, cues: ['miss', 'twenty'],
+    play(t) {
+      const inHand = track(t, [[0, 0], [0.7, 1], [2.0, 1], [2.35, 0]]);
+      const run = Math.max(0, t - 1.62), v0 = 1.42, a = 0.30, x = PINT0[0] + track(t, [[0.8, 0], [1.4, -0.13], [1.62, 0, easeIn]]) + v0 * run - 0.5 * a * run * run;
+      const edge = -0.78, tEdge = 1.62 + (v0 - Math.sqrt(v0 * v0 - 2 * a * (edge - PINT0[0]))) / a, off = t - tEdge;
+      const fresh = t > 7.0;
+      if (fresh) {
+        const up = track(t, [[7.2, -0.30], [8.0, 0.06, easeOut], [8.5, 0]]);
+        pint.visible = t > 7.2; pint.rotation.set(0, 0, 0); pint.position.set(PINT0[0], BAR + up, track(t, [[8.0, -3.0], [8.5, PINT0[2]]]));
+      } else if (off < 0) { pint.visible = true; pint.position.set(x, BAR, PINT0[2]); pint.rotation.set(0, 0, 0); }
+      else { const vx = v0 - a * (tEdge - 1.62); pint.position.set(edge + vx * off, BAR + ballistic(off, 0), PINT0[2]); pint.rotation.set(0, 0, -off * 5.5); pint.visible = pint.position.y > FLOOR + 0.02; }
+      // bartender: sets it, shoves it, follows through, watches it go, then finds the ceiling very interesting
+      const hx = fresh ? PINT0[0] : Math.min(x, PINT0[0] + 0.22);
+      const hold = bartender.local(hx - 0.045, BAR + 0.06 + (fresh ? track(t, [[7.2, -0.30], [8.0, 0.06, easeOut], [8.5, 0]]) : 0), fresh ? pint.position.z : PINT0[2]);
+      const b: ActorPose = {
+        ...idleBartender(now), leftHand: hold, leftPoint: [0.25, 0.0, 1], leftPalm: [-1, 0, 0], leftGrip: 0.55, twist: track(t, [[0.8, 0], [1.4, -0.25], [1.75, 0.22], [2.6, 0.1]]),
+        look: [track(t, [[0, 0.2], [0.8, 0], [1.6, 0], [2.7, 0.75], [4.4, 0.75], [4.7, -0.35], [6.6, -0.5], [7.2, 0], [9.6, 0]]), track(t, [[0, 0.3], [3.0, 0.25], [3.3, 0.45, easeOut], [4.4, 0.35], [4.8, -0.45], [6.6, -0.5], [7.2, 0.4], [9.6, 0.3]]), 0],
+        shrug: track(t, [[3.15, 0], [3.35, 0.9, easeOut], [4.3, 0.55], [4.8, 0.1], [7, 0]]),
+      };
+      const grab = track(t, [[0, 0], [0.7, 1], [1.95, 1], [2.6, 0], [7.0, 0], [7.2, 1], [8.8, 1], [9.4, 0]]);
+      bartender.pose(blend(idleBartender(now), b, Math.max(grab, track(t, [[0, 0], [0.7, 1], [9.4, 1], [10.4, 0]]) * 0.999)));
+      if (grab < 1) { const mid = blend({ ...b, leftHand: idleBartender(now).leftHand!, leftPalm: [0, -1, 0] }, b, grab); bartender.pose(blend(idleBartender(now), mid, track(t, [[0, 0], [0.7, 1], [9.4, 1], [10.4, 0]]))); }
+      // customer: hand comes out a beat late, closes on air, stays there; then the slow head turn
+      const reachK = track(t, [[2.30, 0], [2.62, 1, easeOut], [6.4, 1], [7.3, 0]]);
+      const c: ActorPose = {
+        ...idleCustomer(now), leftHand: [0.10, 1.135, 0.70], leftPoint: [-0.2, 0, 1], leftPalm: [-1, 0, 0], leftGrip: track(t, [[2.55, 0.1], [2.72, 0.75, easeOut]]),
+        look: [track(t, [[1.3, 0.55], [2.3, 0.2], [2.9, -0.35], [3.9, -0.35], [4.3, 0], [4.8, 0], [5.8, 0.62], [7.2, 0.62], [7.8, 0.2]]), track(t, [[1.3, 0.05], [2.6, 0.3], [3.2, 0.35], [4.3, 0.42], [4.9, 0.42], [5.8, 0.02], [8, 0.2]]), track(t, [[5.8, 0], [6.3, 0.16], [7.2, 0.16], [7.8, 0]])],
+      };
+      const ck = track(t, [[0.6, 0], [1.3, 1], [8.0, 1], [9.4, 0]]);
+      customer.pose(blend(idleCustomer(now), { ...c, ...(reachK < 1 ? blend({ leftHand: seatedBar.leftHand!, leftPoint: seatedBar.leftPoint!, leftPalm: seatedBar.leftPalm! }, { leftHand: c.leftHand!, leftPoint: c.leftPoint!, leftPalm: c.leftPalm! }, reachK) : {}) }, ck));
+    },
+    reset() { rest('bar'); },
+  };
+
+  /** He tips. He keeps tipping. He is fine. */
+  const doze: Gag = {
+    id: 'sleeper', duration: 10.5, side: -1, cues: ['miss'],
+    play(t) {
+      const tip = track(t, [[0, 0], [1.4, 0.22], [1.9, 0.20], [4.0, 0.92], [4.9, 1.0], [5.05, 1.06], [5.38, -0.24, easeOut], [5.8, 0.10], [6.2, -0.03], [6.6, 0], [7.6, 0], [9.2, 0.12], [10.5, 0]]);
+      const wake = track(t, [[5.0, 0], [5.28, 1, easeOut], [6.3, 0.95], [7.5, 0]]);
+      const nod = track(t, [[7.3, 0], [7.6, 0.18, easeIn], [8.0, 0]]);
+      sleeper.pose(sleep(now, tip, wake, nod));
+    },
+    reset() { rest('sleeper'); },
+  };
+
+  /** The sign flickers. He slaps it. It is fixed. It is not fixed. */
+  const sign: Gag = {
+    id: 'neon', duration: 10, side: -1, cues: ['win', 'twenty'],
+    play(t) {
+      const n = (x: number) => { const s = Math.sin(x * 91.7) * 43758.5; return s - Math.floor(s); };
+      const flick = n(Math.floor(t * 14)) > 0.45 ? 1 : 0.12;
+      const g = t < 3.55 ? (t < 0.2 ? 1 : flick) : t < 5.9 ? 1.25 : t < 6.02 ? 0.4 : t < 8.6 ? 0.02 : t < 8.8 ? flick : 1;
+      nearNeon?.setScalar(g);
+      const turn = track(t, [[1.6, 0], [2.6, Math.PI * 0.86], [4.2, Math.PI * 0.86], [5.2, 0]]), reachK = track(t, [[2.4, 0], [3.1, 0.75], [3.35, 0.55], [3.52, 1, easeIn], [3.75, 0.9], [4.4, 0]]);
+      const base = idleBartender(now);
+      const hands: ActorPose = { leftHand: [0.22, 1.0, 0.18], leftPoint: [0, -1, 0.3], leftPalm: [-1, 0, 0], rightHand: [-0.22 - 0.02 * reachK, 1.0 + 0.72 * reachK, 0.16 + 0.32 * reachK], rightPoint: [0, 1, 0.5], rightPalm: [0, 0, 1], rightGrip: 0.1 };
+      const p: ActorPose = {
+        ...base, lean: 0.02, bend: 0.03, ...hands, hips: [0, 0.965, 0],
+        look: [track(t, [[0.5, 0], [1.1, -0.9], [1.7, -0.9], [2.4, 0], [5.0, 0], [6.1, 0], [6.35, 0.0]]), track(t, [[0.5, 0.2], [1.1, -0.35], [2.4, -0.3], [4.2, -0.25], [5.0, 0], [6.05, 0], [6.9, 0.55], [8.7, 0.55], [9.0, -0.05], [9.6, 0.1]]), 0],
+        shrug: track(t, [[5.9, 0], [6.1, 0.8, easeOut], [6.8, 0]]),
+      };
+      const k = track(t, [[0.4, 0], [1.4, 1], [9.2, 1], [10, 0]]);
+      bartender.pose(blend(base, p, k)); bartender.root.rotation.y = turn;
+    },
+    reset() { nearNeon?.setScalar(1); bartender.root.rotation.y = 0; rest('bar'); },
+  };
+
+  /** Three careful aims, one throw, straight up. */
+  const BEAM = new THREE.Vector3(1.78, H(2.03), 3.38);
+  const darts: Gag = {
+    id: 'dart-ceiling', duration: 12, side: 1, cues: ['miss'],
+    play(t) {
+      const T = 2.6;
+      const draw = t < T ? track(t, [[0.4, 0], [0.8, 0.8], [1.15, 0.1], [1.5, 0.85], [1.85, 0.1], [2.2, 1], [2.45, 1], [T, -0.9, easeIn]]) : -0.9;
+      const up = track(t, [[2.95, 0], [3.6, 0.15], [4.3, 1], [6.3, 1], [6.9, 0.05], [7.7, 0.05], [8.2, 1], [9.2, 1], [9.5, 0.2]]); // look at it, look at the hand, look at it again
+      const flinch = track(t, [[9.25, 0], [9.42, 1, easeOut], [10.2, 0.6], [11, 0]]);
+      const thr = throwing(now, draw);
+      const stare: ActorPose = {
+        ...stand, turn: 0.25, lean: -0.03 * up, bend: 0.05 - 0.28 * up, look: [-0.12, 0.45 - 1.15 * up, 0.05],
+        rightHand: [-0.17, track(t, [[3, 1.5], [4.2, 1.02], [6.3, 1.02], [6.9, 1.34], [7.7, 1.34], [8.4, 1.0]]), track(t, [[3, 0.55], [4.2, 0.16], [6.3, 0.16], [6.9, 0.34], [7.7, 0.34], [8.4, 0.16]])], rightElbow: [-0.6, -1, -0.2],
+        rightPoint: [0.2, track(t, [[6.3, -1], [6.9, 0.5], [7.7, 0.5], [8.4, -1]]), 0.6], rightPalm: [0.3, track(t, [[6.3, 0], [6.9, 1], [7.7, 1], [8.4, 0]]), -0.5], rightGrip: 0.2,
+      };
+      if (flinch > 0) { stare.shrug = flinch; stare.lean = 0.12 * flinch; stare.bend = 0.05 + 0.25 * flinch; stare.look = [0.3 * flinch, 0.45, 0.1 * flinch]; }
+      const pose = blend(blend(idleDarter(now), thr, smooth(t / 0.4)), stare, track(t, [[T + 0.35, 0], [T + 1.1, 1]]));
+      darter.pose(blend(pose, idleDarter(now), track(t, [[11, 0], [12, 1]])));
+      const fl = (t - T) / 0.16, fall = t - 9.25;
+      if (t < T) dartInHand(draw < 0 ? 0.9 : 0);
+      else if (fl < 1) { const a = darter.world('finger2-3_R', new THREE.Vector3()); const p = a.lerp(BEAM, Math.max(0, fl)); setDart(p, new THREE.Vector3(0.62, 0.78, 0)); }
+      else if (fall < 0) { const q = Math.exp(-(t - T - 0.16) * 5) * Math.sin((t - T) * 60) * 0.10; const sag = track(t, [[8.6, 0], [9.25, 0.55, easeIn]]); setDart(BEAM, new THREE.Vector3(0.45 + q - sag * 0.4, 1, 0.05)); }
+      else { const y = BEAM.y + ballistic(fall, 0); const f = FLOOR + 0.004; if (y > f) setDart(TMP.set(BEAM.x, y, BEAM.z).clone(), new THREE.Vector3(0.1, 1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), fall * 3)); else setDart(new THREE.Vector3(BEAM.x + 0.03, f, BEAM.z), new THREE.Vector3(0.9, 0, 0.4)); }
+    },
+    reset() { rest('darts'); },
+  };
+
+  /** The picture waits until he has looked away. */
+  const crooked: Gag = {
+    id: 'crooked-picture', duration: 11, side: 1, cues: ['twenty', 'win'],
+    play(t) {
+      const big = t < 6.4 ? 0 : 1.22 * (1 - Math.exp(-(t - 6.4) * 1.5) * Math.cos((t - 6.4) * 7.2)) * (t < 9.9 ? 1 : 0);
+      const a = track(t, [[0.4, 0], [0.55, 0.07, easeOut], [2.0, 0.07], [2.15, 0.16, easeOut], [3.2, 0.16], [3.5, 0, easeBack]]) * (t < 6.4 ? 1 : 0) + (t < 9.9 ? big : 1.22 * (1 - easeBack((t - 9.9) / 0.35)));
+      setPicture(-a);
+      const lookK = track(t, [[2.3, 0], [3.0, 1], [5.2, 1], [5.9, 0], [7.4, 0], [8.0, 1], [9.0, 1], [9.5, 0], [10.2, 0]]);
+      const base = idleDarter(now);
+      darter.pose(blend(base, { ...base, turn: 0.1, twist: -0.35, look: [-0.75, -0.10, track(t, [[3.8, 0], [4.4, 0.22], [5.2, 0.22], [5.8, 0], [8.2, 0], [8.6, -0.18]])], rightHand: [-0.19, 1.15, 0.28], shrug: track(t, [[8.3, 0], [8.5, 0.5], [9.2, 0]]) }, lookK)); dartInHand();
+    },
+    reset() { rest('picture'); rest('darts'); },
+  };
+
+  rest();
+  return {
+    environment, background: new THREE.Color(0x050302), exposure: 1,
+    gags: [slide, doze, sign, darts, crooked],
+    update(_dt, t) {
+      now = t; w0.tick(t); w1.tick(t);
+      rest();
+      const hum = 1 + 0.02 * Math.sin(t * 13.1) + 0.015 * Math.sin(t * 31.7); nearNeon?.setScalar(hum); farNeon?.setScalar(2 - hum);
+    },
+  };
 }
