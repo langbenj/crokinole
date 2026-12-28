@@ -11,7 +11,7 @@ import { Rig } from './rig.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** What the wrist may do, radians: bend toward the palm, bend back, and sideways. Past this a hand looks broken, so the arm comes round instead. */
-const WRIST = { flex: 0.36, ext: 0.36, side: 0.2 } as const, EASE = 0.26;
+const WRIST = { flex: 0.36, ext: 0.36, side: 0.19 } as const, EASE = 0.26;
 /** Headings of the forearm: beside the board, with a disc in the hand, and the ends of what a leaning body reaches while shooting. */
 const REST = -0.42, CARRY = -0.38, FROM_RIGHT = -1.05, FROM_LEFT = 0.7;
 /** HandView plus: setLean keeps the shoulder under the player's moving head, light is the arm's own fill light. */

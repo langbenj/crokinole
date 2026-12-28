@@ -75,7 +75,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), leanLimit: new Set(), power: new Set(), sound: new Set(), scratch: new Set() };
   const emit = <K extends keyof SceneEvents>(k: K, ...a: Parameters<SceneEvents[K]>) => { for (const f of subs[k]) safely(`listener:${k}`, () => (f as (...x: unknown[]) => void)(...a)); };
 
-  let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, disposed = false, paused = false;
+  let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, spent = false /* the disc of this turn has been shot or lost, and the next turn has not come yet */, disposed = false, paused = false;
   let board: BoardView | null = null, room: RoomView | null = null, person: PersonView | null = null, hand: HandView | null = null;
   let oppAim: AimPreview | null = null, oppShown: AimPreview | null = null, tally: [number, number] = [0, 0], left: [number, number] = [8, 8], trayShown: [number, number] = [0, 0];
   const pieces = new Map<number, Piece>(), carries: Carry[] = [], ditch: Array<{ mesh: THREE.Object3D; ang: number }> = [];
@@ -140,7 +140,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   /** Until it is set down a disc is in its player's hand, a little above the line. It gets there from beside the board, where the hand rests. */
   const FLOAT = 0.026, FROM = { x: 0.3, y: -0.012, z: 0.455 }, TAKE = 0.5; let hover = 0, hoverT = 0, landed = true, takeT = 0; const inHand = { x: 0, y: 0, z: 0 };
-  const holding = () => nextId !== null && !run && (mine ? controls.stage === 'float' : fallT < 0 && (!oppAim || !!oppAim.hold));
+  const holding = () => nextId !== null && !run && !spent && (mine ? controls.stage === 'float' : fallT < 0 && (!oppAim || !!oppAim.hold));
   function floatDisc(dt: number) {
     const up = holding(); hoverT += dt; takeT += dt;
     if (up) { hover += (FLOAT + (o.reducedMotion ? 0 : Math.sin(hoverT * 2.6) * 0.0016) - hover) * (1 - Math.exp(-dt * 11)); landed = false; }
@@ -162,11 +162,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- controls ------------------------------------------------------------------------------------------------------------
   const hint = new Hint(canvas.parentElement ?? document.body);
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
-    ready: () => mine && nextId !== null && !run && !!board && view.kind === 'match' && !view.scripted,
+    ready: () => mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
     shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
 
   let poseAt = 0, poseKey = '', effortWas = -1, tipWas = 0, powerWas: number | null = null, handKey = '';
-  const myAim = (): AimPreview | null => (mine && nextId !== null && !run ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
+  const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
   function sendPose(force = false, a = myAim()) {
     const now = performance.now(); if (!force && now - poseAt < 1000 / 15) return;
     const p = lean.pose, key = [p.side, p.forward, p.rise, p.yaw, a?.place ?? 9, a?.aim ?? 9, a?.drag ?? 9, a?.hold ? 1 : 0].map((v) => v.toFixed(3)).join(); if (!force && key === poseKey) return;
@@ -259,17 +259,17 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const was = peer.fallen, ev = peer.update(dt, controls.close && !controls.aiming && !run && !view.scripted); view.side = peer.side;
     view.tip = peer.fallen ? (peer.landed ? 0 : 1 - peer.fall) : controls.close ? view.tip + (peer.tip - view.tip) * (1 - Math.exp(-dt * 14)) : Math.max(0, view.tip - dt * 4);
     view.fall = o.reducedMotion ? 0 : peer.fall;
-    if (ev === 'fell') { controls.cancel(); controls.engage(false); loseShooter(); emit('scratch'); safely('person.react', () => person?.react('laugh')); }
+    if (ev === 'fell') { controls.cancel(); controls.engage(false); loseShooter(); spent = true; emit('scratch'); safely('person.react', () => person?.react('laugh')); }
     if (ev === 'thud') { emit('sound', { kind: 'rail', speed: 2.2, pan: peer.side * 0.5 }); view.impact(3); }
     if (was && !peer.fallen) lean.recentre();
     const p = lean.update(dt);
-    view.focusTo = mine && nextId !== null && !run && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
+    view.focusTo = mine && nextId !== null && !run && !spent && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
     view.update(dt, p);
     const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
     const pw = controls.pull.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     floatDisc(dt); placeShooter();
-    const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
+    const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(peer.fallen ? null : show ? (controls.power !== null || controls.swipe.active ? 'pull' : controls.stage) : null, controls.by);
@@ -439,7 +439,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       if (run) settle(run, false);
       return new Promise<void>((done) => {
         if (!board) { boardNow = ruling.board; done(); return; }
-        layOut(before);
+        layOut(before); spent = true;
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
@@ -447,7 +447,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
       });
     },
-    setTurn(m, id) { const fresh = m !== mine || id !== nextId; mine = m; nextId = id; if (fresh) { controls.reset(); oppAim = oppShown = null; setShooter(); } },
+    setTurn(m, id) { const fresh = spent || m !== mine || id !== nextId; spent = false; mine = m; nextId = id; if (fresh) { controls.reset(); oppAim = oppShown = null; setShooter(); } },
     setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
     setOpponent(x) {
       if (x.pose) oppLean.side = x.pose.side; if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
