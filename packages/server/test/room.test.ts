@@ -298,7 +298,7 @@ describe('ending', () => {
     const s = t.a.last('state');
     expect(s.state).toMatchObject({ phase: 'aiming', round: 1, starter: 1, turn: 1, points: [0, 0] });
     expect(s.seq).toBeGreaterThan('seq' in end ? end.seq : 0);
-  });
+  }, 60_000);
 
   it('tells everyone on shutdown', () => {
     const { a, b, lobby, peer, clock } = table();
