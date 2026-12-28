@@ -180,6 +180,7 @@ export class GagScheduler {
     if (!g && this.next && (this.nextAge -= dt) < 0) { this.plan(null); this.wait = Math.max(this.wait, 1); }
     if (!g && !this.next && this.wait <= EARLY) this.plan((this.rareWait <= 0 ? this.pick(null, true, false) : null) ?? this.pick(null, false, false));
     if (!g && this.next && this.wait <= 0 && quiet && this.fits(this.next)) { g = this.next; if (g.rare) this.rareWait = this.between(RARE[this.level]); }
+    if (!g && this.wait < -4 && quiet) g = this.pick(null); // whoever it was is still busy: something else, then
     if (g) this.begin(g);
   }
 }
