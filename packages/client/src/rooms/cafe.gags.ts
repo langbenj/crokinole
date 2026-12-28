@@ -6,22 +6,23 @@ import { easeBack, easeIn, easeOut, mix, smooth, track, type Gag } from './gags.
 import { gag } from './baked.ts';
 import { contact, loadBeast, part, type Turn } from './beast.ts';
 import { blend, type ActorPose } from './people.ts';
+import { talk, wander } from './life.ts';
 import { breathe, drift, gate, hip, lin, own, person, shake, sit, stand, walk, type V3 } from './crowd.ts';
 
 const RULE = [1.72, -2.52] as const, CHESS = [1.75, 2.0] as const; // tools/blender/rooms-b/cafe.py
 
-export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube): Promise<{ gags: Gag[]; update(dt: number, t: number): void }> {
+export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube): Promise<{ stare(k: number): void; jolt(): void; gags: Gag[]; update(dt: number, t: number): void }> {
   const lift = (c: AmbientCube) => c.map((v) => v.map((x) => x * 1.7)) as unknown as AmbientCube, light = probe; probe = (k) => lift(light(k));
   const { kit, root } = ctx, dir = 'models/rooms/cafe/', P = Math.PI, H = (h: number) => FLOOR + h, TOP = H(0.74);
-  const [props, waiter, theo, nadia, man, regular, dog] = await Promise.all([
+  const [props, waiter, theo, nadia, man, dog] = await Promise.all([
     kit.glb(`${dir}props${kit.high ? '' : '-low'}.glb`),
     person(ctx, 'cafe', 'waiter', lift(probe('walk')), -3, -3, 0), person(ctx, 'cafe', 'theo', probe('rule'), RULE[0] - 0.78, RULE[1], P / 2), person(ctx, 'cafe', 'nadia', probe('rule'), RULE[0] + 0.78, RULE[1], -P / 2),
-    person(ctx, 'cafe', 'chessman', probe('chess'), CHESS[0] + 0.68, CHESS[1], -P / 2), person(ctx, 'hall', 'gus', probe('walk'), -2.16, -3.2, -P / 2, true),
+    person(ctx, 'cafe', 'chessman', probe('chess'), CHESS[0] + 0.68, CHESS[1], -P / 2),
     loadBeast(kit, `${dir}dog`, ['pawL', 'pawR'], probe('chess')),
   ]);
   const get = (n: string, p: string) => part(kit, props.scene, n, probe(p));
-  waiter.root.add(contact(kit, 0.6, 0.5, 0.5)); regular.root.position.y += 0.19;
-  let skip = 0, busy = '';
+  waiter.root.add(contact(kit, 0.6, 0.5, 0.5));
+  let skip = 0; const busy = new Set<'waiter' | 'rules' | 'chess'>();
 
   // ------------------------------------------------ the waiter
   const N = 14, TINY = 6, stack = Array.from({ length: N }, (_, i) => { const g = get(`box${i === N - 1 ? TINY : (i * 5 + 1) % 6}`, 'walk'); root.add(g); return g; });
@@ -72,18 +73,23 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     if (give > 0 || look > 0) {
       const base = theoIdle(t), tx = own(theo, tb.x, tb.y + 0.03, tb.z - 0.05);
       theo.pose(blend(blend(base, { ...base, hips: [-0.04, 0.78, 0.04], lean: 0.12, turn: -0.75, bend: 0.05, rightHand: tx, rightGrip: 0.4, look: [-0.5, -0.3, 0] }, give), { ...base, twist: -0.3, look: [-0.9, 0.15, 0], bend: 0.12, jaw: 0.15 }, look));
-      nadia.pose(blend(nadiaIdle(t), { ...nadiaIdle(t), look: [0.6, 0.1, 0], bend: 0.12, jaw: 0.1 }, Math.max(look, give * 0.8))); busy = 'waiter';
-    } else busy = '';
-  }, reset() { busy = ''; } });
+      nadia.pose(blend(nadiaIdle(t), { ...nadiaIdle(t), look: [0.6, 0.1, 0], bend: 0.12, jaw: 0.1 }, Math.max(look, give * 0.8))); busy.add('waiter');
+    } else busy.delete('waiter');
+  }, reset() { busy.delete('waiter'); } });
 
   // ------------------------------------------------ the rulebook
   const book = new THREE.Group(), left = get('bookL', 'rule'), right = get('bookR', 'rule'), leaf = get('leaf', 'rule'); leaf.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.side = THREE.DoubleSide; });
   book.add(left, right, leaf); book.position.set(RULE[0], TOP + 0.001, RULE[1]); book.rotation.y = P / 2; root.add(book); leaf.position.y = 0.054;
-  function theoIdle(t: number): ActorPose { return sit(t, 3, 0.26, { look: [0.05 * drift(t, 1), 0.42 + 0.03 * drift(t, 4), 0], rightHand: [-0.10, 0.83, 0.42], leftHand: [0.08, 1.03, 0.30], leftPoint: [-0.3, 1, -0.2], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.7 }); }
-  function nadiaIdle(t: number): ActorPose { return sit(t, 6, 0.26, { look: [0.05 * drift(t, 2), 0.40 + 0.03 * drift(t, 7), 0], leftHand: [0.12, 0.83, 0.42] }); }
+  /** They read; now and then one of them has something to say about it, and the other looks up. */
+  const reader = (t: number, seed: number, o: ActorPose, sign: number): ActorPose => {
+    const b = sit(t, seed, 0.26, o), says = smooth(wander(t, 91, 0.13) * sign * 3 - 0.7), hears = smooth(-wander(t, 91, 0.13) * sign * 3 - 0.9), look = b.look!;
+    return { ...blend(b, talk({ ...b, look: [0, 0.12, 0.04] }, t, seed, 0.9), says), look: [look[0] * (1 - hears), look[1] + (0.02 - look[1]) * Math.max(says * 0.8, hears), 0.08 * hears * Math.sin(t * 1.7)] };
+  };
+  function theoIdle(t: number): ActorPose { return reader(t, 3, { look: [0.05 * drift(t, 1), 0.42 + 0.03 * drift(t, 4), 0], rightHand: [-0.10, 0.83, 0.42], leftHand: [0.08, 1.03, 0.30], leftPoint: [-0.3, 1, -0.2], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.7 }, 1); }
+  function nadiaIdle(t: number): ActorPose { return reader(t, 6, { look: [0.05 * drift(t, 2), 0.40 + 0.03 * drift(t, 7), 0], leftHand: [0.12, 0.83, 0.42] }, -1); }
   const point = (h: V3, tap: number, k: 'left' | 'right'): ActorPose => ({ lean: 0.24, bend: 0.36, [`${k}Hand`]: [h[0], h[1] + 0.05 * tap, h[2]], [`${k}Point`]: [0, -0.35, 1], [`${k}Palm`]: [0, -1, 0], [`${k}Grip`]: 0.55 });
   const rules = gag({ id: 'rulebook', duration: 34, side: -1, cues: ['miss', 'twenty'], play(t) {
-    busy = 'rules';
+    busy.add('rules');
     // turns: each says his piece, faster every time, until both talk at once
     const T = [1.0, 4.2, 6.8, 8.8, 10.3, 11.4], who = (k: number) => k % 2;
     let a = theoIdle(t), b = nadiaIdle(t), flip = -1;
@@ -113,7 +119,7 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     a = blend(a, { ...a, ...fist(0.95) }, rps); b = blend(b, { ...b, ...fist(round ? 0.05 : 0.95) }, rps); // rock-rock, then paper
     const lose = gate(t, 29.4, 32.4, 0.3); a = blend(a, { ...a, look: [0, 0.6, 0.1], bend: 0.5, shrug: 0 }, lose); b = blend(b, { ...b, hips: [0, 0.55, -0.03], lean: -0.1, bend: 0.02, look: [0, -0.1, 0.1], leftHand: [0.22, 1.32, 0.12], rightHand: [-0.22, 1.32, 0.12], leftGrip: 1, rightGrip: 1, leftPoint: [0, 1, 0], rightPoint: [0, 1, 0], jaw: 0.12 }, gate(t, 29.6, 31.4, 0.15));
     theo.pose(a); nadia.pose(b);
-  }, reset() { busy = ''; left.rotation.z = 0; left.position.y = 0; leaf.visible = false; book.position.set(RULE[0], TOP + 0.001, RULE[1]); } });
+  }, reset() { busy.delete('rules'); left.rotation.z = 0; left.position.y = 0; leaf.visible = false; book.position.set(RULE[0], TOP + 0.001, RULE[1]); } });
   leaf.visible = false;
 
   // ------------------------------------------------ the dog
@@ -130,7 +136,7 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
   const DOG_YAW = 0, idleDog = (t: number) => dogPose(t, [0.10 + 0.06 * drift(t, 2, 0.05), DOG_YAW + 0.5 * smooth(Math.sin(t * 0.21) * 3 - 1.4), 0]);
   const think = (t: number): ActorPose => sit(t, 7, 0.30, { lean: 0.16, bend: 0.40, look: [0, 0.30, 0.05], leftHand: [0.05, 1.045, 0.34], leftPoint: [-0.35, 1, -0.15], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.65 });
   const chess = gag({ id: 'chess-dog', duration: 36, side: 1, cues: ['twenty', 'win'], play(t) {
-    busy = 'chess';
+    busy.add('chess');
     // he hovers, thinks better of it, hovers, and at last moves
     const hover = gate(t, 1.6, 3.0, 0.4) * 0.8 + gate(t, 4.0, 5.0, 0.35) * 0.9 + gate(t, 5.8, 8.6, 0.4), carry = track(t, [[6.6, 0], [7.8, 1]]);
     bishop.position.lerpVectors(B0, B1, carry); bishop.position.y += 0.05 * Math.sin(carry * P);
@@ -150,12 +156,12 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     const tap = gate(t, 27.7, 29.0, 0.35); p = blend(p, { ...p, look: [0, 0.35, 0], rightHand: own(man, KS.x + 0.05 - 0.03 * lin(fell), B + 0.055, KS.z), rightPoint: [0, -0.3, 1], rightGrip: 0.6 }, tap);
     if (shakePaw > 0) { const d = dog.bones['pawL']!.getWorldPosition(new THREE.Vector3()); p = blend(p, { ...p, lean: 0.42, bend: 0.22, look: [0, 0.12, 0], rightHand: own(man, d.x + 0.10, d.y - 0.01 + 0.02 * Math.sin(t * 9), d.z), rightPoint: [0.1, 0, 1], rightPalm: [0.3, 1, 0], rightGrip: 0.45 }, shakePaw); }
     man.pose(p);
-  }, reset() { busy = ''; home(); } });
+  }, reset() { busy.delete('chess'); home(); } });
 
   // the second one for that side: a bishop goes missing while he looks out of the window
   const S = sq(-0.1125, -0.0675), loot = get('bishop', 'chess'); loot.visible = false; loot.rotation.set(0.2, 0, 1.45); dog.hold('head', loot, [0.135, 0.553, 0.35]); loot.scale.setScalar(1.35);
   const theft = gag({ id: 'missing-bishop', duration: 25, side: 1, cues: ['miss'], play(t) {
-    busy = 'chess';
+    busy.add('chess');
     const put = track(t, [[1.3, 0], [2.3, 1]]), took = t > 6.75 && t < 16.0; bishop.visible = !took; loot.visible = took;
     bishop.position.lerpVectors(B0, S, put); bishop.position.y += 0.05 * Math.sin(put * P);
     const hand = own(man, bishop.position.x + 0.02, B + 0.07 + 0.05 * Math.sin(put * P), bishop.position.z);
@@ -171,13 +177,19 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     man.pose(p);
     const dip = gate(t, 6.0, 6.95, 0.42) + gate(t, 15.5, 16.2, 0.35), away = gate(t, 8.4, 15.2, 0.5) + gate(t, 16.8, 19.6, 0.4), check = gate(t, 4.4, 5.4, 0.15), tilt = track(t, [[20.3, 0], [20.6, 1, easeBack], [22.0, 1], [22.3, 0]]);
     dogPose(t, [0.08 + 0.25 * gate(t, 5.4, 6.0, 0.15) - 0.12 * away, 0.95 * away - 0.0 * check, 0.38 * tilt], 0, 0, dip > 0 ? { spine: [0.18 * dip], chest: [0.30 * dip], neck: [0.10 + 0.34 * dip, -0.16, 0], head: [0.10 + 0.20 * dip, -0.22 + 0.05 * dip, 0] } : {});
-  }, reset() { busy = ''; home(); bishop.visible = true; loot.visible = false; } });
+  }, reset() { busy.delete('chess'); home(); bishop.visible = true; loot.visible = false; } });
 
+  /** Greta has hit the table from below: they jump, look at her, and Nadia points out what is in her hair. */
+  let joltAt = -99, lastT = 0; const jolted = (p: ActorPose, t: number, yaw: number, points: boolean): ActorPose => {
+    const u = t - joltAt; if (u < 0 || u > 7) return p; const k = gate(u, 0.05, 6.4, 0.25), up = shake(u, 7, 3); let q = blend(p, { ...p, look: [yaw, -0.18, 0.05], lean: 0.02, bend: 0.12 }, k); q = { ...q, shrug: (q.shrug ?? 0) + Math.abs(up), jaw: 0.14 * gate(u, 0.05, 1.2, 0.15) };
+    return points ? blend(q, { ...q, rightHand: [-0.07, 1.36 + 0.02 * Math.sin(u * 9), 0.10], rightPoint: [0.5, 0.8, -0.2], rightPalm: [0.4, -0.3, -0.8], rightElbow: [-1, -0.2, 0.2], rightGrip: 0.55 }, gate(u, 2.0, 5.4, 0.4)) : q;
+  };
+  let stared = 0; // how much they are looking at you
   const life = (t: number) => {
-    if (busy !== 'rules' && busy !== 'waiter') { theo.pose(theoIdle(t)); nadia.pose(nadiaIdle(t)); }
-    if (busy !== 'chess') { idleDog(t); man.pose(think(t)); }
-    regular.pose(sit(t, 12, 0.22, { hips: [0, 0.60, -0.03], leftHand: [0.16, 0.90, 0.34], rightHand: [-0.12, 0.90, 0.36], leftFoot: [0.12, 0.10, 0.22], rightFoot: [-0.12, 0.10, 0.20], look: [0.25 * drift(t, 3, 0.05), 0.12, 0] }));
+    if (!busy.has('rules') && !busy.has('waiter')) { lastT = t; const a = jolted(theoIdle(t), t, -0.83, false), b = jolted(nadiaIdle(t), t, 0.70, true); theo.pose(blend(a, { ...a, twist: -0.6, look: [-1.2, 0.02, 0] }, stared)); nadia.pose(blend(b, { ...b, twist: 0.25, look: [0.72, 0.02, 0] }, stared)); }
+    if (!busy.has('chess')) { idleDog(t); man.pose(think(t)); }
   };
   life(0); waiter.root.visible = false;
-  return { gags: [waiterGag, rules, chess, theft], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
+  waiterGag.uses = ['waiter', 'theo', 'nadia', 'lane']; rules.uses = ['theo', 'nadia']; chess.uses = ['chessman', 'dog']; theft.uses = ['chessman', 'dog'];
+  return { stare(k: number) { stared = k; }, jolt() { joltAt = lastT; }, gags: [waiterGag, rules, chess, theft], update(_dt, t) { if (kit.high || busy.size || skip++ % 2 === 0) life(t); } };
 }

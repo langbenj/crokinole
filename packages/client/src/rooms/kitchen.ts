@@ -7,6 +7,11 @@ import type { BuiltRoom, RoomCtx } from './index.ts';
 import { FLOOR, type AmbientCube } from './kit.ts';
 import { ballistic, easeIn, easeOut, smooth, track, type Gag } from './gags.ts';
 import { blend, loadActor, type ActorPose } from './people.ts';
+import { Busy } from './gags.ts';
+import { cook } from './kitchen.cook.ts';
+import { catLife } from './kitchen.cat.ts';
+import { garden, type Garden } from './kitchen.garden.ts';
+import { dance, stove } from './kitchen.far.ts';
 
 const DIR = 'models/rooms/kitchen';
 const H = (h: number) => FLOOR + h;
@@ -31,13 +36,16 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
   cubes['cat'] = cubes['cat']!.map((c) => c.map((v) => v * 1.7)) as AmbientCube; // measured light, lifted: he stands against a bright window
   const prop = async (n: string, cube?: string, spec = 1) => { const o = (await kit.glb(`${DIR}/${n}.glb`)).scene; if (cube) kit.ambient(o, cubes[cube]!, spec); return o; };
+  const warm = (k: string, up: number) => cubes[k]!.map((c) => c.map((v) => v * up)) as AmbientCube;
   const [, environment, table, grandma, cat, mug, toastA, fork, plate, sheet] = await Promise.all([
     kit.projected(root, `${DIR}/room${low}.glb`, DIR),
     kit.environment(`${DIR}/env.hdr`),
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
-    loadActor(kit, 'grandma', cubes['grandma']),
+    loadActor(kit, 'grandma'),
     prop(`cat${low}`, 'cat', 0.35), prop('mug', 'cat'), prop('toast', 'toast', 0.4), prop('fork', 'grandma'), prop('pie-plate', 'grandma'), prop('drawing', 'grandma', 0.3),
   ]);
+  const granLight = kit.ambient(grandma.root, warm('grandma', 2.25), 0.5), lampGran = (up: number) => warm('grandma', up).forEach((v, i) => granLight[i]!.set(...v));
+  const pipA = await loadActor(kit, 'pip', warm('toast', 1.7)); root.add(pipA.root);
   const toastB = kit.copy(toastA);
   cat.traverse((o) => { o.frustumCulled = false; });
   root.add(table, grandma.root, cat, mug, toastA, toastB, fork, plate, sheet);
@@ -88,7 +96,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     toastB.position.set(TX, SLOT - 0.004, TZ - 0.035); toastB.rotation.set(0, 0, 0);
   };
 
-  grandma.root.position.set(1.30, FLOOR, 2.02); grandma.root.rotation.y = -Math.PI / 2;
+  const farGrandma = () => { grandma.root.position.set(1.30, FLOOR, 2.02); grandma.root.rotation.y = -Math.PI / 2; };
   const gStand: ActorPose = { leftFoot: [0.10, 0, 0.02], rightFoot: [-0.10, 0, -0.03] };
   const idleGrandma = (): ActorPose => {
     const s = Math.sin(now * 0.55);
@@ -110,7 +118,8 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const restGrandma = () => { grandma.pose(idleGrandma()); dress(FORK_DOWN(), false); };
   const SHEET = new THREE.Vector3(2.24, H(1.46), 2.95 - 0.68 - 0.049);
   const restSheet = () => { sheet.visible = now >= sheetBack; sheet.position.copy(SHEET); sheet.rotation.set(0, Math.PI, 0.04); };
-  const rest = () => { poseCat(idleCat()); restMug(); restToast(); restGrandma(); restSheet(); };
+  let side: 1 | -1 = 1;
+  const rest = () => { cat.position.copy(CAT); cat.rotation.set(0, YAW, 0); if (!puss.away()) poseCat(idleCat()); restMug(); restToast(); if (side < 0) restGrandma(); restSheet(); };
 
   // ---------------------------------------------------------------- the jokes
   /** Eye contact is maintained throughout. */
@@ -216,12 +225,22 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     },
     reset() { sheetBack = now + 15; rest(); },
   };
-  rest();
+  catMug.uses = ['cat', 'mug']; toast.uses = ['toast', 'cat']; pie.uses = ['grandma']; drawing.uses = ['grandma', 'drawing'];
+  const busy = new Busy(), sun1: AmbientCube = [[1.15, 1.05, 0.85], [0.75, 0.75, 0.70], [1.25, 1.2, 1.1], [0.42, 0.45, 0.30], [0.72, 0.72, 0.66], [0.9, 0.88, 0.8]];
+  const puss = catLife(kit, root, cat, busy, { home: CAT, yaw: YAW, top: TOP }, sun1); let yard: Garden | null = null;
+  const bakery = cook(ctx, warm('toast', 1.3), busy, grandma, pipA, () => puss.head(), () => puss.flinch());
+  const cooker = stove(kit, root, warm('grandma', 1.6), bakery.gran, idleGrandma, (on) => { fork.visible = plate.visible = on; });
+  bakery.show(true); fork.visible = plate.visible = false; rest();
   return {
+    busy, cue(k) { bakery.cue(k); },
     environment, background: new THREE.Color(0xd9d2bf), exposure: 1,
-    gags: [catMug, toast, pie, drawing],
-    update(_dt, t) {
-      now = t; rest();
+    gags: [catMug, toast, pie, drawing, ...bakery.gags, ...puss.gags, ...cooker.gags],
+    async later(alive) {
+      const opa = await loadActor(kit, 'opa'), light = kit.ambient(opa.root, sun1, 0.5), lampOpa = (c: AmbientCube) => c.forEach((v, i) => light[i]!.set(...v)); if (!alive()) return []; root.add(opa.root); yard = garden(kit, root, opa, busy, sun1, new THREE.Vector3(0, 0.5, 0.7)); const cubeIn = warm('toast', 1.8); return [...yard.gags, dance(bakery.gran, bakery.pip, yard, (k) => { lampOpa(k ? cubeIn : sun1); }, { rest: (t) => bakery.pip.stands(t) })];
+    },
+    update(dt, t, calm, viewer) {
+      if (viewer !== side) { side = viewer; lampGran(side > 0 ? 2.25 : 1.4); bakery.show(side > 0); puss.show(side > 0); cooker.show(side < 0); yard?.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }
+      now = t; if (side < 0 && busy.by('grandma') !== 'gag:pot-lid') farGrandma(); rest(); if (side > 0) { bakery.update(dt, t, calm); puss.update(dt, t, calm); yard?.update(dt, t); } else { cooker.update(dt, t); bakery.update(dt, t, calm); }
       for (let i = 0; i < N; i++) {
         const [a, b, c, d] = seed[i]!;
         dustPos[i * 3] = -1.3 + a * 1.9 + 0.06 * Math.sin(t * 0.13 + d * 9); dustPos[i * 3 + 1] = -0.02 + ((b + t * 0.004 * (0.4 + d)) % 1) * 1.0; dustPos[i * 3 + 2] = -2.4 + c * 2.3 + 0.05 * Math.sin(t * 0.17 + a * 9);

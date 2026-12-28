@@ -236,6 +236,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** Steady frame rate first, sharpness second. Never changes while a disc is held, so a flick is never interrupted by it. */
   function tune(ms: number) {
     if (pinned || document.hidden || ms > 5000 || [...kept.values()].some((k) => !k.view)) return; // building a room says nothing about how fast this machine draws
+    // Long gaps with next to no work in them: the browser is holding a covered or background window back. That is not a slow machine.
+    if (chip !== 'software' && ms > 400 && busy < 100) { stalls = 0; slow = 0; return; }
     // Far too slow is dealt with at once, not after a polite average: everything optional goes.
     if (ms > 250) { if (++stalls >= 3 && !controls.aiming) { stalls = 0; shed(); } return; } if (ms < 120) stalls = 0;
     avg += (ms - avg) * 0.05; tuned += ms;
