@@ -22,7 +22,7 @@ export interface RoomView {
   background: THREE.Color | THREE.Texture;
   exposure: number;
   /** Runs ambient life and gags. calm = a player is pulling back: start no gag. */
-  update(dt: number, ctx: { calm: boolean; gags: 'full' | 'less' | 'off' }): void;
+  update(dt: number, ctx: { calm: boolean; gags: 'full' | 'less' | 'off'; /** Reduced motion: filmed people stand still. */ still?: boolean }): void;
   /** A big moment that may trigger a gag. */
   cue(kind: 'twenty' | 'miss' | 'win'): void;
   dispose(): void;

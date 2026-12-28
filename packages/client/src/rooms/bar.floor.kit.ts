@@ -82,17 +82,19 @@ export function floorKit(ctx: RoomCtx, shared: Pick<BarShared, 'light'>) {
         if (keep.length < ix.count) g.setIndex(keep);
       });
     },
-    /** The bar's own chair and round table, more of them. */
-    furniture(chairs: Place[], tables: { x: number; z: number; r: number }[], from?: THREE.Object3D): Many[] {
+    /** The bar's own chair and round table, more of them. With a name they can be told apart, their shadows too. */
+    furniture(chairs: Place[], tables: { x: number; z: number; r: number }[], from?: THREE.Object3D, name = ''): Many[] {
       const src = from ?? root.getObjectByName('chair-near')!, one = new THREE.Group(); src.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { const c = new THREE.Mesh(m.geometry, m.material); m.updateWorldMatrix(true, false); c.applyMatrix4(src.matrixWorld.clone().invert().multiply(m.matrixWorld)); one.add(c); } });
+      const dark = new Many(contact(kit, 1, 1, 0.62), chairs.length + tables.length), under = (i: number, x: number, z: number, w: number) => dark.set(i, M.compose(P.set(x, FLOOR + 0.006, z), Q.identity(), new THREE.Vector3(w, 1, w))); for (const m of dark.meshes) m.mesh.renderOrder = 1; root.add(dark.group);
       const x = chairs[0]?.x ?? 0, z = chairs[0]?.z ?? 0, C = self.many(one, chairs.length, x, z, 1.15);
-      chairs.forEach((c, i) => { C.set(i, M.compose(P.set(c.x, 0, c.z), Q.setFromAxisAngle(UP, c.yaw + Math.PI), ONE)); self.shadow()(c.x, c.z, 0.85, 0.85); });
+      chairs.forEach((c, i) => { C.set(i, M.compose(P.set(c.x, 0, c.z), Q.setFromAxisAngle(UP, c.yaw + Math.PI), ONE)); under(i, c.x, c.z, 0.85); });
       let oak: THREE.MeshStandardMaterial | null = null; root.getObjectByName('table-set')?.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && !Array.isArray(m) && /oak/.test(m.name)) oak = m; });
       const lathe = (pts: [number, number][], n: number) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n);
       const top = lathe([[0, 0], [0.94, 0], [1, 0.010], [1, 0.026], [0.965, 0.034], [0, 0.034]], 56), uv = top.getAttribute('uv') as THREE.BufferAttribute, tp = top.getAttribute('position'); for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + tp.getX(i) * 0.17, 0.5 + tp.getZ(i) * 0.17);
       const foot = lathe([[0, 0], [0.21, 0], [0.215, 0.018], [0.06, 0.05], [0.035, 0.09], [0.030, 0.64], [0.075, 0.69], [0.09, 0.706], [0, 0.706]], 28); kit.keep(top); kit.keep(foot);
       const T = self.many(new THREE.Mesh(top, oak ?? kit.own(new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.45 }))), tables.length, x, z, 1.0), F = self.many(new THREE.Mesh(foot, kit.own(new THREE.MeshStandardMaterial({ color: 0x3a3734, roughness: 0.5, metalness: 0.6 }))), tables.length, x, z, 1.0);
-      tables.forEach((t, i) => { T.set(i, M.compose(P.set(t.x, FLOOR + 0.706, t.z), Q.setFromAxisAngle(UP, i * 1.3), new THREE.Vector3(t.r, 1, t.r))); F.set(i, M.compose(P.set(t.x, FLOOR, t.z), Q.identity(), ONE)); self.shadow()(t.x, t.z, t.r * 2.9, t.r * 2.9); });
+      tables.forEach((t, i) => { T.set(i, M.compose(P.set(t.x, FLOOR + 0.706, t.z), Q.setFromAxisAngle(UP, i * 1.3), new THREE.Vector3(t.r, 1, t.r))); F.set(i, M.compose(P.set(t.x, FLOOR, t.z), Q.identity(), ONE)); under(chairs.length + i, t.x, t.z, t.r * 2.9); });
+      if (name) { C.group.name = `${name}-chairs`; T.group.name = F.group.name = `${name}-table`; dark.group.name = `${name}-shadows`; }
       return [C, T, F];
     },
     relight(t: number): void { for (const c of cast) if (t > c.next) { c.next = t + 0.12; const p = c.who.actor.root.position; set(c.cube, shared.light(p.x, p.z, c.gain), 0.25, p.x, p.z, c.gain); } },

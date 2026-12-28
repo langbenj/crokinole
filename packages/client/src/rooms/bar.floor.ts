@@ -22,10 +22,11 @@ const BOARD = new THREE.Vector3(0, 0, 0), PLATE = new THREE.Vector3(1.16, H(TOP 
 
 /** Somebody with a glass in front of him: lifts it now and then. */
 class Drink {
-  u = -1; private next: number;
+  u = -1; private next: number; private gone = false;
   constructor(readonly me: Person, readonly glass: Glass, readonly rest: () => THREE.Vector3, readonly side: 'left' | 'right', private readonly every = 20) { this.next = 4 + me.rnd() * every; me.wear((p) => (this.u >= 0 ? sip(p, this.u, me.own(...(this.rest().toArray() as V3)), side, me) : p), 0.01); }
   start(): void { if (this.u < 0 && this.glass.level > 0.12) this.u = 0; }
   update(dt: number, ok: boolean): void {
+    if (this.me.actor.absent) { this.gone ||= this.glass.on; this.glass.on = false; return; } this.glass.on ||= this.gone; this.gone = false; // on film he has his own glass
     if (this.u >= 0) { this.u += dt; if (this.u > 2 && this.u - dt <= 2) this.glass.level = Math.max(0.06, this.glass.level - 0.09); if (this.u > 4.3) this.u = -1; } else if (ok && (this.next -= dt) < 0) { this.next = this.every * (0.6 + 0.9 * this.me.rnd()); this.start(); }
   }
   /** After everybody is posed. */
@@ -39,11 +40,11 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const dogs = k.beast('models/rooms/cafe/dog', ['pawL', 'pawR'], DOG.x, DOG.z, 1.25), cats = k.beast('models/rooms/kitchen/cat', ['pawL', 'pawR', 'shinL', 'shinR'], 0, -1.4, 1.4, { hips: 'root', thighL: 'legL', thighR: 'legR' }), pintSrc = await kit.glb('models/rooms/common/pint.glb');
   const [rolf, paula, ines] = (await cast) as [Person, Person, Person], dog = await dogs, cat = await cats;
   k.clear(0.38, 0.86, -3.88, -3.36, 0.80); // the photographed chair and one stool make room; the right-hand window stool is for guests off the street
-  k.furniture([ROLF, PAULA], [T2]);
+  k.furniture([ROLF, PAULA], [T2], undefined, 'couple'); // couple-chairs, couple-table, couple-shadows: on film they bring their own (public/films/bar.json hides these)
   const pints = new Pints(pintSrc.scene, 40); kit.ambient(pints.group, shared.light(1.5, -2.4, 1.5), 0.9); root.add(pints.group);
   const mat = (color: number, roughness: number, metalness = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => kit.own(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }));
   const thing = (g: THREE.BufferGeometry, m: THREE.Material, x = 1.6, z = -2.2) => { const o = new THREE.Mesh(kit.keep(g), m), w = new THREE.Group(); w.add(o); kit.ambient(w, shared.light(x, z, 1.3), 0.8); w.traverse((c) => { c.frustumCulled = false; }); root.add(w); return w; };
-  const plate = thing(new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.092, 0.012], [0.089, 0.014], [0.05, 0.004], [0, 0.004]].map(([r, y]) => new THREE.Vector2(r, y)), 32), mat(0xcfc6b4, 0.35, 0, { side: THREE.DoubleSide })); plate.position.set(PLATE.x, H(TOP), PLATE.z);
+  const plate = thing(new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.092, 0.012], [0.089, 0.014], [0.05, 0.004], [0, 0.004]].map(([r, y]) => new THREE.Vector2(r, y)), 32), mat(0xcfc6b4, 0.35, 0, { side: THREE.DoubleSide })); plate.position.set(PLATE.x, H(TOP), PLATE.z); plate.name = 'sausage-plate';
   const sausageGeo = new THREE.CapsuleGeometry(0.0165, 0.082, 5, 10); { const p = sausageGeo.getAttribute('position'); for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + 2.2 * y * y); } sausageGeo.rotateX(PI / 2); sausageGeo.computeVertexNormals(); } kit.keep(sausageGeo);
   const LINKS = 17, sausages = k.many(new THREE.Mesh(sausageGeo, mat(0x7a2c14, 0.32)), LINKS + 1, 1.2, -2.2, 1.6), SM = new THREE.Matrix4(), E = new THREE.Euler(), SQ = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1);
   const link = (i: number, p: THREE.Vector3 | null, yaw = 0, pitch = 0) => sausages.set(i, p ? SM.compose(p, SQ.setFromEuler(E.set(pitch, yaw, 0, 'YXZ')), S1) : null);
@@ -89,7 +90,8 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
 
   // ---------------------------------------------------------------- the waitress
   const trayMesh = thing(new THREE.LatheGeometry([[0, 0], [0.165, 0], [0.18, 0.018], [0.175, 0.018], [0.162, 0.004], [0, 0.004]].map(([r, y]) => new THREE.Vector2(r, y)), 48), mat(0x6a4c34, 0.40, 0.05, { side: THREE.DoubleSide })), rag = thing(new THREE.BoxGeometry(0.17, 0.012, 0.13, 6, 1, 6), mat(0xb9b2a2, 0.95), 2.4, -2.1);
-  const served = waitress(ctx, shared, ines, trayMesh, [pints.take(0.95), pints.take(0.05)], rag, [{ who: rolf, glass: rolfPint, rest: () => rolfRest, busy: () => drinks.rolf.u >= 0 || !rolf.free }, { who: paula, glass: paulaPint, rest: spot(1.27, -3.00), busy: () => drinks.paula.u >= 0 || !paula.free }], attend, { head: () => dog.bones['head']!.getWorldPosition(new THREE.Vector3()), at: DOG, petted(on) { if (stealTick) return; wag.v = on ? 0.9 : 0.2; fond = on; } }); let fond = false;
+  trayMesh.name = 'waitress-tray'; rag.name = 'waitress-rag'; // film.ts knows things by name
+  const served = waitress(ctx, shared, ines, trayMesh, [pints.take(0.95), pints.take(0.05)], rag, [{ who: rolf, glass: rolfPint, rest: () => rolfRest, busy: () => rolf.actor.absent || drinks.rolf.u >= 0 || !rolf.free }, { who: paula, glass: paulaPint, rest: spot(1.27, -3.00), busy: () => paula.actor.absent || drinks.paula.u >= 0 || !paula.free }], attend, { head: () => dog.bones['head']!.getWorldPosition(new THREE.Vector3()), at: DOG, petted(on) { if (stealTick) return; wag.v = on ? 0.9 : 0.2; fond = on; } }); let fond = false;
 
   // ================================================================ the jokes
   const watchAll = (at: () => THREE.Vector3, who: Person[], sec: number, late = 0.25) => who.forEach((p, i) => after(late + i * 0.17, () => attend(p, at(), sec)));
@@ -198,8 +200,8 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
     rolf.feels({ laugh: 0.4 * funny(t), ...mouth(t, 17, ease(-turnOf(t) * 3 + 0.5) * 0.8) }); paula.feels({ laugh: 0.9 * funny(t), ...mouth(t, 19, ease(turnOf(t) * 3 + 0.5)) });
     const d = drinks; d.rolf.update(dt, rolf.free && rolfPint.on); d.paula.update(dt, paula.free && paulaPint.on);
     everybody.forEach((p, i) => { p.update(dt, t); const r = p.actor.root.position; p.actor.root.visible = Math.abs(r.x) < 2.3 || Math.abs(r.z) > 0.5; // beside the players nobody sees them
-      shadows[i]!(r.x, r.z, p.seat ? 0.7 : 0.62, p.seat ? 0.8 : 0.5, p.actor.root.rotation.y, 0.008 + i * 0.0006); });
-    if (stealTick) stealTick(); else if (plateFull) link(0, PLATE, 0.7); else link(0, null);
+      shadows[i]!(r.x, r.z, p.actor.absent ? 0 : p.seat ? 0.7 : 0.62, p.seat ? 0.8 : 0.5, p.actor.root.rotation.y, 0.008 + i * 0.0006); });
+    if (stealTick) stealTick(); else if (plateFull && !rolf.actor.absent) link(0, PLATE, 0.7); else link(0, null);
     posedog(dt, t); dogShadow(DOG.x, DOG.z - 0.03, 0.55, 0.62, DOG.yaw + dogTurn, 0.007);
     d.rolf.place(); d.paula.place(); served.place(t);
     pints.flush();

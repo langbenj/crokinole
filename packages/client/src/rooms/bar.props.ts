@@ -123,6 +123,7 @@ export function makeProps(kit: Kit, root: THREE.Object3D, light: (x: number, z: 
   um.lathe([[0.0011, -0.03], [0.0011, 0.066], [0, 0.068]], hex(0xb98a4e), undefined, 6);
   const umMat = solid(0.8); umMat.side = THREE.DoubleSide;
   const umbrellas = lit(new THREE.InstancedMesh(kit.keep(um.geometry()), umMat, 9), -2.2, -2.8, 0.5, 1.3); umbrellas.frustumCulled = false; umbrellas.count = 0;
+  umbrellas.name = 'umbrellas';
   const bottle = lit(mesh(new Parts().lathe([[0, 0], [0.036, 0], [0.0385, 0.008], [0.0385, 0.19], [0.034, 0.215], [0.018, 0.245], [0.0145, 0.26], [0.0145, 0.305], [0, 0.305]], hex(0x4a1c06)).lathe([[0.0392, 0.055], [0.0392, 0.155]], hex(0xd8c696)).lathe([[0.0396, 0.095], [0.0396, 0.115]], hex(0x7a1c12)).lathe([[0.006, 0.30], [0.005, 0.325], [0.0035, 0.35], [0, 0.35]], steel), solid(0.16), 'bottle'), -2.2, -3.2, 1.2, 1.2);
   const glassWall = (q: Parts) => q.lathe([[0, 0.001], [0.031, 0], [0.0355, 0.09], [0.0335, 0.09], [0.0295, 0.012]], [0.94, 0.97, 0.96, 0.24]).lathe([[0.0335, 0.0895], [0.0345, 0.0912], [0.0357, 0.0895]], [1, 1, 1, 0.75]).lathe([[0, 0.001], [0.031, 0.001], [0.0312, 0.006]], [1, 1, 1, 0.4]);
   const tumbler = lit(mesh(glassWall(new Parts().lathe([[0, 0.010], [0.0285, 0.010], [0.0295, 0.034]], hex(0xb5570c)).lathe([[0.0295, 0.034], [0, 0.034]], hex(0xd07a1c))), clear, 'tumbler'), -2.0, -2.8, 1, 1.15);

@@ -21,6 +21,8 @@ export interface Gag {
   uses?: string[];
   /** A surprise: plays about once in ten minutes, never on a cue. */
   rare?: true;
+  /** How often it is chosen beside the others, 1 = like any other. */
+  weight?: number;
   /** May it start now? For gags that need somebody to be in his place. */
   ready?(): boolean;
   /** Called every frame with 0 <= t <= duration. Must be a pure function of t (poses, not increments). */
@@ -115,7 +117,8 @@ export class GagScheduler {
       if (others.length) { const age = (g: Gag) => this.recent.lastIndexOf(g.id); pool = [others.reduce((a, b) => (age(b) < age(a) ? b : a))]; }
       else if (cue || this.running.length) return null; // never the same one twice in a row
     }
-    return pool[Math.floor(this.rnd() * pool.length)] ?? null;
+    let r = this.rnd() * pool.reduce((a, g) => a + (g.weight ?? 1), 0);
+    return pool.find((g) => (r -= g.weight ?? 1) < 0) ?? null;
   }
 
   private plan(g: Gag | null, patience = PATIENCE): void { this.next = g; this.nextAge = patience; this.busy.wanted.clear(); for (const u of g?.uses ?? []) this.busy.wanted.add(u); }
