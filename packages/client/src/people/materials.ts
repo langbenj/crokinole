@@ -89,9 +89,9 @@ export async function loadTexture(name: string, quality: Quality, srgb: boolean)
 }
 
 export async function manMaterials(quality: Quality): Promise<Look> {
-  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['strands', false]];
+  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['hands_normal', false], ['strands', false]];
   const textures = await Promise.all(names.map(([n, s]) => loadTexture(n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
-  const headC = tex('head_color'), headN = tex('head_normal'), headO = tex('head_orm'), expr = tex('expr'), hairC = tex('hair_color'), hairN = tex('hair_normal'), clothC = tex('cloth_color'), clothN = tex('cloth_normal'), clothO = tex('cloth_orm'), eye = tex('eye'), handsC = tex('hands_color'), strands = tex('strands');
+  const headC = tex('head_color'), headN = tex('head_normal'), headO = tex('head_orm'), expr = tex('expr'), hairC = tex('hair_color'), hairN = tex('hair_normal'), clothC = tex('cloth_color'), clothN = tex('cloth_normal'), clothO = tex('cloth_orm'), eye = tex('eye'), handsC = tex('hands_color'), handsN = tex('hands_normal'), strands = tex('strands');
   expr.wrapS = expr.wrapT = THREE.ClampToEdgeWrapping;
   const light = new FaceLight();
   const e: ExprUniforms = { wU: { value: new Array(11).fill(0) }, wL: { value: new Array(11).fill(0) }, wB: { value: new THREE.Vector2() } };
@@ -123,7 +123,7 @@ vec3 expression() {
     normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r;',
   });
 
-  const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, roughness: 0.52, ior: 1.42 }));
+  const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
   patch(hands, light, { skin: true, uniforms: { uBleed: { value: 0.8 } }, normal: 'gSoft = nonPerturbedNormal;' });
   const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x3a0d0b, roughness: 0.35 })); patch(mouth, light, { person: '' });
   const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xd8cbb4, roughness: 0.22, ior: 1.6 })); patch(teeth, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.45 )' });
@@ -144,4 +144,16 @@ vec3 expression() {
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.42, 0.5), side: THREE.DoubleSide })); patch(cloth, light, {});
   const byName: Record<string, THREE.Material> = { skin, hands, mouth, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
+}
+
+export async function handMaterials(quality: Quality): Promise<{ byName: Record<string, THREE.Material>; light: FaceLight; textures: THREE.Texture[] }> {
+  const textures = await Promise.all((['myhand_color', 'myhand_normal', 'myhand_orm', 'knit'] as const).map((n) => loadTexture(n, quality, n === 'myhand_color')));
+  const [color, normal, orm, knit] = textures as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture], light = new FaceLight();
+  light.key.intensity = 0.25; light.rim.intensity = 0.1; light.key.dir.set(0.1, 1, -0.3).normalize();
+  const skin = new THREE.MeshPhysicalMaterial({ map: color, normalMap: normal, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: orm, roughness: 0.95, metalness: 0, ior: 1.42 }); skin.name = 'myhand';
+  patch(skin, light, { skin: true, uniforms: { uBleed: { value: 0.85 } }, normal: 'gSoft = nonPerturbedNormal;' });
+  // deep navy sweatshirt, a little faded on the raised stitches
+  const sleeve = new THREE.MeshPhysicalMaterial({ color: 0x1b2438, normalMap: knit, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.92, sheen: 0.5, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.16, 0.2, 0.32), side: THREE.DoubleSide }); sleeve.name = 'sleeve';
+  patch(sleeve, light, { color: 'diffuseColor.rgb *= 0.55 + 0.6 * texture2D( normalMap, vNormalMapUv ).a;' });
+  return { byName: { myhand: skin, sleeve }, light, textures };
 }

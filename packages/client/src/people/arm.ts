@@ -18,8 +18,9 @@ export const SHAPES: Record<'relaxed' | 'flat' | 'loaded' | 'released' | 'fist' 
   relaxed: { index: [16, 26, 14, 2], middle: [22, 32, 16, 0], ring: [26, 36, 18, 1], pinky: [28, 38, 20, 6], thumb: [[0.66, -0.3, 0.69], [0.84, -0.26, 0.48], [0.93, -0.24, 0.28]] },
   flat: { index: [3, 8, 5, 5], middle: [2, 7, 5, 0], ring: [3, 8, 5, 4], pinky: [4, 10, 6, 11], thumb: [[0.55, -0.12, 0.83], [0.72, -0.1, 0.69], [0.82, -0.08, 0.57]] },
   drape: { index: [14, 18, 10, 2], middle: [16, 20, 10, 0], ring: [18, 24, 12, 1], pinky: [20, 26, 14, 4], thumb: [[0.7, -0.22, 0.68], [0.86, -0.22, 0.46], [0.93, -0.2, 0.3]] },
-  loaded: { index: [52, 88, 46, 0], middle: [40, 56, 26, 0], ring: [50, 62, 30, 1], pinky: [54, 60, 30, 5], thumb: [[0.6, -0.55, 0.58], [0.83, -0.54, 0.16], [0.86, -0.42, -0.28]] },
-  released: { index: [12, 12, 6, 0], middle: [34, 50, 24, 0], ring: [46, 58, 28, 1], pinky: [50, 56, 28, 5], thumb: [[0.55, -0.3, 0.78], [0.72, -0.22, 0.66], [0.84, -0.12, 0.53]] },
+  // index and thumb close a ring, the others stay loosely open and out of the way (the thumb is solved onto the nail at run time)
+  loaded: { index: [24, 74, 36, 0], middle: [-4, 20, 10, 0], ring: [-2, 24, 12, 2], pinky: [-6, 24, 12, 7], thumb: [[0.62, -0.62, 0.48], [0.8, -0.6, 0.05], [0.82, -0.5, -0.28]] },
+  released: { index: [2, 6, 4, 1], middle: [-2, 16, 8, 0], ring: [0, 20, 10, 2], pinky: [-4, 22, 11, 8], thumb: [[0.55, -0.42, 0.72], [0.74, -0.36, 0.56], [0.86, -0.26, 0.42]] },
   fist: { index: [78, 98, 60, 0], middle: [82, 100, 62, 0], ring: [84, 98, 60, 0], pinky: [84, 94, 56, 0], thumb: [[0.62, -0.5, 0.6], [0.6, -0.72, 0.34], [0.42, -0.55, -0.72]] },
 };
 
@@ -89,6 +90,22 @@ export class Arm {
     let flex = 0;
     for (let i = 1; i < joint; i++) { const l = this.local(shape, d, i, flex), bd = this.bindDir.get(`${d}${i}`)!; flex = l.flex; p.addScaledVector(bd.dir.clone().applyQuaternion(l.q), bd.len); }
     return p.applyQuaternion(hand);
+  }
+  /** Thumb directions that bring its tip to a point given relative to the wrist in the bind pose (a short chain solve from a natural start). */
+  thumbTo(goal: THREE.Vector3, from: Thumb): Thumb {
+    const dirs = from.map((t) => v().addScaledVector(this.fwd, t[0]).addScaledVector(this.back, t[1]).addScaledVector(this.radial, t[2]).normalize()), len = [1, 2, 3].map((i) => this.bindDir.get(`thumb${i}`)!.len);
+    const base = this.rig.bind(this.n('thumb1')).clone().sub(this.rig.bind(this.n('hand'))), p = [base.clone()]; dirs.forEach((d, i) => p.push(p[i]!.clone().addScaledVector(d, len[i]!)));
+    for (let it = 0; it < 10; it++) {
+      p[3]!.copy(goal); for (let i = 2; i >= 0; i--) p[i]!.sub(p[i + 1]!).setLength(len[i]!).add(p[i + 1]!);
+      p[0]!.copy(base); for (let i = 0; i < 3; i++) p[i + 1]!.sub(p[i]!).setLength(len[i]!).add(p[i]!);
+    }
+    return [0, 1, 2].map((i) => { const d = p[i + 1]!.clone().sub(p[i]!).normalize(); return [d.dot(this.fwd), d.dot(this.back), d.dot(this.radial)]; }) as unknown as Thumb;
+  }
+  /** Where the thumb presses to hold the curled index finger: on its nail, a little to the thumb side. */
+  nailHold(shape: HandShape): THREE.Vector3 {
+    const id = q(), tip = this.reach(shape, 'index', id), knuckle = this.reach(shape, 'index', id, 3), along = tip.clone().sub(knuckle).normalize(), nail = v().crossVectors(along, this.radial).normalize();
+    if (nail.dot(this.fwd) < 0) nail.negate();
+    return tip.addScaledVector(along, -0.004).addScaledVector(nail, 0.0125).addScaledVector(this.radial, 0.007);
   }
   /** How far the hand must rise at this wrist place so that no finger is inside board, rail or table. */
   clearance(shape: HandShape, hand: THREE.Quaternion, wrist: THREE.Vector3, skip: string[] = []): number {

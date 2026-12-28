@@ -33,5 +33,12 @@ def eye():
 def hands():
     a = rd(MD + 'skins/textures/middleage_lightskinned_male_diffuse.png'); h = a.shape[0]; crop = a[int(h * .74):, :]; print('hand source', crop.shape)
     b = L(a); sk = b[(int(h * .88)), int(h * .47):int(h * .52)].mean(0); face = np.array([63.5, 16.0, 18.5]); b += (face - sk) * np.array([.9, .7, .7]); save('hands_color', UL(b), 2048, 1024, 90)
+def myhand():
+    save('myhand_color', UL(L(rd(D + 'hhand_Image_0.png')) + np.array([-3.5, -1.2, 1.5])), 2048, 1024, 90); save('myhand_normal', rd(D + 'hhand_normal.png'), 2048, 1024, 90); save('myhand_orm', rd(D + 'hhand_Image_1.png'), 1024, 512, 86)
+def knit():
+    """Sweatshirt jersey, tiling: columns of small v stitches. rgb = normal, alpha = brightness."""
+    S, n = 512, 16; y, x = np.mgrid[0:S, 0:S] / S * n; u = x % 1; vv = (y + np.abs(u - .5) * 1.1) % 1; h = np.sin(np.pi * u * 2 % np.pi) ** .6 * .7 + np.sin(np.pi * vv) ** .8 * .6; rg = np.random.default_rng(1); f = np.fft.ifft2(np.fft.fft2(rg.normal(size=(S, S))) * np.exp(-((np.fft.fftfreq(S)[:, None] * 40) ** 2 + (np.fft.fftfreq(S)[None] * 40) ** 2))).real; h += f / f.std() * .10
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 2.2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 2.2; nn = np.stack([-gx, gy, np.ones_like(gx)], 2); nn /= np.linalg.norm(nn, axis=2, keepdims=True); hh = (h - h.min()) / np.ptp(h); im = np.concatenate([(nn * .5 + .5) * 255, 110 + 145 * hh[..., None]], 2).clip(0, 255).astype(np.uint8)
+    for tag, sz in (('high', 512), ('low', 256)): Image.fromarray(im).resize((sz, sz), Image.LANCZOS).save(f'{OUT}knit_{tag}.webp', quality=88)
 if __name__ == '__main__':
-    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye']): globals()[f]()
+    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye', 'myhand', 'knit']): globals()[f]()
