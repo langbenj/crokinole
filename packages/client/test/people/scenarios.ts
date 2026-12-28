@@ -51,7 +51,7 @@ add('lean', 'lean swept while aiming', 4, Array.from({ length: 60 }, (_, i) => [
 const C = (place: number, up = 0.026) => ({ x: Math.sin(place) * BOARD.outerLineR, y: DISC.h / 2 + up, z: Math.cos(place) * BOARD.outerLineR });
 for (const p of [-PMAX, -0.35, 0, 0.35, PMAX]) for (const [n, l] of [['', {}], [' leaning', { side: Math.sign(p || 1) * 0.7, forward: 0.3 }]] as [string, Partial<Pose>][]) {
   add('carry', `carry ${p}${n}`, 1.6, [[0.05, (m) => { m.setPose(P(l)); m.setCarry(C(p)); }]]);
-  add('carry', `whole turn ${p}${n}`, 5, [[0.05, (m) => { m.setPose(P(l)); m.setCarry(C(p * 0.3)); }], [0.7, (m) => m.setCarry(C(p))], [1.4, (m) => m.setCarry(C(p, 0))], [1.6, (m) => { m.setCarry(null); m.setAim(A(p, 0.1, 0)); }], [2.3, (m) => m.setAim(A(p, 0.05, 0.6))], [2.7, (m) => m.setAim(A(p, 0.05, 1))], [3.1, (m) => { m.flick(); m.setAim(null); m.setPose(P({})); }]]);
+  add('carry', `whole turn ${p}${n}`, 5, [[0.05, (m) => { m.setPose(P(l)); m.setCarry(C(p * 0.3)); }] as [number, (m: Opponent) => void], ...Array.from({ length: 20 }, (_, i) => [0.7 + i * 0.03, (m: Opponent) => m.setCarry(C(p * (0.3 + 0.7 * (0.5 - 0.5 * Math.cos((i / 19) * Math.PI)))))] as [number, (m: Opponent) => void]), [1.4, (m) => m.setCarry(C(p, 0))], [1.6, (m) => { m.setCarry(null); m.setAim(A(p, 0.1, 0)); }], [2.3, (m) => m.setAim(A(p, 0.05, 0.6))], [2.7, (m) => m.setAim(A(p, 0.05, 1))], [3.1, (m) => { m.flick(); m.setAim(null); m.setPose(P({})); }]]);
 }
 add('carry', 'carried right across', 3, Array.from({ length: 40 }, (_, i) => [0.05 + i * 0.06, (m: Opponent) => m.setCarry(C(PMAX * Math.sin(i * 0.16 - 1.5)))] as [number, (m: Opponent) => void]));
 add('carry', 'carry dropped', 1.8, [[0.05, (m) => m.setCarry(null)]], (m) => m.setCarry(C(0.3)));
