@@ -59,7 +59,7 @@ export class Pint {
       for (let k = 0; k <= SEG; k++) { const a = (k / SEG) * Math.PI * 2, i = this.first + ring * (SEG + 1) + k, s = Math.sin(a), d = Math.cos(a), f = Math.sqrt(1 - ny * ny); pos.setXYZ(i, r * s + dx, y, r * d); nor.setXYZ(i, s * f, ny, d * f); col.setXYZW(i, ...c); }
       ring++;
     };
-    const on = beer > 0.0006 || head > 0.0006, amber: RGBA = [1.55, 0.62, 0.05, 1], dark: RGBA = [1.0, 0.30, 0.012, 1], foam: RGBA = [1.25, 1.08, 0.80, 1], inR = (y: number) => Math.max(0.001, radius(Math.min(y, PINT_H)) - 0.0022);
+    const on = beer > 0.0006 || head > 0.0006, amber: RGBA = [1.2, 0.46, 0.03, 1], dark: RGBA = [0.8, 0.23, 0.01, 1], foam: RGBA = [1.05, 0.88, 0.62, 1], inR = (y: number) => Math.max(0.001, radius(Math.min(y, PINT_H)) - 0.0022);
     for (let r = 0; r < RINGS; r++) { const u = r / (RINGS - 1), y = base + beer * u, m = amber.map((x, i) => x + (dark[i]! - x) * (1 - u) * 0.8) as RGBA; put(on ? y : base, on ? inR(y) : 0, 0, m); }
     // the head: up the wall, then a soft pillar with a round top
     for (let r = 0; r < RINGS; r++) { const u = r / (RINGS - 1), y = top + head * u, up = clamp01((y - PINT_H) / 0.03); put(on ? y : base, on ? (y <= PINT_H ? inR(y) : (0.0385 + 0.0045 * Math.sin(up * Math.PI)) * (1 - 0.18 * clamp01((y - PINT_H) / 0.25)) + 0.0012 * Math.sin(y * 210)) : 0, 0, foam, wob * u * u); }
@@ -126,7 +126,8 @@ export function makeProps(kit: Kit, root: THREE.Object3D, light: (x: number, z: 
   const bottle = lit(mesh(new Parts().lathe([[0, 0], [0.036, 0], [0.0385, 0.008], [0.0385, 0.19], [0.034, 0.215], [0.018, 0.245], [0.0145, 0.26], [0.0145, 0.305], [0, 0.305]], hex(0x4a1c06)).lathe([[0.0392, 0.055], [0.0392, 0.155]], hex(0xd8c696)).lathe([[0.0396, 0.095], [0.0396, 0.115]], hex(0x7a1c12)).lathe([[0.006, 0.30], [0.005, 0.325], [0.0035, 0.35], [0, 0.35]], steel), solid(0.16), 'bottle'), -2.2, -3.2, 1.2, 1.2);
   const glassWall = (q: Parts) => q.lathe([[0, 0.001], [0.031, 0], [0.0355, 0.09], [0.0335, 0.09], [0.0295, 0.012]], [0.94, 0.97, 0.96, 0.24]).lathe([[0.0335, 0.0895], [0.0345, 0.0912], [0.0357, 0.0895]], [1, 1, 1, 0.75]).lathe([[0, 0.001], [0.031, 0.001], [0.0312, 0.006]], [1, 1, 1, 0.4]);
   const tumbler = lit(mesh(glassWall(new Parts().lathe([[0, 0.010], [0.0285, 0.010], [0.0295, 0.034]], hex(0xb5570c)).lathe([[0.0295, 0.034], [0, 0.034]], hex(0xd07a1c))), clear, 'tumbler'), -2.0, -2.8, 1, 1.15);
-  const empty = lit(mesh(glassWall(new Parts()), clear, 'empty'), -0.9, -2.8, 1.3, 1.6); empty.visible = false;
+  // stacking beakers: white enamel, so the tower reads from across the room
+  const enamel = solid(0.28), empty = lit(mesh(new Parts().lathe([[0, 0], [0.030, 0], [0.0315, 0.004], [0.0355, 0.086]], [0.92, 0.88, 0.78, 1]).lathe([[0.0355, 0.086], [0.0368, 0.090], [0.0345, 0.090]], hex(0x8a1f18)).lathe([[0.0338, 0.090], [0.030, 0.006], [0, 0.005]], [0.6, 0.56, 0.48, 1]).lathe([[0.0330, 0.030], [0.0343, 0.055]], hex(0xa52a20)), enamel, 'beaker'), -0.9, -2.8, 0.9, 1.9); empty.visible = false;
 
   const clothMat = solid(0.95); clothMat.side = THREE.DoubleSide;
   const cloths = [0, 1].map(() => { const c = new Cloth(kit, clothMat); lit(c.mesh, -2.4, -3.2, 0.1, 1.05); return c; });

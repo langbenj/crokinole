@@ -19,10 +19,10 @@ const H = (h: number) => FLOOR + h, BAR = H(1.07);
 const AISLE = -3.34, HOME = -2.42, MEL = -0.98, COASTER: V3 = [-1.28, BAR + 0.004, -2.40], TOWER = { x: -0.655, z: -2.86, step: 0.052 };
 const rng = (s: number) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 
-interface Job { id: string; dur: number; weight: number; uses?: string[]; can?(): boolean; play(t: number): void; done?(): void }
+export interface Job { id: string; dur: number; weight: number; uses?: string[]; can?(): boolean; play(t: number): void; done?(): void }
 
 /** Runs one person's jobs with rests between; steps back while a gag holds him. */
-class Shift {
+export class Shift {
   job: Job | null = null; t = 0; rest = 1.5; private last = ''; next: Job | null = null;
   constructor(private who: string, private jobs: Job[], private shared: BarShared, private rnd: () => number, private gap: [number, number]) {}
   update(dt: number): boolean {
@@ -420,16 +420,17 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
     };
     /** Lesson two: nothing comes. Harder. Now she holds the handle and the tap has other plans. */
     const fountain = (t: number) => {
-      const place = track(t, [[0.8, 0], [1.6, 1]]), tug = Math.max(gate(t, 2.2, 2.7, 0.12), gate(t, 3.1, 3.6, 0.12), gate(t, 4.1, 5.2, 0.15)), snapT = 5.2, on = t > snapT, jet = gate(t, 5.7, 17.4, 0.25), plug = gate(t, 8.4, 11.2, 0.25), cap = track(t, [[13.6, 0], [14.3, 1]]);
+      const place = track(t, [[0.8, 0], [1.6, 1], [21.4, 1], [22.4, 0]]), tug = Math.max(gate(t, 2.2, 2.7, 0.12), gate(t, 3.1, 3.6, 0.12), gate(t, 4.1, 5.2, 0.15)), snapT = 5.2, on = t > snapT, jet = gate(t, 5.7, 17.4, 0.25), plug = gate(t, 8.4, 11.2, 0.25), cap = track(t, [[13.6, 0], [14.3, 1], [17.7, 1], [18.6, 0]]);
       const sh = under(m, 0.2); let g: V3 = [0, 1, 2].map((i) => mix(sh[i]!, FG[i]!, place)) as V3; foamGlass.level(0); let up: V3 = [0, 1, 0]; const top: V3 = [FONTS[1].x, BAR + 0.30, FONTS[1].z];
-      if (cap > 0) { g = [mix(g[0], top[0], cap), mix(g[1], top[1] + 0.13, cap) + 0.12 * Math.sin(Math.PI * cap), mix(g[2], top[2], cap)]; up = [Math.sin(Math.PI * cap), Math.cos(Math.PI * cap), 0.02]; } if (t > 0.9) put(foamGlass.mesh, g, up);
+      if (cap > 0) { g = [mix(g[0], top[0], cap), mix(g[1], top[1] + 0.13, cap) + 0.12 * Math.sin(Math.PI * cap), mix(g[2], top[2], cap)]; up = [Math.sin(Math.PI * cap), Math.cos(Math.PI * cap), 0.02]; } if (t > 0.9 && t < 22.35) put(foamGlass.mesh, g, up); else foamGlass.mesh.visible = false;
       const hp: V3 = on ? [MEL - 0.20, track(t, [[snapT, BAR + 0.30], [5.45, BAR + 0.42, easeOut], [6.4, BAR + 0.30], [12, BAR + 0.12]]), AISLE + 0.36] : handleTop(1, tug * 0.8);
       if (on) { P.handles[1].position.set(hp[0] + 0.02, hp[1] - 0.11, hp[2]); P.handles[1].rotation.set(0, 0, 0.25); } else handle(1, tug * 0.8);
-      let p = atTap(t, track(t, [[1.6, 0], [2.1, 1]]), 0, hp); p = over(p, grab(m, 'left', [g[0], g[1] + 0.05 * up[1], g[2]]), Math.max(track(t, [[0.2, 0], [0.8, 1], [5.2, 1], [5.6, 0]]), track(t, [[12.8, 0], [13.4, 1], [18.2, 1], [18.9, 0]])));
+      let p = atTap(t, track(t, [[1.6, 0], [2.1, 1]]), 0, hp); p = over(p, grab(m, 'left', [g[0], g[1] + 0.05 * up[1], g[2]]), Math.max(track(t, [[0.2, 0], [0.8, 1], [5.2, 1], [5.6, 0]]), track(t, [[12.8, 0], [13.4, 1], [18.7, 1], [19.3, 0], [20.8, 0], [21.3, 1], [22.4, 1], [23.2, 0]])));
       p = over(p, { ...grab(m, 'left', [top[0], top[1] + 0.02, top[2]], { palm: [0, -1, 0.1], point: [0.2, 0, 1], grip: 0.1, depth: 0.02 }) }, gate(t, 7.9, 11.7, 0.4)); // flat hand on it: worse
       const wet = jet * (1 - 0.7 * cap); p.lean = 0.06 + 0.06 * tug - 0.10 * gate(t, 5.6, 7.6, 0.2); p.bend = 0.10 - 0.10 * tug * Math.sin(t * 22) * 0.3; p.shrug = 0.7 * gate(t, 5.7, 12.6, 0.3); p.look = [track(t, [[4, 0.05], [5.3, -0.25], [5.65, -0.25], [5.9, 0.35, easeOut], [7.4, 0.35], [8, 0.1], [11.4, -0.5], [12.4, -0.5], [13.2, 0.1], [15.2, 0.1], [16, -0.3], [17, 0.1], [19, 0.1], [20, -0.2], [22, 0.1]]), track(t, [[1.6, 0.4], [4, 0.35], [5.3, 0.35], [5.9, 0.0, easeOut], [7.6, 0.0], [8.4, 0.3], [11.4, 0.1], [13.4, 0.3], [15, 0.2], [19.2, 0.25], [20.4, 0.3], [22, 0]]), 0.15 * gate(t, 5.8, 8, 0.3)];
       m.pose(p); if (t > 19.2) { const back = track(t, [[19.2, 0], [20.4, 1]]); P.handles[1].position.set(mix(hp[0] + 0.02, FONTS[1].x, back), mix(hp[1] - 0.11, BAR + 0.285, back), mix(hp[2], FONTS[1].z - 0.012, back)); P.handles[1].rotation.set(0, 0, 0.25 * (1 - back)); m.pose(over(p, { ...grab(m, 'right', [P.handles[1].position.x, P.handles[1].position.y + 0.11, P.handles[1].position.z], { grip: 0.75, palm: [0.3, 0, 1], point: [0.9, 0.25, 0.25] }) }, track(t, [[22.2, 1], [23.2, 0]]))); }
-      const N = wet > 0.02 ? 70 : 0; P.drops.count = N; for (let i = 0; i < N; i++) { const T = 0.75, ph = (t / T + i / 70 + 0.37 * Math.sin(i * 12.9)) % 1, age = ((ph + 1) % 1) * T, a = i * 2.399, side = plug > 0.5 ? 1 : 0, v = (side ? 0.5 : 2.55) * (0.85 + 0.15 * Math.sin(i * 5.1)) * (cap > 0.5 ? 0.25 : 1), out = side ? 1.35 : 0.22 + 0.12 * Math.sin(i * 3.7) + (cap > 0.5 ? 0.3 : 0); const y = top[1] + 0.01 + ballistic(age, v); const s = jet > 0.02 && y > BAR ? 0.0042 + 0.0022 * Math.sin(i * 7.7) : 0; M4.compose(tmp.set(top[0] + Math.cos(a) * out * age, y, top[2] + Math.sin(a) * out * age), tq.identity(), new THREE.Vector3(s, s * 1.5, s)); P.drops.setMatrixAt(i, M4); } P.drops.instanceMatrix.needsUpdate = true;
+      const N = wet > 0.02 ? 70 : 0; P.drops.count = N; for (let i = 0; i < N; i++) { const T = 0.75, ph = (t / T + i / 70 + 0.37 * Math.sin(i * 12.9)) % 1, age = ((ph + 1) % 1) * T, a = i * 2.399, side = plug > 0.5 ? 1 : 0, v = (side ? 0.5 : 2.55) * (0.85 + 0.15 * Math.sin(i * 5.1)) * (cap > 0.5 ? 0.25 : 1), out = side ? 1.35 : 0.22 + 0.12 * Math.sin(i * 3.7) + (cap > 0.5 ? 0.3 : 0); const y = top[1] + 0.01 + ballistic(age, v); const s = jet > 0.02 && y > BAR ? 0.0058 + 0.0026 * Math.sin(i * 7.7) : 0; M4.compose(tmp.set(top[0] + Math.cos(a) * out * age, y, top[2] + Math.sin(a) * out * age), tq.identity(), new THREE.Vector3(s, s * 1.5, s)); P.drops.setMatrixAt(i, M4); } P.drops.instanceMatrix.needsUpdate = true;
+      const core = jet * (1 - plug) * (1 - cap); P.stream.visible = core > 0.05; if (core > 0.05) { P.stream.position.set(top[0], top[1], top[2]); P.stream.scale.set(1.8, -(0.24 + 0.03 * Math.sin(t * 31)) * core, 1.8); }
       if (t > 5.65 && t < 5.8) bus.emit('noise', { x: top[0], y: top[1], z: top[2], loud: 0.5 });
     };
     /** Lesson three: a perfect pint. She shows it to the whole room, and then he comes and drinks it. */
