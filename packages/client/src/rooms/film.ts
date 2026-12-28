@@ -77,7 +77,7 @@ export class Film {
 
   constructor(readonly spec: FilmSpec, kit: Kit, box: HTMLElement, private readonly urls: Map<string, string>, private poster: THREE.Texture | null) {
     this.side = sideOf(spec.pos[2]); const { colour, depth, uniforms } = filmMaterials(spec.light), [w, h] = spec.size; this.u = uniforms; this.mats = [colour, depth];
-    this.geo = new THREE.PlaneGeometry(w, h).translate((0.5 - spec.column) * w, (spec.floor - 0.5) * h, 0); this.reels = [new Reel(box), new Reel(box)];
+    const e = spec.extend; this.geo = new THREE.PlaneGeometry(w, h + e).translate((0.5 - spec.column) * w, (spec.floor - 0.5) * h - e / 2, 0); const uv = this.geo.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * (1 + e / h) - e / h); uniforms.below.value = e / h; uniforms.legN.value = spec.legs.length; spec.legs.forEach((l, i) => (uniforms.legs.value as THREE.Vector3[])[i]!.set(...l)); this.reels = [new Reel(box), new Reel(box)];
     const a = new THREE.Mesh(this.geo, colour), b = new THREE.Mesh(this.geo, depth); a.renderOrder = spec.order; b.renderOrder = spec.order + 0.001;
     a.onBeforeRender = (r) => { this.unseen = 0; uniforms.expo.value = r.toneMappingExposure; }; for (const m of [a, b]) { m.castShadow = m.receiveShadow = false; m.name = 'film'; this.root.add(m); }
     if (spec.light.shadow > 0) { const s = contact(kit, ...spec.light.shadowSize, spec.light.shadow); s.position.y = FLOOR + 0.007 - spec.pos[1]; this.root.add(s); }

@@ -34,7 +34,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   const cast = Promise.all([k.person(`${P}mira`, { ...MIRA }, 31, 1), k.person(`${P}kofi`, { ...KOFI }, 37, 1.25), k.person(`${P}sol`, { x: -3.60, z: -2.98, yaw: PI / 2 - 0.30 }, 41, 1), k.person(`${P}emil`, { x: -2.24, z: -2.80, yaw: -PI / 2 + 0.34 }, 43, 1), k.person(`${P}greta`, { x: 2.35, z: -4.55, yaw: PI }, 47, 1), k.person(`${P}hugo`, { x: 7, z: 4.45, yaw: -PI / 2 }, 53, 1)]);
   const cats = k.beast('models/rooms/kitchen/cat', ['pawL', 'pawR', 'shinL', 'shinR'], 0, -5, 2.3, { hips: 'root', thighL: 'legL', thighR: 'legR' }), chairSrc = await kit.glb('models/rooms/bar/chair.glb'), props = await kit.glb(`models/rooms/cafe/props${kit.high ? '' : '-low'}.glb`);
   const [mira, kofi, sol, emil, greta, hugo] = (await cast) as [Person, Person, Person, Person, Person, Person], cat = await cats;
-  k.furniture([MIRA, KOFI], [{ ...TOWER, r: 0.33 }], chairSrc.scene);
+  k.furniture([MIRA, KOFI], [{ ...TOWER, r: 0.33 }], chairSrc.scene, 'tower');
 
   const mat = (color: number, roughness: number, extra: THREE.MeshStandardMaterialParameters = {}) => kit.own(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
   const thing = (g: THREE.BufferGeometry, m: THREE.Material, x: number, z: number, up = 1) => { const w = new THREE.Group(); w.add(new THREE.Mesh(kit.keep(g), m)); kit.ambient(w, light(x, z, up), 0.7); w.traverse((c) => { c.frustumCulled = false; }); root.add(w); return w; };

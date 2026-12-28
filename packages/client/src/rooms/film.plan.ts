@@ -21,6 +21,10 @@ export interface FilmSpec {
   /** Row of the floor (or seat), 0 = top of the picture .. 1 = bottom, and the column over `pos`. Pixel rows are divided by `px[1]`. */
   floor: number; column: number;
   /** Which way the plane faces at rest (null = the player's chair), how far it may turn after his head and how eagerly. */
+  /** Metres below the picture down to the floor, for a clip that was cut above the feet: its last row runs on downward and into the dark. */
+  extend: number;
+  /** Which parts of that row do so, as [from, to, how far 0..1] across the picture: legs, but not a shelf between them. None = all. At most eight. */
+  legs: V3[];
   yaw: number | null; turn: number; follow: number;
   idle: string[]; gags: FilmGag[]; poster: string | null; light: FilmLight; order: number;
   replaces: string[]; hides: string[]; mutes: string[];
@@ -44,7 +48,7 @@ export function readManifest(json: unknown, floor: number): FilmSpec[] {
     const row = num(raw['floorRow'], 1), px = nums(raw['px'], [0, 0] as [number, number]); if (row > 1 && !px[1]) { console.warn('films: floorRow in pixels needs px', id); continue; }
     const l = (raw['light'] ?? {}) as Record<string, unknown>;
     out.push({
-      id, pos, size, floor: Math.min(1, Math.max(0, row > 1 ? row / px[1] : row)), column: num(raw['column'], 0.5),
+      id, pos, size, floor: Math.min(1, Math.max(0, row > 1 ? row / px[1] : row)), column: num(raw['column'], 0.5), extend: Math.max(0, num(raw['extend'], 0)), legs: (Array.isArray(raw['legs']) ? raw['legs'] : []).map((q) => nums(q, [0, 0, 0] as V3)).slice(0, 8),
       yaw: typeof raw['yaw'] === 'number' ? raw['yaw'] : null, turn: num(raw['turn'], 0.3), follow: num(raw['follow'], 0.6),
       idle, poster: str(raw['poster']), order: num(raw['order'], 0), replaces: strs(raw['replaces']), hides: strs(raw['hides']), mutes: strs(raw['mutes']),
       gags: (Array.isArray(raw['gags']) ? (raw['gags'] as Record<string, unknown>[]) : []).flatMap((g) => { const src = str(g?.['src']); return src ? [{ src, id: str(g['id']) ?? src.replace(/^.*\/|\.\w+$/g, ''), weight: Math.max(0, num(g['weight'], 1)), cues: strs(g['cues']).filter((c): c is Cue => (CUES as readonly string[]).includes(c)), rare: g['rare'] === true, anywhere: g['anywhere'] === true }] : []; }),

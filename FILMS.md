@@ -113,9 +113,19 @@ Raw clip: 24 fps, plain green (or blue) behind, camera fixed, first pose = last 
 1. Pack the idle clip, with the gags after `--also` so that raised arms fit in, then each gag with `--like`. This is how the bar was made:
 
 ```
-python3 tools/films/pack.py couple_idle.mp4 packages/client/public/films/bar/couple-idle.mp4 --key green --poster --height 720 --beer --ground .16 --solid 440,488,85,45 --also couple_slap.mp4 couple_toast.mp4
+python3 tools/films/pack.py couple_idle.mp4 packages/client/public/films/bar/couple-idle.mp4 --key green --poster --beer --ground .16 --solid 440,488,85,45 --also couple_slap.mp4 couple_toast.mp4
 python3 tools/films/pack.py couple_slap.mp4 packages/client/public/films/bar/couple-slap.mp4 --like packages/client/public/films/bar/couple-idle.json    # couple_toast.mp4 the same way
-python3 tools/films/pack.py barman_idle.mp4 packages/client/public/films/bar/barman-idle.mp4 --key green --poster --height 640
+python3 tools/films/pack.py barman_idle.mp4 packages/client/public/films/bar/barman-idle.mp4 --key green --poster
+```
+
+   The other rooms (every clip at the size it was filmed, crf 18):
+
+```
+P=tools/films/pack.py; O=packages/client/public/films
+python3 $P kitchen_idle.mp4 $O/kitchen/bakers-idle.mp4 --key blue --poster --pure .93 --high .7 --shrink 1 --keep-green --solid 128,632,152,202 --also kitchen_cookie.mp4
+python3 $P kitchen_cookie.mp4 $O/kitchen/bakers-cookie.mp4 --like $O/kitchen/bakers-idle.json
+python3 $P cottage_idle.mp4 $O/cottage/neighbours-idle.mp4 --key green --poster --crop 264,2,600,832    # their railing only as far as they cover ours
+python3 $P hall_idle.mp4 $O/hall/players-idle.mp4 --key green --poster          # the same for organiser_idle, cafe_idle (builders) and sol_idle
 ```
 
    Try the settings on a still first (`pack.py kitchen.png /tmp/k.mp4 --poster`, look at /tmp/k.webp). `--ground .16`: half-clear things in the lowest
@@ -133,8 +143,10 @@ python3 tools/films/pack.py barman_idle.mp4 packages/client/public/films/bar/bar
 
    - `pos`: [x, z] on the floor, or [x, y, z] for where row `floorRow` of the picture is. `size`: metres of the whole picture: measure something known
      in it (table 0.74 m, chin to crown 0.23 m) and scale. Cut at the thigh behind a counter: `floorRow` = the last row, y = that height.
+   - `extend`: metres missing below a clip that was cut above the feet; its last row runs down to the floor. `legs`: [[from, to, how far], ..] (parts of the width) if only
+     legs may do so and not a shelf between them (kitchen). Better: film with the feet and 5 % of floor in the picture.
    - `light`: `exposure`/`tint` against the room, `black` = screen value that counts as black (a brightened dim clip needs about 0.06), `shadow` 0..1, `shadowSize` [w, d].
    - `replaces`: 3D people (names in the tables above); what they carry and the gags they are in go with them. `hides`: other things by object name, for furniture
-     the clip brings along (bar: `couple-chairs`, `couple-table`, `couple-shadows`, `sausage-plate`; cafe: `tower`). Give a thing a `.name` if it has none.
+     the clip brings along (bar: `couple-chairs`, `couple-table`, `couple-shadows`, `sausage-plate`; cafe: `tower`, `tower-chairs`, `tower-table`, `tower-shadows`; hall: `side-table`, `side-discs`; kitchen: `work-table`, `stool`). Give a thing a `.name` if it has none.
    - `turn`: how far (rad) the plane may follow the eye. `yaw`: which way it faces at rest, if not to the player. `off: true`: leave him out for now.
 3. No manifest, a broken entry, or neither clip nor still: the 3D people stay.

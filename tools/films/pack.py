@@ -120,6 +120,7 @@ def clean(f, al, key, bg, a):
     for sig in (.8, 2, 6, 20): # near colours first; the rest of the background becomes one soft tone, which also packs small
         ww = cv2.GaussianBlur(w, (0, 0), sig); ss = cv2.GaussianBlur(s, (0, 0), sig) / np.maximum(ww, 1e-5)[..., None]; take = (1 - got) * np.clip(ww * 40, 0, 1); fill += ss * take[..., None]; got += take
     mean = (s.sum((0, 1)) / max(1, w.sum())); fill += mean * (1 - got)[..., None]; fill = cv2.resize(fill, (c.shape[1], c.shape[0]), interpolation=cv2.INTER_LINEAR)
+    if key in ('green', 'blue'): mid = lambda q: (q[..., o[0]] + q[..., o[1]]) / 2; c[..., i] = np.maximum(c[..., i], np.minimum(255, .92 * fill[..., i] * mid(c) / np.maximum(mid(fill), 8)) * (1 - inside(al))) # at the edge never less of that colour than just inside it: too much was taken out (a yellow rim on white sleeves)
     k = np.clip((al - .06) / .24, 0, 1)[..., None]; return np.clip(fill * (1 - k) + c * k, 0, 255).astype(np.uint8)
 
 
