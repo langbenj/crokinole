@@ -1,7 +1,8 @@
 import { REACTIONS, RULES, type Reaction, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud } from '../contracts.ts';
-import { REACTION_LABEL, SEAT_VIEW, menuIcon, reactionIcon, seatDrawing, speakIcon } from './drawings.ts';
+import { REACTION_LABEL, SEAT_VIEW, reactionIcon, seatDrawing } from './drawings.ts';
 import { el, plural, setText, svg } from './dom.ts';
+import type { TabletopApi } from '../game/tabletop.ts';
 import { SKINS } from './store.ts';
 
 const LIMIT_TEXT = 'One cheek stays on the chair';
@@ -16,19 +17,22 @@ export class Hud {
   private limit = el('p', { class: 'limit', role: 'status' });
   private pw = el('div', { class: 'slip power', 'aria-hidden': 'true' }); private pwN = el('b'); private pwDisc = el('i');
   private tray = el('div', { class: 'tray', hidden: true, role: 'group', 'aria-label': 'Reactions' });
-  private react: HTMLButtonElement; readonly menu: HTMLButtonElement;
+  readonly react: HTMLButtonElement; readonly menu: HTMLButtonElement;
+  private loud = el('div', { class: 'hurry', hidden: true, 'aria-hidden': 'true' }); private topKey = '';
+  /** The things on the table that show all this. The cards here are for screen readers only. */
+  table: TabletopApi | null = null;
   private h: MatchHud | null = null; private ruleTimer = 0; private lostAt: [number, number] = [0, 0]; private loudFor = 0;
   private lastSecond = -1; private lastEffort = -1; private lastUp = 0; private lastSide = 0; private atLimit = false; private trayTimer = 0; private bubbleTimers: [number, number] = [0, 0];
 
   constructor(private a: { react(r: Reaction): void; menu(): void; tick(pitch?: number, gain?: number): void; announce(t: string): void }) {
-    this.menu = el('button', { class: 'sq', type: 'button', 'aria-label': 'Table menu', on: { click: () => { this.menu.blur(); a.menu(); } } }, menuIcon());
-    this.react = el('button', { class: 'sq', type: 'button', 'aria-label': 'Reactions', 'aria-expanded': 'false', on: { click: () => this.toggle() } }, speakIcon());
+    this.menu = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Table menu', on: { click: () => { this.menu.blur(); a.menu(); } } });
+    this.react = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Reactions', 'aria-expanded': 'false', on: { click: () => this.toggle() } });
     REACTIONS.forEach((r, i) => this.tray.append(el('button', { type: 'button', 'aria-keyshortcuts': String(i + 1), on: { click: () => this.send(r) } }, reactionIcon(r), el('span', { text: REACTION_LABEL[r] }))));
     this.me.box.append(this.left, this.leftSr);
     this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
     this.says.append(this.lost, this.rule);
-    this.root.append(this.big, el('div', { class: 'tl' }, this.opp.box, this.opp.bubble, this.says), el('div', { class: 'tr' }, this.menu, this.react, this.tray),
-      el('div', { class: 'bl' }, this.me.bubble, this.me.box), el('div', { class: 'br' }, this.pw, el('div', { class: 'gaugewrap' }, this.limit, this.gauge)));
+    this.root.append(this.big, el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw, this.gauge), this.says, this.opp.bubble, this.me.bubble, this.loud, el('div', { class: 'gaugewrap' }, this.limit), this.menu, this.react, this.tray);
+    this.opp.bubble.classList.add('theirs'); this.me.bubble.classList.add('mine');
     this.power(null); this.seat(0); this.ruling(null); this.lost.hidden = true;
   }
 
@@ -72,6 +76,9 @@ export class Hud {
       }
     }
     this.lastSecond = sec;
+    const s0 = h.state, mineNow = live && s0.turn === h.me; this.loud.hidden = !(mineNow && sec <= 10); setText(this.loud, String(sec));
+    const turn = s0.phase === 'aiming' ? (s0.turn === h.me ? 'me' as const : 'them' as const) : null, clock = live ? Math.min(sec, 99) : null, t0 = { them: h.names[them], theirs: s0.points[them], mine: s0.points[h.me], round: s0.round > RULES.roundsPerGame ? 'Tie-break' : `Round ${s0.round} of ${RULES.roundsPerGame}`, twenties: [s0.twenties[h.me], s0.twenties[them]] as [number, number], turn, clock, hurry: mineNow && sec <= 10 };
+    const key = JSON.stringify(t0); if (key !== this.topKey) { this.topKey = key; this.table?.write(t0); }
     const over = h.state.phase === 'game_end', mine = !h.connected[h.me], theirs = !h.connected[them];
     const hold = Math.max(0, Math.ceil((RULES.reconnectMs - (Date.now() - this.lostAt[them])) / 1000));
     const t = over ? '' : mine ? 'You lost the connection. Trying to get you back to the table.' : theirs ? `${h.names[them]} lost the connection. Holding the seat` : '';
@@ -91,8 +98,8 @@ export class Hud {
     this.lastEffort = e; this.lastUp = up; const o = up > 1 ? 2.4 : 0, far = up > 1 ? 2.4 : e; this.lastSide = s; const g = this.gauge;
     g.style.setProperty('--l', String(s > 0 ? far : o)); g.style.setProperty('--r', String(s < 0 ? far : o));
     const at = this.atLimit ? e > 0.93 : e > 0.985;
-    const say = up > 1 ? 'You fell off the chair' : at ? LIMIT_TEXT : ''; setText(this.limit, say); g.parentElement!.classList.toggle('off', up > 1); this.shout(up > 1 ? 'Scratch!' : up > 0 ? 'Watch your cheeks!' : '');
-    if (at !== this.atLimit) { this.atLimit = at; g.parentElement!.classList.toggle('at', at); if (at) this.a.tick(0.6, 1); }
+    const say = up > 1 ? 'You fell off the chair' : at ? LIMIT_TEXT : ''; setText(this.limit, say); this.limit.parentElement!.classList.toggle('off', up > 1); this.table?.cheeks(e, s, up); this.shout(up > 1 ? 'Scratch!' : up > 0 ? 'Watch your cheeks!' : '');
+    if (at !== this.atLimit) { this.atLimit = at; if (at) this.a.tick(0.6, 1); }
     g.setAttribute('aria-label', up > 1 ? say : e < 0.05 ? 'Seated' : at ? LIMIT_TEXT : 'Leaning, one side of the seat lifted');
   }
 
@@ -100,7 +107,7 @@ export class Hud {
   private shout(t: string): void { if (this.big.textContent === t) return; const warn = t && t !== 'Scratch!'; this.big.textContent = t; this.big.classList.toggle('on', !!t); if (warn) this.a.tick(0.5, 1); }
 
   power(p: number | null): void {
-    this.pw.classList.toggle('off', p === null); if (p === null) return;
+    this.table?.power(p); this.pw.classList.toggle('off', p === null); if (p === null) return;
     const v = Math.max(0, Math.min(1, Number.isFinite(p) ? p : 0)); setText(this.pwN, String(Math.round(v * 100))); this.pwDisc.style.setProperty('--p', String(v));
   }
 
@@ -118,5 +125,5 @@ export class Hud {
     clearTimeout(this.bubbleTimers[mine ? 0 : 1]); this.bubbleTimers[mine ? 0 : 1] = window.setTimeout(() => { p.bubble.hidden = true; }, 2600);
     if (!mine) this.a.announce(`${this.h.names[from]}: ${REACTION_LABEL[r]}`);
   }
-  reset(): void { this.h = null; this.ruling(null); this.power(null); this.seat(0); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
+  reset(): void { this.h = null; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.power(null); this.seat(0); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
 }

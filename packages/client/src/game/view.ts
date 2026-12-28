@@ -15,7 +15,9 @@ const AIM_MIN = 24 * D, HAIRLINE = 4.2 * D;
 /** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
 const HALF_W = 0.6;
 /** How much narrower the view gets on my turn. */
-const ZOOM = 0.33;
+const ZOOM = 0.33, ZOOM_WIDE = 0.2; // on a wide screen the player's tray beside the board has to stay in the picture
+/** Start screen: standing a little behind the chair, the rack of discs at the foot of the picture and the man at the top. */
+const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
@@ -32,14 +34,14 @@ export class View {
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
   reduced = false; seat: Seat = 0;
   /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
-  close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0;
+  close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0; private den = 1; private zoom = ZOOM;
   /** tip: how far the second cheek is off the chair, 0..1. fall: 0 seated, 1 on the floor. side: which way, -1 left, 1 right. */
   tip = 0; fall = 0; side = 1;
 
   resize(w: number, h: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
     this.fov = 2 * Math.atan(Math.max(Math.tan(FOV / 2), HALF_W / aspect));
-    this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
+    this.zoom = aspect >= 1.5 ? ZOOM_WIDE : aspect > 0.8 ? 0.13 : ZOOM; this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
   }
 
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */
@@ -63,16 +65,19 @@ export class View {
     this.focus = this.focusTo + (x + c * dt) * e; this.focusV = (this.focusV - w * c * dt) * e;
     const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
     this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);
-    this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); if (this.kind !== 'match') this.closeTo = 0;
+    this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
     const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - ZOOM * this.close))) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const dn = this.denU(), f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - this.zoom * this.close) * (1 - dn) + this.startTan() * dn)) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
     this.apply(pose);
   }
 
+  private denU() { const v = this.den; return v * v * v * (v * (v * 6 - 15) + 10); }
+  /** Half the start screen's picture height at one metre: tall screens need more of it to fit the rack's width. */
+  private startTan() { return Math.max(0.74, 0.425 / Math.max(0.3, (this.w - this.covered.left) / this.h)); }
   apply(pose: Pose) {
     const s = this.seat === 0 ? 1 : -1, h = this.head(pose), cam = this.cam, ss = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
     this.kickT += 1 / 60; this.kick *= 0.86; if (this.kick < 0.002) this.kick = 0;
@@ -81,7 +86,7 @@ export class View {
     pitch += k * Math.sin(this.kickT * 95);
     if (this.kind === 'home' && !this.reduced) { yaw += 0.012 * Math.sin(this.t * 0.21); pitch += 0.006 * Math.sin(this.t * 0.17); }
     const free = this.kind === 'boards' ? (this.w - this.covered.left) / Math.max(1, this.h) : cam.aspect, far = Math.max(1, 0.47 / (Math.tan(this.fov / 2) * Math.min(1, free)));
-    const b = ss(this.boards), o = ss(this.over);
+    const b = ss(this.boards), o = ss(this.over), dn = this.denU(); if (dn > 0) { x *= 1 - dn; y += (START.y - y) * dn; z += (START.z - z) * dn; pitch += ((this.w > this.h * 0.8 ? START.lowWide : START.low) - Math.atan(this.startTan()) + (this.reduced ? 0 : 0.004 * Math.sin(this.t * 0.17)) - pitch) * dn; }
     if (b > 0) { x *= 1 - b; yaw *= 1 - b; y += (0.68 * Math.max(1, far * 0.9) - y) * b; z += (0.46 - z) * b; pitch += (Math.atan2(y, z - 0.02) - pitch) * b; }
     if (o > 0) { x *= 1 - o; yaw *= 1 - o; y += (far * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
     const w = ss(this.wide); let roll = 0;
@@ -100,11 +105,11 @@ export class View {
   /** How far from the middle of the screen (0..1) the end of the shooting line lies while nobody leans. */
   lineEnd(pose: Pose, look: { x: number; z: number }): number {
     const p = headTransform(pose), a = Math.SQRT1_2 * BOARD.outerLineR, pitch = Math.atan2(p.y, p.z - look.z), z = p.z - a, depth = z * Math.cos(pitch) + p.y * Math.sin(pitch);
-    return a / (depth * Math.tan(this.fov / 2) * (1 - ZOOM) * (this.w / this.h));
+    return a / (depth * Math.tan(this.fov / 2) * (1 - this.zoom) * (this.w / this.h));
   }
-  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0; }
+  get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0 || this.den > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
-  get apart() { return this.wide > 0.01; }
+  get apart() { return this.wide > 0.01 || this.den > 0.01; }
 
   /** Screen position (CSS pixels) of a board point. */
   project(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }

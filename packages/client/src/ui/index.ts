@@ -10,7 +10,8 @@ import { rows } from './score.ts';
 import { howToSheet, settingsSheet, tableSheet } from './sheets.ts';
 import { PLACES, SKINS, cleanName, load, save, type Saved } from './store.ts';
 import './style.css';
-import { wordmark } from './wordmark.ts';
+import titleUrl from './img/title.webp';
+import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
@@ -48,12 +49,12 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** Swap the panel's contents. The heading, or whatever is marked, takes focus so keyboards and readers follow. */
   function put(v: View, focus: boolean, ...kids: Array<Node | null>): void {
     cleanup.forEach((f) => f()); cleanup = pending; pending = []; serial++; // pending: set up by menu() while this view was being built
-    const was = view; view = v;
+    const was = view; view = v; tableTop?.rack(v === 'home');
     panel.className = `panel v-${v}`; panel.hidden = false; panel.replaceChildren(...kids.filter((k): k is Node => !!k)); panel.scrollTop = 0;
     if (was === 'boards' && v !== 'boards') actions.previewBoards(false);
     if (focus) (panel.querySelector<HTMLElement>('[data-focus]') ?? panel.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
   }
-  function hidePanel(): void { cleanup.forEach((f) => f()); cleanup = []; if (view === 'boards') actions.previewBoards(false); view = null; panel.hidden = true; panel.replaceChildren(); }
+  function hidePanel(): void { cleanup.forEach((f) => f()); cleanup = []; if (view === 'boards') actions.previewBoards(false); view = null; panel.hidden = true; panel.replaceChildren(); tableTop?.rack(false); }
 
   /** A list of plain items with one wooden disc that slides to the item in focus or under the pointer. */
   function menu(items: Array<[string, () => void]>, label: string, focusFirst = false): HTMLElement {
@@ -75,20 +76,27 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     return nav;
   }
 
-  function home(focus: boolean): void {
-    const name = el('input', { type: 'text', id: 'name', maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); name.value = s.name;
+  /** What to call the player. Only another person ever sees it, so it is asked where that matters. */
+  function nameField(id: string): HTMLElement {
+    const name = el('input', { type: 'text', id, maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); name.value = s.name;
     const keep = () => { const n = cleanName(name.value); name.value = n; if (n !== s.name) apply({ name: n }); };
-    name.addEventListener('change', keep); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
-    const then = (f: () => void) => () => { keep(); f(); };
-    put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, wordmark()),
-      menu([['Quick match', then(() => actions.practice('easy'))], ['Play online', then(online)], ['Practice', then(practice)], ['Boards and places', then(boards)]], 'Play', true),
-      el('div', { class: 'foot' }, el('div', { class: 'field' }, el('label', { for: 'name', text: 'Playing as' }), name),
-        el('div', { class: 'links' }, button('How to play', 'link', () => howTo.open()), button('Settings', 'link', () => settings.open()))));
+    name.addEventListener('change', keep); name.addEventListener('blur', keep); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    return el('div', { class: 'field' }, el('label', { for: id, text: 'Playing as' }), name);
+  }
+
+  let tableTop: TabletopApi | null = null;
+  /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
+  function home(focus: boolean): void {
+    const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
+    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Boards and places', boards), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat')];
+    const nav = el('nav', { 'aria-label': 'Play' }, ...all);
+    nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]!.focus(); });
+    put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
   }
 
   function online(): void {
     put('online', true, heading('Play online'), el('p', { class: 'lead', text: 'Play a real person, wherever they are.' }),
-      menu([['Find an opponent', () => { queue(); actions.quick(); }], ['Play a friend', () => { friend({}); actions.createRoom(); }]], 'Play online', true),
+      menu([['Find an opponent', () => { queue(); actions.quick(); }], ['Play a friend', () => { friend({}); actions.createRoom(); }]], 'Play online', true), nameField('name'),
       el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }
 
@@ -154,7 +162,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   function loading(progress = 0, message?: string): void {
     if (message && view === 'lobby') { const n = panel.querySelector('.lead'); if (n) setText(n, `${message}.`); return; } // stay put while the server answers
     const n = Math.round(Math.max(0, Math.min(1, progress)) * 8);
-    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, wordmark()), el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' }))), el('p', { class: 'lead', role: 'status' }), el('div', { class: 'foot', hidden: true }, button('Back to the start', 'plain', () => { actions.leave(); home(true); })));
+    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, el('img', { src: titleUrl, alt: '' })), el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' }))), el('p', { class: 'lead', role: 'status' }), el('div', { class: 'foot', hidden: true }, button('Back to the start', 'plain', () => { actions.leave(); home(true); })));
     setText(panel.querySelector('.lead')!, message ?? 'Setting the table'); panel.querySelector<HTMLElement>('.foot')!.hidden = !message; // a wait for the server must have a way out
     const bar = panel.querySelector<HTMLElement>('.racked')!; bar.hidden = !!message; bar.setAttribute('aria-valuenow', String(Math.round(progress * 100))); [...bar.children].forEach((c, i) => c.classList.toggle('in', i < n));
   }
@@ -214,6 +222,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   window.setInterval(() => { if (!hud.root.hidden) hud.tick(); }, 250);
 
   const api: Ui = {
+    wire(t) { tableTop = t; hud.table = t; t.spots.menu = hud.menu; t.spots.react = hud.react; if (view === 'home') home(false); },
     show(screen: Screen, d = {}) {
       const playing = screen === 'match'; hud.root.hidden = !playing; ui.dataset.screen = screen;
       if (!playing) { hud.reset(); if (screen !== 'result') hudNow = null; if (table.el.open) table.el.close(); }

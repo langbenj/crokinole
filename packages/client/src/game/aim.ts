@@ -103,7 +103,7 @@ export class PullAim {
     while (this.hist.length > 2 && this.hist[1]!.t < t - 250) this.hist.shift();
   }
 
-  /** Wheel, arrow keys, thumb wheel. */
+  /** Mouse wheel and arrow keys. */
   nudge(rad: number): void {
     if (!this.active || !Number.isFinite(rad)) return;
     this.fine = clamp(this.fine + rad, -0.6, 0.6);

@@ -92,6 +92,8 @@ export interface UiActions {
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
 export interface MatchHud { state: GameState; me: Seat; names: [string, string]; deadline: number | null; clockSkew: number; connected: [boolean, boolean] }
 export interface UiApi {
+  /** Ties the interface to the things on the table that show it. */
+  wire?(t: import('./game/tabletop.ts').TabletopApi): void;
   show(s: Screen, data?: { code?: string; link?: string; message?: string; progress?: number }): void;
   hud(h: MatchHud): void;
   ruling(text: string | null): void;

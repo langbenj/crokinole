@@ -9,6 +9,7 @@ import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts'
 import { roomStandIn } from './standins.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { Post } from './post.ts';
+import { Tabletop, type TabletopApi } from './tabletop.ts';
 import { View } from './view.ts';
 
 /** SceneApi plus what main.ts needs for the tray and the spare discs. Additive to contracts.ts. */
@@ -27,6 +28,8 @@ export interface GameScene extends SceneApi {
   readonly ready: Promise<void>;
   /** Resolves when there is a board to play on. */
   readonly board: Promise<void>;
+  /** Slate, tray, brass buttons and the start screen's rack: the interface that lies on the table. */
+  readonly tabletop: TabletopApi;
   /** Test hooks. */
   readonly debug: SceneDebug;
 }
@@ -69,7 +72,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   if (o.quality === 'high' && !small) smoothShadows(16);
-  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(); scene.add(guides.root);
+  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), tabletop = new Tabletop(); scene.add(guides.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), leanLimit: new Set(), power: new Set(), sound: new Set(), scratch: new Set() };
@@ -112,6 +115,14 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       g.position.y = TABLE; g.rotation.y = s === 0 ? 0 : Math.PI; trays.add(g);
     }
   }
+  const slotAt = new THREE.Vector3(), UPRIGHT = new THREE.Vector3(0, 1, 0), tiltQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion();
+  /** My own discs lie fanned out in my tray; his stay stacked beside the board. */
+  function setSpare(s: Seat, i: number, m: THREE.Object3D) {
+    if (s !== seat) { m.position.copy(spareSpot(s, i)); m.rotation.set(0, i * 1.7 + s, 0); m.visible = true; return; }
+    const t = tabletop.slot(i, slotAt), k = turn(s), y = tabletop.trayTurn + (s === 0 ? 0 : Math.PI); m.position.set(slotAt.x * k, slotAt.y, (slotAt.z + tabletop.traySlide) * k); m.visible = !tabletop.trayAway;
+    m.quaternion.setFromAxisAngle(UPRIGHT, y).multiply(tiltQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), i === 0 ? 0 : t)).multiply(turnQ.setFromAxisAngle(UPRIGHT, i * 1.7)); if (i === 0) m.position.y = TABLE + 0.0054 + TOP;
+  }
+  tabletop.moved = () => spare[seat].forEach((m, i) => setSpare(seat, i, m));
   function syncTally(animate = false) {
     if (!board) return;
     for (const s of [0, 1] as Seat[]) {
@@ -119,7 +130,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       while (tray[s].length < tally[s]) { const m = make(s); m.position.copy(traySpot(s, tray[s].length)); tray[s].push(m); }
       const want = Math.max(0, left[s] - (shooter?.owner === s ? 1 : 0));
       while (spare[s].length > want) drop(spare[s].pop()!);
-      while (spare[s].length < want) { const i = spare[s].length, m = make(s); m.position.copy(spareSpot(s, i)); m.rotation.y = i * 1.7 + s; spare[s].push(m); }
+      while (spare[s].length < want) { const i = spare[s].length, m = make(s); setSpare(s, i, m); spare[s].push(m); }
     }
     trayShown = [...tally]; void animate; void trayShown;
   }
@@ -294,7 +305,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       const h = hand as HandView & { setLean?(p: Pose): void; setFall?(f: number, side: number): void }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.setFall?.(view.fall, peer.side * m); h.update(beat); });
     safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run && fallT < 0 && !carried && oppAim ? oppShown : null); person.lookAt(run ? movingSpot() : shooter && !mine ? look.copy(shooter.mesh.position) : null); person.update(dt); topple(dt); });
     safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags }));
-    if (view.kind === 'match') sendPose();
+    if (view.kind === 'match') sendPose(); safely('tabletop', () => { tabletop.still = o.reducedMotion; tabletop.update(dt, view, cw || innerWidth, ch || innerHeight, o.leftHanded); });
   }
   // --- off the chair ---------------------------------------------------------------------------------------------------------
   let fallT = -1, fallSide = 1, fallHit = false, fallUp = false, fallDone: (() => void) | null = null; const oppLean = { side: 0 };
@@ -377,7 +388,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function warm(root: THREE.Object3D, as?: RoomView, urgent: () => boolean = () => true): Promise<void> {
     const job = async () => {
       const seen = new Set<unknown>(), list: THREE.Object3D[] = []; const gather = (g: THREE.Object3D | undefined) => g?.traverse((x) => { const m = (x as THREE.Mesh).material; if (m && !seen.has(m)) { seen.add(m); list.push(x); } });
-      gather(root); if (as) for (const g of [board?.root, trays, discs, person?.root, hand?.root]) gather(g); // the table set is lit by the new room's lamps too
+      gather(root); if (as) for (const g of [board?.root, trays, discs, tabletop.root, person?.root, hand?.root]) gather(g); // the table set is lit by the new room's lamps too
       let until = performance.now() + 25_000;
       for (const x of list) {
         while (!urgent() && !disposed && !quiet()) { await nap(300); until = performance.now() + 25_000; }
@@ -418,12 +429,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
-  function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
+  function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
 
   setQuality(); raf = requestAnimationFrame(tick);
 
   const api: GameScene = {
-    ready: Promise.resolve(), board: Promise.resolve(),
+    ready: Promise.resolve(), board: Promise.resolve(), tabletop,
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     async setRoom(env) { await putRoom(env); }, preload,
@@ -461,7 +472,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.reset(); view.fall = view.tip = 0; if (fallT >= 0) { fallT = SAT; topple(0.001); } controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

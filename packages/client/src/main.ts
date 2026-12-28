@@ -70,11 +70,11 @@ const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.setti
 const ui = await makeUi();
 ui.show('loading', { progress: 0.1 });
 { // keep the board clear of whatever panel is open
-  const panel = uiRoot.querySelector<HTMLElement>('.panel'); const fit = () => { const r = panel!.hidden ? null : panel!.getBoundingClientRect(); if (!r?.width) scene?.setCovered(0, 0); else if (r.width < innerWidth * 0.7) scene?.setCovered(r.right, 0); else scene?.setCovered(0, innerHeight - r.top); };
+  const panel = uiRoot.querySelector<HTMLElement>('.panel'); const fit = () => { const r = panel!.hidden || panel!.classList.contains('v-home') ? null : panel!.getBoundingClientRect(); if (!r?.width) scene?.setCovered(0, 0); else if (r.width < innerWidth * 0.7) scene?.setCovered(r.right, 0); else scene?.setCovered(0, innerHeight - r.top); };
   if (panel) { new ResizeObserver(fit).observe(panel); addEventListener('resize', fit); setTimeout(fit, 1500); }
 }
 try {
-  const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); scene.setView('home');
+  const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); ui.wire?.(scene.tabletop); scene.setView('home');
   scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e, up) => { const d = scene!.debug, close = d.view.closeTo > 0; (ui as RealUi).seat(close ? Math.min(1, Math.abs(d.lean.pose.side) * 1.12) : e, close || up === 2 ? d.controls.peer.side : d.lean.pose.side, up); }); scene.on('scratch', () => table?.scratch()); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n, all) => { const p = 0.2 + 0.75 * (n / Math.max(all, 12)); if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };

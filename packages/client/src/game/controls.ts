@@ -30,7 +30,7 @@ export interface ControlHost {
 }
 export type Stage = 'float' | 'set' | 'armed';
 /** press: down, but not yet known to be a click or a drag. A drag that starts off the disc leans. */
-type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'thumb' | 'press' | 'turn'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean; t?: number };
+type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'press' | 'turn'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean; t?: number };
 const HOLD_MS = 450, FREE = WARN - 0.03;
 /** A press that moves less than this is a click. Pixels. */
 const CLICK = { mouse: 5, touch: 11 } as const;
@@ -54,7 +54,7 @@ export class Controls {
   place = 0; aim = 0;
   readonly pull = new PullAim(); readonly swipe = new SwipeAim();
   private drags = new Map<number, Drag>(); private grab: Grab | null = null; private keys = new Set<string>();
-  private shown = 0; private off: Array<() => void> = []; private wheelEl: HTMLDivElement; private wheelPos = 0;
+  private shown = 0; private off: Array<() => void> = [];
   hover: 'disc' | 'arc' | null = null; onDisc = false; stage: Stage = 'float'; touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; // a phone talks about fingers before the first tap too
   private mouse: { x: number; y: number } | null = null;
   readonly peer = new Peer();
@@ -80,19 +80,11 @@ export class Controls {
     on(document, 'visibilitychange', () => { if (document.hidden) this.dropAll(); });
 
     const b = this.button = document.createElement('button') as HTMLButtonElement; b.type = 'button'; b.textContent = 'Power'; b.setAttribute('aria-label', 'Hold for power, let go to shoot'); b.className = 'crok-power'; b.tabIndex = -1;
-    b.style.cssText = 'position:absolute;width:104px;height:104px;border-radius:50%;border:3px solid #24231f;background:#f5ecd8;color:#24231f;font:400 20px/1 "Young Serif",Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none;display:none;z-index:6;box-shadow:0 3px 14px rgba(0,0,0,.55)';
+    b.style.cssText = 'position:absolute;width:104px;height:104px;border-radius:50%;border:0;background:radial-gradient(circle at 36% 28%,#f0d59c,#cda057 55%,#9c7030);color:#2b1a08;text-shadow:0 1px 0 #ffeec080;font:400 20px/1 "Young Serif",Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none;display:none;z-index:6;box-shadow:inset 0 0 0 2px #fff2cc66,inset 0 0 0 7px #7a542266,0 4px 14px rgba(0,0,0,.65)';
     (c.parentElement ?? document.body).appendChild(b);
     on(b, 'pointerdown', (e: PointerEvent) => { e.preventDefault(); if (!this.m || !this.h.ready() || this.m.phase !== 'point') return; try { b.setPointerCapture(e.pointerId); } catch { /* synthetic */ } this.by0 = e.pointerId; this.press(e.timeStamp, 0); });
     on(b, 'pointerup', (e: PointerEvent) => { if (this.by0 !== e.pointerId) return; const q = b.getBoundingClientRect(), far = Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) > 150; this.by0 = -1; if (far) this.m?.undo(); else this.letGo(e.timeStamp); }); // slid well off it: no shot
     for (const k of ['pointercancel', 'lostpointercapture']) on(b, k, (e: PointerEvent) => this.lost(e.pointerId)); on(b, 'contextmenu', (e: Event) => e.preventDefault());
-
-    const w = this.wheelEl = document.createElement('div'); w.setAttribute('role', 'slider'); w.setAttribute('aria-label', 'Fine aim'); w.className = 'crok-thumb';
-    w.style.cssText = 'position:absolute;width:168px;height:54px;border-radius:27px;touch-action:none;opacity:0;pointer-events:none;transition:opacity .15s;z-index:5;'
-      + 'background:linear-gradient(90deg,rgba(0,0,0,.75),rgba(0,0,0,0) 28%,rgba(0,0,0,0) 72%,rgba(0,0,0,.75)),repeating-linear-gradient(90deg,#6b4a2c 0 2px,#c49a66 2px 5px,#8c6238 5px 9px);box-shadow:0 2px 10px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,220,170,.35)';
-    (c.parentElement ?? document.body).appendChild(w);
-    on(w, 'pointerdown', (e: PointerEvent) => { if (!this.aiming || !Number.isFinite(e.clientX)) return; e.preventDefault(); try { w.setPointerCapture(e.pointerId); } catch { /* synthetic */ } this.drags.set(e.pointerId, { id: e.pointerId, kind: 'thumb', x: e.clientX, y: e.clientY, touch: true, look: false }); });
-    on(w, 'pointermove', (e: PointerEvent) => { const d = this.drags.get(e.pointerId); if (d?.kind !== 'thumb' || !Number.isFinite(e.clientX)) return; const dx = e.clientX - d.x; d.x = e.clientX; this.wheelPos += dx; w.style.backgroundPosition = `0 0,${this.wheelPos}px 0`; this.nudge(dx * (FEEL.notch / 4)); });
-    for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) on(w, k, (e: PointerEvent) => { if (this.drags.get(e.pointerId)?.kind === 'thumb') this.drags.delete(e.pointerId); });
   }
 
   /** My turn: bent over the board. The mouse moves the disc while it floats and the head all the time. */
@@ -173,7 +165,7 @@ export class Controls {
     if (!this.h.ready()) return; if (this.pull.power === null) { this.h.nothing?.(); return; }
     const s = this.pull.release(t); if (s) this.fire(s);
   }
-  cancel() { this.led = null; this.m?.cancel(); this.m = null; this.target = null; this.by0 = -1; this.showButton(false); this.pull.cancel(); this.swipe.cancel(); this.aim = 0; this.grab = null; this.releaseDrag('aim'); this.releaseDrag('thumb'); this.thumb(false); }
+  cancel() { this.led = null; this.m?.cancel(); this.m = null; this.target = null; this.by0 = -1; this.showButton(false); this.pull.cancel(); this.swipe.cancel(); this.aim = 0; this.grab = null; this.releaseDrag('aim'); }
   private releaseDrag(kind: Drag['kind']) { for (const [id, d] of this.drags) if (d.kind === kind) this.drags.delete(id); }
   /** The window lost the keyboard or went out of sight. A hand that is on the disc stays there; nothing is ever shot by this. */
   private dropAll() { if (!this.led) this.cancel(); else if (this.m instanceof HoldMethod) this.m.undo(); this.drags.clear(); this.keys.clear(); this.h.lean.hold(false); }
@@ -242,7 +234,6 @@ export class Controls {
       const under = Math.max(40, this.h.canvas.clientHeight - p.y - 12), reach = Math.hypot(this.grab.b, this.grab.d) * under / m;
       const s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1));
       this.pull.begin(this.place, touch, Math.min(FEEL.fullMax, Math.max(FEEL.fullMin * 0.75, reach * 0.94)) / s, t);
-      if (touch) this.thumb(true, p.x);
     }
     this.aim = this.pull.active ? this.pull.aim : this.aim;
   }
@@ -369,12 +360,8 @@ export class Controls {
     for (let i = 1; i < 60; i++) { const want = clampPlace(from + d * i), p = nearestFreePlace(b, seat, want); if ((p - from) * d > 0) { this.setPlace(p); return; } if (want === clampPlace(want + d)) return; }
   }
 
-  private thumb(on: boolean, x = 0) {
-    const w = this.wheelEl; w.style.opacity = on ? '1' : '0'; w.style.pointerEvents = on ? 'auto' : 'none';
-    if (on) { const left = x > this.h.canvas.clientWidth * 0.62 || (x > this.h.canvas.clientWidth * 0.38 && !this.h.options().leftHanded); w.style.left = left ? '14px' : 'auto'; w.style.right = left ? 'auto' : '14px'; w.style.bottom = left ? '132px' : '162px'; } // above the score card, or above the power card
-  }
   /** By the thumb of the hand that shoots, above the cards. */
   private showButton(on: boolean) { const b = this.button; b.style.display = on ? 'block' : 'none'; if (!on) return; const l = this.h.options().leftHanded, tall = this.h.canvas.clientHeight > this.h.canvas.clientWidth; b.style.left = l ? '14px' : 'auto'; b.style.right = l ? 'auto' : '14px'; b.style.bottom = tall ? '160px' : '132px'; }
-  dispose() { for (const f of this.off) f(); this.wheelEl.remove(); this.button.remove(); }
+  dispose() { for (const f of this.off) f(); this.button.remove(); }
 }
 export { BOARD };

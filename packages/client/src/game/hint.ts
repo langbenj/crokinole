@@ -12,14 +12,14 @@ const TEXT: Record<string, string> = {
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */
 export class Hint {
-  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.bottom = t ? '196px' : 'max(4px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? 'min(calc(100% - 144px),440px)' : 'max(200px,calc(100% - 372px))'; this.el.style.left = t ? `calc(50% ${this.lefty ? '+' : '-'} 60px)` : 'calc(50% + 26px)'; };
+  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.top = t ? 'calc(16px + env(safe-area-inset-top))' : 'auto'; this.el.style.bottom = t ? 'auto' : 'max(8px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? '84%' : 'max(200px,calc(100% - 372px))'; };
   /** The power button is under the left thumb. */
   private lefty = false;
   private el = document.createElement('div'); private now: string | null = null; private seen: Record<string, number> = {}; private key = '';
   constructor(parent: HTMLElement) {
     this.el.className = 'crok-hint'; this.el.setAttribute('role', 'status');
-    this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:4px 12px;background:#f6eed8;color:#231f1a;font:500 clamp(13.5px,1.1vw,17px)/1.25 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
-    // On an upright phone the score and seat cards fill the foot of the screen, and the fine-aim wheel lies over them, so the line sits above them, beside the power button.
+    this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:4px 12px;color:#fff3da;text-shadow:0 0 3px #000,0 1px 3px #000,0 2px 12px #000c;font:600 clamp(16px,1.25vw,20px)/1.3 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
+    // On an upright phone the tray and the power button are at the foot of the screen, so the line goes to the top.
     this.fit(); this.tall.addEventListener('change', this.fit); parent.appendChild(this.el);
   }
   show(say: string | null, lefty = false) {
