@@ -152,16 +152,39 @@ boxes: [[V(TX - 0.96, 0, TZ - 0.37), V(TX + 0.96, 0.75, TZ + 0.37)], [V(TX - 0.2
     go(jan, 7, 16.6, -2.32, 2.98, 0.95, 1, hip(jan)); go(theo, 8, 17.6, -2.92, 2.62, 0.95, 2, hip(theo));
   }, reset() { busy = ''; lever.rotation.x = 0; stream.visible = false; gus.root.rotation.y = -1.15; } });
 
+  // ------------------------------------------------ nodding off at the board
+  const BX = 2.5, BZ = 3.0, TOPB = H(0.742 + 0.057), puck = new THREE.Mesh(kit.keep(new THREE.CylinderGeometry(0.016, 0.016, 0.01, 20)), kit.keep(new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 0.4 })));
+  const puckHome = new THREE.Vector3(BX + 0.16, TOPB, BZ - 0.17), puckBox = new THREE.Group(); puckBox.add(puck); kit.ambient(puckBox, probe('near'), 0.4); puckBox.position.copy(puckHome); root.add(puckBox);
+  const nap = gag({ id: 'nap', duration: 27, side: 1, cues: ['twenty', 'win'], play(t) {
+    busy = 'nap';
+    // three nods, each deeper; the third one lands
+    const nod = track(t, [[0.8, 0], [2.6, 0.45], [2.75, 0, easeOut], [4.0, 0], [6.4, 0.8], [6.6, 0, easeOut], [7.8, 0], [10.0, 1], [20.6, 1], [20.85, 0, easeOut]]);
+    const thud = shake(t - 10.0, 26, 6) * 0.03, jolt = gate(t, 2.7, 3.2, 0.06) + gate(t, 6.55, 7.1, 0.06) + gate(t, 20.8, 21.6, 0.06), snore = gate(t, 11, 20.4, 0.6) * breathe(t, 0.3);
+    const awake = sit(t, 2, 0.26, { rightHand: [-0.10, 0.80, 0.44], rightPoint: [0.2, 0, 1] });
+    const asleep = sit(t, 2, 0.26, { hips: [0, 0.55, 0.0], lean: 0.44, bend: 0.62 + 0.015 * snore, shrug: 0.05 + 0.06 * snore, look: [0.12, 0.34 + thud, 0.25], jaw: 0.10 + 0.03 * snore, rightHand: [-0.27, 0.795, 0.40], leftHand: [0.27, 0.795, 0.38] });
+    let r = blend(awake, asleep, nod); r = blend(r, { ...awake, lean: -0.02, bend: 0.06, look: [0, 0.05, 0], shrug: 0.45 }, lin(jolt));
+    const see = gate(t, 21.9, 23.6, 0.25), accuse = gate(t, 23.7, 26.2, 0.25); r = blend(r, { ...awake, lean: 0.2, bend: 0.4, look: [0, 0.42, 0] }, see); r = blend(r, { ...awake, lean: 0.05, bend: 0.12, look: [0, 0.0, 0.12], leftHand: [0.26, 1.0, 0.36], leftPalm: [0, 1, 0], leftGrip: 0.1 }, accuse);
+    rosa.pose(r);
+    // Dev waits, waves a hand before her face, then walks a disc home with one finger
+    const wave = gate(t, 11.8, 13.6, 0.3), push = track(t, [[15.0, 0], [16.0, 0.42], [16.6, 0.42], [18.2, 1]]), touch = gate(t, 14.5, 18.4, 0.4), look = gate(t, 14.0, 14.9, 0.15) + gate(t, 16.05, 16.6, 0.1);
+    puckBox.position.set(mix(puckHome.x, BX, push), TOPB - 0.012 * smooth((push - 0.94) / 0.06), mix(puckHome.z, BZ, push)); puckBox.visible = push < 0.999 || t < 26.5;
+    const rest = sit(t, 5, 0.26, { look: [0, 0.22, 0.05], leftHand: [0.10, 1.02, 0.30], leftPoint: [-0.3, 1, -0.2], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.7 });
+    let d = blend(rest, { ...rest, hips: [0, 0.60, 0.04], lean: 0.34, bend: 0.2, look: [0, 0.15, 0], rightHand: [-0.02 + 0.10 * Math.sin(t * 9), 1.12, 0.66], rightPoint: [0, 1, 0.2], rightPalm: [0, 0, 1], rightGrip: 0.05 }, wave);
+    d = blend(d, { ...rest, hips: [0, 0.59, 0.03], lean: 0.28, bend: 0.34, look: [-0.95 * lin(look), 0.35 - 0.3 * lin(look), 0], rightHand: own(dev, puckBox.position.x + 0.035, TOPB + 0.045, puckBox.position.z), rightPoint: [0, -0.45, 1], rightGrip: 0.5 }, touch);
+    d = blend(d, { ...rest, look: [0.75, -0.3, 0] }, gate(t, 20.9, 26.4, 0.2)); // studies the ceiling
+    dev.pose(d);
+  }, reset() { busy = ''; puckBox.position.copy(puckHome); puckBox.visible = true; } });
+
   const life = (t: number) => {
     if (busy !== 'ref') { olga.pose(olgaIdle(t)); walt.pose(waltIdle(t)); }
     if (busy !== 'urn') { gus.pose(gusIdle(t)); jan.root.visible = theo.root.visible = true; jan.pose(queue(t, 7)); theo.pose(queue(t, 8)); }
     const f = Math.max(0, Math.sin(t * 0.35)) ** 12; // now and then somebody flicks
-    rosa.pose(sit(t, 2, 0.26, { rightHand: [-0.10, 0.80, 0.44 + 0.06 * f], rightPoint: [0.2, 0, 1] })); dev.pose(sit(t, 5, 0.26, { look: [0.1 * drift(t, 2), 0.22, 0.05], leftHand: [0.10, 1.02, 0.30], leftPoint: [-0.3, 1, -0.2], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.7 }));
+    if (busy !== 'nap') { rosa.pose(sit(t, 2, 0.26, { rightHand: [-0.10, 0.80, 0.44 + 0.06 * f], rightPoint: [0.2, 0, 1] })); dev.pose(sit(t, 5, 0.26, { look: [0.1 * drift(t, 2), 0.22, 0.05], leftHand: [0.10, 1.02, 0.30], leftPoint: [-0.3, 1, -0.2], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.7 })); }
     if (!kit.high && t > 0) return; // too small to notice on a phone
     farA.pose(sit(t, 9)); farB.pose(sit(t, 11, 0.28, { bend: 0.18 + 0.01 * breathe(t), lean: -0.05 }));
   };
   life(0);
-  return { gags: [referee, bannerGag, urnGag], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
+  return { gags: [referee, bannerGag, urnGag, nap], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
 }
 
 /** Plain canvas with creases and a sewn hem; no words. */

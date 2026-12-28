@@ -152,11 +152,32 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     man.pose(p);
   }, reset() { busy = ''; home(); } });
 
+  // the second one for that side: a bishop goes missing while he looks out of the window
+  const S = sq(-0.1125, -0.0675), loot = get('bishop', 'chess'); loot.visible = false; loot.rotation.set(0.2, 0, 1.45); dog.hold('head', loot, [0.135, 0.553, 0.35]); loot.scale.setScalar(1.35);
+  const theft = gag({ id: 'missing-bishop', duration: 25, side: 1, cues: ['miss'], play(t) {
+    busy = 'chess';
+    const put = track(t, [[1.3, 0], [2.3, 1]]), took = t > 6.75 && t < 16.0; bishop.visible = !took; loot.visible = took;
+    bishop.position.lerpVectors(B0, S, put); bishop.position.y += 0.05 * Math.sin(put * P);
+    const hand = own(man, bishop.position.x + 0.02, B + 0.07 + 0.05 * Math.sin(put * P), bishop.position.z);
+    let p = blend(think(t), { ...think(t), hips: [0, 0.57, 0.03], lean: 0.30, rightHand: hand, rightPoint: [0.05, -0.5, 1], rightGrip: 0.6 }, gate(t, 0.6, 2.4, 0.4));
+    p = blend(p, sit(t, 7, 0.30, { lean: -0.08, bend: 0.08, twist: 0.35, look: [0.95, -0.02, 0], leftHand: [0.2, 0.62, 0.25], rightHand: [-0.2, 0.795, 0.36] }), gate(t, 3.3, 9.2, 0.6));
+    // comes back to the board; something is not right
+    const stare = gate(t, 10.0, 14.6, 0.4), scan = 0.25 * Math.sin((t - 10) * 2.8) * (1 - gate(t, 12.6, 14.6, 0.15));
+    p = blend(p, { ...p, hips: [0, 0.57, 0.03], lean: 0.30, bend: 0.42, look: [scan, 0.36, 0], twist: 0, leftHand: [0.26, 0.795, 0.40], rightHand: [-0.12 + 0.08 * Math.sin((t - 10) * 5.6), 0.93, 0.50], rightPoint: [0, -0.5, 1], rightGrip: 0.6 }, stare);
+    p = blend(p, { ...p, lean: 0.12, bend: 0.2, look: [0, 0.02, 0] }, gate(t, 12.9, 14.6, 0.2)); // looks at the dog. The dog is busy with the view.
+    p = blend(p, { ...p, hips: [0.03, 0.55, -0.02], lean: 0.35, tip: 0.55, sway: 0.5, bend: 0.4, look: [-0.1, 0.4, 0.2], leftHand: [0.42, 0.42, 0.26], rightHand: [-0.16, 0.795, 0.38] }, gate(t, 14.6, 17.6, 0.5)); // under the table, then
+    p = blend(p, { ...p, hips: [0, 0.57, 0.03], tip: 0, sway: 0, lean: 0.28, bend: 0.36, look: [0, 0.34, 0], leftHand: [0.26, 0.795, 0.40], rightHand: [-0.26, 0.795, 0.40] }, gate(t, 17.9, 20.0, 0.35));
+    p = blend(p, { ...p, lean: 0.06, bend: 0.14, look: [0, 0.03, 0], leftHand: [0.26, 0.795, 0.36], rightHand: [-0.26, 0.795, 0.36] }, gate(t, 19.8, 22.6, 0.25));
+    man.pose(p);
+    const dip = gate(t, 6.0, 6.95, 0.42) + gate(t, 15.5, 16.2, 0.35), away = gate(t, 8.4, 15.2, 0.5) + gate(t, 16.8, 19.6, 0.4), check = gate(t, 4.4, 5.4, 0.15), tilt = track(t, [[20.3, 0], [20.6, 1, easeBack], [22.0, 1], [22.3, 0]]);
+    dogPose(t, [0.08 + 0.25 * gate(t, 5.4, 6.0, 0.15) - 0.12 * away, 0.95 * away - 0.0 * check, 0.38 * tilt], 0, 0, dip > 0 ? { spine: [0.18 * dip], chest: [0.30 * dip], neck: [0.10 + 0.34 * dip, -0.16, 0], head: [0.10 + 0.20 * dip, -0.22 + 0.05 * dip, 0] } : {});
+  }, reset() { busy = ''; home(); bishop.visible = true; loot.visible = false; } });
+
   const life = (t: number) => {
     if (busy !== 'rules' && busy !== 'waiter') { theo.pose(theoIdle(t)); nadia.pose(nadiaIdle(t)); }
     if (busy !== 'chess') { idleDog(t); man.pose(think(t)); }
     regular.pose(sit(t, 12, 0.22, { hips: [0, 0.60, -0.03], leftHand: [0.16, 0.90, 0.34], rightHand: [-0.12, 0.90, 0.36], leftFoot: [0.12, 0.10, 0.22], rightFoot: [-0.12, 0.10, 0.20], look: [0.25 * drift(t, 3, 0.05), 0.12, 0] }));
   };
   life(0); waiter.root.visible = false;
-  return { gags: [waiterGag, rules, chess], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
+  return { gags: [waiterGag, rules, chess, theft], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
 }

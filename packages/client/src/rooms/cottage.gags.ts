@@ -99,8 +99,8 @@ export async function cottageGags(ctx: RoomCtx, probe: Probe): Promise<Gag[]> {
     const freeze = gate(t, 5.0, 12.6, 0.08);
     const tilt = track(t, [[6.2, 0], [6.7, 1, easeBack], [7.3, 1], [7.5, 0]]);
     snack.position.y = -0.0; snack.scale.y = track(t, [[3.0, 1], [4.9, 0.55, lin], [7.6, 0.55], [8.4, 0.3, lin]]);
-    thief.place(-1.84 + 0.05 * Math.sin(t * 1.7) * (1 - freeze), FLOOR + 0.35 + 0.42 * rise, 2.68, Math.PI);
-    thief.pose({ root: [-1.15], legL: [1.1], legR: [1.1], chest: [0.15], neck: [0.55, -0.12, -0.42 - 0.12 * freeze], head: [0.45 + 0.04 * chew, -0.28 + (1 - freeze) * 0.25 * Math.sin(t * 2.2), -0.1 + 0.32 * tilt + 0.02 * chew],
+    thief.place(-1.86 + 0.05 * Math.sin(t * 1.7) * (1 - freeze), FLOOR + 0.35 + 0.42 * rise, 2.74, 1.85);
+    thief.pose({ root: [-1.15], legL: [1.1], legR: [1.1], chest: [0.15], neck: [0.5, 0, 0], head: [0.5 + 0.04 * chew, (1 - freeze) * 0.25 * Math.sin(t * 2.2), 0.32 * tilt + 0.02 * chew],
       armL: [-0.5], armR: [-0.62], foreL: [-0.9 + 0.06 * chew], foreR: [-0.8 - 0.06 * chew], tail1: [0.5] });
     snack.rotation.set(0.05, 0.4, 0.05 * chew);
   } });

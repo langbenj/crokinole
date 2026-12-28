@@ -140,8 +140,8 @@ def build():
         quad('curt', [(c + .13, .93, Z + .07), (c - .13, .93, Z + .07), (c - .13, 1.98, Z + .07), (c + .13, 1.98, Z + .07)], CURTAIN, nx=40, ny=6, uv=((0, 0), (1.6, 0), (1.6, 3), (0, 3)),
              fn=lambda u, v, p, sx=sx: p + Vector((sx * .05 * (1 - v), .018 * math.sin(u * 38 + v * 1.5) * (1.1 - .5 * v), 0)))
     box('sill', -1.45, .93, Z + .09, 1.0, .03, .16, TRIM, .004)
-    lathe('ls', -1.42, 1.27, Z + 1., [(.17, 0), (.10, .2)], SHADE, 24, cap=False); lathe('lb', -1.42, .95, Z + 1., [(.07, 0), (.03, .05), (.05, .15), (.015, .25), (.015, .32)], RED, 16)
-    fit('shelf.display-oak', -1.0, 0, Z + 1.2, 180, 1, lm=.4, lite=True); fit('decor.books', -1.05, 1.58, Z + 1.2, 180, .9, lm=.3, lite=True, dec=.15)
+    lathe('ls', -1.28, 1.27, Z + 1., [(.17, 0), (.10, .2)], SHADE, 24, cap=False); lathe('lb', -1.28, .95, Z + 1., [(.07, 0), (.03, .05), (.05, .15), (.015, .25), (.015, .32)], RED, 16)
+    frame(-2.15, 1.55, Z + 1.38, .5, .4, TRIM, CURTAIN, 180)
     for s in (-1, 1):
         with Made() as t: bays(0, 1, [-.85, .75], [(-Z, -.85), (-.85, .75), (.75, Z)], (-Z, Z))
         group(t.objs, s * X, 0, 0, -90 * s)
@@ -189,7 +189,7 @@ def lights():
     cr.color_ramp.elements[0].color = (.10, .085, .06, 1); cr.color_ramp.elements.new(.03).color = (1.0, .66, .42, 1); cr.color_ramp.elements[-1].color = (.42, .55, .80, 1)
     bg.inputs[1].default_value = 6.5
     area('fill', 0, 2.4, 0, 4.5, 4, 48, (1, .84, .66))
-    point('lantern', .80, .94, -Z + .03, 3); point('lantern2', -2.3, 1.55, Z - .16, 5); point('inside', -1.42, 1.35, Z + 1., 16, (1, .7, .4), .1)
+    point('lantern', .80, .94, -Z + .03, 3); point('lantern2', -2.3, 1.55, Z - .16, 5); point('inside', -1.28, 1.36, Z + .98, 12, (1, .7, .4), .1)
     return sun('key', SUN, 6.5, (1, .74, .44), 5)
 
 # where moving things are lit from: (x, height, z)

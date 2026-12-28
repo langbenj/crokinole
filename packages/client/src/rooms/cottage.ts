@@ -26,5 +26,5 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   c.left = -1.5; c.right = 1.5; c.top = 1.1; c.bottom = -1.1; c.near = 1; c.far = 15;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 6;
   root.add(sun, sun.target);
-  return { environment: room.environment, background: new THREE.Color(0xd9b48c), exposure: 0.62, gags: await cottageGags(ctx, room.probe) };
+  return { environment: room.environment, background: new THREE.Color(0xd9b48c), exposure: 0.8, gags: await cottageGags(ctx, room.probe) };
 }
