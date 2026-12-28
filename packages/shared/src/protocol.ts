@@ -1,3 +1,4 @@
+import type { EnvironmentId } from './environments.ts';
 import type { GameState, Pose, Ruling, Seat, Shot } from './types.ts';
 
 /** JSON over WebSocket at path /ws. */
@@ -12,7 +13,7 @@ export interface PlayerInfo { name: string; connected: boolean }
 export interface AimPreview { place: number; aim: number; drag: number }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name: string; skin: SkinId; token?: string } // token resumes a held seat
+  | { t: 'hello'; v: number; name: string; skin: SkinId; env: EnvironmentId; token?: string } // token resumes a held seat
   | { t: 'create' }                 // private room
   | { t: 'join'; code: string }
   | { t: 'quick' }
@@ -27,7 +28,7 @@ export type ClientMsg =
 export type ServerMsg =
   | { t: 'welcome'; v: number }
   | { t: 'queued' }
-  | { t: 'room'; code: string; seat: Seat; token: string; skin: SkinId; players: [PlayerInfo | null, PlayerInfo | null] }
+  | { t: 'room'; code: string; seat: Seat; token: string; skin: SkinId; env: EnvironmentId; players: [PlayerInfo | null, PlayerInfo | null] }
   /** Full snapshot. Sent on start, reconnect, and after each round pause. deadline is ms epoch, serverNow lets clients correct skew. */
   | { t: 'state'; seq: number; state: GameState; deadline: number | null; serverNow: number }
   /** A shot was accepted. Clients play simulate(before, seat, shot) then settle on state. deadline covers the next turn and already allows for playback. */

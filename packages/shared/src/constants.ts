@@ -59,6 +59,5 @@ export const HUMAN = {
   indexTipWidth: 0.017,
   tableHeight: 0.74,
   chairSeatHeight: 0.45,
-  /** Cartoon styling may enlarge the head by at most this factor; nothing else may be rescaled. */
-  maxHeadExaggeration: 1.15,
+  standingHeight: 1.78,
 } as const;

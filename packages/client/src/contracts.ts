@@ -1,0 +1,97 @@
+/** Client module contracts. Frozen: additive changes only, and tell the integrator. World space = board space of constants.ts (metres, y = 0 is the playing surface). */
+import type * as THREE from 'three';
+import type { AimPreview, Disc, EnvironmentId, GameState, Pose, Reaction, RoundScore, Ruling, Seat, Shot, SimResult, SkinId } from '@crok/shared';
+
+export type Quality = 'high' | 'low';
+
+/** board/index.ts -> createBoard(skin, quality): Promise<BoardView> */
+export interface BoardView {
+  root: THREE.Group;
+  setSkin(skin: SkinId): Promise<void>;
+  /** A disc mesh, origin at its centre, lying flat with its underside at y = -DISC.h/2. Seat picks the colour. */
+  makeDisc(owner: Seat): THREE.Object3D;
+  dispose(): void;
+}
+
+/** rooms/index.ts -> createRoom(env, quality): Promise<RoomView>. Table top is at y = -0.052 (board base thickness under the playing surface); floor at tableTop - HUMAN.tableHeight. */
+export interface RoomView {
+  root: THREE.Group;          // room, table, both chairs, lights
+  environment: THREE.Texture; // PMREM-ready reflection map
+  background: THREE.Color | THREE.Texture;
+  exposure: number;
+  /** Runs ambient life and gags. calm = a player is pulling back: start no gag. */
+  update(dt: number, ctx: { calm: boolean; gags: 'full' | 'less' | 'off' }): void;
+  /** A big moment that may trigger a gag. */
+  cue(kind: 'twenty' | 'miss' | 'win'): void;
+  dispose(): void;
+}
+
+/** people/index.ts -> createOpponent(quality): Promise<PersonView>; createHand(quality): Promise<HandView> */
+export type Mood = 'waiting' | 'aiming' | 'watching' | 'happy' | 'gutted' | 'thinking';
+export interface PersonView {
+  /** Built as if seated in seat 0 (at +z facing -z). The scene rotates it by PI for the far chair, so both sit on one line through the centre. */
+  root: THREE.Object3D;
+  setPose(pose: Pose): void;                 // lean, already clamped; pelvis stays on the chair
+  setAim(aim: AimPreview | null): void;      // hand goes to the disc; drag curls the finger
+  flick(): void;
+  setMood(mood: Mood): void;
+  react(r: Reaction): void;
+  lookAt(target: THREE.Vector3 | null): void; // in root's parent space
+  update(dt: number): void;
+  dispose(): void;
+}
+export interface HandView {
+  root: THREE.Object3D;                      // player's right forearm and hand, seat-0 frame
+  setAim(aim: AimPreview | null): void;
+  flick(): void;
+  setIdle(): void;
+  update(dt: number): void;
+  dispose(): void;
+}
+
+/** game/scene.ts -> createScene(canvas, opts): Promise<SceneApi>. Owns renderer, camera, picking, disc playback. */
+export interface SceneApi {
+  setSeat(seat: Seat): void;                 // camera at that seat, opponent at the other
+  setSkin(skin: SkinId): Promise<void>;
+  setRoom(env: EnvironmentId): Promise<void>;
+  setBoard(discs: Disc[]): void;
+  play(before: Disc[], seat: Seat, discId: number, sim: SimResult, ruling: Ruling): Promise<void>;
+  setTurn(mine: boolean, nextDiscId: number | null): void;
+  setOpponent(o: { pose?: Pose; aim?: AimPreview | null; mood?: Mood; reaction?: Reaction; present?: boolean }): void;
+  showScoring(score: RoundScore, state: GameState): Promise<void>; // brief overhead view
+  setView(view: 'match' | 'home' | 'boards'): void;
+  setOptions(o: Partial<SceneOptions>): void;
+  on<K extends keyof SceneEvents>(k: K, fn: SceneEvents[K]): () => void;
+  dispose(): void;
+}
+export interface SceneOptions { quality: Quality; pathLine: boolean; realFlick: boolean; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
+export interface SceneEvents {
+  shot: (s: Shot) => void;
+  pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene
+  leanLimit: (effort: number) => void;             // 0..1, 1 = at the one-cheek limit
+  power: (p: number | null) => void;
+  sound: (e: { kind: 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'slide'; speed: number; pan: number }) => void;
+}
+
+/** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */
+export interface Settings extends SceneOptions { name: string; skin: SkinId; env: EnvironmentId; volume: number }
+export interface UiActions {
+  quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
+  practice(level: 'easy' | 'medium' | 'hard'): void;
+  leave(): void; rematch(): void; react(r: Reaction): void;
+  settings(s: Partial<Settings>): void; previewBoards(on: boolean): void;
+}
+export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
+export interface MatchHud { state: GameState; me: Seat; names: [string, string]; deadline: number | null; clockSkew: number; connected: [boolean, boolean] }
+export interface UiApi {
+  show(s: Screen, data?: { code?: string; link?: string; message?: string; progress?: number }): void;
+  hud(h: MatchHud): void;
+  ruling(text: string | null): void;
+  roundEnd(score: RoundScore, h: MatchHud): void;
+  gameEnd(h: MatchHud, rematchWanted: boolean): void;
+  seat(effort: number): void;
+  power(p: number | null): void;
+  reaction(from: Seat, r: Reaction): void;
+  sound(e: Parameters<SceneEvents['sound']>[0]): void;
+  settings(): Settings;
+}

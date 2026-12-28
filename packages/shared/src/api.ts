@@ -8,6 +8,7 @@
  *   shotVelocity(seat, shot): Vec              m/s
  *   powerToSpeed(power): number
  *   firstContact(board, seat, place, aim): {x, z, kind: 'disc'|'peg'|'none', id?: number}  for the aim guide
+ *   nearestFreePlace(board, seat, place): number        nearest legal place not overlapping a resting disc (discs may legally rest close to the line)
  *   simulate(board, seat, shot, discId): SimResult      pure and deterministic
  *
  * rules.ts
