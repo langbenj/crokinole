@@ -1,0 +1,33 @@
+import { ENVIRONMENT_IDS, SKIN_IDS, type EnvironmentId, type SkinId } from '@crok/shared';
+import type { Settings } from '../contracts.ts';
+
+export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string }> = {
+  maple: { name: 'Maple', note: 'Honey maple in a walnut rail', discs: ['#e6c793', '#26221f'], field: '#d9a862', rail: '#5c3a24', line: '#24231f' },
+  walnut: { name: 'Walnut', note: 'Dark walnut with pale lines', discs: ['#e6c793', '#26221f'], field: '#6b4429', rail: '#33211a', line: '#e6c793' },
+  pond: { name: 'Pond', note: 'Backyard ice in January', discs: ['#8b8780', '#b32d24'], field: '#cfdde3', rail: '#7a5c42', line: '#33518f' },
+  quilt: { name: 'Quilt', note: 'An eight-point star', discs: ['#ecdfc2', '#b32d24'], field: '#e2a63f', rail: '#6f6459', line: '#24231f' },
+  neon: { name: 'Neon', note: 'For after dark', discs: ['#3aa9dc', '#d64fc0'], field: '#16171c', rail: '#0b0c10', line: '#3fc4f0' },
+  terrazzo: { name: 'Terrazzo', note: 'Speckled stone, terracotta pegs', discs: ['#df6b3c', '#5d9a78'], field: '#ece7dd', rail: '#c39a66', line: '#b9552f' },
+};
+export const PLACES: Record<EnvironmentId, string> = { bar: 'Corner bar', kitchen: 'Kitchen', cottage: 'Cottage', hall: 'Community hall', cafe: 'Café' };
+
+const KEY = 'crokinole.settings.v1';
+export interface Saved extends Settings { muted: boolean }
+const media = (q: string) => { try { return matchMedia(q).matches; } catch { return false; } };
+const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
+const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+export const cleanName = (s: unknown) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+
+export function load(): Saved {
+  let s: Partial<Saved> = {};
+  try { const p: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}'); if (p && typeof p === 'object') s = p as Partial<Saved>; } catch { /* private mode or damaged: defaults */ }
+  const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
+  return {
+    name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
+    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
+    gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: bool(s.realFlick, false),
+    sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
+  };
+}
+export function save(s: Saved): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not remembered, still works */ } }

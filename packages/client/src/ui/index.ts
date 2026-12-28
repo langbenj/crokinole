@@ -1,0 +1,234 @@
+/** The interface: everything that is not the 3D scene. Plain DOM over the canvas; only the panels take pointer events. */
+import { ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
+import type { MatchHud, Screen, UiActions, UiApi } from '../contracts.ts';
+import { audio, playAmbience } from './audio/engine.ts';
+import { skinChip } from './drawings.ts';
+import { el, plural, setText } from './dom.ts';
+import { Hud } from './hud.ts';
+import discUrl from './img/disc.png';
+import { rows } from './score.ts';
+import { howToSheet, settingsSheet, tableSheet } from './sheets.ts';
+import { PLACES, SKINS, cleanName, load, save, type Saved } from './store.ts';
+import './style.css';
+import { wordmark } from './wordmark.ts';
+
+export { playAmbience };
+/** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
+export interface Ui extends UiApi { seat(effort: number, side?: number): void; setSkin(skin: SkinId): void }
+
+type View = 'loading' | 'home' | 'practice' | 'boards' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
+
+export function createUi(root: HTMLElement, actions: UiActions): Ui {
+  let s: Saved = load(), view: View | null = null, serial = 0, cleanup: Array<() => void> = [], pending: Array<() => void> = [];
+  let hudNow: MatchHud | null = null, lobby: { code: string; link: string } = { code: '', link: '' };
+
+  const live = el('p', { class: 'sr', role: 'status', 'aria-live': 'polite' });
+  const announce = (t: string) => { live.textContent = ''; window.setTimeout(() => { live.textContent = t; }, 60); };
+  const tick = (pitch?: number, gain?: number) => audio.tick(pitch, gain);
+
+  const apply = (p: Partial<Saved>, tell = true) => {
+    s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); ui.classList.toggle('still', s.reducedMotion);
+    if (p.skin) hud.setSkin(p.skin);
+    const { muted: _m, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
+  };
+
+  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, tick, announce });
+  const panel = el('main', { class: 'panel', tabindex: '-1' });
+  const settings = settingsSheet(() => s, apply, () => tick());
+  const howTo = howToSheet(() => tick());
+  const table = tableSheet({ settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), muted: () => s.muted, mute: (muted) => apply({ muted }) });
+  const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el);
+  root.append(ui);
+  audio.arm(); apply({}, false); hud.setSkin(s.skin);
+
+  const button = (text: string, cls: string, f: () => void) => el('button', { type: 'button', class: cls, text, on: { click: () => { tick(); f(); } } });
+  const heading = (text: string) => el('h1', { class: 'title', text, tabindex: '-1' });
+
+  /** Swap the panel's contents. The heading, or whatever is marked, takes focus so keyboards and readers follow. */
+  function put(v: View, focus: boolean, ...kids: Array<Node | null>): void {
+    cleanup.forEach((f) => f()); cleanup = pending; pending = []; serial++; // pending: set up by menu() while this view was being built
+    const was = view; view = v;
+    panel.className = `panel v-${v}`; panel.hidden = false; panel.replaceChildren(...kids.filter((k): k is Node => !!k)); panel.scrollTop = 0;
+    if (was === 'boards' && v !== 'boards') actions.previewBoards(false);
+    if (focus) (panel.querySelector<HTMLElement>('[data-focus]') ?? panel.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
+  }
+  function hidePanel(): void { cleanup.forEach((f) => f()); cleanup = []; if (view === 'boards') actions.previewBoards(false); view = null; panel.hidden = true; panel.replaceChildren(); }
+
+  /** A list of plain items with one wooden disc that slides to the item in focus or under the pointer. */
+  function menu(items: Array<[string, () => void]>, label: string, focusFirst = false): HTMLElement {
+    const disc = el('img', { src: discUrl, alt: '', class: 'marker', draggable: 'false' });
+    const ul = el('ul'); const nav = el('nav', { class: 'menu', 'aria-label': label }, disc, ul); let at: HTMLElement | null = null;
+    const go = (b: HTMLElement) => { if (at === b) return; const first = !at; at = b; place(first); if (!first) audio.tick(1.15, 0.45); };
+    const place = (jump: boolean) => { if (!at) return; disc.classList.toggle('jump', jump); disc.style.transform = `translateY(${at.offsetTop + at.offsetHeight / 2}px)`; };
+    items.forEach(([t, f], i) => {
+      const b = button(t, '', f); if (i === 0 && focusFirst) b.dataset.focus = '';
+      b.addEventListener('focus', () => go(b)); b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') go(b); });
+      ul.append(el('li', {}, b));
+    });
+    const all = [...ul.querySelectorAll('button')];
+    nav.addEventListener('keydown', (e) => {
+      const i = all.indexOf(document.activeElement as HTMLButtonElement), to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -9;
+      if (to === -9) return; e.preventDefault(); all[(to + all.length) % all.length]!.focus();
+    });
+    const ro = new ResizeObserver(() => { at ??= all[0]!; place(true); }); ro.observe(nav); pending.push(() => ro.disconnect());
+    return nav;
+  }
+
+  function home(focus: boolean): void {
+    const name = el('input', { type: 'text', id: 'name', maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); name.value = s.name;
+    const keep = () => { const n = cleanName(name.value); name.value = n; if (n !== s.name) apply({ name: n }); };
+    name.addEventListener('change', keep); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    const then = (f: () => void) => () => { keep(); f(); };
+    put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, wordmark()),
+      menu([['Quick match', then(() => { queue(); actions.quick(); })], ['Play a friend', then(() => { friend({}); actions.createRoom(); })], ['Practice', then(practice)], ['Boards and places', then(boards)]], 'Play', true),
+      el('div', { class: 'foot' }, el('div', { class: 'field' }, el('label', { for: 'name', text: 'Playing as' }), name),
+        el('div', { class: 'links' }, button('How to play', 'link', () => howTo.open()), button('Settings', 'link', () => settings.open()))));
+  }
+
+  function practice(): void {
+    put('practice', true, heading('Practice'), el('p', { class: 'lead', text: 'Play the computer. How good should it be?' }),
+      menu([['Easy', () => actions.practice('easy')], ['Medium', () => actions.practice('medium')], ['Hard', () => actions.practice('hard')]], 'How good', true),
+      el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
+  }
+
+  function boards(): void {
+    const group = <T extends string>(legend: string, name: string, ids: readonly T[], now: T, label: (i: T) => string, pick: (i: T) => void, art?: (i: T) => Node) => {
+      const box = el('div', { class: 'picks' });
+      for (const id of ids) {
+        const i = el('input', { type: 'radio', name, value: id }); i.checked = id === now;
+        i.addEventListener('change', () => { tick(); pick(id); }); box.append(el('label', {}, i, art?.(id), el('span', { text: label(id) })));
+      }
+      return el('fieldset', {}, el('legend', { text: legend }), box);
+    };
+    const note = el('p', { class: 'lead', 'aria-live': 'polite', text: SKINS[s.skin].note });
+    put('boards', true, heading('Boards and places'), el('div', { class: 'scroll' },
+      group<SkinId>('Board', 'skin', SKIN_IDS, s.skin, (i) => SKINS[i].name, (skin) => { apply({ skin }); setText(note, SKINS[skin].note); }, (i) => skinChip(SKINS[i])), note,
+      group<EnvironmentId>('Place', 'env', ENVIRONMENT_IDS, s.env, (i) => PLACES[i], (env) => { apply({ env }); playAmbience(env); })),
+      el('div', { class: 'foot' }, button('Use this table', 'main', () => home(true))));
+    actions.previewBoards(true);
+  }
+
+  function queue(): void {
+    const line = el('p', { class: 'lead', text: 'Looking for someone to play.' }), time = el('p', { class: 'wait', role: 'timer', 'aria-live': 'off' }), offer = el('div', { class: 'offer', hidden: true });
+    const t0 = Date.now(), mine = serial + 1;
+    offer.append(el('p', { text: 'Nobody has sat down yet. Play the computer instead?' }), button('Play the computer', 'main', () => { actions.cancelQuick(); actions.practice('medium'); }));
+    put('queue', true, heading('Quick match'), line, time, offer, el('div', { class: 'foot' }, button('Stop looking', 'plain', () => { actions.cancelQuick(); home(true); })));
+    const step = () => {
+      if (serial !== mine) return; const ms = Date.now() - t0, sec = Math.floor(ms / 1000);
+      setText(time, `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+      if (ms >= QUEUE_OFFER_MS && offer.hidden) { offer.hidden = false; announce('Nobody has sat down yet. You can play the computer instead.'); }
+    };
+    step(); const id = window.setInterval(step, 250); cleanup.push(() => clearInterval(id));
+  }
+
+  function friend(d: { code?: string; link?: string; message?: string }): void {
+    if (d.code) lobby = { code: d.code.toUpperCase(), link: d.link ?? '' }; else if (!d.message) lobby = { code: '', link: '' };
+    const { code, link } = lobby, typed = view === 'lobby' ? panel.querySelector<HTMLInputElement>('#join')?.value ?? '' : '', keepFocus = view === 'lobby' && document.activeElement?.id === 'join';
+    const big = el('p', { class: 'code', 'aria-label': code ? `Table code ${code.split('').join(' ')}` : 'Getting a code' }, ...Array.from({ length: CODE_LENGTH }, (_, i) => el('span', { text: code[i] ?? '\u00a0' })));
+    const copy = button('Copy link', 'main', () => {
+      const done = () => { setText(copy, 'Link copied'); announce('Link copied.'); window.setTimeout(() => setText(copy, 'Copy link'), 2500); };
+      const text = link || code; const old = () => { const t = el('textarea', { readonly: true, class: 'sr' }); t.value = text; ui.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* shown below */ } t.remove(); if (ok) done(); else setText(note, text); };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
+    });
+    copy.disabled = !code;
+    const note = el('p', { class: 'lead', text: code ? 'Send the link or read out the code. The game starts when they sit down.' : 'Getting you a table.' });
+    const err = el('p', { class: 'bad', role: 'alert', id: 'join-bad' }); if (d.message) err.textContent = d.message;
+    const join = el('input', { type: 'text', id: 'join', maxlength: String(CODE_LENGTH), autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'go', 'aria-describedby': 'join-bad', 'aria-invalid': d.message ? 'true' : undefined });
+    join.value = typed; join.addEventListener('input', () => { join.value = join.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); err.textContent = ''; join.removeAttribute('aria-invalid'); });
+    const go = el('button', { type: 'submit', class: 'plain', text: 'Join' });
+    const form = el('form', { class: 'join' }, el('label', { for: 'join', text: 'Have a code from a friend?' }), el('div', { class: 'row' }, join, go), err);
+    form.addEventListener('submit', (e) => { e.preventDefault(); tick(); const c = join.value; if (c.length !== CODE_LENGTH) { err.textContent = 'The code has five letters.'; join.focus(); return; } if (c === code) { err.textContent = 'That is your own table. Send the code to a friend.'; return; } actions.joinRoom(c); });
+    put('lobby', !keepFocus && !d.message, heading('Play a friend'), big, copy, note, form, el('div', { class: 'foot' }, button('Back', 'plain', () => { lobby = { code: '', link: '' }; actions.leave(); home(true); })));
+    if (keepFocus || d.message) panel.querySelector<HTMLInputElement>('#join')?.focus();
+  }
+
+  function loading(progress = 0, message?: string): void {
+    if (message && view === 'lobby') { const n = panel.querySelector('.lead'); if (n) setText(n, `${message}.`); return; } // stay put while the server answers
+    const n = Math.round(Math.max(0, Math.min(1, progress)) * 8);
+    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, wordmark()), el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' }))), el('p', { class: 'lead', role: 'status' }));
+    setText(panel.querySelector('.lead')!, message ?? 'Setting the table');
+    const bar = panel.querySelector<HTMLElement>('.racked')!; bar.hidden = !!message; bar.setAttribute('aria-valuenow', String(Math.round(progress * 100))); [...bar.children].forEach((c, i) => c.classList.toggle('in', i < n));
+  }
+
+  function error(message?: string): void {
+    put('error', true, heading('That did not work'), el('p', { class: 'lead', role: 'alert', text: message || 'The game lost touch with the server. Check your connection, then try again.' }), el('div', { class: 'foot' }, button('Back to the start', 'main', () => { actions.leave(); home(true); })));
+  }
+
+  const names = (h: MatchHud): [string, string] => [h.names[h.me], h.names[1 - h.me]!];
+  function round(score: RoundScore, h: MatchHud): void {
+    const me = h.me, them = (1 - me) as Seat, [a, b] = names(h), list = rows(score, h.state.board);
+    const cell = (cls = '') => el('td', { class: cls }), body = el('tbody'), totals = [cell('sum'), cell('sum')] as const, sums: [number, number] = [0, 0];
+    const trs = list.map((r) => { const m = cell(), t = cell(); body.append(el('tr', { class: 'wait' }, el('th', { scope: 'row', text: r.label }), m, t)); return { r, m, t }; });
+    const pts = score.points, verdict = pts[me] > pts[them] ? `You take the round and ${plural(pts[me], 'point')}.` : pts[me] < pts[them] ? `${b} takes the round and ${plural(pts[them], 'point')}.` : `A tie. ${plural(pts[me], 'point')} each.`;
+    const say = el('p', { class: 'verdict', role: 'status' }), match = el('p', { class: 'lead' });
+    const no = h.state.history.length || h.state.round;
+    put('round', false, heading(no > 4 ? 'Tie-break round' : `Round ${no}`), el('table', { class: 'count' }, el('thead', {}, el('tr', {}, el('td'), el('th', { scope: 'col', text: a, class: 'nm' }), el('th', { scope: 'col', text: b, class: 'nm' }))), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Total' }), ...totals))), say, match);
+    totals.forEach((t) => setText(t, '0'));
+    const mine = serial, fill = (c: HTMLElement, n: number, each: number) => c.replaceChildren(...(each === 1 ? [el('b', { text: String(n) })] : n ? [el('span', { text: `${n} × ${each} ` }), el('b', { text: String(n * each) })] : [el('b', { class: 'nil', text: '0' })]));
+    const step = (i: number) => {
+      const x = trs[i]; if (!x) return;
+      fill(x.m, x.r.n[me], x.r.each); fill(x.t, x.r.n[them], x.r.each); x.m.parentElement!.classList.remove('wait');
+      sums[0] += x.r.n[me] * x.r.each; sums[1] += x.r.n[them] * x.r.each; setText(totals[0], String(sums[0])); setText(totals[1], String(sums[1]));
+    };
+    const finish = () => {
+      setText(totals[0], String(score.total[me])); setText(totals[1], String(score.total[them])); setText(say, verdict);
+      const p = h.state.points; setText(match, `${a} ${p[me]}, ${b} ${p[them]} so far.`); panel.classList.add('done');
+      audio.phrase(pts[me] > pts[them] ? 'win' : pts[me] < pts[them] ? 'loss' : 'tie');
+    };
+    if (s.reducedMotion) { list.forEach((_, i) => step(i)); finish(); return; }
+    let i = 0; const next = () => { if (serial !== mine) return; if (i < list.length) { step(i); tick(1 + i * 0.08); i++; timer = window.setTimeout(next, 620); } else finish(); };
+    let timer = window.setTimeout(next, 700); cleanup.push(() => clearTimeout(timer));
+  }
+
+  let asked = false, wantedNow = false;
+  function result(h: MatchHud, wanted: boolean): void {
+    const st = h.state, me = h.me, them = (1 - me) as Seat, [a, b] = names(h), won = st.winner === me, forfeit = st.endReason === 'forfeit', first = view !== 'result'; wantedNow = wanted;
+    if (first) { asked = false; audio.phrase(won ? 'match' : 'loss'); }
+    const line = forfeit ? (won ? `${b} left the table.` : 'You left the table.') : `${st.points[me]} points to ${st.points[them]}.`;
+    const again = button(wanted && !asked ? 'Accept the rematch' : 'Rematch', 'main', () => { asked = true; actions.rematch(); again.disabled = true; setText(note, `Waiting for ${b}.`); });
+    again.disabled = asked; const gone = !h.connected[them]; if (gone) again.disabled = true;
+    const note = el('p', { class: 'lead', role: 'status', text: gone ? `${b} has gone.` : asked ? `Waiting for ${b}.` : wanted ? `${b} wants a rematch.` : '' });
+    const body = el('tbody'); st.history.forEach((r, i) => body.append(el('tr', {}, el('th', { scope: 'row', text: i < 4 ? `Round ${i + 1}` : 'Tie-break' }), ...[me, them].map((k) => el('td', {}, el('span', { text: `${r.total[k]} ` }), el('b', { class: r.points[k] ? '' : 'nil', text: `+${r.points[k]}` }))))));
+    const tableEl = st.history.length ? el('table', { class: 'count' }, el('thead', {}, el('tr', {}, el('td'), el('th', { scope: 'col', class: 'nm', text: a }), el('th', { scope: 'col', class: 'nm', text: b }))), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Points' }), el('td', { class: 'sum', text: String(st.points[me]) }), el('td', { class: 'sum', text: String(st.points[them]) })))) : null;
+    put('result', first, heading(won ? 'You win' : `${b} wins`), el('p', { class: 'verdict', text: line }), tableEl, note, el('div', { class: 'foot' }, again, button('Leave', 'plain', () => { actions.leave(); home(true); })));
+  }
+
+  ui.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (view === 'boards' || view === 'practice') { home(true); } }
+    if (t.closest('.panel, dialog, .tray')) e.stopPropagation(); // the scene listens on window for its own keys
+  });
+  const keys = (e: KeyboardEvent) => {
+    if (hud.root.hidden || view || e.ctrlKey || e.metaKey || e.altKey || e.repeat || ui.querySelector('dialog[open]')) return;
+    const r = REACTIONS[Number(e.key) - 1]; if (r && e.key.length === 1) hud.send(r);
+  };
+  window.addEventListener('keydown', keys);
+  window.setInterval(() => { if (!hud.root.hidden) hud.tick(); }, 250);
+
+  const api: Ui = {
+    show(screen: Screen, d = {}) {
+      const playing = screen === 'match'; hud.root.hidden = !playing; ui.dataset.screen = screen;
+      if (!playing) { hud.reset(); if (screen !== 'result') hudNow = null; if (table.el.open) table.el.close(); }
+      switch (screen) {
+        case 'loading': loading(d.progress, d.message); break;
+        case 'home': home(view !== null && view !== 'loading'); break;
+        case 'queue': if (view !== 'queue') queue(); break;
+        case 'lobby': friend(d); break;
+        case 'match': if (view) { hidePanel(); (document.activeElement as HTMLElement | null)?.blur?.(); } break; // comes with every shot: leave an open menu alone
+        case 'result': if (hudNow && view !== 'result') result(hudNow, false); break;
+        case 'error': error(d.message); break;
+      }
+    },
+    hud(h) { hudNow = h; if (view === 'result') { if (h.state.phase === 'game_end') result(h, wantedNow); return; } if (view === 'round' && h.state.phase === 'aiming') hidePanel(); hud.set(h); ui.classList.toggle('counting', view === 'round'); },
+    ruling(t) { hud.ruling(t); },
+    roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
+    gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
+    seat(e, side) { hud.seat(e, side); },
+    power(p) { hud.power(p); },
+    reaction(from, r) { hud.bubble(from, r); },
+    sound(e) { audio.sound(e); },
+    settings() { const { muted: _m, ...rest } = s; return { ...rest, name: rest.name || 'Guest' }; },
+    setSkin(k) { hud.setSkin(k); },
+  };
+  return api;
+}
