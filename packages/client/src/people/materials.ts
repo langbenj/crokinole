@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Quality } from '../contracts.ts';
+import { ARM_COLOR, ARM_HEAD, ARM_NORMAL } from './forearm.ts';
 import { SPILL, SPILL_ADD, glassLight } from '../board/glass.ts';
 
 export const EXPR = ['concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow'] as const;
@@ -143,7 +144,7 @@ vec3 expression() {
   });
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
-  patch(hands, light, { skin: true, color: 'SKIN_TONE', uniforms: { uBleed: { value: 0.8 }, ...glassLight }, head: SPILL, normal: 'gSoft = nonPerturbedNormal;', person: `PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) ${SPILL_ADD(0.8)}` });
+  patch(hands, light, { skin: true, color: `${ARM_COLOR} SKIN_TONE`, vertexHead: 'attribute vec4 _arm;\nvarying vec4 vArm;\n', vertexUv: 'vArm = _arm;', uniforms: { uBleed: { value: 0.8 }, ...glassLight }, head: SPILL + ARM_HEAD, normal: `gSoft = nonPerturbedNormal; ${ARM_NORMAL}`, person: `PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) ${SPILL_ADD(0.8)}` });
   const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x451512, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
   const gum = named('gum', new THREE.MeshPhysicalMaterial({ color: 0x8f4640, roughness: 0.42, envMapIntensity: 0.35 })); patch(gum, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.25 )' });
   const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xe6dccb, roughness: 0.3, ior: 1.55, envMapIntensity: 0.45 }));

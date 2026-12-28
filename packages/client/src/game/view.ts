@@ -40,6 +40,9 @@ export class View {
   /** Turning to the dog beside the chair: 0..1, and where his head is, seat frame. */
   pet = 0; petTo = 0; petAt = { x: 0.5, y: -0.05, z: 0.75 };
 
+  /** 1 = sitting back while the other player shoots: far enough for the dog beside the chair to be in the picture. */
+  back = 0; backTo = 0;
+
   resize(w: number, h: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
     this.fov = 2 * Math.atan(Math.max(Math.tan(FOV / 2), HALF_W / aspect));
@@ -68,7 +71,7 @@ export class View {
     const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
     this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
-    this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
+    this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); this.back = go(this.back, this.kind === 'match' ? this.backTo : 0, this.reduced ? 0.01 : 1.15); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
     const dn = this.denU(), f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - this.zoom * this.close * (1 - this.pet)) * (1 - 0.34 * this.pet) * (1 - dn) + this.startTan() * dn)) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
@@ -95,6 +98,9 @@ export class View {
     if (w > 0) { // a slow look from side to side; further back or aside than this the rooms show their edges
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
     }
+    const bk = ss(this.back) * (1 - this.close); if (bk > 0) {
+      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); x += (x * 0.5 + 0.05 + 0.09 * tall - x) * bk; y += (0.64 + 0.12 * tall - y) * bk; z += (1.10 + 0.17 * tall - z) * bk; yaw += (yaw * 0.5 + 0.05 + 0.10 * tall - yaw) * bk; pitch += (0.33 + 0.12 * tall - pitch) * bk;
+    }
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
     }
@@ -112,7 +118,7 @@ export class View {
   }
   get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0 || this.den > 0 || this.pet > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
-  get apart() { return this.wide > 0.01 || this.den > 0.01; }
+  get apart() { return this.wide > 0.01 || this.den > 0.01 || (this.back > 0.12 && this.pet < 0.35); }
 
   /** Screen position (CSS pixels) of a board point. */
   project(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }

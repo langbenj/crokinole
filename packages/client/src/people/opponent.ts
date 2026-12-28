@@ -1,4 +1,5 @@
 /** The man across the table. Seat-0 frame: he sits at +z on x = 0 and faces -z; the scene turns him round for the far chair. */
+import { sculptForearms } from './forearm.ts';
 import * as THREE from 'three';
 import { HEAD_REST, headTransform, seatEffort, type AimPreview, type Pose } from '@crok/shared';
 import type { Mood, PersonView, Quality } from '../contracts.ts';
@@ -68,7 +69,9 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const rig = new Rig(root, model, o.bones);
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
   const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(), rand = rng(7);
-  if (!skin) throw new Error('people: no hands mesh'); arms.r.fit(skin); arms.l.fit(skin);
+  if (!skin) throw new Error('people: no hands mesh');
+  sculptForearms(skin, rig, [arms.r, arms.l], 0); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2); // the few points are enough to know where they touch
+  for (const a of [arms.r, arms.l]) a.roll = { upper: 0, lower: 0.42, twist: 0.88 };
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
   const eyeBind = rig.has('eye_l') ? rig.bind('eye_l').clone().add(rig.bind('eye_r')).multiplyScalar(0.5) : bind[5]!.clone().add(v(0, 0.05, -0.1)); eyeBind.z -= 0.011;

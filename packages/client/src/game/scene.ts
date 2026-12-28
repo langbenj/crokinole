@@ -301,14 +301,13 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (was && !peer.fallen) lean.recentre();
     const p = lean.update(dt);
     view.focusTo = mine && nextId !== null && !run && !spent && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
-    view.update(dt, p);
+    view.backTo = view.kind === 'match' && !mine && !controls.peer.fallen ? 1 : 0; view.update(dt, p);
     const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
     const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
-    const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
-    guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    guides.show(show && controls.stage === 'float', false /* no line: the hand itself shows where the shot goes */, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !peer.fallen && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
@@ -357,7 +356,14 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
   const idle = setInterval(() => { if (document.hidden && !paused && !disposed) { const now = performance.now(), dt = (now - last) / 1000; last = now; for (let left = Math.min(dt, 3); left > 0; left -= 0.1) step(Math.min(0.1, left)); } }, 400);
-  canvas.addEventListener('pointerdown', () => { if (view.pet > 0.5) api.pet(); }); // keep going
+  /** Is this spot of the screen on the dog? Head, chest and back as three balls. */
+  function onDog(e: PointerEvent): boolean {
+    if (!dog || view.kind !== 'match' || controls.loading || controls.placing || powder.job) return false; const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, m = (o.leftHanded ? -1 : 1), k = seat === 0 ? 1 : -1, h = dog.eyes;
+    for (const [dx, dy, dz, size] of [[0, 0, 0, 0.15], [0.14, -0.22, 0, 0.17], [0.32, -0.36, 0, 0.18]] as const) { const x = (h.x + dx) * m * k, y = h.y + dy, z = (h.z + dz) * k, c = view.cam.position, d = Math.hypot(x - c.x, y - c.y, z - c.z), q = view.project(x, y, z); look.set(x, y, z).applyMatrix4(view.cam.matrixWorldInverse); if (look.z > -0.05) continue; const pr = ((size / d) * canvas.clientHeight) / 2 / Math.tan((view.cam.fov * Math.PI) / 360); if (Math.hypot(px - q.x, py - q.y) < pr) return true; }
+    return false;
+  }
+  canvas.addEventListener('pointerdown', (e) => { if (view.pet > 0.5) api.pet(); /* keep going */ else if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !mine && !e.buttons) canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; });
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   // --- parts ---------------------------------------------------------------------------------------------------------------
@@ -468,7 +474,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       strokeT += dt; const T = 1.7, u = (strokeT % T) / T, down = u < 0.68, along = down ? smooth(u / 0.68) : 1 - smooth((u - 0.68) / 0.32); dog.stroke(along, petAt, petFwd, petUp); if (!down) petAt.addScaledVector(petUp, 0.05 * Math.sin(Math.PI * (u - 0.68) / 0.32)); dog.touch(down ? reach : 0.25 * reach);
       dogHand.k = smooth(reach); if (hand) hand.root.visible = true;
     } else { strokeT = 0; dogHand.k = 0; dog.touch(0); }
-    (hand as unknown as PetHand | null)?.setPet?.(reach > 0 ? dogHand : null); view.petAt = { x: (dog.eyes.x) * m, y: dog.eyes.y - 0.06, z: dog.eyes.z };
+    (hand as unknown as PetHand | null)?.setPet?.(reach > 0 ? dogHand : null); { // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
+      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.06 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w }; }
     dog.look(run ? { x: 0, y: 0, z: 0 } : null); dog.update(dt);
   }
 

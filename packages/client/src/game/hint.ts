@@ -6,7 +6,7 @@ const TEXT: Record<string, string> = {
   'aim.lock': 'Point at what you want to hit, then click.', 'load.lock': `Pull the mouse back for power. Click to shoot. ${AGAIN}`,
   'aim.point': 'Point at what you want to hit. Hold the button for power. Right-click picks the disc up.', 'load.point': `${LET_GO} ${AGAIN}`,
   'aim.meter': 'Point at what you want to hit, then click.', 'load.meter': `Click to stop the power and shoot. ${AGAIN}`,
-  'aim.touch': 'Pull back from the disc to shoot. Or slide a finger to turn the line, then hold Power.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
+  'aim.touch': 'Pull back from the disc to shoot. Or slide a finger to turn your hand, then hold Power.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
   'armed.mouse': 'Move the mouse back to build power. Click to shoot.', 'pull.mouse': 'Click to shoot. Right-click takes your hand off.', 'armed.touch': 'Pull back from the disc, then let go to shoot.', 'pull.touch': 'Let go to shoot. Return to the disc to cancel.',
   'powder.rub': 'Tap the powder in the gutter to rub your disc in it.', 'powder.ready': 'Powdered: this disc slides further, so shoot softer.',
   'armed.flick': 'Press behind the disc and swipe through it.', 'pull.flick': 'Swipe through the disc.',

@@ -68,7 +68,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     up = Math.min(0.09, up); for (let i = 0; i < 24; i++, up += 0.03) { place(up); if (free(w, l)) break; }
     place(fresh ? (fresh = false, tilt.snap(up), up) : tilt.step(up, dt)); if (k < 0.995) w.y += arm.clearance(shape, Q, w, k > 0.9 ? ['index', 'thumb'] : []);
     if (pet && pet.k > 0.001) { // down beside the chair, on the dog
-      const g = smooth(pet.k), S = rig.part('upperarm_r').pos; S.set(lerp(0.185, 0.08, g), lerp(0.205, 0.10, g), lerp(0.725, 1.02, g)); const q = arm.orient(fw.lerp(pet.fwd, g).normalize(), bk.lerp(pet.back, g).normalize()), palm = arm.reach(PALM, 'middle', q, 1).multiplyScalar(0.8).addScaledVector(pet.back, -0.012);
+      const g = smooth(pet.k), S = rig.part('upperarm_r').pos; S.set(lerp(0.185, 0.50, g), lerp(0.205, 0.20, g), lerp(0.725, 0.84, g)); const q = arm.orient(fw.lerp(pet.fwd, g).normalize(), bk.lerp(pet.back, g).normalize()), palm = arm.reach(PALM, 'middle', q, 1).multiplyScalar(0.8).addScaledVector(pet.back, -0.012);
       const W = w.clone().lerp(P.copy(pet.at).sub(palm), g); W.y += 0.10 * Math.sin(Math.PI * g); W.x += 0.10 * Math.sin(Math.PI * g); holdTo(q, W.clone().sub(S).normalize()); arm.solve(W, q, mix(shape, PALM, g), dt, null, 0.05, v(0.1, -0.7, 0.8)); rig.commit(); for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = 0; } return;
     }
     if (down > 0.001) { // off the chair: the arm goes down with the body, and the hand hangs on to the edge of the table
