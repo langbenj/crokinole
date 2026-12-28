@@ -51,3 +51,14 @@ export const LEAN = {
 
 /** Seated head rest position in the player's own frame: +z is toward the player. */
 export const HEAD_REST = { y: 0.46, z: 0.66 } as const;
+
+/** Average adult, true to scale with the regulation board. Used for BOTH the player's own hand and the opponent. Metres. */
+export const HUMAN = {
+  shoulderWidth: 0.43,
+  handLength: 0.185,
+  indexTipWidth: 0.017,
+  tableHeight: 0.74,
+  chairSeatHeight: 0.45,
+  /** Cartoon styling may enlarge the head by at most this factor; nothing else may be rescaled. */
+  maxHeadExaggeration: 1.15,
+} as const;
