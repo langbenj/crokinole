@@ -29,7 +29,7 @@ export class View {
   /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. Never used in a match. */
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
   reduced = false; seat: Seat = 0;
-  /** 0 = ordinary view, 1 = looking closely at the board. look: the spot being looked at, seat frame. */
+  /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
   close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0;
   /** tip: how far the second cheek is off the chair, 0..1. fall: 0 seated, 1 on the floor. side: which way, -1 left, 1 right. */
   tip = 0; fall = 0; side = 1;
@@ -64,7 +64,7 @@ export class View {
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); if (this.kind !== 'match') this.closeTo = 0;
     const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - 0.66 * this.close))) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - 0.33 * this.close))) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();

@@ -33,7 +33,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     const { muted: _m, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
 
-  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, closer: () => { tick(); actions.closer(); }, tick, announce });
+  const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, tick, announce });
   const panel = el('main', { class: 'panel', tabindex: '-1' });
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet(() => tick());

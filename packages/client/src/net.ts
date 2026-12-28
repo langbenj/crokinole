@@ -4,6 +4,7 @@ import { PROTOCOL_VERSION, type AimPreview, type ClientMsg, type Pose, type Reac
 export interface Session {
   readonly online: boolean;
   shot(seq: number, shot: Shot): void;
+  scratch(seq: number): void;
   pose(p: Pose, aim: AimPreview | null): void;
   react(r: Reaction): void;
   rematch(): void;
@@ -76,6 +77,7 @@ export class Net implements Session {
   private raw(m: ClientMsg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
 
   shot(seq: number, shot: Shot) { this.raw({ t: 'shot', seq, shot }); }
+  scratch(seq: number) { this.raw({ t: 'scratch', seq }); }
   pose(pose: Pose, aim: AimPreview | null) { if (this.open && (this.ws?.bufferedAmount ?? 0) < 4096) this.raw(aim ? { t: 'pose', pose, aim } : { t: 'pose', pose }); }
   react(r: Reaction) { this.raw({ t: 'react', r }); }
   rematch() { this.raw({ t: 'rematch' }); }

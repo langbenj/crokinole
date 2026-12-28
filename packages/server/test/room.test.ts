@@ -112,6 +112,15 @@ describe('turns', () => {
     expect(b.last('timeout').state.shotsLeft).toEqual([7, 8]);
   });
 
+  it('a scratch costs the disc and the turn, and only on your own turn', () => {
+    const { a, b, clock } = table(), seq = a.last('state').seq;
+    b.say({ t: 'scratch', seq }); a.say({ t: 'scratch', seq: seq + 5 });
+    expect(a.all('timeout')).toHaveLength(0);
+    a.say({ t: 'scratch', seq }); a.say({ t: 'scratch', seq });
+    expect(b.all('timeout')).toHaveLength(1);
+    expect(b.last('timeout')).toMatchObject({ seat: 0, why: 'scratch', state: { turn: 1, shotsLeft: [7, 8] }, deadline: clock.now() + CLOCK });
+  });
+
   it('still takes a shot inside the grace period', () => {
     const { a, clock } = table();
     clock.advance(CLOCK + 500);

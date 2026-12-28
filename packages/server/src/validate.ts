@@ -66,6 +66,8 @@ export function parseClientMsg(text: string): ClientMsg | null {
       const shot = cleanShot(m.shot);
       return shot && Number.isSafeInteger(m.seq) ? { t: 'shot', seq: m.seq as number, shot } : null;
     }
+    case 'scratch':
+      return Number.isSafeInteger(m.seq) ? { t: 'scratch', seq: m.seq as number } : null;
     case 'pose': {
       const pose = cleanPose(m.pose);
       if (!pose) return null;

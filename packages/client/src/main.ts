@@ -31,7 +31,6 @@ const actions: UiActions = {
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
   settings(s) { scene?.setOptions(pickOptions(s)); if (!table) { const { skin, env } = ui.settings(); if (env === worn.env) { void dress(skin, env); return; } const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); }); } },
   previewBoards(on) { if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
-  closer() { scene?.toggleClose(); },
 };
 function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
@@ -76,7 +75,7 @@ ui.show('loading', { progress: 0.1 });
 }
 try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); scene.setView('home');
-  scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => (ui as RealUi).seat(scene!.debug.view.closeTo ? Math.min(1, Math.abs(scene!.debug.lean.pose.side) * 1.12) : e, scene!.debug.view.closeTo || scene!.debug.controls.peer.fallen ? scene!.debug.controls.peer.side : scene!.debug.lean.pose.side, scene!.debug.controls.peer.fallen ? 2 : scene!.debug.view.tip)); scene.on('sound', (e) => ui.sound(e));
+  scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e, up) => { const d = scene!.debug, close = d.view.closeTo > 0; (ui as RealUi).seat(close ? Math.min(1, Math.abs(d.lean.pose.side) * 1.12) : e, close || up === 2 ? d.controls.peer.side : d.lean.pose.side, up); }); scene.on('scratch', () => table?.scratch()); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n, all) => { const p = 0.2 + 0.75 * (n / Math.max(all, 12)); if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
   await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 15000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 });

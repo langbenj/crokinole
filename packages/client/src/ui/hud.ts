@@ -1,6 +1,6 @@
 import { REACTIONS, RULES, type Reaction, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud } from '../contracts.ts';
-import { REACTION_LABEL, SEAT_VIEW, glassIcon, menuIcon, reactionIcon, seatDrawing, speakIcon } from './drawings.ts';
+import { REACTION_LABEL, SEAT_VIEW, menuIcon, reactionIcon, seatDrawing, speakIcon } from './drawings.ts';
 import { el, plural, setText, svg } from './dom.ts';
 import { SKINS } from './store.ts';
 
@@ -16,19 +16,18 @@ export class Hud {
   private limit = el('p', { class: 'limit', role: 'status' });
   private pw = el('div', { class: 'slip power', 'aria-hidden': 'true' }); private pwN = el('b'); private pwDisc = el('i');
   private tray = el('div', { class: 'tray', hidden: true, role: 'group', 'aria-label': 'Reactions' });
-  private react: HTMLButtonElement; private glass: HTMLButtonElement; readonly menu: HTMLButtonElement;
+  private react: HTMLButtonElement; readonly menu: HTMLButtonElement;
   private h: MatchHud | null = null; private ruleTimer = 0; private lostAt: [number, number] = [0, 0]; private loudFor = 0;
   private lastSecond = -1; private lastEffort = -1; private lastUp = 0; private lastSide = 0; private atLimit = false; private trayTimer = 0; private bubbleTimers: [number, number] = [0, 0];
 
-  constructor(private a: { react(r: Reaction): void; menu(): void; closer(): void; tick(pitch?: number, gain?: number): void; announce(t: string): void }) {
+  constructor(private a: { react(r: Reaction): void; menu(): void; tick(pitch?: number, gain?: number): void; announce(t: string): void }) {
     this.menu = el('button', { class: 'sq', type: 'button', 'aria-label': 'Table menu', on: { click: () => { this.menu.blur(); a.menu(); } } }, menuIcon());
     this.react = el('button', { class: 'sq', type: 'button', 'aria-label': 'Reactions', 'aria-expanded': 'false', on: { click: () => this.toggle() } }, speakIcon());
-    this.glass = el('button', { class: 'sq', type: 'button', 'aria-label': 'Look closer', on: { click: () => { this.glass.blur(); a.closer(); } } }, glassIcon());
     REACTIONS.forEach((r, i) => this.tray.append(el('button', { type: 'button', 'aria-keyshortcuts': String(i + 1), on: { click: () => this.send(r) } }, reactionIcon(r), el('span', { text: REACTION_LABEL[r] }))));
     this.me.box.append(this.left, this.leftSr);
     this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
     this.says.append(this.lost, this.rule);
-    this.root.append(el('div', { class: 'tl' }, this.opp.box, this.opp.bubble, this.says), el('div', { class: 'tr' }, this.menu, this.react, this.glass, this.tray),
+    this.root.append(this.big, el('div', { class: 'tl' }, this.opp.box, this.opp.bubble, this.says), el('div', { class: 'tr' }, this.menu, this.react, this.tray),
       el('div', { class: 'bl' }, this.me.bubble, this.me.box), el('div', { class: 'br' }, this.pw, el('div', { class: 'gaugewrap' }, this.limit, this.gauge)));
     this.power(null); this.seat(0); this.ruling(null); this.lost.hidden = true;
   }
@@ -85,17 +84,20 @@ export class Hud {
     if (t) this.ruleTimer = window.setTimeout(() => this.ruling(null), 7000);
   }
 
-  /** up: the second cheek, 0..1; 2 = on the floor. effort 0..1. side < 0 leans left, > 0 leans right: the far pad comes up. Without it the last side is kept. */
+  /** up: 1 = nearly over, 2 = off the chair. The cheek on the chair stays down until then. effort 0..1. side < 0 leans left, > 0 leans right: the far pad comes up. Without it the last side is kept. */
   seat(effort: number, side?: number, up = 0): void {
     const e = Math.max(0, Math.min(1, Number.isFinite(effort) ? effort : 0)), s = side === undefined || Math.abs(side) < 0.02 ? this.lastSide || 1 : Math.sign(side);
     if (Math.abs(e - this.lastEffort) < 0.004 && s === this.lastSide && Math.abs(up - this.lastUp) < 0.004) return;
-    this.lastEffort = e; this.lastUp = up; const o = up > 1 ? 2.4 : up, far = up > 1 ? 2.4 : e; this.lastSide = s; const g = this.gauge;
+    this.lastEffort = e; this.lastUp = up; const o = up > 1 ? 2.4 : 0, far = up > 1 ? 2.4 : e; this.lastSide = s; const g = this.gauge;
     g.style.setProperty('--l', String(s > 0 ? far : o)); g.style.setProperty('--r', String(s < 0 ? far : o));
     const at = this.atLimit ? e > 0.93 : e > 0.985;
-    const say = up > 1 ? 'You fell off the chair' : up > 0.08 ? 'Both cheeks are coming up' : at ? LIMIT_TEXT : ''; setText(this.limit, say); g.parentElement!.classList.toggle('off', up > 0.08);
+    const say = up > 1 ? 'You fell off the chair' : at ? LIMIT_TEXT : ''; setText(this.limit, say); g.parentElement!.classList.toggle('off', up > 1); this.shout(up > 1 ? 'Scratch!' : up > 0 ? 'Watch your cheeks!' : '');
     if (at !== this.atLimit) { this.atLimit = at; g.parentElement!.classList.toggle('at', at); if (at) this.a.tick(0.6, 1); }
-    g.setAttribute('aria-label', up > 1 || up > 0.08 ? say : e < 0.05 ? 'Seated' : at ? LIMIT_TEXT : 'Leaning, one side of the seat lifted');
+    g.setAttribute('aria-label', up > 1 ? say : e < 0.05 ? 'Seated' : at ? LIMIT_TEXT : 'Leaning, one side of the seat lifted');
   }
+
+  private big = el('p', { class: 'cheeks', role: 'alert' });
+  private shout(t: string): void { if (this.big.textContent === t) return; const warn = t && t !== 'Scratch!'; this.big.textContent = t; this.big.classList.toggle('on', !!t); if (warn) this.a.tick(0.5, 1); }
 
   power(p: number | null): void {
     this.pw.classList.toggle('off', p === null); if (p === null) return;

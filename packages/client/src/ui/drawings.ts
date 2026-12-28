@@ -22,7 +22,6 @@ const ICONS: Record<Reaction, string> = {
 };
 export const reactionIcon = (r: Reaction) => svg('0 0 44 44', ICONS[r], 'icon');
 export const menuIcon = () => svg('0 0 44 44', `<path d="M10 14h24M10 22h24M10 30h24" ${line} stroke-width="3"/>`, 'icon');
-export const glassIcon = () => svg('0 0 44 44', `<circle cx="19" cy="19" r="10" ${line}/><path d="M27 27l9 9" ${line} stroke-width="3"/>`, 'icon');
 export const speakIcon = () => svg('0 0 44 44', `<path d="M8 9h28v19H21l-8 8v-8H8z" ${line}/><path d="M15 16h14M15 21.5h9" ${line}/>`, 'icon');
 
 /** Board seen from above; one unit is an inch, so it is the real layout. */
@@ -53,7 +52,7 @@ export const STEPS: ReadonlyArray<{ title: string; text: string; art: () => SVGS
     art: () => svg(crop, `${board(`<circle r="4" fill="${CREAM}"/>`)}${arrow('M2.6 10.6L.9 3.9')}${disc(2.8, 11.7, true)}${disc(.7, 3.2, true, .999)}${disc(-5, 6, true, .5)}${cross(-5, 6)}`) },
   { title: 'Count the round', text: 'A disc in the hole is 20 and is set aside at once. The rest score 15, 10 or 5. On a line, it takes the lower number, and on the outer line it is out. The higher total earns 2 points, a tie 1 each. Most points after four rounds wins.',
     art: () => svg('-15.8 -4.6 31.6 17.6', `${board()}${num(0, 2.9, '15', 1.5)}${num(0, 6.6, '10', 2.2)}${num(0, 10.4, '5', 2.2)}<circle r=".95" fill="${CREAM}" stroke="${INK}" stroke-width=".16"/>${num(0, -1.5, '20', 1.5)}${disc(-3.45, 7.22, false)}${num(-4.3, 10.9, '5', 2.2).replace(INK, RED)}${arrow('M-3.8 8.3l-.3.8')}`) },
-  { title: 'One cheek stays on the chair', text: 'Scroll in, or press the magnifying glass, and move the mouse to look from other angles. Lean as far as you like while part of your seat stays on the chair. Lose both cheeks and you are on the floor.',
+  { title: 'One cheek stays on the chair', text: 'Move the mouse to lean and look from other angles. Part of your seat must stay on the chair. If both cheeks leave it, that is a scratch: you lose the disc and the turn.',
     art: () => svg('0 0 270 150', `<rect width="270" height="150" fill="${PALE}"/><g transform="translate(8 52)">${seatDrawing().replace('pad pad-r"', '" transform="rotate(-16 64 44) translate(0 -9)"')}</g><g transform="translate(142 52)">${seatDrawing().replace('pad pad-l"', '" transform="translate(0 -24)"').replace('pad pad-r"', '" transform="translate(0 -24)"')}</g><path d="M56 130l8 8 16-18" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M194 120l16 18M210 120l-16 18" stroke="${RED}" stroke-width="5" stroke-linecap="round"/>`) },
 ];
 

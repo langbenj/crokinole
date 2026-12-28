@@ -45,7 +45,7 @@ export class Table {
         const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling);
       }
       if (this.closed) return; this.verdict(m.seat, m.ruling);
-    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); }
+    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.why === 'scratch' ? (m.seat === this.me ? 'Both cheeks left the chair. You lose the disc and the turn.' : `${this.names[m.seat]} fell off the chair. Scratch.`) : m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); }
     this.settle(m);
   }
   /** The server's word is final. */
@@ -77,6 +77,8 @@ export class Table {
     // The guess has to stand before the shot is sent: an answer can come back within this very call, and would otherwise play the shot a second time and cut the first one off.
     const seq = this.seq; this.guess = { seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) }; this.session.shot(seq, shot);
   }
+  /** Off the chair: the turn goes to the other player. */
+  scratch() { const st = this.state; if (st?.phase === 'aiming' && st.turn === this.me && !this.guess && !this.closed) this.session.scratch(this.seq); }
   /** The server would not have it: put everything back as it was. */
   refused() { if (!this.guess || !this.state) return; this.guess = null; this.scene.setTally(this.state.twenties, this.state.shotsLeft); this.scene.setBoard(this.state.board); this.arm(); this.refresh(); }
 }

@@ -1,4 +1,4 @@
-import { RULES, applyShot, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, speedToPower, type AimPreview, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
+import { RULES, applyShot, applyTimeout, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, speedToPower, type AimPreview, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
 import type { Session } from './net.ts';
 
 export type Level = 'easy' | 'medium' | 'hard';
@@ -26,6 +26,11 @@ export class Practice implements Session {
   private snapshot() { this.seq++; this.say({ t: 'state', seq: this.seq, state: this.state, deadline: null, serverNow: Date.now() }); void this.next(500); }
 
   shot(seq: number, shot: Shot) { if (seq !== this.seq || this.state.turn !== ME || this.state.phase !== 'aiming') { this.say({ t: 'error', code: 'stale', msg: 'The game has moved on' }); return; } this.play(ME, shot); }
+  /** He waits until I am back in my chair. */
+  scratch(seq: number) {
+    if (seq !== this.seq || this.state.turn !== ME || this.state.phase !== 'aiming') return; this.state = applyTimeout(this.state); this.seq++;
+    this.say({ t: 'timeout', seq: this.seq, seat: ME, why: 'scratch', state: this.state, deadline: null, serverNow: Date.now() }); void this.next(2400);
+  }
   private play(seat: Seat, shot: Shot) {
     if (this.state.phase !== 'aiming') return;
     const r = applyShot(this.state, shot); this.state = r.state; this.seq++;

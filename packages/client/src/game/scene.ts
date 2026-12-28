@@ -21,8 +21,6 @@ export interface GameScene extends SceneApi {
   celebrate(): void;
   /** Build these rooms while nothing else is going on. */
   preload(all: readonly EnvironmentId[]): Promise<void>;
-  /** In and out of the close look at the board. */
-  toggleClose(): void;
   /** Resolves when the board, room and people are in place. */
   readonly ready: Promise<void>;
   /** Resolves when there is a board to play on. */
@@ -72,7 +70,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(); scene.add(guides.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
-  const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), leanLimit: new Set(), power: new Set(), sound: new Set() };
+  const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), leanLimit: new Set(), power: new Set(), sound: new Set(), scratch: new Set() };
   const emit = <K extends keyof SceneEvents>(k: K, ...a: Parameters<SceneEvents[K]>) => { for (const f of subs[k]) safely(`listener:${k}`, () => (f as (...x: unknown[]) => void)(...a)); };
 
   let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, disposed = false, paused = false;
@@ -252,25 +250,25 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- frame ---------------------------------------------------------------------------------------------------------------
   const look = new THREE.Vector3(); let away = false, frames = 0, busy = 0;
   function step(dt: number) {
-    controls.update(dt); const peer = controls.peer;
-    if (controls.close && !controls.aiming && !peer.fallen) { lean.set(peer.pose()); view.look = peer.look(); }
-    const was = peer.fallen, ev = peer.update(dt, controls.close && !controls.aiming); view.side = peer.side;
+    const peer = controls.peer; controls.engage(mine && nextId !== null && !!board); controls.update(dt);
+    if (controls.close && !controls.aiming && !run && !peer.fallen) { lean.set(peer.pose()); view.look = peer.look(); }
+    const was = peer.fallen, ev = peer.update(dt, controls.close && !controls.aiming && !run && !view.scripted); view.side = peer.side;
     view.tip = peer.fallen ? (peer.landed ? 0 : 1 - peer.fall) : controls.close ? view.tip + (peer.tip - view.tip) * (1 - Math.exp(-dt * 14)) : Math.max(0, view.tip - dt * 4);
     view.fall = o.reducedMotion ? 0 : peer.fall;
-    if (ev === 'fell') { controls.cancel(); view.closeTo = 0; lean.recentre(); safely('person.react', () => person?.react('laugh')); }
+    if (ev === 'fell') { controls.cancel(); controls.engage(false); emit('scratch'); safely('person.react', () => person?.react('laugh')); }
     if (ev === 'thud') { emit('sound', { kind: 'rail', speed: 2.2, pan: peer.side * 0.5 }); view.impact(3); }
     if (was && !peer.fallen) lean.recentre();
     const p = lean.update(dt);
     view.focusTo = mine && nextId !== null && !run && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
     view.update(dt, p);
-    const eff = lean.effort(), up = peer.fallen ? 2 : view.tip; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || Math.abs(up - tipWas) > 0.01 || (up === 0 && tipWas)) { effortWas = eff; tipWas = up; emit('leanLimit', eff); }
+    const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
     if (controls.power !== powerWas) { powerWas = controls.power; emit('power', powerWas); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(peer.fallen ? null : controls.close && !controls.aiming && controls.stage !== 'armed' ? 'close' : show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
+    hint.show(peer.fallen ? null : show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
@@ -403,7 +401,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     ready: Promise.resolve(), board: Promise.resolve(),
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
-    async setRoom(env) { await putRoom(env); }, preload, toggleClose() { controls.toggleClose(); },
+    async setRoom(env) { await putRoom(env); }, preload,
     setBoard(d) {
       if (run) { const r = run; settle(r, false); }
       boardNow = d.map((x) => ({ ...x })); layOut(boardNow); guides.setBlocks(boardNow, seat);

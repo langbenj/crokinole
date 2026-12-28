@@ -72,7 +72,9 @@ export interface SceneOptions { quality: Quality; pathLine: boolean; realFlick: 
 export interface SceneEvents {
   shot: (s: Shot) => void;
   pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene
-  leanLimit: (effort: number) => void;             // 0..1, 1 = at the one-cheek limit
+  leanLimit: (effort: number, up?: 0 | 1 | 2) => void; // up: 1 = nearly over, 2 = off the chair
+  /** Both cheeks left the chair on my turn. */
+  scratch: () => void;             // 0..1, 1 = at the one-cheek limit
   power: (p: number | null) => void;
   sound: (e: { kind: 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'slide'; speed: number; pan: number }) => void;
 }
@@ -84,8 +86,6 @@ export interface UiActions {
   practice(level: 'easy' | 'medium' | 'hard'): void;
   leave(): void; rematch(): void; react(r: Reaction): void;
   settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place'): void;
-  /** In and out of the close look at the board. */
-  closer(): void;
 }
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
 export interface MatchHud { state: GameState; me: Seat; names: [string, string]; deadline: number | null; clockSkew: number; connected: [boolean, boolean] }

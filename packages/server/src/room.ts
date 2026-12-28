@@ -169,6 +169,14 @@ export class Room {
     this.broadcast({ t: 'shot', seq: this.seq, seat, shot, ruling, state, deadline: this.deadline, serverNow: now });
   }
 
+  /** The player to move fell off the chair. Too late or out of turn it means nothing. */
+  scratch(seat: Seat, seq: number): void {
+    const st = this.state;
+    if (this.closed || !st || st.phase !== 'aiming' || seq !== this.seq || st.turn !== seat) return;
+    this.idleTurns = 0;
+    this.loseTurn('scratch');
+  }
+
   pose(seat: Seat, pose: Pose, aim?: AimPreview): void {
     const mayAim = aim && this.state?.phase === 'aiming' && this.state.turn === seat;
     this.send(other(seat), mayAim ? { t: 'pose', pose, aim } : { t: 'pose', pose });
@@ -233,13 +241,17 @@ export class Room {
   }
 
   private timeOut(): void {
-    const seat = this.state!.turn;
     this.idleTurns++;
+    this.loseTurn();
+    if (this.idleTurns >= this.deps.cfg.maxIdleTurns) this.close('idle');
+  }
+
+  private loseTurn(why?: 'scratch'): void {
+    const seat = this.state!.turn;
     this.setState(applyTimeout(this.state!));
     const now = this.deps.clock.now();
     this.schedule(now);
-    this.broadcast({ t: 'timeout', seq: this.seq, seat, state: this.state!, deadline: this.deadline, serverNow: now });
-    if (this.idleTurns >= this.deps.cfg.maxIdleTurns) this.close('idle');
+    this.broadcast({ t: 'timeout', seq: this.seq, seat, ...(why ? { why } : {}), state: this.state!, deadline: this.deadline, serverNow: now });
   }
 
   private pauseIfAway(seat: Seat): void {
