@@ -5,6 +5,7 @@ import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
 import { createDog, type Dog } from '../people/dog.ts';
 import { Guides } from './guides.ts';
+import { Petting, type PetHand } from '../people/petting.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
 import { HEAP } from './powder.ts';
@@ -336,7 +337,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), dogHits: THREE.Intersection[] = [], TABLE_TOP = -0.052, TABLE_EDGE = 0.585; let hoverAt = 0;
   /** Is this spot of the screen on the dog? */
   function onDog(e: PointerEvent): boolean {
-    if (!dog || view.kind !== 'match' || controls.loading || controls.placing || powder.job) return false; const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, m = (o.leftHanded ? -1 : 1), k = seat === 0 ? 1 : -1, h = dog.eyes;
+    if (!dog || view.kind === 'boards' || controls.loading || controls.placing) return false; const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, m = (o.leftHanded ? -1 : 1), k = seat === 0 ? 1 : -1, h = dog.eyes;
     // his real shape first: head, back, legs, tail; then a little room round head, chest and back for a finger
     ray.setFromCamera(ndc.set((px / r.width) * 2 - 1, 1 - (py / r.height) * 2), view.cam); const O = ray.ray.origin, Dn = ray.ray.direction, tt = (TABLE_TOP - O.y) / Dn.y, wood = tt > 0 && Math.max(Math.abs(O.x + Dn.x * tt), Math.abs(O.z + Dn.z * tt)) < TABLE_EDGE; if (wood) return false; // the table hides that part of him
     dogHits.length = 0; ray.intersectObject(dog.body, true, dogHits); if (dogHits.length) return true;
@@ -344,7 +345,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     return false;
   }
   canvas.addEventListener('pointerdown', (e) => { if (view.pet > 0.5) api.pet(); /* keep going */ else if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !mine && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (!mine || view.kind !== 'match') && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   // --- parts ---------------------------------------------------------------------------------------------------------------
@@ -444,19 +445,17 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
 
   // --- the dog -------------------------------------------------------------------------------------------------------------
-  let dog: Dog | null = null, petLeft = 0, reach = 0, strokeT = 0; const petAt = new THREE.Vector3(), petFwd = new THREE.Vector3(), petUp = new THREE.Vector3(), dogHand = { at: petAt, fwd: petFwd, back: petUp, k: 0 };
-  type PetHand = { setPet?(p: typeof dogHand | null): void };
+  let dog: Dog | null = null, petWas = false, petWish = false; const pets = new Petting(), petNose = new THREE.Vector3();
+  type PetView = { setPet?(p: PetHand | null): void };
   async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); }
   function petting(dt: number) {
-    if (!dog) return; const m = o.leftHanded ? -1 : 1; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m; dog.gap(roomEnv === 'cottage' ? 0.08 : 0);
-    if (petLeft > 0 && view.kind !== 'match') petLeft = 0; const on = petLeft > 0; if (on && view.pet > 0.6) petLeft -= dt;
-    view.petTo = on ? 1 : 0; dog.notice(on); reach += Math.sign((on && view.pet > 0.45 ? 1 : 0) - reach) * Math.min(Math.abs((on && view.pet > 0.45 ? 1 : 0) - reach), dt / 0.45);
-    if (reach > 0) {
-      strokeT += dt; const T = 1.7, u = (strokeT % T) / T, down = u < 0.68, along = down ? smooth(u / 0.68) : 1 - smooth((u - 0.68) / 0.32); dog.stroke(0.02 + 0.30 * along, petAt, petFwd, petUp); petAt.addScaledVector(petUp, 0.016 + 0.022 * along); /* on the coat, not in it */ if (!down) petAt.addScaledVector(petUp, 0.05 * Math.sin(Math.PI * (u - 0.68) / 0.32)); dog.touch(down ? reach : 0.25 * reach);
-      dogHand.k = smooth(reach); if (hand) hand.root.visible = true;
-    } else { strokeT = 0; dogHand.k = 0; dog.touch(0); }
-    (hand as unknown as PetHand | null)?.setPet?.(reach > 0 ? dogHand : null); { // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
-      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.06 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w }; }
+    if (!dog) return; const m = o.leftHanded ? -1 : 1, d = dog; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m; dog.gap(roomEnv === 'cottage' ? 0.08 : 0);
+    if (petWish && !powder.job) { petWish = false; pets.start(); } /* the hand is busy: first the powder, then the dog */ if (view.kind === 'boards') pets.stop();
+    const on = pets.active, near = on && view.pet > 0.45; view.petTo = on ? 1 : 0; dog.notice(on); if (petWas !== on) { petWas = on; document.documentElement.classList.toggle('petting', on); }
+    if (near) pets.update(dt, (u, at, along, up) => d.stroke(u, at, along, up), dog.nose(petNose), o.reducedMotion);
+    const H = pets.hand; if (H.k > 0 && hand) hand.root.visible = true; dog.touch(pets.felt.press); dog.feel(pets.felt);
+    (hand as unknown as PetView | null)?.setPet?.(on && H.k > 0 ? H : null); { // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
+      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w }; }
     dog.look(run ? { x: 0, y: 0, z: 0 } : null); dog.update(dt);
   }
 
@@ -499,7 +498,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setCovered(left, bottom) { view.covered = { left, bottom }; },
     pour() { if (view.kind !== 'match' || powder.job || view.pet > 0.2 || powder.left > 2) return; controls.cancel(); powder.start('pour', shooter && mine ? { x: inHand.x * side(), y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }, o.reducedMotion); },
     rub() { if (powder.job || !powder.left || waxed || !(mine && nextId !== null && !run && !spent && shooter)) return; controls.cancel(); rubFrom = powder.left; powder.start('rub', { x: inHand.x * side(), y: inHand.y, z: inHand.z }, o.reducedMotion); },
-    pet() { if (powder.job || !dog || view.kind !== 'match') return; controls.cancel(); petLeft = petLeft > 0 ? Math.max(petLeft, 3.4) : 5.1; },
+    pet() { if (!dog || view.kind === 'boards') return; controls.cancel(); petWish = true; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },

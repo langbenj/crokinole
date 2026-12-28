@@ -168,3 +168,6 @@
 }
 .ui.still *, .ui.still *::before { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .ui * { transition: none !important; animation: none !important; } }
+
+/* while the dog is being petted the words step aside */
+.ui .brand, .ui .says, .ui .panel { transition: opacity .35s; } .petting .ui .brand, .petting .ui .says { opacity: 0; }

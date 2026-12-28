@@ -88,7 +88,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Discs, boards and places', boards), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat')];
+    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Discs, boards and places', boards), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]!.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -239,7 +239,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     cover: (on) => cover(on),
     show(screen: Screen, d = {}) {
       if (screen !== 'loading' && screen !== 'match') cover(false); else if (d.message) cover(false);
-      const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
+      const playing = screen === 'match'; if (playing && tableTop) tableTop.spots.pet = hud.pet; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
       if (!playing) { hud.reset(); if (screen !== 'result') hudNow = null; if (table.el.open) table.el.close(); }
       switch (screen) {
         case 'loading': loading(d.progress, d.message); break;
