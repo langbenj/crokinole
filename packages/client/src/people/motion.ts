@@ -57,7 +57,7 @@ export class HandGround {
     for (let j = N - 2; j >= 0; j--) for (let i = N - 2; i > 0; i--) { const k = j * N + i; h[k] = Math.max(h[k]!, h[k + 1]! - s, h[k + N]! - s, h[k + N + 1]! - d, h[k + N - 1]! - d); }
   }
   /** Rail with a flank toward the table. */
-  readonly table = (x: number, z: number): number => { const r = Math.hypot(x, z), y = Math.max(TABLE_TOP, solidAt(x, z, 0.004)); /* past the edge the table goes on, so a hand that overhangs stays level */ return r > OUT && r < OUT + 0.025 ? Math.max(y, BOARD.railHeight - (r - OUT) * 3) : y; };
+  readonly table = (x: number, z: number): number => { const r = Math.hypot(x, z), y = Math.max(TABLE_TOP, solidAt(x, z, 0.004)); /* past the edge the table goes on, so a hand that overhangs stays level */ const inner = BOARD.surfaceR + BOARD.ditchWidth; if (r > inner - 0.016 && r <= inner) return Math.max(y, BOARD.railHeight * clamp((r - inner + 0.016) / 0.007)); /* a ramp up to the rail from inside too, since hands are felt at sample points only */ return r > OUT && r < OUT + 0.025 ? Math.max(y, BOARD.railHeight - (r - OUT) * 3) : y; };
   readonly any = (x: number, z: number): number => {
     const y = this.table(x, z); if (!this.any_) return y; const { N, C } = HandGround, a = (x - this.ox) / C - 0.5, b = (z - this.oz) / C - 0.5, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i > N - 2 || j > N - 2) return y;
     const u = a - i, w = b - j, h = this.h, k = j * N + i; return Math.max(y, (h[k]! * (1 - u) + h[k + 1]! * u) * (1 - w) + (h[k + N]! * (1 - u) + h[k + N + 1]! * u) * w);
