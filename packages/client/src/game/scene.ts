@@ -246,7 +246,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     // Effects go before sharpness: thin lines on the board matter more than soft corners.
     if (slow > 500) { slow = 0; tuned = 0; avg = target; if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
     // A good machine that had a bad moment gets its picture back, twice at most.
-    else if (quick > 4000 && !post && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = 1; renderer.shadowMap.autoUpdate = true; setQuality(); }
+    else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = 1; renderer.shadowMap.autoUpdate = true; setQuality(); }
     else if (quick > 6000 && scale < 1) { quick = 0; tuned = 0; scale = Math.min(1, scale * 1.08); resize(true); }
   }
   let stalls = 0, restores = 0;
