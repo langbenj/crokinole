@@ -55,7 +55,7 @@ export class Controls {
   readonly pull = new PullAim(); readonly swipe = new SwipeAim();
   private drags = new Map<number, Drag>(); private grab: Grab | null = null; private keys = new Set<string>();
   private shown = 0; private off: Array<() => void> = []; private wheelEl: HTMLDivElement; private wheelPos = 0;
-  hover: 'disc' | 'arc' | null = null; onDisc = false; stage: Stage = 'float'; touch = false;
+  hover: 'disc' | 'arc' | null = null; onDisc = false; stage: Stage = 'float'; touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; // a phone talks about fingers before the first tap too
   private mouse: { x: number; y: number } | null = null;
   readonly peer = new Peer();
   /** For tests and the feel report: time from the browser's event to the aim being updated. */
