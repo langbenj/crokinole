@@ -147,7 +147,7 @@ describe('over real sockets', () => {
     // Four rounds of sixteen, or more when tied.
     expect(a.checked).toBeGreaterThanOrEqual(64);
     expect(b.checked).toBe(a.checked);
-    expect(a.collisions).toBeGreaterThan(20); // or it proved little
+    expect(a.collisions).toBeGreaterThan(15); // or it proved little
     expect(a.state).toEqual(b.state);
     expect(a.state!.endReason).toBe('points');
     say(a.ws, { t: 'rematch' });

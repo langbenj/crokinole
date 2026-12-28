@@ -61,6 +61,12 @@ export const PHYS = {
    * millimetre and rides over the rounded lip in less time than that, so the wood gives and the disc hops a little instead of being thrown. Assumed.
    */
   lipGive: 5000,
+  /**
+   * Turn toward the hole of a disc that hangs partly in it: radians per hole radius travelled, for a rim that is down by the whole depth of the hole.
+   * The smooth, rounded lip of this model lets a tilted disc slide out almost straight; a real edge grips the low side and swings it round. Tuned by eye:
+   * the path bends by as much as the disc has fallen in, and one that skims over flat is not bent at all.
+   */
+  lipSwing: 2.7,
 
   /** Ditch: felt-lined floor and wooden rail. Only for show, never affects play. */
   ditchMu: 0.4,
@@ -750,12 +756,22 @@ class Sim {
       b.vx += uz * f; b.vz -= ux * f; b.w += R * INV_I * f;
     }
     if (down) { const k = 1 - PHYS.rockLoss * h; b.tvx *= k; b.tvz *= k; }
+    this.swing(b, h);
     const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), wa = abs(b.w);
     if (grip <= 0 || (v === 0 && wa === 0)) return;
     const s = v / (v + wa * RO);
     const v1 = Math.max(0, v - grip * lookup(FT, s)), w1 = Math.max(0, wa - grip * lookup(GT, s) * RO * INV_I);
     if (v > 0) { b.vx *= v1 / v; b.vz *= v1 / v; }
     b.w = b.w < 0 ? -w1 : w1;
+  }
+
+  /** The lip swings a disc that has partly dropped toward the hole. Only its direction changes, not its speed. */
+  private swing(b: Body, h: number): void {
+    const low = Math.sqrt(b.tx * b.tx + b.tz * b.tz) * R - b.y, d = Math.sqrt(b.x * b.x + b.z * b.z), v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+    if (low <= 1e-4 || b.y < -HOLE_DEPTH / 2 || b.y > 1e-4 || d < 1e-6 || v < 0.02) return;
+    const side = (b.vz * b.x - b.vx * b.z) / (v * d); // sine of the angle between its way and the hole's centre
+    const turn = (side * PHYS.lipSwing * Math.min(1, low / HOLE_DEPTH) * v * h) / HOLE_R, x = b.vx - turn * b.vz, z = b.vz + turn * b.vx, k = v / Math.sqrt(x * x + z * z);
+    b.vx = x * k; b.vz = z * k;
   }
 
   private holeMove(b: Body, h: number): void {
