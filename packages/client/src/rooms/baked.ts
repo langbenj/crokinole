@@ -31,7 +31,9 @@ export async function loadBaked(ctx: RoomCtx, info: LightInfo, o: { gloss?: numb
     let live = false; for (let p: THREE.Object3D | null = m; p; p = p.parent) live ||= p === near;
     m.castShadow = live && !mat.transparent; m.receiveShadow = live;
     if (mat.transparent) mat.depthWrite = false;
-    mat.envMapIntensity = (o.gloss ?? 1) * (mat.name.startsWith('gold') ? 6 : mat.metalness > 0.7 ? 2.6 : 1); // bare metal shows nothing but reflections
+    const metal = mat.metalness > 0.7 && !mat.metalnessMap;
+    if (metal) mat.lightMap = null; // the baker leaves bare metal black, and it shows only reflections anyway
+    mat.envMapIntensity = (o.gloss ?? 1) * (metal ? 1.25 : 1);
     m.matrixAutoUpdate = false; m.updateMatrix();
   });
   root.add(g.scene);

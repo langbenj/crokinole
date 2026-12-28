@@ -29,7 +29,7 @@ export function drape(o: DrapeOptions): { geometry: THREE.BufferGeometry; pose(t
     if (i < nx - 1) link(at(i, j), at(i + 2, j), 2 * dx, 0.12); if (j < ny - 1) link(at(i, j), at(i, j + 2), 2 * dy, 0.12);
   }
   const pin = o.pins.map((p) => ({ k: at(p.i, p.j) * 3, until: p.until, x: P[at(p.i, p.j) * 3]!, y: P[at(p.i, p.j) * 3 + 1]!, z: P[at(p.i, p.j) * 3 + 2]! }));
-  const dt = 1 / fps / sub, gdt = 9.81 * dt * dt, r = 0.012;
+  const dt = 1 / fps / sub, gdt = 9.81 * dt * dt, r = 0.012, grip = 0.3;
   const step = (time: number, damp: number) => {
     for (let k = 0; k < n * 3; k += 3) for (let c = 0; c < 3; c++) { const x = P[k + c]!, v = (x - Q[k + c]!) * damp; Q[k + c] = x; P[k + c] = x + v - (c === 1 ? gdt : 0); }
     for (let it = 0; it < 9; it++) {
@@ -49,7 +49,7 @@ export function drape(o: DrapeOptions): { geometry: THREE.BufferGeometry; pose(t
           if (m === 0) P[k + 1] = hi.y + r; else if (m === 1) P[k] = lo.x - r; else if (m === 2) P[k] = hi.x + r; else if (m === 3) P[k + 2] = lo.z - r; else P[k + 2] = hi.z + r;
         }
       }
-      if (hit) { Q[k] = P[k]! - (P[k]! - Q[k]!) * 0.25; Q[k + 2] = P[k + 2]! - (P[k + 2]! - Q[k + 2]!) * 0.25; Q[k + 1] = P[k + 1]!; }
+      if (hit) { P[k] = Q[k]! + (P[k]! - Q[k]!) * grip; P[k + 2] = Q[k + 2]! + (P[k + 2]! - Q[k + 2]!) * grip; Q[k] = P[k]!; Q[k + 2] = P[k + 2]!; Q[k + 1] = P[k + 1]!; } // cloth on cloth hardly slides
     }
   };
   for (let i = 0; i < 90 * sub; i++) step(-1, 0.985);

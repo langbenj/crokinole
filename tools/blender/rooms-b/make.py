@@ -9,7 +9,7 @@ C = importlib.import_module(name); os.nice(5)
 C.build(); objs = [o for o in bpy.data.objects if o.type == 'MESH']
 key = C.lights()
 proxy = [cyl('proxyboard', 0, .7402, 0, .40, .055, mat('proxy', (.45, .24, .10), .4), 64)]  # the board darkens the table under it
-for p in getattr(C, 'PEOPLE', []): proxy.append(lathe('proxyman', p[0], p[1], p[2], [(.05, 0), (.17, .08), (.2, .3), (.19, .5), (.07, .58), (.1, .7), (.09, .84), (0, .88)], mat('proxyc', (.2, .2, .22), .9), 14))
+for p in getattr(C, 'PEOPLE', []): proxy.append(lathe('proxyman', p[0], .5, p[2], [(0, 0), (.17, .03), (.19, .2), (.18, .5), (.07, .58), (.1, .7), (.09, .8), (0, .84)], mat('proxyc', (.2, .2, .22), .9), 14))
 room = join(objs, 'room'); unwrap(room, res, 2.2)
 far, near = split_near(room)
 out = f'{PUB}/models/rooms/{name}'; meta = {}
