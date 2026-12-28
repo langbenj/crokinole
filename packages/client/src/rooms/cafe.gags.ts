@@ -11,17 +11,17 @@ import { breathe, drift, gate, hip, lin, own, person, shake, sit, stand, walk, t
 const RULE = [1.72, -2.52] as const, CHESS = [1.75, 2.0] as const; // tools/blender/rooms-b/cafe.py
 
 export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube): Promise<{ gags: Gag[]; update(dt: number, t: number): void }> {
-  const lift = (c: AmbientCube) => c.map((v) => v.map((x) => x * 1.35)) as unknown as AmbientCube, light = probe; probe = (k) => lift(light(k));
+  const lift = (c: AmbientCube) => c.map((v) => v.map((x) => x * 1.7)) as unknown as AmbientCube, light = probe; probe = (k) => lift(light(k));
   const { kit, root } = ctx, dir = 'models/rooms/cafe/', P = Math.PI, H = (h: number) => FLOOR + h, TOP = H(0.74);
   const [props, waiter, theo, nadia, man, regular, dog] = await Promise.all([
     kit.glb(`${dir}props${kit.high ? '' : '-low'}.glb`),
-    person(ctx, 'cafe', 'waiter', probe('walk'), -3, -3, 0), person(ctx, 'cafe', 'theo', probe('rule'), RULE[0] - 0.78, RULE[1], P / 2), person(ctx, 'cafe', 'nadia', probe('rule'), RULE[0] + 0.78, RULE[1], -P / 2),
+    person(ctx, 'cafe', 'waiter', lift(probe('walk')), -3, -3, 0), person(ctx, 'cafe', 'theo', probe('rule'), RULE[0] - 0.78, RULE[1], P / 2), person(ctx, 'cafe', 'nadia', probe('rule'), RULE[0] + 0.78, RULE[1], -P / 2),
     person(ctx, 'cafe', 'chessman', probe('chess'), CHESS[0] + 0.68, CHESS[1], -P / 2), person(ctx, 'hall', 'gus', probe('walk'), -2.16, -3.2, -P / 2, true),
     loadBeast(kit, `${dir}dog`, ['pawL', 'pawR'], probe('chess')),
   ]);
   const get = (n: string, p: string) => part(kit, props.scene, n, probe(p));
   waiter.root.add(contact(kit, 0.6, 0.5, 0.5)); regular.root.position.y += 0.19;
-  let busy = '';
+  let skip = 0, busy = '';
 
   // ------------------------------------------------ the waiter
   const N = 14, TINY = 6, stack = Array.from({ length: N }, (_, i) => { const g = get(`box${i === N - 1 ? TINY : (i * 5 + 1) % 6}`, 'walk'); root.add(g); return g; });
@@ -31,10 +31,10 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
   const legs = [{ a: 0.2, b: 4.8, from: L, to: R, n: 3 }, { a: 6.4, b: 11.4, from: R, to: L, n: 7 }, { a: 12.8, b: 24.4, from: L, to: R, n: 13 }] as const;
   const FALL = 25.6;
   // third trip: starts well, stops, waits for the tower, two quick steps to stay under it, stops where we can see him
-  const third = (t: number) => track(t, [[12.8, 0], [15.0, 0.235, lin], [16.4, 0.235], [17.5, 0.50, easeOut], [18.5, 0.485], [18.95, 0.535, easeOut], [24.4, 0.535]]);
+  const third = (t: number) => track(t, [[12.8, 0], [15.0, 0.235, lin], [16.4, 0.235], [17.5, 0.55, easeOut], [18.5, 0.535], [18.95, 0.592, easeOut], [24.4, 0.592]]);
   const waiterGag = gag({ id: 'waiter-stack', duration: 34, side: -1, cues: ['win', 'miss'], show: [waiter.root, ...stack], play(t) {
     const i = t < 5.6 ? 0 : t < 12.1 ? 1 : 2, g = legs[i]!;
-    const line = (u: number): [number, number] => { const v = i === 1 ? 1 - u : u; return [mix(g.from[0], g.to[0], u), mix(g.from[1], g.to[1], u) - 0.10 * Math.exp(-(((v - 0.535) / 0.12) ** 2))]; };
+    const line = (u: number): [number, number] => { const v = i === 1 ? 1 - u : u; return [mix(g.from[0], g.to[0], u), mix(g.from[1], g.to[1], u) - 0.10 * Math.exp(-(((v - 0.592) / 0.12) ** 2))]; };
     const along = (q: number) => (i === 2 ? third(q) : track(q, [[g.a, 0], [g.b, 1, lin]]));
     const u = along(t), [x, z] = line(u);
     const speed = lin(Math.abs(along(t + 0.05) - along(t - 0.05)) * 32);
@@ -158,5 +158,5 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     regular.pose(sit(t, 12, 0.22, { hips: [0, 0.60, -0.03], leftHand: [0.16, 0.90, 0.34], rightHand: [-0.12, 0.90, 0.36], leftFoot: [0.12, 0.10, 0.22], rightFoot: [-0.12, 0.10, 0.20], look: [0.25 * drift(t, 3, 0.05), 0.12, 0] }));
   };
   life(0); waiter.root.visible = false;
-  return { gags: [waiterGag, rules, chess], update(_dt, t) { life(t); } };
+  return { gags: [waiterGag, rules, chess], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
 }

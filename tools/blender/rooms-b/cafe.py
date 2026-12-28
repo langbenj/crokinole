@@ -225,3 +225,4 @@ def props():
     with Made() as t: quad('lf', [(0, O, .213), (.317, O, .213), (.317, O, -.213), (0, O, -.213)], tinted(PG, (1, 1, 1)), nx=10); t2 = None
     out['leaf'] = t.objs
     return out
+LOW = .25

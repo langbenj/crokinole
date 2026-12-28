@@ -12,6 +12,10 @@ export async function loadBaked(ctx: RoomCtx, info: LightInfo, o: { gloss?: numb
   const dir = `models/rooms/${env}/`;
   const low = kit.high ? '' : '-low';
   const [g, map, environment] = await Promise.all([kit.glb(`${dir}room${low}.glb`), kit.texture(`${dir}light${low}.webp`), kit.environment(`${dir}env.hdr`)]);
+  g.scene.traverse((c) => { // real refraction draws the whole room a second time: plain see-through glass will do
+    const m = (c as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined;
+    if (m?.transmission) { m.transmission = 0; m.thickness = 0; m.transparent = true; m.opacity = 0.28; }
+  });
   kit.lightmap(g.scene, map, info.max);
   const find = (n: string) => g.scene.children.find((c) => c.name.startsWith(n)) ?? new THREE.Group();
   const far = find('room'), near = find('near');

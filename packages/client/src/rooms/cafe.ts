@@ -8,10 +8,16 @@ import light from './cafe.light.json';
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx;
   const room = await loadBaked(ctx, light as LightInfo);
+  room.far.traverse((o) => { // the photographed brick is redder than this light wants
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m?.name === 'brick') m.color.setRGB(m.color.r * 0.95, m.color.g * 1.22, m.color.b * 1.25);
+    if (m?.name === 'floorw') m.color.setRGB(m.color.r * 1.12, m.color.g * 0.98, m.color.b * 0.86);
+    if (m?.name === 'doorsky') { m.emissiveIntensity = 0; m.color.setScalar(0.4); m.transparent = true; m.opacity = 0.12; m.depthWrite = false; } // see the street through the door too
+  });
   const street = `textures/rooms/cafe/street${kit.high ? '' : '-low'}.webp`;
-  root.add(await backdrop(kit, street, { azimuth: 0, strength: 2.3, span: 95, aspect: 21 / 9, horizon: 0.36 }), await backdrop(kit, street, { azimuth: 90, strength: 2.3, span: 95, aspect: 21 / 9, horizon: 0.36, radius: 29 }));
+  root.add(await backdrop(kit, street, { azimuth: 0, strength: 2, span: 95, aspect: 21 / 9, horizon: 0.36 }), await backdrop(kit, street, { azimuth: 90, strength: 2, span: 95, aspect: 21 / 9, horizon: 0.36, radius: 29 }));
   // same numbers as KEY in tools/blender/rooms-b/cafe.py
   root.add(kit.keyLight({ color: new THREE.Color().setRGB(1, 0.8, 0.56), candela: 5, position: [0, 1.228, 0], angle: 0.8, penumbra: 0.6, radius: 7, far: 2.8 }));
   const show = await cafeGags(ctx, room.probe);
-  return { environment: room.environment, background: new THREE.Color(0xcfd6da), exposure: 1.05, gags: show.gags, update: show.update };
+  return { environment: room.environment, background: new THREE.Color(0xcfd6da), exposure: 1.22, gags: show.gags, update: show.update };
 }

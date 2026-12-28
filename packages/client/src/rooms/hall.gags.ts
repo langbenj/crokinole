@@ -22,7 +22,7 @@ export async function hallGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
   ]);
   for (const a of [gus, jan, theo, ref]) a.root.add(contact(kit, 0.62, 0.5, 0.5));
   const get = (n: string, p: string) => part(kit, props.scene, n, probe(p));
-  let now = 0, busy = '';
+  let skip = 0, busy = '';
 
   // ------------------------------------------------ everyday life
   const olgaIdle = (t: number) => sit(t, 1, 0.26), waltIdle = (t: number) => sit(t, 4, 0.26);
@@ -69,7 +69,7 @@ export async function hallGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
     walt.pose(q);
     // Olga sees all of it
     const watch = gate(t, 9.0, 18.6, 0.6), palm = track(t, [[19.0, 0], [19.7, 1], [25.0, 1], [26.0, 0]]);
-    olga.pose(blend(blend(olgaIdle(t), sit(t, 1, 0.26, { look: [-0.35, 0.10, 0.12], bend: 0.18 }), watch), sit(t, 1, 0.26, { look: [0, 0.55, 0], bend: 0.48, rightHand: [-0.03, 1.055, 0.36], rightPoint: [0.25, 1, -0.1], rightPalm: [0.1, 0, -1], rightGrip: 0.15, rightElbow: [-0.4, -1, 0.3] }), palm));
+    olga.pose(blend(blend(olgaIdle(t), sit(t, 1, 0.26, { look: [-0.35, 0.10, 0.12], bend: 0.18 }), watch), sit(t, 1, 0.26, { look: [0, 0.55, 0], bend: 0.44, rightHand: [-0.03, 0.985, 0.41], rightPoint: [0.25, 1, -0.1], rightPalm: [0.1, 0, -1], rightGrip: 0.15, rightElbow: [-0.4, -1, 0.3] }), palm));
   }, reset() { busy = ''; card.visible = false; } });
 
   // ------------------------------------------------ banner
@@ -157,10 +157,11 @@ boxes: [[V(TX - 0.96, 0, TZ - 0.37), V(TX + 0.96, 0.75, TZ + 0.37)], [V(TX - 0.2
     if (busy !== 'urn') { gus.pose(gusIdle(t)); jan.root.visible = theo.root.visible = true; jan.pose(queue(t, 7)); theo.pose(queue(t, 8)); }
     const f = Math.max(0, Math.sin(t * 0.35)) ** 12; // now and then somebody flicks
     rosa.pose(sit(t, 2, 0.26, { rightHand: [-0.10, 0.80, 0.44 + 0.06 * f], rightPoint: [0.2, 0, 1] })); dev.pose(sit(t, 5, 0.26, { look: [0.1 * drift(t, 2), 0.22, 0.05], leftHand: [0.10, 1.02, 0.30], leftPoint: [-0.3, 1, -0.2], leftPalm: [-0.3, 0, -1], leftElbow: [0.5, -1, 0.2], leftGrip: 0.7 }));
+    if (!kit.high && t > 0) return; // too small to notice on a phone
     farA.pose(sit(t, 9)); farB.pose(sit(t, 11, 0.28, { bend: 0.18 + 0.01 * breathe(t), lean: -0.05 }));
   };
   life(0);
-  return { gags: [referee, bannerGag, urnGag], update(_dt, t) { now = t; life(now); } };
+  return { gags: [referee, bannerGag, urnGag], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
 }
 
 /** Plain canvas with creases and a sewn hem; no words. */
