@@ -28,11 +28,15 @@ export class Net implements Session {
   skew = 0;
   private ws: WebSocket | null = null; private token = store.get(); private memToken: string | null = this.token;
   private intent: Intent | null = null; private open = false; private tries = 0; private retry = 0; private beat = 0; private wanted = false; private pongAt = 0; private best = Infinity;
+  /** A held seat has been asked for and the answer is still out. */
+  private resuming = false;
   constructor(private h: NetHooks) {
     addEventListener('online', () => { if (this.wanted && !this.open) this.connect(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.wanted) { if (!this.open) this.connect(); else this.ping(); } });
   }
   get hasSeat() { return this.memToken !== null; }
+  /** Still on the way to somebody else's table. */
+  get joining() { return this.intent?.t === 'join'; }
 
   start(intent: Intent | null) { this.intent = intent; this.wanted = true; this.tries = 0; if (this.open) this.ask(); else this.connect(); }
   /** Pick up a game this tab was in before a reload. */
@@ -43,7 +47,7 @@ export class Net implements Session {
     this.h.link(this.tries ? 'retrying' : 'connecting'); let ws: WebSocket;
     try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); } catch { this.again(); return; }
     this.ws = ws; let slow = window.setTimeout(() => { slow = window.setTimeout(() => ws.close(), 2000); }, 8000); // second wait: a page busy loading may simply not have heard the answer yet
-    ws.onopen = () => { clearTimeout(slow); this.raw({ t: 'hello', v: PROTOCOL_VERSION, ...this.h.hello(), ...(this.memToken ? { token: this.memToken } : {}) }); };
+    ws.onopen = () => { clearTimeout(slow); if (this.ws !== ws) { ws.close(); return; } this.resuming = !!this.memToken; this.raw({ t: 'hello', v: PROTOCOL_VERSION, ...this.h.hello(), ...(this.memToken ? { token: this.memToken } : {}) }); };
     ws.onmessage = (e) => { let m: ServerMsg; try { m = JSON.parse(String(e.data)) as ServerMsg; } catch { return; } if (m && typeof m === 'object' && this.ws === ws) this.got(m); };
     ws.onclose = (e) => {
       clearTimeout(slow); if (this.ws !== ws) return; this.ws = null; this.open = false; clearInterval(this.beat);
@@ -62,10 +66,12 @@ export class Net implements Session {
         this.beat = window.setInterval(() => { if (performance.now() - this.pongAt > 14000) { this.ws?.close(); return; } this.ping(); }, 5000);
         this.h.link('open'); if (!this.memToken) this.ask(); break;
       case 'pong': this.pongAt = performance.now(); return;
-      case 'room': this.intent = null; this.setToken(m.token); break;
+      // A table where I sat alone gives way to the one I asked for; a game that has begun does not.
+      case 'room': { this.resuming = false; const go = this.intent?.t === 'join' && this.intent.code !== m.code && m.players.filter(Boolean).length < 2; if (!go) this.intent = null; this.setToken(m.token); if (go) this.ask(); break; }
       case 'state': case 'shot': case 'timeout': this.clock(m.serverNow); break;
-      case 'closed': this.setToken(null); this.wanted = m.reason === 'server_shutdown' ? false : this.wanted; break;
-      case 'error': if (m.code === 'no_room' && this.memToken) { this.setToken(null); if (this.intent) { this.ask(); return; } } break;
+      // The table is gone, so the line has done its work. Kept open it would only be cut later, in the middle of something else.
+      case 'closed': this.setToken(null); this.hangUp(); break;
+      case 'error': if (m.code === 'no_room' && this.resuming) { this.resuming = false; this.setToken(null); if (this.intent) { this.ask(); return; } } else if (m.code === 'no_room' || m.code === 'room_full' || (m.code === 'rate' && this.joining)) this.intent = null; break;
     }
     this.h.msg(m);
   }
@@ -82,5 +88,7 @@ export class Net implements Session {
   react(r: Reaction) { this.raw({ t: 'react', r }); }
   rematch() { this.raw({ t: 'rematch' }); }
   cancelQuick() { this.intent = null; this.raw({ t: 'cancel_quick' }); }
-  leave() { this.intent = null; this.raw({ t: 'leave' }); this.setToken(null); this.wanted = false; const w = this.ws; this.ws = null; this.open = false; clearInterval(this.beat); clearTimeout(this.retry); setTimeout(() => w?.close(1000), 60); }
+  leave() { this.raw({ t: 'leave' }); this.setToken(null); this.hangUp(); }
+  /** Close the line without giving anything up. */
+  hangUp() { this.intent = null; this.wanted = false; this.resuming = false; const w = this.ws; this.ws = null; this.open = false; clearInterval(this.beat); clearTimeout(this.retry); setTimeout(() => w?.close(1000), 60); }
 }

@@ -10,10 +10,10 @@ export type BotLevel = 'easy' | 'medium' | 'hard';
  * tries: shots played out in the head; finalists: how many of the best are looked at again with the bot's own error added, `repeats` times each;
  * aimSd (radians) and powerSd (fraction of speed): human error of the shot really played.
  */
-const LEVELS: Record<BotLevel, { tries: number; finalists: number; repeats: number; aimSd: number; powerSd: number }> = {
-  easy: { tries: 24, finalists: 1, repeats: 0, aimSd: 0.028, powerSd: 0.12 },
-  medium: { tries: 80, finalists: 4, repeats: 4, aimSd: 0.014, powerSd: 0.07 },
-  hard: { tries: 170, finalists: 9, repeats: 7, aimSd: 0.007, powerSd: 0.035 },
+const LEVELS: Record<BotLevel, { tries: number; finalists: number; repeats: number; aimSd: number; powerSd: number; /** share of shots that simply go wrong */ flub: number }> = {
+  easy: { tries: 10, finalists: 1, repeats: 0, aimSd: 0.062, powerSd: 0.17, flub: 0.12 }, // an ordinary man in a bar: the default
+  medium: { tries: 30, finalists: 2, repeats: 2, aimSd: 0.033, powerSd: 0.12, flub: 0.05 },
+  hard: { tries: 120, finalists: 6, repeats: 5, aimSd: 0.012, powerSd: 0.055, flub: 0 },
 };
 
 interface Plan { place: number; aim: number; speed: number; score: number }
@@ -84,5 +84,6 @@ export function chooseShot(state: GameState, seat: Seat, level: BotLevel, rand: 
       if (mean > bestMean) { bestMean = mean; best = p; }
     }
   }
-  return resolveShot(board, seat, { place: best.place, aim: best.aim + gauss() * lv.aimSd, power: speedToPower(best.speed * (1 + gauss() * lv.powerSd)) });
+  const off = rand() < lv.flub ? 2.2 : 1;
+  return resolveShot(board, seat, { place: best.place, aim: best.aim + gauss() * lv.aimSd * off, power: speedToPower(best.speed * Math.max(0.4, 1 + gauss() * lv.powerSd * off)) });
 }

@@ -15,6 +15,8 @@ export class Guides {
   private pointer: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** The same pointer where the player's hand is in front of it, fainter, so it is never lost. */
   private through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The rim of the disc where the hand covers it. */
+  private rim: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private path: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Shared by the shaders: keeps the light the same strength whatever the room's exposure. */
@@ -74,6 +76,11 @@ export class Guides {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 } }));
+    const over = mat(`uniform float a,gain; void main(){ float r=length(vP.xz)/${DISC.r.toFixed(5)}; float d=abs(r-.95); gl_FragColor=vec4(vec3(1.35,.62,.2)*gain,smoothstep(.09,.03,d)*.6*a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`, { a: { value: 0 }, gain: this.gain }); over.depthFunc = THREE.GreaterDepth; over.polygonOffset = false;
+    this.rim = new THREE.Mesh(flat(new THREE.CircleGeometry(DISC.r, 40)), over); this.rim.renderOrder = 21; this.rim.frustumCulled = false; this.rim.visible = false; this.root.add(this.rim);
     for (const [m, o] of [[this.arc, 3], [this.path, 4], [this.ghost, 4], [this.pointer, 5]] as const) { m.position.y = Y; m.renderOrder = o; m.frustumCulled = false; m.visible = false; this.root.add(m); }
     this.pointer.scale.set(POINTER.width, 1, POINTER.len);
   }
@@ -97,7 +104,7 @@ export class Guides {
     const p = placePosition(seat, place), d = shotDir(seat, place, aim), yaw = Math.atan2(-d.x, -d.z);
     this.arc.material.uniforms.place!.value = clampPlace(place);
     this.pointer.position.set(p.x + d.x * POINTER.from, Y, p.z + d.z * POINTER.from); this.pointer.rotation.y = yaw;
-    this.pointer.material.uniforms.p!.value = power ?? 0;
+    this.pointer.material.uniforms.p!.value = power ?? 0; this.rim.position.set(p.x, DISC.h + 0.0006, p.z);
     this.pathOn = pathLine;
     if (pathLine) {
       const c = firstContact(board, seat, place, aim), len = Math.hypot(c.x - p.x, c.z - p.z), from = POINTER.from + POINTER.len;
@@ -111,8 +118,8 @@ export class Guides {
     this.t += dt;
     const ease = (m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, to: number, w: number) => { const u = m.material.uniforms.a!; u.value += (to - u.value) * (1 - Math.exp(-dt * w)); if (Math.abs(to - u.value) < 0.004) u.value = to; m.visible = u.value > 0; };
     this.arc.material.uniforms.t!.value = this.t;
-    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5;
+    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5; this.rim.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value; this.rim.visible = this.pointer.visible;
     const p = this.pathOn ? this.ptrTo : 0; ease(this.path, p, 22); ease(this.ghost, p && this.ghost.userData.on ? 1 : 0, 22);
   }
-  dispose() { for (const m of [this.arc, this.pointer, this.through, this.path, this.ghost]) { m.geometry.dispose(); m.material.dispose(); } }
+  dispose() { for (const m of [this.arc, this.pointer, this.through, this.rim, this.path, this.ghost]) { m.geometry.dispose(); m.material.dispose(); } }
 }

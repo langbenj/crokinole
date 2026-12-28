@@ -10,6 +10,8 @@ export interface GameConfig {
   roundPauseMs: number;
   /** Added to every playback before the next clock starts. */
   settleMs: number;
+  /** The other side watches a player fall and climb back before the next clock starts. */
+  tumbleMs: number;
   /** A shot this late still counts, to absorb network delay. */
   deadlineGraceMs: number;
   /** Least time left on the clock after a reconnect. */
@@ -32,6 +34,7 @@ export const GAME_DEFAULTS: GameConfig = {
   reconnectMs: RULES.reconnectMs,
   roundPauseMs: RULES.roundPauseMs,
   settleMs: 1_200,
+  tumbleMs: 4_500,
   deadlineGraceMs: 750,
   minResumeMs: 10_000,
   maxPausesPerTurn: 5,
