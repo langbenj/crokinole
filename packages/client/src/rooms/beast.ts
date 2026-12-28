@@ -39,7 +39,7 @@ export class Beast {
 export async function loadBeast(kit: Kit, path: string, feet: string[], cube: AmbientCube, spec = 0.35): Promise<Beast> {
   const g = await kit.glb(`${path}${kit.high ? '' : '-low'}.glb`);
   kit.ambient(g.scene, cube, spec);
-  return new Beast(g.scene, feet);
+  const b = new Beast(g.scene, feet); b.root.name = `beast-${path.replace(/^.*\//, '')}`; return b; // by this name a film can take its place (public/films/*.json: hides)
 }
 
 /** Four-legged walk. ph = steps taken (1 = one full cycle), k = how much of it (0 = standing). */

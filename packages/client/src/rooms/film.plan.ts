@@ -26,6 +26,8 @@ export interface FilmSpec {
   /** Which parts of that row do so, as [from, to, how far 0..1] across the picture: legs, but not a shelf between them. None = all. At most eight. */
   legs: V3[];
   yaw: number | null; turn: number; follow: number;
+  /** It moves along x by so many metres in so many seconds, bobbing on water; then a pause, and back the other way. */
+  glide: { by: number; seconds: number; pause: number; bob: number } | null;
   idle: string[]; gags: FilmGag[]; poster: string | null; light: FilmLight; order: number;
   replaces: string[]; hides: string[]; mutes: string[];
 }
@@ -50,6 +52,7 @@ export function readManifest(json: unknown, floor: number): FilmSpec[] {
     out.push({
       id, pos, size, floor: Math.min(1, Math.max(0, row > 1 ? row / px[1] : row)), column: num(raw['column'], 0.5), extend: Math.max(0, num(raw['extend'], 0)), legs: (Array.isArray(raw['legs']) ? raw['legs'] : []).map((q) => nums(q, [0, 0, 0] as V3)).slice(0, 8),
       yaw: typeof raw['yaw'] === 'number' ? raw['yaw'] : null, turn: num(raw['turn'], 0.3), follow: num(raw['follow'], 0.6),
+      glide: ((g) => (g && num(g['by'], 0) ? { by: num(g['by'], 0), seconds: Math.max(1, num(g['seconds'], 60)), pause: num(g['pause'], 30), bob: num(g['bob'], 0) } : null))(raw['glide'] as Record<string, unknown> | undefined),
       idle, poster: str(raw['poster']), order: num(raw['order'], 0), replaces: strs(raw['replaces']), hides: strs(raw['hides']), mutes: strs(raw['mutes']),
       gags: (Array.isArray(raw['gags']) ? (raw['gags'] as Record<string, unknown>[]) : []).flatMap((g) => { const src = str(g?.['src']); return src ? [{ src, id: str(g['id']) ?? src.replace(/^.*\/|\.\w+$/g, ''), weight: Math.max(0, num(g['weight'], 1)), cues: strs(g['cues']).filter((c): c is Cue => (CUES as readonly string[]).includes(c)), rare: g['rare'] === true, anywhere: g['anywhere'] === true, stay: g['stay'] === true }] : []; }),
       light: { exposure: num(l['exposure'], 1), tint: nums(l['tint'], [1, 1, 1] as V3), black: Math.min(0.5, Math.max(0, num(l['black'], 0))), saturation: num(l['saturation'], 1), shadow: num(l['shadow'], 0.5), shadowSize: nums(l['shadowSize'], [size[0] * 0.8, 0.6] as [number, number]), choke: nums(l['choke'], [0.08, 0.94] as [number, number]), key: nums(l['key'], [0, 0, 0] as V3), unmix: num(l['unmix'], 0), green: num(l['green'], 0) },

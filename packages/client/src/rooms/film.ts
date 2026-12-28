@@ -114,10 +114,15 @@ export class Film {
   /** Back to the idle clip, whatever he was doing. */
   drop(g: FilmGag): void { if (this.kept) return; if (this.asked?.gag === g) this.asked = null; if (this.next !== null && this.coming === g) { this.reels[this.next]!.pause(); this.next = null; this.k = 0; this.u.fade.value = 0; } if (this.clip === g && this.next === null) this.bring('idle'); }
 
+  private way = 0;
+  private glide(dt: number): void {
+    const g = this.spec.glide!, [x, y] = this.spec.pos; this.way += dt; const round = g.seconds + g.pause, n = Math.floor(this.way / round), u = (this.way - n * round) / g.seconds, back = n % 2 === 1, k = back ? 1 - u : u;
+    this.root.visible = u < 1; this.root.position.x = x + g.by * k; this.root.position.y = y + g.bob * Math.sin(this.way * 1.7); this.root.scale.x = back ? -1 : 1; (this.u.show as { value: number }).value = Math.min(1, u * 14, (1 - u) * 14);
+  }
   /** What happened stays: the last picture of that clip, whatever comes. */
   private kept = false;
   update(dt: number, calm: boolean, still: boolean, crowded: boolean, eye: THREE.Vector3): void {
-    this.root.rotation.y = facing(this.spec, eye); this.unseen += dt; const T = now();
+    this.root.rotation.y = facing(this.spec, eye); this.unseen += dt; const T = now(); if (this.spec.glide && !still) this.glide(dt);
     if (!this.has || !this.lives) return;
     if (this.asked && T - this.asked.at > 16) this.asked = null; // it never got its turn
     const may = this.allowed && !still && !this.blocked;

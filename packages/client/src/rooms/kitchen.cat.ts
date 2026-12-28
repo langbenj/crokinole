@@ -29,7 +29,7 @@ export const blendCat = (a: CatShape, b: CatShape, k: number): CatShape => { con
 
 /** A sparrow. */
 export class Sparrow {
-  readonly root = new THREE.Group(); private head: THREE.Mesh; private wings: THREE.Mesh[];
+  readonly root = Object.assign(new THREE.Group(), { name: 'sparrow' }); private head: THREE.Mesh; private wings: THREE.Mesh[];
   constructor(kit: Kit, parent: THREE.Object3D, cube: AmbientCube, geo: SparrowParts) {
     const body = new THREE.Mesh(geo.body, geo.mat); this.head = new THREE.Mesh(geo.head, geo.mat); this.head.position.set(0, 0.052, 0.026); this.wings = [1, -1].map((s) => { const w = new THREE.Mesh(geo.wing, geo.mat); w.position.set(s * 0.018, 0.044, 0.004); w.scale.x = s; return w; }); this.root.add(body, this.head, ...this.wings); kit.ambient(this.root, cube, 0.2); this.root.scale.setScalar(1.3); this.root.visible = false; parent.add(this.root);
   }
@@ -52,7 +52,7 @@ export interface CatLife { gags: Gag[]; update(dt: number, t: number, calm: bool
 
 /** The cat's life. `home` = where he stands beside the mug; standing there he is posed by the room. */
 export function catLife(kit: Kit, root: THREE.Object3D, model: THREE.Object3D, busy: Busy, at: { home: THREE.Vector3; yaw: number; top: number }, outdoor: AmbientCube): CatLife {
-  const rig = new CatRig(model), rnd = seeded(23), geo = sparrowParts(kit), birds = [0, 1].map(() => new Sparrow(kit, root, outdoor, geo)); const SILL = { y: at.top + 0.20, z: -3.035 };
+  model.name = 'kitchen-cat'; const rig = new CatRig(model), rnd = seeded(23), geo = sparrowParts(kit), birds = [0, 1].map(() => new Sparrow(kit, root, outdoor, geo)); const SILL = { y: at.top + 0.20, z: -3.035 };
   const HOME: CatShape = { x: at.home.x, y: at.top, z: at.home.z, yaw: at.yaw }, WIN: CatShape = { x: -1.36, y: at.top, z: -2.62, yaw: PI - 0.12, sit: 1 };
   let now = 0, act: { dur: number; play(u: number): CatShape } | null = null, u = 0, rest = 4, last = '', on = true, jump = -9;
   /** Walks a line at cat pace: turn, go, turn. */

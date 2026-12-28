@@ -66,7 +66,7 @@ export function floorKit(ctx: RoomCtx, shared: Pick<BarShared, 'light'>) {
       a.root.position.set(at.x, FLOOR, at.z); a.root.rotation.y = at.yaw; a.root.visible = false; root.add(a.root); const who = new Person(a, at, seed); cast.push({ who, cube, gain, next: seed * 0.01 }); return who;
     },
     async beast(path: string, feet: string[], x: number, z: number, gain = 1.3, names: Record<string, string> = {}): Promise<Beast & { relight(x: number, z: number): void }> {
-      const g = await kit.glb(`${path}${low}.glb`); g.scene.traverse((o) => { if (names[o.name]) o.name = names[o.name]!; }); const cube = kit.ambient(g.scene, shared.light(x, z, gain), 0.35), b = new Beast(g.scene, feet); b.root.visible = false; root.add(b.root);
+      const g = await kit.glb(`${path}${low}.glb`); g.scene.traverse((o) => { if (names[o.name]) o.name = names[o.name]!; }); const cube = kit.ambient(g.scene, shared.light(x, z, gain), 0.35), b = new Beast(g.scene, feet); b.root.name = `beast-${path.replace(/^.*\//, '')}`; b.root.visible = false; root.add(b.root);
       return Object.assign(b, { relight(X: number, Z: number) { set(cube, shared.light(X, Z, gain), 0.1); } });
     },
     /** A soft shadow under something; returns the function that moves it. */
