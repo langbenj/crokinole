@@ -1,4 +1,4 @@
-import { RULES, applyShot, applyTimeout, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, speedToPower, type AimPreview, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
+import { RULES, applyShot, applyTimeout, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, speedToPower, type AimPreview, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
 import type { Session } from './net.ts';
 
 export type Level = 'easy' | 'medium' | 'hard';
@@ -11,14 +11,14 @@ export class Practice implements Session {
   readonly online = false;
   private state!: GameState; private seq = 0; private dead = false; private starter: Seat = Math.random() < 0.5 ? 0 : 1; private worker: Worker | null = null; private n = 0;
   private ask = new Map<number, (s: Shot | null) => void>(); private pose0: Pose = { side: 0, forward: 0, rise: 0, yaw: 0 };
-  constructor(private level: Level, private out: (m: ServerMsg) => void, private me: { name: string; skin: SkinId; env: EnvironmentId }) {
+  constructor(private level: Level, private out: (m: ServerMsg) => void, private me: { name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId; disc2?: DiscId }) {
     try { this.worker = new Worker(new URL('./game/bot.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<{ n: number; shot: Shot | null }>) => { this.ask.get(e.data.n)?.(e.data.shot); this.ask.delete(e.data.n); };
       this.worker.onerror = () => { this.worker = null; for (const f of this.ask.values()) f(null); this.ask.clear(); };
     } catch { this.worker = null; }
   }
   start() {
-    this.say({ t: 'room', code: '', seat: ME, token: '', skin: this.me.skin, env: this.me.env, players: [{ name: this.me.name, connected: true }, { name: BOT_NAMES[this.level], connected: true }] }); this.fresh();
+    this.say({ t: 'room', code: '', seat: ME, token: '', skin: this.me.skin, env: this.me.env, players: [{ name: this.me.name, connected: true, disc: this.me.disc ?? 'board' }, { name: BOT_NAMES[this.level], connected: true, disc: this.me.disc2 ?? 'board' }] }); this.fresh();
   }
   private fresh() { this.state = newGame(this.starter); this.starter = this.starter === 0 ? 1 : 0; this.snapshot(); }
   /** Never inside the caller's own call: a real server cannot answer that fast either. */

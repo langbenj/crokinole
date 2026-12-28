@@ -1,4 +1,4 @@
-import { ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, clampPlace, clampPose } from '@crok/shared';
+import { DISC_IDS, ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, clampPlace, clampPose } from '@crok/shared';
 import type { AimPreview, ClientMsg, EnvironmentId, Pose, Reaction, Shot, SkinId } from '@crok/shared';
 
 type Obj = Record<string, unknown>;
@@ -57,7 +57,7 @@ export function parseClientMsg(text: string): ClientMsg | null {
       if (!num(m.v)) return null;
       const skin: SkinId = oneOf(SKIN_IDS, m.skin) ? m.skin : SKIN_IDS[0];
       const env: EnvironmentId = oneOf(ENVIRONMENT_IDS, m.env) ? m.env : ENVIRONMENT_IDS[0];
-      const hello = { t: 'hello' as const, v: m.v, name: cleanName(m.name), skin, env };
+      const hello = { t: 'hello' as const, v: m.v, name: cleanName(m.name), skin, env, disc: oneOf(DISC_IDS, m.disc) ? m.disc : ('board' as const) };
       return typeof m.token === 'string' && m.token !== '' ? { ...hello, token: m.token.slice(0, 128) } : hello;
     }
     case 'join':

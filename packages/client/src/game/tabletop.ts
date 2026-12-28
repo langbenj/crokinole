@@ -22,7 +22,7 @@ export interface TabletopApi {
 
 const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = Math.asin(Math.min(0.6, DISC.h / STEP));
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
-const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true], ['practice', ['Practice'], true], ['boards', ['Boards', 'and', 'places'], false]];
+const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true], ['practice', ['Practice'], true], ['boards', ['Discs', 'and', 'boards'], false]];
 const HOMELY = new Set<SpotId>(['quick', 'online', 'practice', 'boards', 'howto', 'settings']);
 const DR = 0.056, DT = 0.017;
 type Ctx = CanvasRenderingContext2D;
@@ -69,7 +69,7 @@ export class Tabletop implements TabletopApi {
     this.root.name = 'tabletop'; this.root.add(this.near, this.far, this.start); this.near.add(this.tray);
     this.woodT = new THREE.TextureLoader().load(`${DIR}walnut.webp`); this.woodT.colorSpace = THREE.SRGBColorSpace; this.woodT.wrapS = this.woodT.wrapT = THREE.RepeatWrapping; this.woodT.anisotropy = 8; this.keep.push(this.woodT, this.score.t, this.turn.t);
     this.powder = new Powder(this.woodMat(0xb98a68), this.mat({ color: GOLD, metalness: 1, roughness: 0.3 })); this.near.add(this.powder.dish); this.root.add(this.powder.heap, this.powder.dust); this.shade(this.powder.dish, 0.062, 0.062, true); this.powder.heap.position.set(HEAP.x, HEAP.y, HEAP.z);
-    this.at.set('powder', { o: this.powder.dish, r: 0.031, hx: 0.031, hz: 0.031, y0: TABLE, press: 0 }); this.at.set('heap', { o: this.powder.heap, r: 0.02, hx: 0.02, hz: 0.02, y0: HEAP.y, press: 0 }); this.rings.set('powder', this.powder.dishMat); this.rings.set('heap', this.powder.heapMat);
+    this.at.set('powder', { o: this.powder.dish, r: 0.031, hx: 0.031, hz: 0.031, y0: TABLE, press: 0 }); this.at.set('heap', { o: this.powder.heap, r: 0.026, hx: 0.026, hz: 0.026, y0: HEAP.y, press: 0 }); this.rings.set('powder', this.powder.dishMat); this.rings.set('heap', this.powder.heapMat);
     this.buildTray(); this.buildButtons(); this.buildRack(); this.paint();
     const again = () => { this.seen = ''; this.paint(); this.faces.forEach((f) => f()); };
     void Promise.all([document.fonts?.load('400 40px "Young Serif"'), document.fonts?.load('700 40px Cabin')]).then(again, again);

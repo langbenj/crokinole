@@ -5,16 +5,19 @@ import type { GameState, Pose, Ruling, Seat, Shot } from './types.ts';
 export const PROTOCOL_VERSION = 1;
 export const SKIN_IDS = ['maple', 'walnut', 'pond', 'quilt', 'neon', 'terrazzo', 'glass'] as const;
 export type SkinId = (typeof SKIN_IDS)[number];
+/** Discs a player can bring to the table. 'board' = the ones that were made for the board. */
+export const DISC_IDS = ['board', 'maple', 'ebony', 'cherry', 'ivory', 'segment', 'paw', 'marble', 'flower', 'brass', 'glow'] as const;
+export type DiscId = (typeof DISC_IDS)[number];
 export const REACTIONS = ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
-export interface PlayerInfo { name: string; connected: boolean }
+export interface PlayerInfo { name: string; connected: boolean; disc?: DiscId }
 /** What a player is doing before release, relayed live to the opponent. drag 0..1 is pull-back. */
 /** hold: the disc is still in the hand, not yet down on the line. */
 export interface AimPreview { place: number; aim: number; drag: number; hold?: boolean }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name: string; skin: SkinId; env: EnvironmentId; token?: string } // token resumes a held seat
+  | { t: 'hello'; v: number; name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId; token?: string } // token resumes a held seat
   | { t: 'create' }                 // private room
   | { t: 'join'; code: string }
   | { t: 'quick' }

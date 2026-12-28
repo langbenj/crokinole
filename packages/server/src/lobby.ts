@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { PROTOCOL_VERSION } from '@crok/shared';
-import type { ClientMsg, EnvironmentId, Seat, ServerMsg, SkinId } from '@crok/shared';
+import type { ClientMsg, DiscId, EnvironmentId, Seat, ServerMsg, SkinId } from '@crok/shared';
 import type { Clock } from './clock.ts';
 import type { GameConfig } from './config.ts';
 import { KeyedBuckets } from './limits.ts';
@@ -14,6 +14,7 @@ export const CODE_LENGTH = 5;
 interface Session {
   name: string;
   skin: SkinId;
+  disc: DiscId;
   env: EnvironmentId;
   greeted: boolean;
   queued: boolean;
@@ -58,7 +59,7 @@ export class Lobby {
   }
 
   connect(peer: Peer): void {
-    this.sessions.set(peer, { name: 'Guest', skin: 'maple', env: 'bar', greeted: false, queued: false, probing: false, at: null });
+    this.sessions.set(peer, { name: 'Guest', skin: 'maple', disc: 'board', env: 'bar', greeted: false, queued: false, probing: false, at: null });
   }
 
   disconnect(peer: Peer): void {
@@ -148,6 +149,7 @@ export class Lobby {
     if (!s.at) {
       s.name = msg.name;
       s.skin = msg.skin;
+      s.disc = msg.disc ?? 'board';
       s.env = msg.env;
     }
     peer.send({ t: 'welcome', v: PROTOCOL_VERSION });
@@ -277,7 +279,7 @@ export class Lobby {
   }
 
   private sit(room: Room, peer: Peer, s: Session): boolean {
-    const seat = room.seat(peer, s.name);
+    const seat = room.seat(peer, s.name, s.disc);
     if (seat === null) return false;
     s.at = { room, seat };
     this.tokens.set(room.slots[seat]!.token, s.at);

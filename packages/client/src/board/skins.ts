@@ -8,6 +8,7 @@ export interface DiscLook {
   rough: number; coat: number; metal?: number;
   band?: number;                    // inlaid ring at the bead, half width in metres
   glow?: number; opacity?: number;  // lit acrylic
+  art?: number;                     // drawing on the face, discs.ts; none = plug for seat 0, ring for seat 1
 }
 export interface Skin {
   bounce: number;                   // average colour of the surface, for light it throws on pegs and discs
@@ -110,10 +111,10 @@ export const SKINS: Record<SkinId, Skin> = {
     surface: { bump: 0.00006, coat: 0.5, coatRough: 0.2, rough: 1 },
     lines: { colors: [0xe6bd66, 0xe6bd66, 0xe6bd66, 0xe6bd66], rough: 0.32, metal: 0.8, glow: 0, depth: 0.00004, wear: 0.02 },
     wear: { scratch: 1, dust: 0.03, dustColor: 0xf0e6d8 },
-    glass: { lamp: 0.95, spill: 5.5 },
+    glass: { lamp: 2.3, spill: 4.2 },
     rail: { bump: 0.00008, coat: 0.5, coatRough: 0.24, tint: 0xffffff, strip: { color: 0xe6bd66, color2: 0xe6bd66, glow: 0, v: 0.0492, half: 0.0010 } },
     ditch: { tint: 0xa09890, coat: 0.12, dust: 0.03, dustColor: 0xf0e6d8 },
-    peg: { kind: 'post', body: 0xe0ba6c, bodyRough: 0.22, bodyMetal: 1, pin: 0x3a3c40, pinRough: 0.5, pinMetal: 0.8 },
+    peg: { kind: 'post', body: 0xf3ead6, bodyRough: 0.3, bodyMetal: 0, pin: 0xe6bd66, pinRough: 0.3, pinMetal: 1 }, // ivory: brass was lost against the glass
     discs: [
       { light: 0xf4ecd9, dark: 0xe0d2b4, mark: 0x1c4fc0, worn: 0xf8f2e2, wear: 0.1, rough: 0.36, coat: 0.5, band: 0.00045 },
       { light: 0x232126, dark: 0x100f12, mark: 0xe2a236, worn: 0xa8884e, wear: 0.55, rough: 0.52, coat: 0.3, band: 0.0007 },

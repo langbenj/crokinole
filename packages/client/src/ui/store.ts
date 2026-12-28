@@ -1,4 +1,4 @@
-import { ENVIRONMENT_IDS, SKIN_IDS, type EnvironmentId, type SkinId } from '@crok/shared';
+import { DISC_IDS, ENVIRONMENT_IDS, SKIN_IDS, type DiscId, type EnvironmentId, type SkinId } from '@crok/shared';
 import type { Settings } from '../contracts.ts';
 
 export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string; rose?: boolean }> = {
@@ -10,6 +10,8 @@ export const SKINS: Record<SkinId, { name: string; note: string; discs: [string,
   terrazzo: { name: 'Terrazzo', note: 'Speckled stone, terracotta pegs', discs: ['#86a084', '#c7653f'], field: '#ece7dd', rail: '#c39a66', line: '#b9552f' },
   glass: { name: 'Stained glass', note: 'A leaded rose, lit from below', discs: ['#f4ecd9', '#232126'], field: '#231c1a', rail: '#1d1614', line: '#e6bd66', rose: true },
 };
+/** The ten sets, and the board's own. */
+export const DISC_NAMES: Record<DiscId, string> = { board: 'Made for the board', maple: 'Maple', ebony: 'Ebony and brass', cherry: 'Cherry star', ivory: 'Ivory rings', segment: 'Two woods', paw: 'Paw print', marble: 'Green marble', flower: 'Blue flower', brass: 'Turned brass', glow: 'Glow' };
 export const PLACES: Record<EnvironmentId, string> = { bar: 'Corner bar', kitchen: 'Kitchen', cottage: 'Cottage', hall: 'Community hall', cafe: 'Café' };
 
 const KEY = 'crokinole.settings.v1';
@@ -25,7 +27,7 @@ export function load(): Saved {
   try { const p: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}'); if (p && typeof p === 'object') s = p as Partial<Saved>; } catch { /* private mode or damaged: defaults */ }
   const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
   return {
-    name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
+    disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
     volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
     gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before
     sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),

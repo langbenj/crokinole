@@ -5,7 +5,7 @@
 import { Color, DataTexture, DoubleSide, MeshPhysicalMaterial, RepeatWrapping, Vector4, type IUniform, type Texture } from 'three';
 import { BOARD, DISC } from '@crok/shared';
 import { DISC_GROOVE, DITCH_Y, LINE_WIDTH, RAIL_IN } from './geometry';
-import { ROSE_COLOR, ROSE_PARS, ROSE_ROUGH, SPILL, SPILL_ADD, glassLight } from './glass';
+import { GLASS_EXT, ROSE_COLOR, ROSE_PARS, ROSE_ROUGH, SPILL, SPILL_ADD, glassLight } from './glass';
 
 export type Uniforms = Record<string, IUniform>;
 export const MAX_DISCS = 16;
@@ -176,6 +176,7 @@ if (max(pane, came) > 0.) {                                      // fire-polishe
 }`,
     emissive: /* glsl */ `
 totalEmissiveRadiance += roseGlow;
+if (uGlass.x > 0. && R > ${f(BOARD.line10R)}) totalEmissiveRadiance += diffuseColor.rgb * textureLod(uGlassDye, P * (${f(BOARD.line10R * 0.88)} / R) / ${f(GLASS_EXT)} + .5, 5.5).rgb * uGlass.x * 1.5 * exp((${f(BOARD.line10R)} - R) / .022) * flat0;  // the wood beside the lit glass
 if (uLine.z > 0.) {
   vec4 a = abs(vec4(dr, dd)); a.w = length(vec2(a.w, max(max(${f(BOARD.line10R)} - R, R - ${f(BOARD.outerLineR)}), 0.)));
   vec4 halo = (exp(-a / .0016) * .22 + exp(-a / .007) * .055) * up;
@@ -290,6 +291,7 @@ export function discUniforms(): Uniforms {
     uBoard: { value: new Color() }, uGrain: tex(), uScratch: tex(), uLight: { value: new Color() }, uDark: { value: new Color() }, uMark: { value: new Color() }, uWorn: { value: new Color() },
     uD: { value: new Vector4() },               // wear, glow, owner, tone
     uSeed: { value: new Vector4() },            // cos, sin, offset, offset
+    uArt: { value: 0 },                         // drawing on the face, ART in discs.ts
     uBand: { value: 0 },                        // half width of a ring of the inlay's colour let into the bead, metres; 0 = none
     ...glassLight,
   };
@@ -297,7 +299,7 @@ export function discUniforms(): Uniforms {
 
 export function discMaterial(u: Uniforms, high: boolean): MeshPhysicalMaterial {
   return build(u, {
-    pars: /* glsl */ `uniform sampler2D uGrain, uScratch; uniform vec3 uLight, uDark, uMark, uWorn; uniform vec4 uD, uSeed; uniform float uBand;
+    pars: /* glsl */ `uniform sampler2D uGrain, uScratch; uniform vec3 uLight, uDark, uMark, uWorn; uniform vec4 uD, uSeed; uniform float uBand, uArt;
 ${SPILL}
 float grainAt(vec3 g, vec3 n) {
   float l = texture2D(uGrain, vec2(.25 + (g.x / .08 + uSeed.z) * .5, .5 + (abs(n.y) > .7 ? g.z : g.y + sign(g.z) * .02) / .08 + uSeed.w)).r;
@@ -315,8 +317,22 @@ base = mix(base, uWorn, uD.x * clamp(edge * (gr * 1.5 - .15) + sc * .8 * face, 0
 float bead = smoothstep(.0006 + px, 0., abs(R - ${f(DISC_GROOVE)})) * face; base *= 1. - .16 * bead;
 if (uBand > 0.) base = mix(base, uMark * (.8 + .3 * gr), clamp(.5 - (abs(R - ${f(DISC_GROOVE)}) - uBand) / px, 0., 1.) * face);
 // the inlay: seat 0 a solid plug, seat 1 a ring
-float md = uD.z < .5 ? R - .0023 : abs(R - .0031) - .00055, mk = clamp(.5 - md / px, 0., 1.) * face;
+float md = uArt > .5 ? 1. : uD.z < .5 ? R - .0023 : abs(R - .0031) - .00055, mk = clamp(.5 - md / px, 0., 1.) * face;
 base = mix(base, uMark * (.8 + .3 * gr), mk); base *= 1. - .25 * clamp(1. - abs(md) / max(px, .00012), 0., 1.) * face;
+if (uArt > .5) {                                                // inlays and drawings; d: metres outside the shape
+  vec2 q = rot * vP.xz; float an = atan(q.y, q.x), d = 1., d2 = 1., tone2 = 1.;
+  if (uArt < 1.5) { float k = ${f(Math.PI / 4)}, i = floor(an / k + .5), t = an - i * k, far = mix(.0078, .0108, step(mod(abs(i), 2.), .5)), w = abs(t), h = k * .5, nn = .0044; float edgeR = far * nn * sin(h) / (far * sin(w) + nn * sin(h - w)); d = (R - edgeR) * .45; tone2 = t > 0. ? 1. : .74; }
+  else if (uArt < 2.5) { float s = sin(an * 6.) * R / 6.; d = max(-s, .0030 - R); d2 = abs(R - .0030) - .00035; }
+  else if (uArt < 3.5) { vec2 p = q + vec2(0., .0004); d = (length((p - vec2(0., -.0024)) / vec2(1.25, 1.)) - .0036); d = min(d, (length((vec2(abs(p.x), p.y) - vec2(.0022, .0045)) / vec2(.82, 1.15)) - .0017)); d = min(d, (length((vec2(abs(p.x), p.y) - vec2(.0060, .0017)) / vec2(.82, 1.1)) - .0016)); }
+  else if (uArt < 4.5) { vec2 p = q * 210. + uSeed.zw * 40.; float n = sin(p.x + 1.7 * sin(p.y * .9 + 1.3 * sin(p.x * .7))) + .5 * sin(p.y * 2.1 + 2. * sin(p.x * 1.3 + uSeed.z * 9.)); float v = exp(-abs(n) * 7.) * (.35 + .65 * smoothstep(-.6, .8, sin(p.x * .6 - p.y * .4))); vec3 deepc = mix(uDark, uLight, .5 + .5 * sin(n * 2.2)); base = mix(deepc, uMark, v * .75) * uD.w; }
+  else if (uArt < 5.5) { float c = abs(cos(an * 3.)); d = (R - .0024 - .0076 * sqrt(c)) * .6; d2 = R - .0022; tone2 = .8 + .2 * smoothstep(.002, .009, R); }
+  else if (uArt < 6.5) { float g1 = abs(fract(R / .0019) - .5) * .0019; d = g1 - .00016; d = max(d, R - .0112); tone2 = 1.2; }
+  else { d = abs(R - .0072) - .0009; d = min(d, R - .0024); }
+  float on = clamp(.5 - d / px, 0., 1.) * face; base = mix(base, uMark * (.82 + .26 * gr) * tone2, on);
+  float cut = clamp(1. - abs(d) / max(px, .00012), 0., 1.) * face; base *= 1. - .22 * cut;
+  if (d2 < .9) base = mix(base, uArt < 3. ? uLight : uDark, clamp(.5 - d2 / px, 0., 1.) * face);
+  mk = max(mk, on);
+}
 diffuseColor.rgb = base; `,
     rough: `roughnessFactor = clamp(roughness + (.5 - gr) * .18 + sc * .15, .06, 1.);`,
     normal: /* glsl */ `

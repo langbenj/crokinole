@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENVIRONMENT_IDS, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
+import { ENVIRONMENT_IDS, type Disc, type DiscId, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
 import type { Settings, UiActions, UiApi } from './contracts.ts';
 import { safely, partStatus } from './game/parts.ts';
 import { plainUi } from './game/plain-ui.ts';
@@ -31,7 +31,7 @@ const actions: UiActions = {
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
   pet() { scene?.pet(); }, pour() { scene?.pour(); }, rub() { scene?.rub(); },
   settings(s) { scene?.setOptions(pickOptions(s)); if (!table) { const { skin, env } = ui.settings(); if (env === worn.env) { void dress(skin, env); return; } const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); }); } },
-  previewBoards(on) { if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
+  previewBoards(on) { if (!table) scene?.setBoard(on === 'board' ? SHOWN : []); if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
 };
 function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'control', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
@@ -39,13 +39,18 @@ async function makeUi(): Promise<UiApi> {
   try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const mod = await get(), u = mod.createUi(uiRoot, actions); if (mod.playAmbience) ambience = mod.playAmbience; partStatus['ui.createUi'] = 'real'; return u; }
   catch (e) { console.warn('[game] plain interface:', e); partStatus['ui.createUi'] = 'stand-in'; return plainUi(uiRoot, actions); }
 }
+/** Everybody's own discs: from the table when there is one, else as chosen on the start screen. */
+let brought: [DiscId, DiscId] | null = null;
+function lay() { const s = ui.settings(); scene?.setDiscs(brought ?? [s.disc, s.disc2]); }
+/** A few of each set on the board while one is being chosen. */
+const SHOWN: Disc[] = ([[0, .085, -.17], [0, .03, -.215], [0, -.07, -.13], [1, -.13, -.2], [1, .14, -.1], [1, -.02, -.075]] as const).map(([owner, x, z], i) => ({ id: 900 + i, owner, x, z }));
 let roomJob: Promise<void> = Promise.resolve();
-async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) { roomJob = scene.setRoom(env); safely('ambience', () => ambience(env)); } if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); await Promise.all([...a, roomJob]); }
+async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) { roomJob = scene.setRoom(env); safely('ambience', () => ambience(env)); } if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); lay(); await Promise.all([...a, roomJob]); }
 
 /** A table in another place: the curtain stays down until that place is ready, but never so long that the turn is lost. */
 let dressing: Promise<void> = Promise.resolve();
 function curtain(p: Promise<void>) { dressing = p; let done = false; void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (done || dressing !== p) return; (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]).then(() => scene?.steady()).then(() => { if (dressing === p) (ui as RealUi).cover?.(false); }); }, 60); }
-function endTable() { table?.close(); table = null; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
+function endTable() { table?.close(); table = null; brought = null; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
 function home(message?: string) { url('/'); scene?.setSeat(0); scene?.setView('home'); scene?.setOpponent({ present: true, aim: null, mood: 'waiting' }); const s = ui.settings(); void dress(s.skin, s.env); if (message) ui.show('error', { message }); else ui.show('home'); }
 
 function got(m: ServerMsg, from: Session) {
@@ -56,7 +61,7 @@ function got(m: ServerMsg, from: Session) {
       joining = net.joining && from.online;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
-      scene.setSeat(m.seat); curtain(dress(m.skin, m.env)); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
+      brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); curtain(dress(m.skin, m.env)); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
       if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
@@ -69,7 +74,7 @@ function got(m: ServerMsg, from: Session) {
     case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (joining && (m.code === 'no_room' || m.code === 'room_full' || (m.code === 'rate' && table))) { joining = false; ui.show('lobby', { message: m.msg }); if (!table) { url('/'); scene.setView('home'); net.start({ t: 'create' }); } /* a dead link: a table of one's own, with the reason beside it */ } else if (m.code === 'rate' && table) break; else if (m.code === 'bad_message' && table?.state) console.warn('[net]', m.msg); else { net.hangUp(); endTable(); home(m.msg); } break;
   }
 }
-const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env }; },
+const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env, disc: s.disc }; },
   link(l, detail) { if (table && table.session !== net) return; if (table) { table.connected[table.me] = l === 'open'; table.connected = [...table.connected]; table.refresh(); } if (l === 'lost') { endTable(); home(detail); } else if (l === 'retrying' && !table) ui.show('loading', { message: 'Looking for the server' }); } });
 
 const ui = await makeUi();

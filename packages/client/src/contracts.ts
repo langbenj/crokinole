@@ -1,6 +1,6 @@
 /** Client module contracts. Frozen: additive changes only, and tell the integrator. World space = board space of constants.ts (metres, y = 0 is the playing surface). */
 import type * as THREE from 'three';
-import type { AimPreview, Disc, EnvironmentId, GameState, Pose, Reaction, RoundScore, Ruling, Seat, ShotGrade, Shot, SimResult, SkinId } from '@crok/shared';
+import type { AimPreview, Disc, DiscId, EnvironmentId, GameState, Pose, Reaction, RoundScore, Ruling, Seat, ShotGrade, Shot, SimResult, SkinId } from '@crok/shared';
 
 export type Quality = 'high' | 'low';
 
@@ -8,6 +8,8 @@ export type Quality = 'high' | 'low';
 export interface BoardView {
   root: THREE.Group;
   setSkin(skin: SkinId): Promise<void>;
+  /** The discs each seat has chosen. Two that look alike are told apart. */
+  setDiscs?(ids: [DiscId, DiscId], mine?: Seat): void;
   /** A disc mesh, origin at its centre, lying flat with its underside at y = -DISC.h/2. Seat picks the colour. */
   makeDisc(owner: Seat): THREE.Object3D;
   dispose(): void;
@@ -82,7 +84,7 @@ export interface SceneEvents {
 }
 
 /** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */
-export interface Settings extends SceneOptions { name: string; skin: SkinId; env: EnvironmentId; volume: number }
+export interface Settings extends SceneOptions { /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; volume: number }
 export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   practice(level: 'easy' | 'medium' | 'hard'): void;

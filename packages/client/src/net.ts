@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type AimPreview, type ClientMsg, type Pose, type Reaction, type ServerMsg, type Shot, type EnvironmentId, type SkinId } from './game/core.ts';
+import { PROTOCOL_VERSION, type AimPreview, type ClientMsg, type Pose, type Reaction, type ServerMsg, type Shot, type DiscId, type EnvironmentId, type SkinId } from './game/core.ts';
 
 /** What main.ts plays through. The server and the practice opponent both speak it, with the same messages. */
 export interface Session {
@@ -11,7 +11,7 @@ export interface Session {
   leave(): void;
 }
 export type Link = 'connecting' | 'open' | 'retrying' | 'lost';
-export interface NetHooks { msg(m: ServerMsg): void; link(l: Link, detail?: string): void; hello(): { name: string; skin: SkinId; env: EnvironmentId } }
+export interface NetHooks { msg(m: ServerMsg): void; link(l: Link, detail?: string): void; hello(): { name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId } }
 type Intent = Extract<ClientMsg, { t: 'create' | 'join' | 'quick' }>;
 
 const KEY = 'crok.seat';

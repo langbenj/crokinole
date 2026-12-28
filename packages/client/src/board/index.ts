@@ -1,9 +1,10 @@
 import { Color, Group, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type Vector4 } from 'three';
-import { BOARD, DISC, type Seat, type SkinId } from '@crok/shared';
+import { BOARD, DISC, type DiscId, type Seat, type SkinId } from '@crok/shared';
 import type { BoardView, Quality } from '../contracts';
 import { discGeometry, ditchGeometry, pegGeometry, railGeometry, surfaceGeometry, triangles } from './geometry';
 import { darkTexture, glassLight } from './glass';
 import { MAX_DISCS, blankTexture, discMaterial, discUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
+import { pairLooks } from './discs';
 import { SKINS } from './skins';
 
 const DIR = `${import.meta.env.BASE_URL}textures/board/`;
@@ -68,7 +69,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     ]);
     if (dead || mine !== ticket) { got.forEach(free); if (common !== shared) common.forEach(free); return; }
     owned.forEach(free); owned = got; if (common !== shared) { shared.forEach(free); shared = common; }
-    const [scratch, dust, grain] = shared, c = (u: { value: unknown }, hex: number, gain = 1) => (u.value as Color).set(hex).multiplyScalar(gain);
+    const [scratch, dust] = shared, c = (u: { value: unknown }, hex: number, gain = 1) => (u.value as Color).set(hex).multiplyScalar(gain);
 
     uS.uAlbedo!.value = got[0]; uS.uHeight!.value = got[1]; uS.uRough!.value = got[2]; uS.uInner!.value = got[6] ?? blankTexture;
     uS.uLead!.value = got[8] ?? blankTexture; glassLight.uGlassDye.value = got[7] ?? darkTexture; (glassLight.uGlass.value as Vector4).set(k.glass?.lamp ?? 0, k.glass?.spill ?? 0, 0, 0);
@@ -80,7 +81,6 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     uS.uWear!.value.set(k.wear.scratch, k.wear.dust, k.inner?.amount ?? 0, k.inner?.depth ?? 0); c(uS.uDustCol!, k.wear.dustColor);
     c(uS.uPegCol!, k.peg.body); uS.uGlowOn!.value = k.peg.glow ? 1 : 0;
     k.peg.glow?.forEach((h, i) => (uS.uPegGlow!.value as Color[])[i]!.set(h));
-    k.discs.forEach((d, i) => (uS.uDiscCol!.value as Color[])[i]!.set(d.light).lerp(new Color(d.dark), 0.5));
     mS.clearcoat = k.surface.coat; mS.clearcoatRoughness = k.surface.coatRough;
 
     uS.uShade!.value = k.lines.shade ?? 0;
@@ -96,8 +96,14 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     mP.color.set(k.peg.pin); mP.roughness = k.peg.pinRough; mP.metalness = k.peg.pinMetal; mP.clearcoat = 0.02;
     uB.uGlow!.value = k.peg.glow ? 1.5 : 0; if (k.peg.glow) { c(uB.uGlowA!, k.peg.glow[0]); c(uB.uGlowB!, k.peg.glow[1]); }
 
+    worn = id; dressDiscs();
+  }
+  let worn: SkinId = skin, picks: [DiscId, DiscId] = ['board', 'board'], keep: Seat = 0;
+  function dressDiscs(): void {
+    const [scratch, , grain] = shared, c = (u: { value: unknown }, hex: number) => (u.value as Color).set(hex); if (!grain) return;
+    const looks = pairLooks(picks, worn, keep); looks.forEach((d, i) => (uS.uDiscCol!.value as Color[])[i]!.set(d.light).lerp(new Color(d.dark), 0.5));
     pool.forEach((list, owner) => list.forEach(({ u, m, tone }) => {
-      const d = k.discs[owner]!;
+      const d = looks[owner]!; u.uArt!.value = d.art ?? 0;
       u.uGrain!.value = grain; u.uScratch!.value = scratch;
       c(u.uLight!, d.light); c(u.uDark!, d.dark); c(u.uMark!, d.mark); c(u.uWorn!, d.worn);
       u.uBand!.value = d.band ?? 0; u.uD!.value.set(d.wear, d.glow ?? 0, owner, d.glow ? 1 : tone);
@@ -111,6 +117,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
 
   return {
     root, setSkin,
+    setDiscs(ids: [DiscId, DiscId], mine: Seat = 0) { picks = [...ids]; keep = mine; dressDiscs(); },
     makeDisc(owner: Seat) {
       const m = new Mesh(discG, pool[owner]![made[owner]!++ % VARIANTS]!.m);
       m.name = 'disc'; m.castShadow = m.receiveShadow = true; m.userData.owner = owner;

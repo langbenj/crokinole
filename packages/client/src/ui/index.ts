@@ -1,5 +1,5 @@
 /** The interface: everything that is not the 3D scene. Plain DOM over the canvas; only the panels take pointer events. */
-import { ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
+import { DISC_IDS, ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type DiscId, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud, Screen, UiActions, UiApi } from '../contracts.ts';
 import { audio, playAmbience } from './audio/engine.ts';
 import { skinChip } from './drawings.ts';
@@ -8,7 +8,7 @@ import { Hud } from './hud.ts';
 import discUrl from './img/disc.png';
 import { rows } from './score.ts';
 import { howToSheet, settingsSheet, tableSheet } from './sheets.ts';
-import { PLACES, SKINS, cleanName, load, save, type Saved } from './store.ts';
+import { DISC_NAMES, PLACES, SKINS, cleanName, load, save, type Saved } from './store.ts';
 import './style.css';
 import titleUrl from './img/title.webp';
 import type { SpotId, TabletopApi } from '../game/tabletop.ts';
@@ -88,7 +88,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Boards and places', boards), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat')];
+    const all = [spot('quick', 'Quick match', () => actions.practice('easy')), spot('online', 'Play online', online), spot('practice', 'Practice', practice), spot('boards', 'Discs, boards and places', boards), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat')];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]!.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -106,6 +106,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
       el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }
 
+  const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[s.skin]) : el('img', { class: 'chip', src: `${import.meta.env.BASE_URL}textures/discs/${i}.webp`, alt: '' }));
   const placeWait = el('p', { class: 'place-wait', role: 'status' });
   function boards(): void {
     placeWait.textContent = '';
@@ -118,7 +119,9 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
       return el('fieldset', {}, el('legend', { text: legend }), box);
     };
     const note = el('p', { class: 'lead', 'aria-live': 'polite', text: SKINS[s.skin].note });
-    put('boards', true, heading('Boards and places'), el('div', { class: 'scroll' },
+    put('boards', true, heading('Discs, boards and places'), el('div', { class: 'scroll' },
+      group<DiscId>('Your discs', 'disc', DISC_IDS, s.disc, (i) => DISC_NAMES[i], (disc) => { actions.previewBoards('board'); apply({ disc }); }, discChip),
+      group<DiscId>('The other player’s discs', 'disc2', DISC_IDS, s.disc2, (i) => DISC_NAMES[i], (disc2) => { actions.previewBoards('board'); apply({ disc2 }); }, discChip), el('p', { class: 'lead', text: 'Online, everybody brings their own.' }),
       group<EnvironmentId>('Place', 'env', ENVIRONMENT_IDS, s.env, (i) => PLACES[i], (env) => { actions.previewBoards('place'); apply({ env }); playAmbience(env); }), placeWait,
       group<SkinId>('Board', 'skin', SKIN_IDS, s.skin, (i) => SKINS[i].name, (skin) => { actions.previewBoards('board'); apply({ skin }); setText(note, SKINS[skin].note); }, (i) => skinChip(SKINS[i])), note),
       el('div', { class: 'foot' }, button('Use this table', 'main', () => home(true))));

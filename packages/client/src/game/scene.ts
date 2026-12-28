@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
+import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
@@ -9,6 +9,7 @@ import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
 import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
+import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
 import { Tabletop, type TabletopApi } from './tabletop.ts';
 import { View } from './view.ts';
@@ -30,6 +31,8 @@ export interface GameScene extends SceneApi {
   celebrate(): void;
   /** Resolves when pictures come evenly, or after five seconds. */
   steady(): Promise<void>;
+  /** Which discs each seat plays with; 'board' = the ones made for the board. */
+  setDiscs(ids: [DiscId, DiscId]): void;
   /** Build these rooms while nothing else is going on. */
   preload(all: readonly EnvironmentId[]): Promise<void>;
   /** Resolves when the board, room and people are in place. */
@@ -174,7 +177,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const side = () => (o.leftHanded ? -1 : 1);
   function powdering(dt: number) {
     const f = side(), was = powder.job; const d = powder.dish.position, home = shooter && mine ? { x: inHand.x * f, y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }; void d;
-    const done = powder.update(dt, home); powder.heap.position.x = HEAP.x * f; powder.dust.scale.x = f; if (done === 'rub' && shooter && mine) { waxed = true; }
+    const done = powder.update(dt, home); powder.heap.position.x = HEAP.x * f; powder.heap.scale.x = f; powder.dust.scale.x = f; if (done === 'rub' && shooter && mine) { waxed = true; }
     if (was === 'rub' && shooter && mine && powder.left < rubFrom) powder.coat(shooter.mesh);
     const free = view.kind === 'match' && !powder.job && !controls.loading && !controls.placing && !controls.peer.fallen && view.pet < 0.2, set = (id: 'powder' | 'heap', on: boolean) => { if (on) tabletop.off.delete(id); else tabletop.off.add(id); };
     set('powder', free && powder.left < 3); set('heap', free && powder.left > 0 && !waxed && mine && nextId !== null && !run && !spent && !!shooter);
@@ -343,7 +346,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** A disc that was in the hand when its player went down is lost. */
   function loseShooter() { if (!shooter) return; const m = shooter.mesh; shooter = null; toDitch(m, Math.atan2(m.position.x, m.position.z), 'hand'); }
   function movingSpot() { let best = -1; for (const id of run!.ids) { const p = pieces.get(id); if (p && id === run!.shooter) best = id; } const p = pieces.get(best); return p ? look.copy(p.mesh.position) : look.set(0, 0, 0); }
-  function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.12; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
@@ -361,7 +364,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const kept = new Map<EnvironmentId, Kept>();
   let roomIn = () => {}; const firstRoom = new Promise<void>((ok) => { roomIn = ok; });
   let roomAsk = 0, wantSkin: SkinId = 'maple';
-  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
+  let discWish: [DiscId, DiscId] = ['board', 'board'];
+  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
   /** The man and the player's hand carry their own soft light: match it to the room and to the side of the table they sit on. */
   let roomEnv: EnvironmentId = 'bar';
   function lightPeople(): void {
@@ -474,6 +478,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     ready: Promise.resolve(), board: Promise.resolve(), tabletop,
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
+    setDiscs(ids) { discWish = [...ids]; board?.setDiscs?.(discWish, seat); },
     async setRoom(env) { await putRoom(env); }, preload,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
 const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 5000))) return; }
