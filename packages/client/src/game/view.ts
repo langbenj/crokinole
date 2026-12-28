@@ -14,6 +14,8 @@ const WATCH = 14 * D, WATCH_TALL = 20 * D;
 const AIM_MIN = 24 * D, HAIRLINE = 4.2 * D;
 /** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
 const HALF_W = 0.6;
+/** How much narrower the view gets on my turn. */
+const ZOOM = 0.33;
 
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
@@ -64,7 +66,7 @@ export class View {
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); if (this.kind !== 'match') this.closeTo = 0;
     const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - 0.33 * this.close))) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - ZOOM * this.close))) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
@@ -89,11 +91,16 @@ export class View {
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
     }
-    if (this.tip > 0) { x += this.side * 0.05 * this.tip; roll -= this.side * 0.09 * this.tip; }
+    if (this.tip > 0) { const g = this.tip ** 1.4, sway = this.reduced ? 0 : 0.022 * Math.sin(this.t * 13) * this.tip * (1 - this.tip * 0.6); x += this.side * (0.075 * g + sway * 0.5); y -= 0.02 * g; roll -= this.side * 0.17 * g + sway; }
     if (this.fall > 0) { const f = this.fall; x += this.side * 0.48 * f; z += 0.3 * f; y += (-0.42 - y) * f; roll -= this.side * 0.62 * f; pitch += (-0.42 - pitch) * f; yaw += (-this.side * 0.1 - yaw) * f; }
     cam.position.set(x * s, y, z * s);
     cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, roll, 'YXZ');
     cam.updateMatrixWorld();
+  }
+  /** How far from the middle of the screen (0..1) the end of the shooting line lies while nobody leans. */
+  lineEnd(pose: Pose, look: { x: number; z: number }): number {
+    const p = headTransform(pose), a = Math.SQRT1_2 * BOARD.outerLineR, pitch = Math.atan2(p.y, p.z - look.z), z = p.z - a, depth = z * Math.cos(pitch) + p.y * Math.sin(pitch);
+    return a / (depth * Math.tan(this.fov / 2) * (1 - ZOOM) * (this.w / this.h));
   }
   get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.fall > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
