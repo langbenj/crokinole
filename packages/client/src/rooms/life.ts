@@ -120,7 +120,7 @@ export function planWalk(o: WalkOptions): WalkPlan {
 /** One frame of a person: where the actor's origin is, the pose in his own metres, how the feet are tilted, his face. */
 export interface Frame { x: number; z: number; yaw: number; y?: number; pose: ActorPose; pitch?: [number, number]; face?: Face }
 export interface Face { smile?: number; laugh?: number; oh?: number; sad?: number; blink?: number }
-export interface Seat extends Place { /** Seat height above the floor, default 0.45. */ h?: number; /** Feet on a rung this high. */ rung?: number }
+export interface Seat extends Place { /** Seat height above the floor, default 0.45. */ h?: number; /** Feet on a rung this high. */ rung?: number; /** Where he stands when he gets up, if not straight in front (a table is in the way). */ out?: [number, number] }
 
 const Q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
 const POINTS = ['hips', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'] as const, DIRS = ['leftElbow', 'rightElbow', 'leftKnee', 'rightKnee', 'leftPoint', 'rightPoint', 'leftPalm', 'rightPalm'] as const;
@@ -178,13 +178,17 @@ export class Person {
     this.push({ dur: plan.duration, frame: (u) => this.gait(plan.at(u)), done: () => { this.place = to; } }); this.planned = to; return this;
   }
   /** Stays where he is for a while: pose(seconds into it, room time). */
-  wait(sec: number, pose?: (u: number, t: number) => ActorPose, face?: Face): this {
-    this.sync(); return this.push({ dur: sec, frame: (u, t) => ({ ...(this.seat ?? this.place), pose: pose ? pose(u, t) : this.seat ? this.sits(t) : this.stands(t), ...(face ? { face } : {}) }), fade: 0.5 });
+  wait(sec: number, pose?: (u: number, t: number) => ActorPose, face?: Face | ((u: number, t: number) => Face), home = false): this {
+    this.sync(); return this.push({ dur: sec, home, frame: (u, t) => ({ ...(this.seat ?? this.place), pose: pose ? pose(u, t) : this.seat ? this.sits(t) : this.stands(t), ...(face ? { face: typeof face === 'function' ? face(u, t) : face } : {}) }), fade: 0.5 });
   }
+  /** Like wait(), but he drops it at once when something else is queued: he counts as free. */
+  loiter(sec: number, pose?: (u: number, t: number) => ActorPose, face?: Face | ((u: number, t: number) => Face)): this { return this.wait(sec, pose, face, true); }
+  /** Goes over softly to a new stands() or sits() you have just given him. */
+  settle(): void { if (this.act?.home && !this.queue.length) this.act = null; }
   /** Any act of your own. */
   perform(dur: number, frame: (u: number, t: number) => Frame, end?: Place): this { this.sync(); this.push({ dur, frame, done: () => { if (end) this.place = end; } }); if (end) this.planned = end; return this; }
-  /** Calls fn when he gets to this point. */
-  then(fn: () => void): this { this.sync(); return this.push({ dur: 0, frame: () => this.last, done: fn }); }
+  /** Calls fn when he gets to this point. (Not called "then": that would make a Person look like a promise.) */
+  next(fn: () => void): this { this.sync(); return this.push({ dur: 0, frame: () => this.last, done: fn }); }
   /** He must stand with his back to the seat, about 0.36 m in front of it; walk() to `beside(seat)` first. */
   sit(s: Seat): this {
     this.sync(); const f = this.stood(s); this.planSeat = s; this.planned = { x: f.x, z: f.z, yaw: s.yaw };
@@ -195,13 +199,13 @@ export class Person {
     return this.push({ dur: 1.35, frame: (u, t) => this.getUp(s, ease(u / 1.35), t), done: () => { this.seat = null; this.place = f; } });
   }
   /** Where his feet are when he gets up from a seat. */
-  stood(s: Seat): Place { const d = 0.36 * this.size; return { x: s.x + Math.sin(s.yaw) * d, z: s.z + Math.cos(s.yaw) * d, yaw: s.yaw }; }
+  stood(s: Seat): Place { if (s.out) return { x: s.out[0], z: s.out[1], yaw: s.yaw }; const d = 0.36 * this.size; return { x: s.x + Math.sin(s.yaw) * d, z: s.z + Math.cos(s.yaw) * d, yaw: s.yaw }; }
   getUp(s: Seat, k: number, t: number): Frame {
     const a = this.sits(t), f = this.stood(s), b = rebase(this.stands(t), f, s), ys = a.hips![1], zs = a.hips![2], up = ease((k - 0.28) / 0.72), fw = ease(k / 0.62), p = blend(a, b, ease((k - 0.1) / 0.8));
     const bow = Math.sin(PI * lin(k * 1.08)) ** 1.2; p.hips = [0, mix(ys, b.hips![1], up), mix(zs, b.hips![2], fw)]; p.lean = mix(a.lean ?? 0, b.lean ?? 0, k) + 0.62 * bow; p.look = [0, 0.1 - 0.35 * bow, 0];
     for (const side of ['left', 'right'] as const) { const g = side === 'left' ? 1 : -1, h = `${side}Hand` as const, hh = p[h]!; p[h] = [mix(hh[0], g * 0.17, bow * 0.7), mix(hh[1], p.hips[1] + 0.10, bow * 0.7), mix(hh[2], p.hips[2] + 0.30, bow * 0.7)]; }
     p.leftFoot = b.leftFoot!; p.rightFoot = b.rightFoot!; p.leftKnee = [0.12, 0, 1]; p.rightKnee = [-0.12, 0, 1];
-    if (k < 0.3) { const q = ease(k / 0.3); for (const n of ['leftFoot', 'rightFoot', 'leftKnee', 'rightKnee'] as const) if (a[n]) p[n] = a[n]!.map((x, i) => mix(x, p[n]![i]!, q)) as V3; }
+    if (k < 0.3) { const q = ease(k / 0.3); for (const n of ['leftFoot', 'rightFoot', 'leftKnee', 'rightKnee'] as const) if (a[n]) p[n] = a[n]!.map((x, i) => mix(x, p[n]![i]!, q) + (i === 1 && s.out && n.endsWith('Foot') ? 0.05 * Math.sin(PI * q) : 0)) as V3; }
     return { x: s.x, z: s.z, yaw: s.yaw, pose: p };
   }
   stop(): void { this.queue = []; this.act = null; this.u = 0; }
@@ -219,7 +223,7 @@ export class Person {
   update(dt: number, t: number): void {
     if (this.held) return;
     let guard = 0;
-    while ((!this.act || this.u >= this.act.dur || (this.act.home && this.queue.length)) && guard++ < 8) {
+    while ((!this.act || this.u >= this.act.dur || (this.act.home && this.queue.length > 0)) && guard++ < 8) {
       const over = this.act ? Math.max(0, Math.min(0.1, this.u - this.act.dur)) : 0; if (this.act && !this.act.home) this.act.done?.();
       if (!this.queue.length) this.idle?.(this);
       const next = this.queue.shift() ?? { dur: Infinity, home: true, fade: 0.5, frame: (_u: number, q: number): Frame => ({ ...(this.seat ?? this.place), pose: this.seat ? this.sits(q) : this.stands(q) }) };
