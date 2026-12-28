@@ -154,8 +154,8 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   function loading(progress = 0, message?: string): void {
     if (message && view === 'lobby') { const n = panel.querySelector('.lead'); if (n) setText(n, `${message}.`); return; } // stay put while the server answers
     const n = Math.round(Math.max(0, Math.min(1, progress)) * 8);
-    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, wordmark()), el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' }))), el('p', { class: 'lead', role: 'status' }));
-    setText(panel.querySelector('.lead')!, message ?? 'Setting the table');
+    if (view !== 'loading') put('loading', false, el('h1', { class: 'brand', 'aria-label': 'Crokinole' }, wordmark()), el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' }))), el('p', { class: 'lead', role: 'status' }), el('div', { class: 'foot', hidden: true }, button('Back to the start', 'plain', () => { actions.leave(); home(true); })));
+    setText(panel.querySelector('.lead')!, message ?? 'Setting the table'); panel.querySelector<HTMLElement>('.foot')!.hidden = !message; // a wait for the server must have a way out
     const bar = panel.querySelector<HTMLElement>('.racked')!; bar.hidden = !!message; bar.setAttribute('aria-valuenow', String(Math.round(progress * 100))); [...bar.children].forEach((c, i) => c.classList.toggle('in', i < n));
   }
 

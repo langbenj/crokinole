@@ -121,7 +121,7 @@ class BotClient {
     this.taken++;
     this.shotSeq = this.seq;
     // An unsteady hand on top of the bot: two steady ones can tie for ever, and misses fill the board with more to get wrong.
-    const shot = chooseShot(s, this.seat!, 'medium', this.rand);
+    const shot = chooseShot(s, this.seat!, 'hard', this.rand);
     const wobble = (size: number) => (this.rand() - 0.5) * 2 * size;
     const msg: ClientMsg = { t: 'shot', seq: this.seq, shot: { place: shot.place + wobble(0.5), aim: shot.aim + wobble(this.shake), power: shot.power + wobble(0.1) } };
     // Slower than the server's message limit of five a second.

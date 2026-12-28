@@ -2,14 +2,16 @@
  * Pointer, touch, wheel and keyboard. A turn has three steps:
  *   float  the disc hangs over the line and follows the mouse; a click sets it down
  *   set    the disc stays where it is; a click on it puts the hand on it, a right-click (or a long press) picks it up again
- *   armed  the hand is on the disc. Moving the mouse away from it gives direction and power, a click shoots, a right-click takes the hand off.
- *          Holding the button (or a finger) from the disc, pulling back and letting go does the same.
- * The keyboard has the same steps: Enter goes on and shoots, the arrows aim and pull, Escape goes back.
+ *   armed  the hand is on the disc and the camera stands still. How direction and power are given is up to the method the player chose (methods.ts):
+ *          the arrow runs to the cursor and a press gives power, or, with `pull`, the mouse moves away from the disc for both. Right-click goes back a step.
+ * A finger: pull back from the disc and let go, or tap the disc, turn the arrow by sliding anywhere and hold the power button.
+ * The keyboard: Enter goes on, left and right aim, holding Space gives power, Escape goes back.
  * All through my turn the mouse also moves the head, so the camera leans with it; on the other player's turn a drag leans.
  * The camera can only be reached through Lean and Peer.
  */
 import { BOARD, DISC, clampPlace, nearestFreePlace, placePosition, type Disc, type Pose, type Seat, type Shot } from './core.ts';
 import { FEEL, PullAim, SwipeAim, type Vec2 } from './aim.ts';
+import { HoldMethod, LockMethod, makeMethod, turnBy, type MethodId, type PointMethod } from './methods.ts';
 import type { Lean } from './lean.ts';
 import { BENT, Peer, WARN } from './peer.ts';
 import type { View } from './view.ts';
@@ -19,7 +21,7 @@ export interface ControlHost {
   seat(): Seat; board(): Disc[];
   /** My turn, nothing moving, match view. */
   ready(): boolean;
-  options(): { realFlick: boolean; sensitivity: number; leftHanded: boolean };
+  options(): { realFlick: boolean; sensitivity: number; leftHanded: boolean; control?: MethodId };
   shoot(s: Shot): void;
   /** The disc went down on the wood. */
   setDown?(): void;
@@ -28,20 +30,25 @@ export interface ControlHost {
 }
 export type Stage = 'float' | 'set' | 'armed';
 /** press: down, but not yet known to be a click or a drag. A drag that starts off the disc leans. */
-type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'thumb' | 'press'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean; t?: number };
+type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'thumb' | 'press' | 'turn'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean; t?: number };
 const HOLD_MS = 450, FREE = WARN - 0.03;
 /** A press that moves less than this is a click. Pixels. */
 const CLICK = { mouse: 5, touch: 11 } as const;
 /** A press on the disc that is over this soon (ms) and went no farther than this (px) was a click, however shaky, and not a shot. */
 const QUICK_CLICK = { ms: 260, px: 34 } as const;
-/** Keyboard: radians and share of full power per second while an arrow is held. */
-const KEYS = { aim: 0.42, power: 0.55 } as const;
+/** Keyboard: radians per second while an arrow is held. */
+const KEYS = { aim: 0.42 } as const;
 /** Board metres per screen pixel at the disc, frozen when it is grabbed. */
 interface Grab { a: number; b: number; c: number; d: number; m: number; ox: number; oy: number }
 
 const TYPING = 'input,textarea,select,[contenteditable=""],[contenteditable=true]';
 /** Lean per screen: a drag across this share of the screen reaches the end of the free part and starts to feel heavy. */
 const LEAN_SPAN = 0.55;
+/** On my turn a finger that looks around needs about three quarters of the screen to go off the chair. */
+const TOUCH_LOOK = 0.55;
+
+const KIND = { lock: makeMethod('lock').constructor, point: makeMethod('point').constructor, meter: makeMethod('meter').constructor } as const;
+const makeMethodKind = (id: MethodId | 'flick') => (id === 'pull' || id === 'flick' ? null : KIND[id]);
 
 export class Controls {
   place = 0; aim = 0;
@@ -72,6 +79,13 @@ export class Controls {
     on(window, 'blur', () => this.dropAll());
     on(document, 'visibilitychange', () => { if (document.hidden) this.dropAll(); });
 
+    const b = this.button = document.createElement('button') as HTMLButtonElement; b.type = 'button'; b.textContent = 'Power'; b.setAttribute('aria-label', 'Hold for power, let go to shoot'); b.className = 'crok-power'; b.tabIndex = -1;
+    b.style.cssText = 'position:absolute;width:104px;height:104px;border-radius:50%;border:3px solid #24231f;background:#f5ecd8;color:#24231f;font:400 20px/1 "Young Serif",Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none;display:none;z-index:6;box-shadow:0 3px 14px rgba(0,0,0,.55)';
+    (c.parentElement ?? document.body).appendChild(b);
+    on(b, 'pointerdown', (e: PointerEvent) => { e.preventDefault(); if (!this.m || !this.h.ready() || this.m.phase !== 'point') return; try { b.setPointerCapture(e.pointerId); } catch { /* synthetic */ } this.by0 = e.pointerId; this.press(e.timeStamp, 0); });
+    on(b, 'pointerup', (e: PointerEvent) => { if (this.by0 !== e.pointerId) return; const q = b.getBoundingClientRect(), far = Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) > 150; this.by0 = -1; if (far) this.m?.undo(); else this.letGo(e.timeStamp); }); // slid well off it: no shot
+    for (const k of ['pointercancel', 'lostpointercapture']) on(b, k, (e: PointerEvent) => this.lost(e.pointerId)); on(b, 'contextmenu', (e: Event) => e.preventDefault());
+
     const w = this.wheelEl = document.createElement('div'); w.setAttribute('role', 'slider'); w.setAttribute('aria-label', 'Fine aim'); w.className = 'crok-thumb';
     w.style.cssText = 'position:absolute;width:168px;height:54px;border-radius:27px;touch-action:none;opacity:0;pointer-events:none;transition:opacity .15s;z-index:5;'
       + 'background:linear-gradient(90deg,rgba(0,0,0,.75),rgba(0,0,0,0) 28%,rgba(0,0,0,0) 72%,rgba(0,0,0,.75)),repeating-linear-gradient(90deg,#6b4a2c 0 2px,#c49a66 2px 5px,#8c6238 5px 9px);box-shadow:0 2px 10px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,220,170,.35)';
@@ -94,12 +108,24 @@ export class Controls {
     this.peer.to(Math.sign(x) * u, y);
     if (p.x > w - Math.max(150, w * 0.1) && p.y < Math.max(130, h * 0.2)) this.peer.settle(); // on the way to the buttons in the corner
   }
-  get aiming() { return this.pull.active || this.swipe.active; }
+  /** Pointing methods, while the hand is on the disc. */
+  private m: PointMethod | null = null; private by0 = -1; private button: HTMLButtonElement;
+  get method(): MethodId | 'flick' { const o = this.h.options(); return o.realFlick ? 'flick' : o.control ?? 'lock'; }
+  /** Where the cursor points on the board, while it does. */
+  target: { x: number; z: number } | null = null;
+  get aiming() { return this.pull.active || this.swipe.active || !!this.m?.active; }
   /** The hand is on the disc with no button held: the mouse, or the keyboard, aims. */
-  led: 'mouse' | 'keys' | null = null;
+  led: 'mouse' | 'keys' | 'touch' | null = null;
   /** What the player is using, for the words on the screen. A held button lets go to shoot, as a finger does. */
   get by(): 'mouse' | 'touch' | 'keys' { return this.led === 'keys' || (this.keyed && !this.led) ? 'keys' : this.touch || (this.aiming && !this.led) ? 'touch' : 'mouse'; }
-  get power() { return this.pull.active ? this.pull.power : null; }
+  get power() { return this.m?.active ? this.m.power(performance.now()) : this.pull.active ? this.pull.power : null; }
+  /** The line stands and power is being given, even if there is none yet. */
+  get loading() { return this.m?.phase === 'load' || this.pull.power !== null; }
+  /** What to say at the foot of the screen. */
+  get say(): string {
+    if (this.stage !== 'armed') return `${this.stage}.${this.by}`; if (this.swipe.active) return 'pull.touch'; const load = this.power !== null || this.m?.phase === 'load';
+    if (this.m) return this.led === 'keys' ? (load ? 'load.keys' : 'aim.keys') : this.led === 'touch' ? (load ? 'load.touch' : 'aim.touch') : `${load ? 'load' : 'aim'}.${this.method}`; return `${load ? 'pull' : 'armed'}.${this.method === 'flick' ? 'flick' : this.by}`;
+  }
   get pressing() { for (const d of this.drags.values()) if (d.kind === 'press') return true; return false; }
   get placing() { for (const d of this.drags.values()) if (d.kind === 'place') return true; return false; }
   get leaning() { for (const d of this.drags.values()) if (d.kind === 'lean') return true; return false; }
@@ -125,19 +151,32 @@ export class Controls {
   private holdTimer = 0; private keyed = false; private heldFor = 0; private finger = 0;
   /** One step on, for the keyboard; false when there is nothing to do. */
   private next(): boolean { if (!this.h.ready() || this.aiming) return false; if (this.stage === 'float') this.setDown(); else if (this.stage === 'set') this.handOn(); else return false; return true; }
-  private back(): boolean { if (!this.h.ready()) return false; if (this.stage === 'armed') this.handOff(); else return this.pickUp(); return true; }
+  private back(): boolean { if (!this.h.ready()) return false; if (this.stage === 'armed') { if (!this.m?.undo()) this.handOff(); } else return this.pickUp(); return true; }
   /** Keyboard: straight at the middle hole, no power yet. With the real flick on, only the arrow. */
-  private handOn() { this.stage = 'armed'; if (this.h.options().realFlick) return; this.pull.begin(this.place, false, FEEL.fullMax, performance.now()); this.aim = 0; this.led = 'keys'; }
+  private handOn() { this.stage = 'armed'; if (this.method !== 'flick') this.start(new HoldMethod(), 'keys', performance.now()); }
+  private start(m: PointMethod, led: 'mouse' | 'keys' | 'touch', t: number, aim = 0) {
+    this.cancel(); this.stage = 'armed'; m.begin(this.place, t, aim); this.m = m; this.led = led; this.aim = m.aim; this.showButton(led === 'touch'); if (led === 'mouse' && this.mouse) this.pointAt(this.mouse, t);
+  }
+  /** The arrow runs from the disc through the cursor. */
+  private pointAt(p: { x: number; y: number }, t: number) {
+    const m = this.m; if (!m || m.phase !== 'point') return; const seat = this.h.seat(), k = seat === 0 ? 1 : -1, d = placePosition(seat, this.place), g = this.h.view.aimAt(p.x, p.y, DISC.h / 2);
+    m.point({ u: (g.x - d.x) * k, v: (g.z - d.z) * k }, t); this.aim = m.aim; this.target = Math.hypot(g.x, g.z) < BOARD.surfaceR && Math.hypot(g.x - d.x, g.z - d.z) > DISC.r * 1.5 ? g : null;
+  }
+  private press(t: number, y: number) {
+    const m = this.m!, was = m.phase, h = this.h.canvas.clientHeight, s = m.press(t, y, LockMethod.travel(h, h - y - 10, Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1)))); this.aim = m.aim;
+    if (s) this.fire(s); else if (was === 'load' && m instanceof LockMethod) this.h.nothing?.();
+  }
+  private letGo(t: number) { const m = this.m; if (!m || m.phase !== 'load' || !(m instanceof HoldMethod)) return; const s = m.release(t); if (s) this.fire(s); else this.h.nothing?.(); }
   /** The mouse may be anywhere by now, so it has to come back to the middle before it can cost the balance. */
   private handOff() { this.cancel(); this.stage = 'set'; this.peer.park(); }
   private shootNow(t: number) {
     if (!this.h.ready()) return; if (this.pull.power === null) { this.h.nothing?.(); return; }
     const s = this.pull.release(t); if (s) this.fire(s);
   }
-  cancel() { this.led = null; this.pull.cancel(); this.swipe.cancel(); this.aim = 0; this.grab = null; this.releaseDrag('aim'); this.releaseDrag('thumb'); this.thumb(false); }
+  cancel() { this.led = null; this.m?.cancel(); this.m = null; this.target = null; this.by0 = -1; this.showButton(false); this.pull.cancel(); this.swipe.cancel(); this.aim = 0; this.grab = null; this.releaseDrag('aim'); this.releaseDrag('thumb'); this.thumb(false); }
   private releaseDrag(kind: Drag['kind']) { for (const [id, d] of this.drags) if (d.kind === kind) this.drags.delete(id); }
   /** The window lost the keyboard or went out of sight. A hand that is on the disc stays there; nothing is ever shot by this. */
-  private dropAll() { if (!this.led) this.cancel(); this.drags.clear(); this.keys.clear(); this.h.lean.hold(false); }
+  private dropAll() { if (!this.led) this.cancel(); else if (this.m instanceof HoldMethod) this.m.undo(); this.drags.clear(); this.keys.clear(); this.h.lean.hold(false); }
 
   private at(e: PointerEvent) { const r = this.h.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
@@ -160,15 +199,19 @@ export class Controls {
     (document.activeElement as HTMLElement | null)?.blur?.();
     try { this.h.canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone, or synthetic */ }
     this.touch = touch; if (!touch) this.mouse = p;
-    if (e.button === 2 && this.stage === 'armed' && this.h.ready()) { this.handOff(); this.h.canvas.style.cursor = 'default'; return; }
+    if (e.button === 2 && this.stage === 'armed' && this.h.ready()) { if (this.m?.undo()) return; this.handOff(); this.h.canvas.style.cursor = 'default'; return; }
     if (this.led && e.button === 0) {
-      if (this.led === 'mouse' && !touch) { this.shootNow(e.timeStamp); return; }
+      if (!this.h.ready()) return;
+      if (this.led === 'mouse' && !touch) { if (this.m) { this.by0 = e.pointerId; this.press(e.timeStamp, p.y); } else this.shootNow(e.timeStamp); return; }
+      const on = this.pick(p.x, p.y, touch) === 'disc';
+      if (touch && this.m && !on) { this.led = 'touch'; this.showButton(true); this.drags.set(e.pointerId, { id: e.pointerId, kind: 'turn', ...p, touch, look: false, t: e.timeStamp }); return; }
+      if (!touch && this.method !== 'pull' && this.method !== 'flick') { this.start(makeMethod(this.method), 'mouse', e.timeStamp, this.aim); return; }
       this.cancel(); if (this.pick(p.x, p.y, touch) === 'disc') { this.take(e, p, touch); return; } // another hand takes over
     }
     if (e.button === 2 && this.pickUp()) { this.h.canvas.style.cursor = 'grabbing'; return; }
     const free = e.button === 0 && !this.aiming && !this.placing && !this.pressing && this.h.ready(), what = free ? this.pick(p.x, p.y, touch) : null;
     if (free && this.stage === 'armed' && (what === 'disc' || (what === null && this.h.options().realFlick && this.behindDisc(p)))) { this.take(e, p, touch); return; }
-    if (free && this.stage === 'set' && what === 'disc' && !touch && !this.h.options().realFlick) { this.stage = 'armed'; this.take(e, p, touch); return; }
+    if (free && this.stage === 'set' && what === 'disc' && !touch && this.method !== 'flick') { if (this.method !== 'pull') { this.start(makeMethod(this.method), 'mouse', e.timeStamp); this.h.canvas.style.cursor = 'crosshair'; } else { this.stage = 'armed'; this.take(e, p, touch); } return; }
     if (free && this.stage === 'float' && touch && what) { this.finger = p.x; this.drags.set(e.pointerId, { id: e.pointerId, kind: 'place', ...p, touch, look: false }); this.floatTo(p.x); return; }
     if (free) { this.drags.set(e.pointerId, { id: e.pointerId, kind: 'press', ...p, touch, look: false, disc: this.stage === 'set' && what === 'disc' });
       clearTimeout(this.holdTimer); const id = e.pointerId, held = this.drags.get(id)!;
@@ -211,7 +254,7 @@ export class Controls {
     if (e.pointerType === 'mouse') { this.mouse = p; this.touch = false; this.keyed = false; }
     if (!d) {
       if (e.pointerType !== 'mouse' || this.drags.size) return; const on = this.h.ready();
-      if (this.led) { if (this.led === 'mouse' && on) this.follow(e); return; }
+      if (this.led) { if (this.led === 'mouse' && on) { if (this.m) this.steer(e, p); else this.follow(e); } return; }
       if (this.close) this.peerAt(p);
       if (on && this.stage === 'float') { this.floatTo(p.x); this.hover = null; this.h.canvas.style.cursor = 'grabbing'; return; }
       this.hover = this.pick(p.x, p.y, false); this.h.canvas.style.cursor = this.hover === 'disc' ? (this.stage === 'armed' ? 'grab' : 'pointer') : 'default'; return;
@@ -223,13 +266,19 @@ export class Controls {
       if (!d.touch) { if (this.close) this.peerAt(p); return; }
       d.kind = 'lean'; d.x = p.x; d.y = p.y; this.h.lean.hold(true); return;
     }
+    if (d.kind === 'turn') { if (this.m?.phase === 'point') { this.m.nudge(turnBy(p.x - d.x, e.timeStamp - (d.t ?? 0)), e.timeStamp); this.aim = this.m.aim; } if (Math.hypot(p.x - d.x, p.y - d.y) > 0) d.look = true; d.x = p.x; d.y = p.y; d.t = e.timeStamp; return; }
     if (d.kind === 'place') { this.finger = p.x; const w = Math.max(1, this.h.canvas.clientWidth); this.peer.to(((p.x / w) * 2 - 1) * 0.5, 0); return; }
     if (d.kind === 'lean') {
       const c = this.h.canvas, s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1)), dx = (p.x - d.x) / (c.clientWidth * LEAN_SPAN) * s, dy = (p.y - d.y) / (c.clientHeight * LEAN_SPAN) * s; d.x = p.x; d.y = p.y;
-      if (this.close) { this.peer.to(this.peer.x - dx, this.peer.y - dy); return; }
+      if (this.close) { this.peer.to(this.peer.x - dx * TOUCH_LOOK, this.peer.y - dy); return; }
       this.leanBy(-dx, dy, d.look); return;
     }
     if (d.kind === 'aim') this.follow(e);
+  }
+  /** The mouse with a pointing method. A second button pressed while the first is down arrives as a move. */
+  private steer(e: PointerEvent, p: { x: number; y: number }) {
+    const m = this.m!; if (m.phase === 'load') { if (e.button === 2 && (e.buttons & 2)) { m.undo(); this.by0 = -1; } else m.slide(p.y, e.timeStamp); return; }
+    this.pointAt(p, e.timeStamp); this.h.canvas.style.cursor = 'crosshair';
   }
   /** The pointer aims. */
   private follow(e: PointerEvent) {
@@ -246,6 +295,7 @@ export class Controls {
   }
 
   private up(e: PointerEvent) {
+    if (this.by0 === e.pointerId) { this.by0 = -1; this.letGo(e.timeStamp); return; }
     const d = this.drags.get(e.pointerId); if (!d) return;
     // With a mouse, letting go of some other button changes nothing.
     if (d.kind === 'aim') {
@@ -256,17 +306,18 @@ export class Controls {
       if (shot) this.fire(shot); else this.cancel(); // back on the disc: still ready to shoot
     } else if (d.kind === 'place') this.setDown();
     else if (d.kind === 'press' && this.h.ready()) {
-      if (this.stage === 'float') { this.floatTo(d.x); this.setDown(); } else if (d.disc) { if (!d.look) this.stage = 'armed'; } else if (this.stage === 'armed') this.stage = 'set';
+      if (this.stage === 'float') { this.floatTo(d.x); this.setDown(); } else if (d.disc) { if (!d.look) { if (d.touch && this.method !== 'flick') this.start(new HoldMethod(), 'touch', e.timeStamp); else this.stage = 'armed'; } } else if (this.stage === 'armed') this.stage = 'set';
     }
     this.lost(e.pointerId);
   }
   private lost(id: number) {
+    if (this.by0 === id) { this.by0 = -1; if (this.m instanceof HoldMethod) this.m.undo(); } // the button was let go where we could not see it: nothing is shot
     const d = this.drags.get(id); if (!d) return;
     if (d.kind === 'aim') { if (!d.touch && this.pull.active) this.led = 'mouse'; else this.cancel(); } // a lost mouse keeps its last aim
     this.drags.delete(id); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false);
   }
   private fire(s: Shot) { this.cancel(); this.h.shoot(s); }
-  private nudge(r: number) { if (this.pull.active) { this.pull.nudge(r); this.aim = this.pull.aim; } else if (this.swipe.active) { this.swipe.nudge(r); this.aim = this.swipe.aim; } }
+  private nudge(r: number) { if (this.m?.active) { this.m.nudge(r, performance.now()); this.aim = this.m.aim; } else if (this.pull.active) { this.pull.nudge(r); this.aim = this.pull.aim; } else if (this.swipe.active) { this.swipe.nudge(r); this.aim = this.swipe.aim; } }
 
   setPlace(want: number) { const p = nearestFreePlace(this.h.board(), this.h.seat(), clampPlace(want)); if (Math.abs(p - this.place) < 0.05 && Math.abs(this.shown - this.place) < 0.002) this.shown = p; this.place = p; this.aim = 0; }
 
@@ -284,11 +335,11 @@ export class Controls {
   private leanKeys() { for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) if (this.keys.has(k)) return true; return false; }
   private key(e: KeyboardEvent, on: boolean) {
     const k = e.key?.length === 1 ? e.key.toLowerCase() : e.key; if (!k) return;
-    if (!on) { this.keys.delete(k); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false); return; }
+    if (!on) { if ((k === 'Enter' || k === ' ') && this.keys.has(k)) this.letGo(e.timeStamp); this.keys.delete(k); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.matches?.(TYPING)) return;
     if (k === 'Escape') { if (this.back()) e.preventDefault(); return; }
-    if ((k === 'Enter' || k === ' ') && !e.repeat && (e.target === document.body || e.target === this.h.canvas)) { if (this.led) { this.shootNow(e.timeStamp); e.preventDefault(); } else if (this.next()) { this.keyed = true; e.preventDefault(); } return; }
-    if (this.led === 'keys' && k.startsWith('Arrow')) { e.preventDefault(); if (!e.repeat) { this.keys.add(k); this.heldFor = 0; if (k === 'ArrowLeft' || k === 'ArrowRight') this.nudge((k === 'ArrowLeft' ? -1 : 1) * FEEL.notch); else { this.pull.wind((k === 'ArrowDown' ? 1 : -1) * 0.02, e.timeStamp); this.aim = this.pull.aim; } } return; }
+    if ((k === 'Enter' || k === ' ') && !e.repeat && (e.target === document.body || e.target === this.h.canvas)) { if (this.stage === 'armed' && this.method !== 'flick') { e.preventDefault(); this.keyLoad(e.timeStamp); this.keys.add(k); } else if (this.next()) { this.keyed = true; e.preventDefault(); } return; }
+    if (this.led === 'keys' && k.startsWith('Arrow')) { e.preventDefault(); if (!e.repeat && (k === 'ArrowLeft' || k === 'ArrowRight')) { this.keys.add(k); this.heldFor = 0; this.nudge((k === 'ArrowLeft' ? -1 : 1) * FEEL.notch); } return; }
     if (this.aiming && k.startsWith('Arrow')) { e.preventDefault(); this.nudge((k === 'ArrowLeft' || k === 'ArrowDown' ? -1 : 1) * FEEL.notch); return; }
     if (this.h.view.kind !== 'match') return;
     if (k.startsWith('Arrow')) { e.preventDefault(); this.keys.add(k); this.h.lean.hold(true); }
@@ -296,9 +347,15 @@ export class Controls {
     else if (k === 'c' || k === 'Home') this.h.lean.recentre();
   }
 
+  /** Space or Enter with the hand on the disc: power for as long as it is held, whatever the method of the mouse is. */
+  private keyLoad(t: number) { if (!this.h.ready()) return; if (!(this.m instanceof HoldMethod)) this.start(new HoldMethod(), 'keys', t, this.aim); if (this.m!.phase === 'point') { this.m!.press(t, 0); this.aim = this.m!.aim; } }
+
   update(dt: number) {
+    if (this.m && (this.method === 'flick' || (this.led === 'mouse' && this.method === 'pull') || (this.led === 'mouse' && this.m.constructor !== makeMethodKind(this.method)))) this.handOff(); // another method was chosen in the settings
+    if (this.pull.active && this.led === 'mouse' && this.method !== 'pull') this.handOff();
+    if (this.m && this.led === 'mouse' && this.m.phase === 'point' && this.mouse) this.pointAt(this.mouse, performance.now()); // the camera may still be settling
     const r = 1.3 * dt, L = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0), U = (this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0);
-    if (this.led === 'keys' && (L || U)) { this.heldFor += dt; const g = Math.min(1, Math.max(0, this.heldFor - 0.22) / 0.5); if (g) { if (L) this.nudge(L * KEYS.aim * g * dt); if (U) this.pull.wind(U * KEYS.power * Math.max(0.5, g) * dt, performance.now()); } }
+    if (this.led === 'keys' && L) { this.heldFor += dt; const g = Math.min(1, Math.max(0, this.heldFor - 0.22) / 0.5); if (g) this.nudge(L * KEYS.aim * g * dt); }
     if (!this.aiming && (L || U)) { if (this.close) this.peer.to(this.peer.x + L * r * 0.8, this.peer.y + U * r * 0.8); else this.leanBy(L * r, -U * r, false); }
     const s = (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0);
     if (s && this.h.ready() && !this.aiming && !this.placing && this.stage === 'float') { this.keyed = true; this.step(s * 0.55 * dt); this.peer.to(this.place * 0.6, 0); }
@@ -316,6 +373,8 @@ export class Controls {
     const w = this.wheelEl; w.style.opacity = on ? '1' : '0'; w.style.pointerEvents = on ? 'auto' : 'none';
     if (on) { const left = x > this.h.canvas.clientWidth * 0.62 || (x > this.h.canvas.clientWidth * 0.38 && !this.h.options().leftHanded); w.style.left = left ? '14px' : 'auto'; w.style.right = left ? 'auto' : '14px'; w.style.bottom = left ? '132px' : '162px'; } // above the score card, or above the power card
   }
-  dispose() { for (const f of this.off) f(); this.wheelEl.remove(); }
+  /** By the thumb of the hand that shoots, above the cards. */
+  private showButton(on: boolean) { const b = this.button; b.style.display = on ? 'block' : 'none'; if (!on) return; const l = this.h.options().leftHanded, tall = this.h.canvas.clientHeight > this.h.canvas.clientWidth; b.style.left = l ? '14px' : 'auto'; b.style.right = l ? 'auto' : '14px'; b.style.bottom = tall ? '160px' : '132px'; }
+  dispose() { for (const f of this.off) f(); this.wheelEl.remove(); this.button.remove(); }
 }
 export { BOARD };

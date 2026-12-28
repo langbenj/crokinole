@@ -105,6 +105,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     if (!face.busy && time > nextLook) { lookUntil = time + 0.7 + rand() * 1.5; nextLook = lookUntil + 3 + rand() * 7; if (rand() < 0.6) face.blinkSoon(); }
     let t: THREE.Vector3;
     if (g === 'you') t = you; else if (g === 'away') t = v(0.55 * (face.now.variant % 2 ? 1 : -1), 0.28, -0.9); else if (g === 'down') t = v(0.05, T, 0.33);
+    else if (g === 'board') t = target ? target.clone() : v();
     else if (target) t = target.clone();
     else if (aim || Math.max(hands.r.on.x, hands.l.on.x) > 0.5) t = Math.sin(time * 1.9) + Math.sin(time * 0.77) > -0.25 ? ahead : d; // eyes go between disc and line
     else t = time < lookUntil ? you : v();

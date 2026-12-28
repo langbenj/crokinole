@@ -1,13 +1,14 @@
 import { ENVIRONMENT_IDS, SKIN_IDS, type EnvironmentId, type SkinId } from '@crok/shared';
 import type { Settings } from '../contracts.ts';
 
-export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string }> = {
+export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string; rose?: boolean }> = {
   maple: { name: 'Maple', note: 'Honey maple in a walnut rail', discs: ['#e9cfa6', '#2a2725'], field: '#d9a862', rail: '#5c3a24', line: '#24231f' },
   walnut: { name: 'Walnut', note: 'Dark walnut with pale lines', discs: ['#f1e8d2', '#7d1f22'], field: '#6b4429', rail: '#33211a', line: '#e6c793' },
   pond: { name: 'Pond', note: 'Backyard ice in January', discs: ['#73787c', '#be3431'], field: '#cfdde3', rail: '#7a5c42', line: '#33518f' },
   quilt: { name: 'Quilt', note: 'An eight-point star', discs: ['#e9ddbe', '#a42c2a'], field: '#e2a63f', rail: '#6f6459', line: '#24231f' },
   neon: { name: 'Neon', note: 'For after dark', discs: ['#0b7fb0', '#b01488'], field: '#16171c', rail: '#0b0c10', line: '#3fc4f0' },
   terrazzo: { name: 'Terrazzo', note: 'Speckled stone, terracotta pegs', discs: ['#86a084', '#c7653f'], field: '#ece7dd', rail: '#c39a66', line: '#b9552f' },
+  glass: { name: 'Stained glass', note: 'A leaded rose, lit from below', discs: ['#f4ecd9', '#232126'], field: '#231c1a', rail: '#1d1614', line: '#e6bd66', rose: true },
 };
 export const PLACES: Record<EnvironmentId, string> = { bar: 'Corner bar', kitchen: 'Kitchen', cottage: 'Cottage', hall: 'Community hall', cafe: 'Café' };
 
@@ -26,7 +27,7 @@ export function load(): Saved {
   return {
     name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
     volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
-    gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: bool(s.realFlick, false),
+    gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: bool(s.realFlick, false), control: oneOf(s.control, ['lock', 'point', 'pull', 'meter'] as const, 'lock'),
     sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
   };
 }
