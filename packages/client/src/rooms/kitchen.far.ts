@@ -18,19 +18,19 @@ export function stove(kit: Kit, root: THREE.Object3D, cube: AmbientCube, gran: P
   const puffs = new Puffs(kit, root, 34, 0xf4f4f0); let now = 0, on = false, fury = 0.35, busy = false;
   const setLid = (up = 0, tilt = 0, dx = 0, dz = 0, spin = 0) => { lid.position.set(POT.x + dx, POT.y + up, POT.z + dz); lid.rotation.set(tilt * Math.sin(now * 3), spin, tilt * Math.cos(now * 3), 'YXZ'); };
   const rattle = (k: number) => { const s = Math.sin(now * 41) * Math.sin(now * 7.3 + 1), hop = Math.max(0, s) * k; setLid(0.012 * hop, 0.05 * hop); };
-  const HOME: Place = { x: 1.30, z: 2.02, yaw: -PI / 2 }, AT: Place = { x: -1.02, z: 2.02, yaw: 0.12 }, there = planWalk({ from: HOME, to: AT, via: [[0.4, 1.92]], speed: 0.95 }), back = planWalk({ from: AT, to: HOME, via: [[0.2, 1.92]], speed: 0.75 });
+  const HOME: Place = { x: 1.30, z: 2.02, yaw: -PI / 2 }, AT: Place = { x: -0.60, z: 2.10, yaw: -0.72 }, there = planWalk({ from: HOME, to: AT, via: [[0.85, 1.62], [0.1, 1.62]], speed: 0.95 }), back = planWalk({ from: AT, to: HOME, via: [[0.1, 1.62], [0.85, 1.62]], speed: 0.8 });
 
   /** Lid. Look. Lid. Finger. Lid. Hand. ... Lid. */
   const pot: Gag = {
-    id: 'pot-lid', duration: 25, side: 1, cues: ['miss', 'twenty'], uses: ['grandma', 'pot'],
+    id: 'pot-lid', duration: 27, side: 1, cues: ['miss', 'twenty'], uses: ['grandma', 'pot'],
     play(t) {
       busy = true; const a = gran.actor, W = 1.8 + there.duration, stand = () => { a.root.position.set(AT.x, FLOOR, AT.z); a.root.rotation.y = AT.yaw; return standing(gran, now); }; fork(t < 1.4 || t > W + 10.5 + back.duration);
       const HIT = W + 4.2, FLY = W + 7.6, CATCH = FLY + 0.78, D = W + 10.4; let f: Frame, face: Face = {}; let mood = 1;
       if (t < 1.8) { const p = idle(); f = { ...HOME, pose: { ...p, look: [-0.75 * smooth((t - 0.5) / 0.5), 0.05, 0], twist: -0.2 * smooth((t - 0.5) / 0.5) } }; face = { oh: 0.3 * during(t, 0.6, 1.8, 0.3) }; }
       else if (t < W) f = gran.gait(there.at(t - 1.8)); else if (t < D) {
         let p = stand(); const finger = during(t, W + 0.5, W + 2.2, 0.3), press = track(t, [[HIT - 0.35, 0], [HIT, 1, (q) => q * q], [HIT + 1.7, 1], [HIT + 2.6, 0]]), grabK = track(t, [[FLY + 0.35, 0], [CATCH, 1], [CATCH + 1.5, 1], [CATCH + 2.0, 0]]), proud = during(t, HIT + 2.3, FLY + 0.2, 0.4);
-        p.look = [track(t, [[W + 2.0, -0.05], [W + 2.6, 0.95], [W + 3.3, 0.95], [W + 3.6, -0.05], [HIT + 2.0, -0.05], [HIT + 2.6, 1.2], [FLY + 1.0, 1.2], [CATCH + 0.5, 1.2], [CATCH + 1.0, -0.05]]), track(t, [[W + 2.0, 0.34], [W + 2.6, 0.1], [W + 3.3, 0.1], [W + 3.6, 0.36], [HIT + 2.0, 0.36], [HIT + 2.6, 0.02], [CATCH + 0.6, 0.02], [CATCH + 1.1, 0.36]]), 0.12 * finger];
-        p.twist = 0.25 * during(t, HIT + 2.3, CATCH + 0.8, 0.5); p.lean = 0.05 + 0.08 * finger + 0.12 * press; p = over(p, { ...grab(a, 'right', [POT.x - 0.02, POT.y + 0.16 + 0.03 * Math.sin(t * 11), POT.z - 0.20], { point: [0.1, 0.8, 0.6], palm: [0.9, 0.1, 0], grip: 0.75, depth: 0.0 }) }, finger);
+        p.look = [track(t, [[W + 2.0, -0.05], [W + 2.6, 0.95], [W + 3.3, 0.95], [W + 3.6, -0.05], [HIT + 2.0, -0.05], [HIT + 2.6, -1.15], [FLY + 1.0, -1.15], [CATCH + 0.5, -1.15], [CATCH + 1.0, -0.05]]), track(t, [[W + 2.0, 0.34], [W + 2.6, 0.1], [W + 3.3, 0.1], [W + 3.6, 0.36], [HIT + 2.0, 0.36], [HIT + 2.6, 0.02], [CATCH + 0.6, 0.02], [CATCH + 1.1, 0.36]]), 0.12 * finger];
+        p.twist = -0.35 * during(t, HIT + 2.3, CATCH + 0.8, 0.5); p.lean = 0.05 + 0.08 * finger + 0.12 * press; p = over(p, { ...grab(a, 'right', [POT.x - 0.02, POT.y + 0.16 + 0.03 * Math.sin(t * 11), POT.z - 0.20], { point: [0.1, 0.8, 0.6], palm: [0.9, 0.1, 0], grip: 0.75, depth: 0.0 }) }, finger);
         p = over(p, grab(a, 'right', [POT.x, POT.y + 0.075 + 0.10 * (1 - press), POT.z - 0.01], { point: [0.1, -0.15, 1], palm: [0, -1, 0], grip: 0.2, depth: 0.012 }), smooth(press * 1.4));
         // she does not look. She does not need to
         const up = t > FLY ? Math.max(0, ballistic(Math.min(t, CATCH) - FLY, 4.35)) : 0, down = track(t, [[CATCH + 0.7, 0], [CATCH + 1.4, 1]]); const held: V3 = [POT.x - 0.03, POT.y + ballistic(CATCH - FLY, 4.35), POT.z - 0.12]; if (t > CATCH) { const q = lerp3(held, [POT.x, POT.y, POT.z], down); setLid(q[1] - POT.y, 0, q[0] - POT.x, q[2] - POT.z); p = over(p, grab(a, 'right', [q[0], q[1] + 0.045, q[2]], { point: [0.1, -0.05, 1], palm: [0, -1, 0], grip: 0.6, depth: 0.012 }), 1 - smooth((t - CATCH - 1.5) / 0.4)); } else p = over(p, grab(a, 'right', [held[0], held[1] + 0.045, held[2]], { point: [0.1, 0.1, 1], palm: [0, -1, 0], grip: 0.35, depth: 0.012 }), grabK);

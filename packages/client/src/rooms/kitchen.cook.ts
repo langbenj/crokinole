@@ -121,7 +121,10 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
   // ------------------------------------------------ Pip
   const A = pipActor, small = (t: number, o: ActorPose = {}): ActorPose => { A.root.position.set(PIP.x, H(sp.y), PIP.z); A.root.rotation.y = PIP.yaw; return { ...standing(pip, t), look: [0.05, 0.3, 0], ...o }; };
   const rim = (p: ActorPose): ActorPose => ({ ...p, ...grab(A, 'left', [BOWL[0] - 0.03, TT + 0.085, BOWL[2] - 0.115], { point: [-0.2, 0.0, 1], palm: [-0.4, -0.8, 0], grip: 0.45, depth: 0.01, along: 0.06 }), ...grab(A, 'right', [BOWL[0] - 0.09, TT + 0.09, BOWL[2] + 0.09], { point: [0.25, 0.0, 1], palm: [0.4, -0.8, 0], grip: 0.45, depth: 0.01, along: 0.06 }) });
-  pip.stands = (t) => (pip.actor.root.position.y > H(0.1) ? { ...rim(small(t, { lean: 0.10, bend: 0.14 })), look: [-0.35 + 0.55 * wander(t, 41, 0.14), 0.12 + 0.18 * wander(t, 42, 0.12), 0.10 * wander(t, 43, 0.12)] } : standing(pip, t));
+  pip.stands = (t) => (pip.actor.root.position.y > H(0.1) ? { ...rim(small(t, { lean: 0.10, bend: 0.14 })), look: [-0.35 + 0.55 * wander(t, 41, 0.14), 0.12 + 0.18 * wander(t, 42, 0.12), 0.10 * wander(t, 43, 0.12)] } 
+    : !on ? atPie(t) : standing(pip, t));
+  /** The other side of the kitchen: nose at the height of a pie. */
+  const FAR: Place = { x: 0.62, z: 2.10, yaw: 0.30 }, atPie = (t: number): ActorPose => { A.root.position.set(FAR.x, FLOOR, FAR.z); A.root.rotation.y = FAR.yaw; const s = standing(pip, t), toe = smooth(wander(t, 71, 0.12) * 3 - 0.4), sniff = Math.max(0, Math.sin(t * 5.5)) * toe, y = H(0.928); return { ...s, hips: [s.hips![0], s.hips![1] + 0.022 * toe, 0.03 * toe], lean: 0.10 + 0.12 * toe, bend: 0.12, look: [0.30 + 0.55 * wander(t, 72, 0.11) * (1 - toe), 0.12 + 0.18 * toe - 0.06 * sniff, 0.10 * wander(t, 73, 0.1)], shrug: 0.15 * sniff, ...grab(A, 'left', [0.84, y, 2.40], { point: [-0.2, 0, 1], palm: [0, -1, 0], grip: 0.4, depth: 0.015, along: 0.07 }), ...grab(A, 'right', [0.60, y, 2.42], { point: [0.2, 0, 1], palm: [0, -1, 0], grip: 0.4, depth: 0.015, along: 0.07 }) }; };
   let pipTask = '';
   const stir: Task = {
     id: 'stir', dur: 11, weight: 4, can: () => !held.spoon,
@@ -232,9 +235,10 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
   root.userData['cook'] = { get stage() { return stage; }, get gran() { return granTask; }, get pip() { return pipTask; }, get left() { return left(); }, get plane() { return planeOn; }, get tray() { return !!trayIn; }, fresh() { stage = 4; baked = 1; for (let i = 0; i < COOKIES; i++) where[i] = 'tray'; steamAt = now; } };
   return {
     gran, pip, props: K, gags: [sneeze, heist], white,
-    show(v) { on = v; K.table.visible = v; for (const o of [K.dough.mesh, K.pin, K.cutter, K.tray, K.cookies, K.bowl, K.spoon, K.stool]) o.visible = v; A.root.visible = v; if (!v) { K.flour.show(false); K.steam.show(false); plane.visible = false; } },
-    cue(k) { gran.react(k); pip.react(k); },
+    show(v) { on = v; K.table.visible = v; for (const o of [K.dough.mesh, K.pin, K.cutter, K.tray, K.cookies, K.bowl, K.spoon, K.stool]) o.visible = v; pip.stop(); gran.stop(); pip.held = gran.held = false; for (const id of ['gran', 'pip']) release(id); trayIn = null; tray.x = TRAY[0]; tray.y = TT; tray.z = TRAY[2]; tray.yaw = 0; clear(); planeOn = false; pip.place = v ? { ...PIP } : { ...FAR }; gran.place = { ...GRAN }; A.root.position.y = v ? H(sp.y) : FLOOR; if (!v) { K.flour.show(false); K.steam.show(false); plane.visible = false; } },
+    cue(k) { if (on) gran.react(k); pip.react(k); },
     update(dt, t, calm) {
+      if (!on) { now = t; pip.update(dt * (calm ? 0.75 : 1), t); return; }
       now = t; const d = dt * (calm ? 0.75 : 1); pip.held ||= false;
       gran.update(d, t); pip.update(d, t); if (!pip.held && Math.abs(pip.place.x - PIP.x) < 0.01 && pip.place === PIP) A.root.position.y = H(sp.y);
       if (granTask !== 'taste' && pipTask === 'watch' && rnd() < 0.002) pip.look(catLook()); else if (rnd() < 0.01) pip.look(null);

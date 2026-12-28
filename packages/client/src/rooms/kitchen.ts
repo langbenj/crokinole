@@ -41,9 +41,10 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     kit.projected(root, `${DIR}/room${low}.glb`, DIR),
     kit.environment(`${DIR}/env.hdr`),
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
-    loadActor(kit, 'grandma', warm('grandma', 2.25)),
+    loadActor(kit, 'grandma'),
     prop(`cat${low}`, 'cat', 0.35), prop('mug', 'cat'), prop('toast', 'toast', 0.4), prop('fork', 'grandma'), prop('pie-plate', 'grandma'), prop('drawing', 'grandma', 0.3),
   ]);
+  const granLight = kit.ambient(grandma.root, warm('grandma', 2.25), 0.5), lampGran = (up: number) => warm('grandma', up).forEach((v, i) => granLight[i]!.set(...v));
   const pipA = await loadActor(kit, 'pip', warm('toast', 1.7)); root.add(pipA.root);
   const toastB = kit.copy(toastA);
   cat.traverse((o) => { o.frustumCulled = false; });
@@ -231,15 +232,15 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const cooker = stove(kit, root, warm('grandma', 1.6), bakery.gran, idleGrandma, (on) => { fork.visible = plate.visible = on; });
   bakery.show(true); fork.visible = plate.visible = false; rest();
   return {
-    busy, cue(k) { if (side > 0) bakery.cue(k); },
+    busy, cue(k) { bakery.cue(k); },
     environment, background: new THREE.Color(0xd9d2bf), exposure: 1,
     gags: [catMug, toast, pie, drawing, ...bakery.gags, ...puss.gags, ...cooker.gags],
     async later(alive) {
       const opa = await loadActor(kit, 'opa'), light = kit.ambient(opa.root, sun1, 0.5), lampOpa = (c: AmbientCube) => c.forEach((v, i) => light[i]!.set(...v)); if (!alive()) return []; root.add(opa.root); yard = garden(kit, root, opa, busy, sun1, new THREE.Vector3(0, 0.5, 0.7)); const cubeIn = warm('toast', 1.8); return [...yard.gags, dance(bakery.gran, bakery.pip, yard, (k) => { lampOpa(k ? cubeIn : sun1); }, { rest: (t) => bakery.pip.stands(t) })];
     },
     update(dt, t, calm, viewer) {
-      if (viewer !== side) { side = viewer; bakery.show(side > 0); puss.show(side > 0); cooker.show(side < 0); yard?.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }
-      now = t; rest(); if (side > 0) { bakery.update(dt, t, calm); puss.update(dt, t, calm); yard?.update(dt, t); } else cooker.update(dt, t);
+      if (viewer !== side) { side = viewer; lampGran(side > 0 ? 2.25 : 1.4); bakery.show(side > 0); puss.show(side > 0); cooker.show(side < 0); yard?.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }
+      now = t; if (side < 0 && busy.by('grandma') !== 'gag:pot-lid') farGrandma(); rest(); if (side > 0) { bakery.update(dt, t, calm); puss.update(dt, t, calm); yard?.update(dt, t); } else { cooker.update(dt, t); bakery.update(dt, t, calm); }
       for (let i = 0; i < N; i++) {
         const [a, b, c, d] = seed[i]!;
         dustPos[i * 3] = -1.3 + a * 1.9 + 0.06 * Math.sin(t * 0.13 + d * 9); dustPos[i * 3 + 1] = -0.02 + ((b + t * 0.004 * (0.4 + d)) % 1) * 1.0; dustPos[i * 3 + 2] = -2.4 + c * 2.3 + 0.05 * Math.sin(t * 0.17 + a * 9);

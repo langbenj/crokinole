@@ -73,7 +73,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   };
   root.add(probe);
 
-  let t = 0;
+  let t = 0, side = scheduler.viewerSide;
   let disposed = false, begun = !built.later, done = begun;
   /** Starts with the first frame, so nothing is fetched before the room is seen. */
   const more = async () => {
@@ -93,7 +93,8 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
       if (!begun) void more();
       const d = Math.min(dt, 0.1);
       t += d;
-      built.update?.(d, t, c.calm, scheduler.viewerSide);
+      if (scheduler.viewerSide !== side) { side = scheduler.viewerSide; scheduler.stop(); } // the other chair: whatever was playing is behind the viewer now
+      built.update?.(d, t, c.calm, side);
       scheduler.update(d, c);
     },
     cue(kind) { built.cue?.(kind); scheduler.cue(kind); },
