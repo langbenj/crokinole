@@ -414,10 +414,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     draw(); v.getContext('2d')?.drawImage(c, 0, 0); canvas.after(v); veil = v; veilWait = 2;
   }
   function liftVeil() { if (!veil || --veilWait > 0) return; const v = veil; veil = null; v.style.opacity = '0'; setTimeout(() => v.remove(), 800); }
+  /** Is anybody sitting there? Remembered for when he is not loaded yet. */
+  let here = true;
   async function putPeople() {
     await Promise.race([firstRoom, new Promise((ok) => setTimeout(ok, 9000))]);
     const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
-    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; scene.add(p.root, h.root); handKey = '?'; facing();
+    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
@@ -451,7 +453,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
     setOpponent(x) {
       if (x.pose) oppLean.side = x.pose.side; if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
-      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined && person) person.root.visible = x.present;
+      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
     },
     async showScoring() { if (view.kind !== 'match') return; view.overTo = 1; await new Promise((r) => setTimeout(r, o.reducedMotion ? 2200 : 3600)); view.overTo = 0; await new Promise((r) => setTimeout(r, o.reducedMotion ? 60 : 1100)); },
     setCovered(left, bottom) { view.covered = { left, bottom }; },
@@ -460,7 +462,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       fallSide = Math.sign(oppLean.side) || 1; fallT = 0; fallHit = fallUp = false; (person as Holds).hold?.('open'); return new Promise<void>((ok) => { fallDone = ok; });
     },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
-    setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
+    setView(k) { view.kind = k; if (k !== 'match') { controls.peer.reset(); view.fall = view.tip = 0; if (fallT >= 0) { fallT = SAT; topple(0.001); } controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
