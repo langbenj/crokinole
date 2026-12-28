@@ -13,6 +13,7 @@
 
 ## Board
 All board, peg and disc geometry, shaders and textures were made for this project: textures are computed by `tools/blender/board/build_textures.py`, geometry by `packages/client/src/board/geometry.ts`. No outside images, models or scans.
+- Stained-glass board: the rose (tools/blender/board/glassrose.py) and its shader (packages/client/src/board/glass.ts) were written for this project. The way the glass is made to look like glass (colour deepening with path length, a tone and streak direction for every pane, light threads under ripples, glass darkening into the lead, coloured light carried to what stands near) is adapted from the player's own project, Stained Glass Destruction Derby (Shatterdrive).
 
 ## Rooms: cottage, hall and cafe (rooms-b)
 - Background people (referee, players, coffee queue, waiter, couple with the rulebook, chess player, canoe owner): MakeHuman bodies, skins, hair, clothes and rig, CC0 1.0 (Data Collection AB, Joel Palmius, Jonas Hauquier), as data from the npm package `ara3d-data` (CC0-1.0). Built with rooms-a/humans.py; shirts, waistcoat and apron repainted by tools/blender/rooms-b/people_b.py, which also removes the MakeHuman logo from the clothes.
