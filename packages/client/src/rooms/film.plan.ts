@@ -5,6 +5,8 @@ type V3 = [number, number, number];
 export interface FilmLight {
   /** Times the light, as an opening of the lens: 1 = the clip as it was filmed. */
   exposure: number; tint: V3;
+  /** Screen value (0..1) of the clip that counts as black: a dim clip made lighter would otherwise get grey trousers. And how much of its colour stays, 1 = all. */
+  black: number; saturation: number;
   /** Contact shadow on the floor: strength 0..1 and its size, metres. */
   shadow: number; shadowSize: [number, number];
   /** What the matte leaves at the edge: values below `choke[0]` are gone, above `choke[1]` solid. */
@@ -46,7 +48,7 @@ export function readManifest(json: unknown, floor: number): FilmSpec[] {
       yaw: typeof raw['yaw'] === 'number' ? raw['yaw'] : null, turn: num(raw['turn'], 0.3), follow: num(raw['follow'], 0.6),
       idle, poster: str(raw['poster']), order: num(raw['order'], 0), replaces: strs(raw['replaces']), hides: strs(raw['hides']), mutes: strs(raw['mutes']),
       gags: (Array.isArray(raw['gags']) ? (raw['gags'] as Record<string, unknown>[]) : []).flatMap((g) => { const src = str(g?.['src']); return src ? [{ src, id: str(g['id']) ?? src.replace(/^.*\/|\.\w+$/g, ''), weight: Math.max(0, num(g['weight'], 1)), cues: strs(g['cues']).filter((c): c is Cue => (CUES as readonly string[]).includes(c)), rare: g['rare'] === true, anywhere: g['anywhere'] === true }] : []; }),
-      light: { exposure: num(l['exposure'], 1), tint: nums(l['tint'], [1, 1, 1] as V3), shadow: num(l['shadow'], 0.5), shadowSize: nums(l['shadowSize'], [size[0] * 0.8, 0.6] as [number, number]), choke: nums(l['choke'], [0.08, 0.94] as [number, number]), key: nums(l['key'], [0, 0, 0] as V3), unmix: num(l['unmix'], 0), green: num(l['green'], 0) },
+      light: { exposure: num(l['exposure'], 1), tint: nums(l['tint'], [1, 1, 1] as V3), black: Math.min(0.5, Math.max(0, num(l['black'], 0))), saturation: num(l['saturation'], 1), shadow: num(l['shadow'], 0.5), shadowSize: nums(l['shadowSize'], [size[0] * 0.8, 0.6] as [number, number]), choke: nums(l['choke'], [0.08, 0.94] as [number, number]), key: nums(l['key'], [0, 0, 0] as V3), unmix: num(l['unmix'], 0), green: num(l['green'], 0) },
     });
   }
   return out;

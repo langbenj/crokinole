@@ -25,12 +25,12 @@ vec4 look(sampler2D t, float s, float h, vec2 d) {
 vec4 both() { vec2 d = .25 * fwidth(vUv); vec4 c = fade < 1. ? look(a, still.x, rows.x, d) : vec4(0.); if (fade > 0.) c = mix(c, look(b, still.y, rows.y, d), fade); return c; }
 `;
 const COLOUR = `${PICK}
-uniform vec3 tint; uniform float expo;
+uniform vec3 tint; uniform float expo; uniform vec2 grade;
 vec3 unfit(vec3 y) { y = clamp(y, 0., .95); vec3 A = 1. - .983729 * y, B = .0245786 - .432951 * y, C = -.000090537 - .238081 * y; return (-B + sqrt(B * B - 4. * A * C)) / (2. * A); }
 const mat3 OUT_ = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602), IN_ = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777);
 void main() {
   vec4 p = both(); if (p.a < .004) discard;
-  vec3 c = clamp(p.rgb / p.a, 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
+  vec3 c = clamp(p.rgb / p.a, 0., 1.); c = max(c - grade.x, 0.) / (1. - grade.x); c = clamp(mix(vec3(dot(c, vec3(.3, .6, .1))), c, grade.y), 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
   c = max(vec3(0.), inverse(IN_) * unfit(inverse(OUT_) * c)) * .6 / max(expo, .01) * tint;
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
@@ -40,11 +40,11 @@ void main() {
 /** A second, invisible drawing writes how far away the solid part is, for the soft focus and for whatever clear things are drawn later. */
 const DEPTH = `${PICK} void main() { if (both().a < .5) discard; gl_FragColor = vec4(1.); }`;
 
-export type FilmUniforms = Record<'a' | 'b' | 'still' | 'rows' | 'fade' | 'choke' | 'key' | 'edge' | 'tint' | 'expo', { value: unknown }>;
+export type FilmUniforms = Record<'a' | 'b' | 'still' | 'rows' | 'fade' | 'choke' | 'key' | 'edge' | 'grade' | 'tint' | 'expo', { value: unknown }>;
 export function filmMaterials(l: FilmLight): { colour: THREE.ShaderMaterial; depth: THREE.ShaderMaterial; uniforms: FilmUniforms } {
   const uniforms: FilmUniforms = {
     a: { value: null }, b: { value: null }, still: { value: new THREE.Vector2() }, rows: { value: new THREE.Vector2() }, fade: { value: 0 }, choke: { value: new THREE.Vector2(...l.choke) },
-    key: { value: new THREE.Vector3(...l.key) }, edge: { value: new THREE.Vector2(l.unmix, l.green) }, tint: { value: new THREE.Vector3(...l.tint).multiplyScalar(l.exposure) }, expo: { value: 1 },
+    key: { value: new THREE.Vector3(...l.key) }, edge: { value: new THREE.Vector2(l.unmix, l.green) }, grade: { value: new THREE.Vector2(l.black, l.saturation) }, tint: { value: new THREE.Vector3(...l.tint).multiplyScalar(l.exposure) }, expo: { value: 1 },
   };
   const colour = new THREE.ShaderMaterial({ name: 'film', vertexShader: VS, fragmentShader: COLOUR, uniforms, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });
   const depth = new THREE.ShaderMaterial({ name: 'film-depth', vertexShader: VS, fragmentShader: DEPTH, uniforms, transparent: true, colorWrite: false, depthWrite: true, toneMapped: false, side: THREE.DoubleSide });

@@ -40,11 +40,11 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const dogs = k.beast('models/rooms/cafe/dog', ['pawL', 'pawR'], DOG.x, DOG.z, 1.25), cats = k.beast('models/rooms/kitchen/cat', ['pawL', 'pawR', 'shinL', 'shinR'], 0, -1.4, 1.4, { hips: 'root', thighL: 'legL', thighR: 'legR' }), pintSrc = await kit.glb('models/rooms/common/pint.glb');
   const [rolf, paula, ines] = (await cast) as [Person, Person, Person], dog = await dogs, cat = await cats;
   k.clear(0.38, 0.86, -3.88, -3.36, 0.80); // the photographed chair and one stool make room; the right-hand window stool is for guests off the street
-  k.furniture([ROLF, PAULA], [T2]);
+  k.furniture([ROLF, PAULA], [T2], undefined, 'couple'); // couple-chairs, couple-table, couple-shadows: on film they bring their own (public/films/bar.json hides these)
   const pints = new Pints(pintSrc.scene, 40); kit.ambient(pints.group, shared.light(1.5, -2.4, 1.5), 0.9); root.add(pints.group);
   const mat = (color: number, roughness: number, metalness = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => kit.own(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }));
   const thing = (g: THREE.BufferGeometry, m: THREE.Material, x = 1.6, z = -2.2) => { const o = new THREE.Mesh(kit.keep(g), m), w = new THREE.Group(); w.add(o); kit.ambient(w, shared.light(x, z, 1.3), 0.8); w.traverse((c) => { c.frustumCulled = false; }); root.add(w); return w; };
-  const plate = thing(new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.092, 0.012], [0.089, 0.014], [0.05, 0.004], [0, 0.004]].map(([r, y]) => new THREE.Vector2(r, y)), 32), mat(0xcfc6b4, 0.35, 0, { side: THREE.DoubleSide })); plate.position.set(PLATE.x, H(TOP), PLATE.z);
+  const plate = thing(new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.092, 0.012], [0.089, 0.014], [0.05, 0.004], [0, 0.004]].map(([r, y]) => new THREE.Vector2(r, y)), 32), mat(0xcfc6b4, 0.35, 0, { side: THREE.DoubleSide })); plate.position.set(PLATE.x, H(TOP), PLATE.z); plate.name = 'sausage-plate';
   const sausageGeo = new THREE.CapsuleGeometry(0.0165, 0.082, 5, 10); { const p = sausageGeo.getAttribute('position'); for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + 2.2 * y * y); } sausageGeo.rotateX(PI / 2); sausageGeo.computeVertexNormals(); } kit.keep(sausageGeo);
   const LINKS = 17, sausages = k.many(new THREE.Mesh(sausageGeo, mat(0x7a2c14, 0.32)), LINKS + 1, 1.2, -2.2, 1.6), SM = new THREE.Matrix4(), E = new THREE.Euler(), SQ = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1);
   const link = (i: number, p: THREE.Vector3 | null, yaw = 0, pitch = 0) => sausages.set(i, p ? SM.compose(p, SQ.setFromEuler(E.set(pitch, yaw, 0, 'YXZ')), S1) : null);
@@ -200,8 +200,8 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
     rolf.feels({ laugh: 0.4 * funny(t), ...mouth(t, 17, ease(-turnOf(t) * 3 + 0.5) * 0.8) }); paula.feels({ laugh: 0.9 * funny(t), ...mouth(t, 19, ease(turnOf(t) * 3 + 0.5)) });
     const d = drinks; d.rolf.update(dt, rolf.free && rolfPint.on); d.paula.update(dt, paula.free && paulaPint.on);
     everybody.forEach((p, i) => { p.update(dt, t); const r = p.actor.root.position; p.actor.root.visible = Math.abs(r.x) < 2.3 || Math.abs(r.z) > 0.5; // beside the players nobody sees them
-      shadows[i]!(r.x, r.z, p.seat ? 0.7 : 0.62, p.seat ? 0.8 : 0.5, p.actor.root.rotation.y, 0.008 + i * 0.0006); });
-    if (stealTick) stealTick(); else if (plateFull) link(0, PLATE, 0.7); else link(0, null);
+      shadows[i]!(r.x, r.z, p.actor.absent ? 0 : p.seat ? 0.7 : 0.62, p.seat ? 0.8 : 0.5, p.actor.root.rotation.y, 0.008 + i * 0.0006); });
+    if (stealTick) stealTick(); else if (plateFull && !rolf.actor.absent) link(0, PLATE, 0.7); else link(0, null);
     posedog(dt, t); dogShadow(DOG.x, DOG.z - 0.03, 0.55, 0.62, DOG.yaw + dogTurn, 0.007);
     d.rolf.place(); d.paula.place(); served.place(t);
     pints.flush();

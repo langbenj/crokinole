@@ -83,14 +83,14 @@ export function waitress(ctx: RoomCtx, shared: BarShared, ines: Person, tray: TH
       else { go(ines.place.x < 0 ? at.offL : at.offR); ines.wait(5 + 6 * ines.rnd()); }
     }
   };
-  ines.idle = () => { if (!busy.free(['lane'], 'ines')) { ines.loiter(1.2); return; } plan(); };
+  ines.idle = () => { if (ines.actor.absent) { ines.loiter(3); return; } /* on film the couple needs no waitress, and the dog must not be stroked by nobody */ if (!busy.free(['lane'], 'ines')) { ines.loiter(1.2); return; } plan(); };
   let armed = 1; ines.wear((p) => ({ ...p, ...TRAY, leftHand: [TRAY.leftHand![0], TRAY.leftHand![1] + 0.006 * Math.sin(armed * 5) - 0.8 * Math.max(0, ines.hip - 0.12 - (p.hips?.[1] ?? 1)), TRAY.leftHand![2]] }), 0.01);
   return {
     /** After everybody is posed. */
     place(t: number): void {
       armed = t; const y = ines.actor.root.rotation.y, seen = ines.actor.root.visible, a = ines.actor.world('finger3-1_L', V); a.y += 0.028; a.x += Math.sin(y) * 0.02; a.z += Math.cos(y) * 0.02; const lean = 0.012;
       tray.visible = seen; tray.position.copy(a); tray.rotation.set(lean * wander(t, 81, 0.9), y, lean * wander(t, 82, 0.8), 'YXZ'); const c = Math.cos(y), s = Math.sin(y);
-      [full, empty].forEach((g, i) => { if (!g.on) return; if (!seen) { g.at(0, -5, 0); return; } if (held === g) { inHand(ines.actor, 'R', g, 0.075); return; } const o = SLOT[i]!; g.at(a.x + o[0] * c + o[2] * s, a.y + 0.004, a.z - o[0] * s + o[2] * c); });
+      [full, empty].forEach((g, i) => { if (!g.on) return; if (!seen || ines.actor.absent) { g.at(0, -5, 0); return; } if (held === g) { inHand(ines.actor, 'R', g, 0.075); return; } const o = SLOT[i]!; g.at(a.x + o[0] * c + o[2] * s, a.y + 0.004, a.z - o[0] * s + o[2] * c); });
       cloth.visible = wiping && seen; if (cloth.visible) { ines.actor.world('finger3-1_R', T); cloth.position.set(T.x, H(0.752), T.z); cloth.rotation.y = y + 0.4 * Math.sin(t * 2.3); }
     },
     /** She is at the couple's table or on her way: their glasses are not theirs alone just now. */

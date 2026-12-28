@@ -105,3 +105,36 @@ One clip for Otis + Paula: plane 2.2 m wide centred x -1.48, z -3.70, feet at y 
 
 ### Order I would make them in
 Bar couple (+ their three gags), kitchen pair, bar barman, cottage pair, hall Walt + Olga, cafe Mira + Kofi, Sol, organiser, then walkers, then the +z half.
+
+## 2. How to add somebody
+
+Raw clip: 24 fps, plain green (or blue) behind, camera fixed, first pose = last pose, all clips of one figure from the same shot.
+
+1. Pack the idle clip, with the gags after `--also` so that raised arms fit in, then each gag with `--like`. This is how the bar was made:
+
+```
+python3 tools/films/pack.py couple_idle.mp4 packages/client/public/films/bar/couple-idle.mp4 --key green --poster --height 720 --beer --ground .16 --solid 440,488,85,45 --also couple_slap.mp4 couple_toast.mp4
+python3 tools/films/pack.py couple_slap.mp4 packages/client/public/films/bar/couple-slap.mp4 --like packages/client/public/films/bar/couple-idle.json    # couple_toast.mp4 the same way
+python3 tools/films/pack.py barman_idle.mp4 packages/client/public/films/bar/barman-idle.mp4 --key green --poster --height 640
+```
+
+   Try the settings on a still first (`pack.py kitchen.png /tmp/k.mp4 --poster`, look at /tmp/k.webp). `--ground .16`: half-clear things in the lowest
+   16 % are shadow. `--solid x,y,w,h`: a shiny table top that mirrors the screen. `--beer`: amber, not green. Blue jeans on blue
+   (kitchen.png): `--pure .93 --high .7 --keep-green --solid 200,1000,240,328`. `--loop` only if first and last pose differ.
+2. Add him to `packages/client/public/films/<room>.json` (`px`, `column` as pack.py prints them):
+
+```
+{ "id": "barman", "pos": [-1.75, -0.08, -3.34], "size": [0.673, 1.086], "px": [400, 640], "floorRow": 640, "column": 0.496, "turn": 0.25,
+  "idle": "bar/barman-idle.mp4", "poster": "bar/barman-idle.webp",
+  "gags": [{ "id": "name", "src": "bar/name.mp4", "weight": 1, "cues": ["miss", "twenty", "win"] }],
+  "light": { "exposure": 1.5, "tint": [1, 0.86, 0.68], "black": 0.04, "saturation": 0.95, "shadow": 0 },
+  "replaces": ["actor-bartender"], "hides": [] }
+```
+
+   - `pos`: [x, z] on the floor, or [x, y, z] for where row `floorRow` of the picture is. `size`: metres of the whole picture: measure something known
+     in it (table 0.74 m, chin to crown 0.23 m) and scale. Cut at the thigh behind a counter: `floorRow` = the last row, y = that height.
+   - `light`: `exposure`/`tint` against the room, `black` = screen value that counts as black (a brightened dim clip needs about 0.06), `shadow` 0..1, `shadowSize` [w, d].
+   - `replaces`: 3D people (names in the tables above); what they carry and the gags they are in go with them. `hides`: other things by object name, for furniture
+     the clip brings along (bar: `couple-chairs`, `couple-table`, `couple-shadows`, `sausage-plate`; cafe: `tower`). Give a thing a `.name` if it has none.
+   - `turn`: how far (rad) the plane may follow the eye. `yaw`: which way it faces at rest, if not to the player. `off: true`: leave him out for now.
+3. No manifest, a broken entry, or neither clip nor still: the 3D people stay.

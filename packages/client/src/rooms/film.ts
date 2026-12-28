@@ -50,7 +50,7 @@ class Reel {
   start(url: string): void {
     this.load(url); this.shown = this.refused = false; this.started = now(); const me = ++this.run, v = this.el;
     if (this.handle) v.cancelVideoFrameCallback?.(this.handle);
-    if ('requestVideoFrameCallback' in v) { const seen = (_t: number, m: { mediaTime: number }) => { if (me !== this.run) return; if (m.mediaTime < 0.6) { this.shown = true; this.handle = 0; } else this.handle = v.requestVideoFrameCallback(seen); }; this.handle = v.requestVideoFrameCallback(seen); } // a late frame of the last run does not count
+    if ('requestVideoFrameCallback' in v) { const seen = (_t: number, m: { mediaTime: number }) => { if (me !== this.run) return; if (m.mediaTime < 0.6 + now() - this.started) { this.shown = true; this.handle = 0; } else this.handle = v.requestVideoFrameCallback(seen); }; this.handle = v.requestVideoFrameCallback(seen); } // a late frame of the last run does not count; a slow machine may well skip the first second of this one
     v.play().catch((e: unknown) => { if (me === this.run && (e as DOMException)?.name === 'NotAllowedError') this.refused = true; else if (me === this.run && (e as DOMException)?.name === 'NotSupportedError') this.broken = true; });
   }
   /** For browsers that do not tell about their frames. */
