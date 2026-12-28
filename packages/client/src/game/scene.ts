@@ -6,6 +6,7 @@ import { Hint } from './hint.ts';
 import { createDog, type Dog } from '../people/dog.ts';
 import { Guides } from './guides.ts';
 import { Petting, type PetHand } from '../people/petting.ts';
+import { PetFilm } from '../people/petfilm.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
 import { HEAP } from './powder.ts';
@@ -445,17 +446,24 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
 
   // --- the dog -------------------------------------------------------------------------------------------------------------
-  let dog: Dog | null = null, petWas = false, petWish = false; const pets = new Petting(), petNose = new THREE.Vector3();
+  let dog: Dog | null = null, petWas = false, petWish = false; let film: PetFilm | null = null; const pets = new Petting(), petNose = new THREE.Vector3();
   type PetView = { setPet?(p: PetHand | null): void };
-  async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); }
+  async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); try { film = new PetFilm(import.meta.env.BASE_URL); scene.add(film.root); await warm(film.root); } catch (e) { console.warn('[game] pet film', e); } if (disposed) film?.dispose(); }
+  function aimEyes(dt: number, m: number) { if (!dog) return; // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
+      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w };
+  }
   function petting(dt: number) {
     if (!dog) return; const m = o.leftHanded ? -1 : 1, d = dog; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m; dog.gap(roomEnv === 'cottage' ? 0.08 : 0);
-    if (petWish && !powder.job) { petWish = false; pets.start(); } /* the hand is busy: first the powder, then the dog */ if (view.kind === 'boards') pets.stop();
+    if (petWish && !powder.job) { petWish = false; if (pets.active) pets.start(); else if (film && (film.active || (film.able && !o.reducedMotion))) { film.light(roomEnv ?? 'bar'); film.start(); } else pets.start(); } /* the hand is busy: first the powder, then the dog */ if (view.kind === 'boards') { pets.stop(); film?.end(); }
+    if (film?.active) { // the filmed hand and dog take over once the eyes are on him
+      view.petTo = 1; dog.notice(true); if (petWas !== true) { petWas = true; document.documentElement.classList.add('petting'); } if (hand && view.pet > 0.35) hand.root.visible = false;
+      if (view.pet > 0.985) { const r = film.update(dt, view.cam, o.leftHanded); if (r === 'failed') pets.start(); } else film.wait();
+      dog.body.visible = film.mix < 0.995; dog.touch(0); aimEyes(dt, m); dog.look(null); dog.update(dt); if (film.active || pets.active) return;
+    } else dog.body.visible = true;
     const on = pets.active, near = on && view.pet > 0.45; view.petTo = on ? 1 : 0; dog.notice(on); if (petWas !== on) { petWas = on; document.documentElement.classList.toggle('petting', on); }
     if (near) pets.update(dt, (u, at, along, up) => d.stroke(u, at, along, up), dog.nose(petNose), o.reducedMotion);
     const H = pets.hand; if (H.k > 0 && hand) hand.root.visible = true; dog.touch(pets.felt.press); dog.feel(pets.felt);
-    (hand as unknown as PetView | null)?.setPet?.(on && H.k > 0 ? H : null); { // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
-      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w }; }
+    (hand as unknown as PetView | null)?.setPet?.(on && H.k > 0 ? H : null); aimEyes(dt, m);
     dog.look(run ? { x: 0, y: 0, z: 0 } : null); dog.update(dt);
   }
 
@@ -503,7 +511,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); dog?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); dog?.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
