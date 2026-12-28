@@ -328,7 +328,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
     begin() {
       claimSpot(otis, ''); otisFree = true; five.forEach((g) => { g.level = 0.97; }); const L = otis.place.x < 0, stops: Place[] = L ? [{ x: -1.80, z: -1.62, yaw: 0.7 }, { x: 1.32, z: -1.70, yaw: -0.2 }] : [{ x: 1.85, z: -1.45, yaw: -0.4 }]; let T = 0.8, from: Place = otis.place;
       otis.wait(0.8, (_u, t) => standing(otis, t)); otis.next(() => { carrying = true; });
-      const leg = (to: Place, via: [number, number][] = []) => { const o = { to, via, speed: 0.62, stride: 0.62 }; T += planWalk({ ...o, from }).duration; otis.walk(o); from = to; };
+      const leg = (to: Place, via: [number, number][] = []) => { const o = { to, via, speed: 0.76, stride: 0.66 }; T += planWalk({ ...o, from }).duration; otis.walk(o); from = to; };
       const slurp = (i: number[]) => { const had = i.map((j) => five[j]!.level), S = 2.7; T += S; otis.perform(S, (u, t) => { lift = during(u, 0.35, 2.4, 0.5); const d = lin((u - 0.95) / 1.0); i.forEach((j, q) => { five[j]!.level = Math.min(five[j]!.level, had[q]! - 0.84 * d); }); const b = standing(otis, t); return { ...otis.place, pose: { ...b, lean: 0.10 * lift, bend: 0.05 + 0.30 * lift, look: [0, 0.42 + 0.34 * lift, 0], shrug: 0.15 * lift }, face: { oh: 0.55 * during(u, 0.8, 2.1, 0.2), smile: 0.8 * ease((u - 2.2) / 0.3) } }; }); };
       leg(stops[0]!, L ? [[-2.2, -1.0]] : [[2.2, -0.9]]); slurp([1, 0]); if (stops[1]) { leg(stops[1], [[0, -1.42]]); slurp([2, 4]); } else slurp([2, 4]); const at = SPOTS['sleeper']!; leg(at); slurp([3]);
       const cy = Math.cos(at.yaw), sy = Math.sin(at.yaw), table = FIVE.map(([x, z]) => new THREE.Vector3(at.x + x * cy + (0.42 + z) * sy, H(TOP), at.z - x * sy + (0.42 + z) * cy)), us: Place = { x: at.x, z: at.z, yaw: -0.30 }, about = planWalk({ from: at, to: us }).duration;
@@ -401,7 +401,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   };
   let cost = 0, frames = 0; const timed = (dt: number, t: number, calm: boolean) => { const a = performance.now(); update(dt, t, calm); cost += performance.now() - a; frames++; };
   Object.assign(globalThis, import.meta.env.DEV ? { floor: { everybody, set chapter(n: number) { chapter = n; chapterAt = -99; }, get chapter() { return chapter; }, get cost() { return cost / frames; }, set level(n: number) { level = n; }, set hauls(n: number) { hauls = n; } } } : {});
-  return { gags: [date, slap, thief, heist(-1), heist(1), impossible, pintsFive, dance(-1), dance(1), gooseGag], update: import.meta.env.DEV ? timed : update, dispose() { for (const f of offs) f(); k.spots.dispose(); pints.dispose(); sausages.dispose(); } };
+  return { gags: [date, slap, thief, heist(-1), heist(1), impossible, pintsFive, dance(-1), dance(1), gooseGag], update: import.meta.env.DEV ? timed : update, dispose() { for (const f of offs) f(); root.traverse((o) => { (o as THREE.SkinnedMesh).skeleton?.dispose(); }); k.spots.dispose(); pints.dispose(); sausages.dispose(); } };
 }
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const mixV = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
