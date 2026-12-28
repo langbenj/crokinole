@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Room models dev</title><style>body{margin:0;background:#999}</style>
+<script type="module">
+// Model viewer for the room tools: window.show([{b64|url, x, z, ry}], {pos, at, fov}) draws one frame.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const l = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
+window.THREE = THREE;
+window.show = async (items, cam) => {
+  const s = new THREE.Scene(); s.environment = env; s.environmentIntensity = 0.7; s.background = new THREE.Color(0x777777);
+  const d = new THREE.DirectionalLight(0xffffff, 1.5); d.position.set(2, 3, 3); s.add(d);
+  const objs = [];
+  for (const i of items) {
+    const g = i.b64 ? await l.parseAsync(Uint8Array.from(atob(i.b64), (c) => c.charCodeAt(0)).buffer, '') : await l.loadAsync(i.url);
+    g.scene.position.set(i.x ?? 0, i.y ?? 0, i.z ?? 0); g.scene.rotation.y = i.ry ?? 0;
+    g.scene.traverse((o) => { o.frustumCulled = false; }); s.add(g.scene); objs.push(g.scene);
+  }
+  const c = new THREE.PerspectiveCamera(cam.fov ?? 35, innerWidth / innerHeight, 0.01, 50);
+  c.position.fromArray(cam.pos); c.lookAt(...cam.at); r.render(s, c);
+  return r.info.render.triangles;
+};
+document.title = 'ready';
+</script>

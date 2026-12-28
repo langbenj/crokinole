@@ -14,13 +14,15 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { HUMAN } from '@crok/shared';
+import { HEAD_REST, HUMAN } from '@crok/shared';
 import type { Quality } from '../contracts.ts';
 
 export const TABLE_TOP = -0.052;
 export const FLOOR = TABLE_TOP - HUMAN.tableHeight;
 export const SEAT = FLOOR + HUMAN.chairSeatHeight;
 export const CHAIR_Z = 0.85;
+/** Degrees the projected panoramas cover. Must match LON and LAT in panolib.py. */
+export const PANO = { lon: [-68, 68] as [number, number], lat: [-44, 26] as [number, number] };
 
 /** Six linear RGB values (irradiance / PI): +x, -x, +y, -y, +z, -z. */
 export type AmbientCube = [number, number, number][];
@@ -213,6 +215,48 @@ vec3 crokAmbient(vec3 viewN) {
       }
       g.traverse((c) => { c.castShadow = c.receiveShadow = true; });
       return g;
+    },
+
+    /**
+     * Path-traced scenery. `glbPath` holds bare geometry named near|far-<layer>; `<dir>/<near|far>-<layer>.webp` are
+     * panoramas rendered from the two seated eyes (tools/blender/rooms-a/panolib.py) and thrown back onto it.
+     * Unlit: every light, shadow and reflection is already in the picture. Returns one mesh per half and layer.
+     */
+    async projected(root: THREE.Object3D, glbPath: string, dir: string, o: { lon?: [number, number]; lat?: [number, number] } = {}): Promise<Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>> {
+      const out = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>();
+      const file = await gltf.loadAsync(url(glbPath));
+      const meshes: THREE.Mesh[] = [];
+      file.scene.updateMatrixWorld(true);
+      file.scene.traverse((m) => { if ((m as THREE.Mesh).isMesh) meshes.push(m as THREE.Mesh); });
+      const lon = o.lon ?? PANO.lon, lat = o.lat ?? PANO.lat, rad = Math.PI / 180;
+      await Promise.all(meshes.map(async (m) => {
+        const name = m.name, near = name.startsWith('near');
+        const map = await kit.texture(`${dir}/${name}${quality === 'high' ? '' : '-low'}.webp`);
+        map.generateMipmaps = true; map.anisotropy = quality === 'high' ? 4 : 1;
+        const mat = kit.keep(new THREE.ShaderMaterial({
+          name: `projected-${name}`,
+          uniforms: {
+            map: { value: map }, gain: { value: new THREE.Color(1, 1, 1) },
+            eye: { value: new THREE.Vector3(0, HEAD_REST.y, near ? HEAD_REST.z : -HEAD_REST.z) },
+            dir: { value: near ? 1 : -1 },
+            range: { value: new THREE.Vector4(lon[0] * rad, lon[1] * rad, lat[0] * rad, lat[1] * rad) },
+          },
+          vertexShader: 'varying vec3 vW;\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+          fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform vec3 eye, gain; uniform float dir; uniform vec4 range;
+void main(){
+  vec3 d = (vW - eye) * vec3(dir, 1., dir);
+  vec2 a = vec2(atan(d.x, -d.z), atan(d.y, length(d.xz)));
+  vec3 e = texture2D(map, vec2((a.x - range.x) / (range.y - range.x), (range.w - a.y) / (range.w - range.z))).rgb;
+  gl_FragColor = vec4(e / max(1. - e, .02) * gain, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+        }));
+        const mesh = new THREE.Mesh(kit.keep(m.geometry), mat);
+        mesh.name = name; mesh.applyMatrix4(m.matrixWorld); mesh.matrixAutoUpdate = false;
+        out.set(name, mesh); root.add(mesh);
+      }));
+      return out;
     },
 
     dispose(): void { for (const d of disposables) d.dispose(); disposables.clear(); },
