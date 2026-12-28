@@ -29,6 +29,7 @@ function sunSlide(): THREE.Texture {
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx, low = kit.high ? '' : '-low';
   const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
+  cubes['cat'] = cubes['cat']!.map((c) => c.map((v) => v * 1.7)) as AmbientCube; // measured light, lifted: he stands against a bright window
   const prop = async (n: string, cube?: string, spec = 1) => { const o = (await kit.glb(`${DIR}/${n}.glb`)).scene; if (cube) kit.ambient(o, cubes[cube]!, spec); return o; };
   const [, environment, table, grandma, cat, mug, toastA, fork, plate, sheet] = await Promise.all([
     kit.projected(root, `${DIR}/room${low}.glb`, DIR),
@@ -42,7 +43,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   root.add(table, grandma.root, cat, mug, toastA, toastB, fork, plate, sheet);
 
   // the sun: one shadow-casting spot standing in for it, 4.6 m up the beam
-  const sun = kit.keyLight({ color: 0xffdcb4, candela: 175, position: [-1.58, 1.40, -4.06], target: [0, -0.05, 0], angle: 0.27, penumbra: 0.25, radius: 4, far: 7 });
+  const sun = kit.keyLight({ color: 0xffdcb4, candela: 235, position: [-1.58, 1.40, -4.06], target: [0, -0.05, 0], angle: 0.27, penumbra: 0.25, radius: 4, far: 7 });
   const lamp = sun.getObjectByName('key') as THREE.SpotLight;
   lamp.shadow.camera.near = 2.4; lamp.map = kit.keep(sunSlide());
   root.add(sun);
