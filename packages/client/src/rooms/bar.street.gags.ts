@@ -73,7 +73,7 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   };
   /** Height of his nose, and where the paws sit on the glass. */
   const dogFace = (): number => { dog.root.updateMatrixWorld(true); dog.bones['pawL']!.getWorldPosition(V); paws.a = V.x; paws.y = V.y; dog.bones['pawR']!.getWorldPosition(V); paws.b = V.x; dog.bones['head']!.getWorldPosition(V); return V.y; };
-  const DX = 1.72, DZ = -4.57, walkies: Gag = {
+  const DX = 1.86, DZ = -4.57, walkies: Gag = {
     id: 'dog-walk', duration: 19.5, side: 0, uses: ['street-ada'],
     play(t) {
       const vis = (on: boolean) => { ada.show(on); leash.visible = on; }; vis(true); lit(ada, AZ);
@@ -208,8 +208,8 @@ export function streetGags(kit: Kit, st: Street, cast: Cast, panes: StreetPane[]
   const dry: Gag = {
     id: 'shake-indoors', duration: 13.5, side: -1, uses: ['street-bram', 'door', 'sleeper'], ready: () => wayIn(root, () => false),
     play(t) {
-      m3.start(t); const T = now(); if (m3.at(t, 0)) { root.add(bram.actor.root, U.root); bram.cube(inside); bram.actor.root.position.y = F; guest ??= new Person(bram.actor, IB, 8); guest.held = true; door.open(true); }
-      const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
+      m3.start(t); const T = now(); if (m3.at(t, 0)) { root.add(bram.actor.root, U.root); guest ??= new Person(bram.actor, IB, 8); guest.held = true; door.open(true); }
+      bram.cube(inside); bram.actor.root.position.y = F; const me = guest!, t1 = 0.7 + bIn.duration, u = t - t1, o0 = 6.9, sh = Math.max(during(u, 0.5, 2.1, 0.15), during(u, 2.7, 4.2, 0.12)), j = Math.sin(u * 25) * sh; let shut = 1, pitch = PI - 0.35, roll = 0; bram.show(t > 0.7 && t < t1 + o0 + bOut.duration);
       if (u < 0) me.show(me.gait(bIn.at(Math.max(0, t - 0.7))), T);
       else if (u < o0) {
         shut = 0.90 - 0.30 * during(u, 2.6, 4.3, 0.2) + 0.1 * j; const s = me.stands(T), look = track(u, [[4.5, 0], [4.9, 1], [5.9, 1], [6.3, 0]]); // sees who has been sitting there
