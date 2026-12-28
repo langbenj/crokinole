@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
 import { backdrop, loadBaked, type LightInfo } from './baked.ts';
 import { cottageGags } from './cottage.gags.ts';
+import { Busy } from './gags.ts';
 import light from './cottage.light.json';
 
 /** Same as SUN in tools/blender/rooms-b/cottage.py. */
@@ -26,5 +27,15 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   c.left = -1.5; c.right = 1.5; c.top = 1.1; c.bottom = -1.1; c.near = 1; c.far = 15;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 6;
   root.add(sun, sun.target);
-  return { environment: room.environment, background: new THREE.Color(0xd9b48c), exposure: 0.8, gags: await cottageGags(ctx, room.probe) };
+  const first = await cottageGags(ctx, room.probe), busy = new Busy();
+  // who may not be in two jokes at once
+  const uses: Record<string, string[]> = { 'raccoon-cooler': ['raccoon', 'cooler'], 'goose-door': ['deck', 'goose'], canoe: ['lake-canoe', 'dock-end'], 'raccoon-window': ['window'], 'goose-block': ['block'] };
+  for (const g of first) g.uses = uses[g.id] ?? [g.id];
+  let life: Awaited<ReturnType<typeof import('./cottage.life.ts')['cottageLife']>> | null = null;
+  return {
+    environment: room.environment, background: new THREE.Color(0xd9b48c), exposure: 0.8, gags: first, busy,
+    async later(alive) { const m = await import('./cottage.life.ts'); if (!alive()) return []; const l = await m.cottageLife(ctx, room.probe, SUN, busy, room.scene); if (!alive()) return []; life = l; return l.gags; },
+    update(dt, t, calm) { life?.update(dt, t, calm); },
+    cue(k) { life?.cue(k); },
+  };
 }

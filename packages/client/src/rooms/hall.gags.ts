@@ -9,7 +9,7 @@ import { blend, type Actor, type ActorPose } from './people.ts';
 import { drape } from './drape.ts';
 import { breathe, drift, gate, hip, lin, own, person, route, shake, sit, stand, walk, type V3 } from './crowd.ts';
 
-export async function hallGags(ctx: RoomCtx, probe: (k: string) => AmbientCube): Promise<{ gags: Gag[]; update(dt: number, t: number): void }> {
+export async function hallGags(ctx: RoomCtx, probe: (k: string) => AmbientCube): Promise<{ gags: Gag[]; update(dt: number, t: number): void; cast: { olga: Actor; walt: Actor; farA: Actor; farB: Actor; gus: Actor; big: THREE.Object3D } }> {
   const { kit, root } = ctx, dir = 'models/rooms/hall/';
   const P = Math.PI, H = (h: number) => FLOOR + h;
   const [props, olga, walt, rosa, dev, gus, jan, ref, theo, farA, farB] = await Promise.all([
@@ -184,7 +184,8 @@ boxes: [[V(TX - 0.96, 0, TZ - 0.37), V(TX + 0.96, 0.75, TZ + 0.37)], [V(TX - 0.2
     farA.pose(sit(t, 9)); farB.pose(sit(t, 11, 0.28, { bend: 0.18 + 0.01 * breathe(t), lean: -0.05 }));
   };
   life(0);
-  return { gags: [referee, bannerGag, urnGag, nap], update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
+  referee.uses = ['referee', 'olga', 'walt', 'lane']; bannerGag.uses = ['banner', 'trophy']; urnGag.uses = ['urn', 'gus']; nap.uses = ['rosa', 'dev'];
+  return { gags: [referee, bannerGag, urnGag, nap], cast: { olga, walt, farA, farB, gus, big }, update(_dt, t) { if (kit.high || busy || skip++ % 2 === 0) life(t); } };
 }
 
 /** Plain canvas with creases and a sewn hem; no words. */

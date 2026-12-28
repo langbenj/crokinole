@@ -1,7 +1,7 @@
 /** Thrown water: every drop knows where and when it left, the card works out the rest. */
 import * as THREE from 'three';
 import type { Kit } from './kit.ts';
-import { seeded } from './bar.street.world.ts';
+import { seeded } from './life.ts';
 
 export class Drops {
   readonly points: THREE.Points; private next = 0; private until = -1; private readonly from: THREE.BufferAttribute; private readonly go: THREE.BufferAttribute; private readonly time = { value: 0 }; private readonly rnd = seeded(5);
