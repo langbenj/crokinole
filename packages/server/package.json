@@ -1,0 +1,3 @@
+{ "name": "@crok/server", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "dev": "tsx watch src/main.ts", "build": "esbuild src/main.ts --bundle --platform=node --format=esm --outfile=dist/main.js --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"", "start": "node dist/main.js" },
+  "dependencies": { "@crok/shared": "*", "ws": "^8" } }
