@@ -16,13 +16,13 @@ vec4 tap(sampler2D t, float s, float h, vec2 u) {
 }
 /** Clear matte, no rim of the old background; premultiplied, still in screen colours. */
 vec4 look(sampler2D t, float s, float h, vec2 d) {
-  vec4 c = .25 * (tap(t, s, h, vUv + d) + tap(t, s, h, vUv - d) + tap(t, s, h, vUv + vec2(d.x, -d.y)) + tap(t, s, h, vUv - vec2(d.x, -d.y)));
+  vec4 c = vec4(0.); for (int i = 0; i < 9; i++) c += tap(t, s, h, vUv + d * vec2(i % 3 - 1, i / 3 - 1)); c /= 9.; // a clip has several of its pixels in one of the screen's: without this it sparkles and looks coarse
   float m = clamp((c.a - choke.x) / (choke.y - choke.x), 0., 1.);
   c.rgb = mix(c.rgb, clamp((c.rgb - key * (1. - c.a)) / max(c.a, .15), 0., 1.), edge.x);
   c.g = mix(c.g, min(c.g, max(c.r, c.b)), edge.y);
   return vec4(c.rgb * m, m);
 }
-vec4 both() { vec2 d = .25 * fwidth(vUv); vec4 c = fade < 1. ? look(a, still.x, rows.x, d) : vec4(0.); if (fade > 0.) c = mix(c, look(b, still.y, rows.y, d), fade); return c; }
+vec4 both() { vec2 d = fwidth(vUv) / 3.; vec4 c = fade < 1. ? look(a, still.x, rows.x, d) : vec4(0.); if (fade > 0.) c = mix(c, look(b, still.y, rows.y, d), fade); return c; }
 `;
 const COLOUR = `${PICK}
 uniform vec3 tint; uniform float expo; uniform vec2 grade;

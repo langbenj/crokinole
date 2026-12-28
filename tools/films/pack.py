@@ -132,9 +132,9 @@ def main():
     p.add_argument('--keep-green', action='store_true', help='he wears green (or blue, on blue): take the spill out at his edges only')
     p.add_argument('--pure', type=float, default=.72, help='how clean the colour must be to count as screen; blue jeans on blue: 0.9'); p.add_argument('--holes', type=float, default=0, help='fill holes smaller than this part of the picture, e.g. 0.002'); p.add_argument('--solid', action='append', default=[], metavar='x,y,w,h', help='a shiny thing mirrors the screen here (source pixels): not clear. May be given more than once'); p.add_argument('--beer', action='store_true', help='beer or oil in the picture: turns its green shine back to amber'); p.add_argument('--ground', type=float, default=0, help='part of the picture, from below, in which half-clear things are shadow on the floor, e.g. 0.15'); p.add_argument('--speck', type=float, default=.02)
     p.add_argument('--start', type=float, default=0, help='seconds'); p.add_argument('--end', type=float); p.add_argument('--fps', type=float, default=24)
-    p.add_argument('--height', type=int, default=720, help='of the picture half'); p.add_argument('--crop', help='x,y,w,h in source pixels; default: round the person'); p.add_argument('--like', help='<idle>.json: the same crop, size and matte settings')
+    p.add_argument('--height', type=int, default=0, help='of the picture half, if it must be smaller than it was filmed'); p.add_argument('--crop', help='x,y,w,h in source pixels; default: round the person'); p.add_argument('--like', help='<idle>.json: the same crop, size and matte settings')
     p.add_argument('--also', nargs='*', default=[], help='with the idle clip: his gag clips (same shot), so that the crop leaves room for what he does there')
-    p.add_argument('--loop', nargs='?', type=int, const=8, default=0, help='fade the last N frames into the first ones'); p.add_argument('--crf', type=int, default=23)
+    p.add_argument('--loop', nargs='?', type=int, const=8, default=0, help='fade the last N frames into the first ones'); p.add_argument('--crf', type=int, default=18)
     p.add_argument('--poster', action='store_true', help='also <out>.webp, a still of the first frame with alpha'); p.add_argument('--tall', type=float, help='real height of the person in metres, crown to floor (or seat row): prints size')
     a = p.parse_args(); a.solid = [tuple(map(int, q.split(','))) for q in a.solid]; fr = frames(a.src, a.fps); assert fr, 'no frames'
     fr = fr[int(a.start * a.fps): int(a.end * a.fps) if a.end else None]; like = json.loads(Path(a.like).read_text()) if a.like else None
@@ -161,8 +161,11 @@ def main():
         m = int(H * .03); x, y = max(0, xs[0] - m), max(0, ys[0] - m); w, h = min(W, xs[-1] + m) - x, min(H, ys[-1] + m) - y
     x, y, w, h = int(x), int(y), int(w), int(h)
     if like: ow, oh = like['px']
+    elif not a.height: # as filmed, pixel for pixel: only the crop grows to a size an encoder likes
+        grow = lambda at, n, most: (max(0, min(at, most // 8 * 8 - (n + 7) // 8 * 8)), min(most // 8 * 8, (n + 7) // 8 * 8))
+        x, w = grow(x, w, W); y, h = grow(y, h, H) if y + h < H else (H - min(H // 8 * 8, (h + 7) // 8 * 8), min(H // 8 * 8, (h + 7) // 8 * 8)); ow, oh = w, h
     else: oh = min(a.height, h) // 8 * 8; ow = max(16, int(round(w * oh / h / 8)) * 8)
-    cut = lambda q: cv2.resize(q[y:y + h, x:x + w], (ow, oh), interpolation=cv2.INTER_AREA if h >= oh else cv2.INTER_CUBIC)
+    cut = lambda q: q[y:y + h, x:x + w] if (ow, oh) == (w, h) else cv2.resize(q[y:y + h, x:x + w], (ow, oh), interpolation=cv2.INTER_AREA if h >= oh else cv2.INTER_CUBIC)
     col, mat = [], []
     for f, m in zip(fr, al): col.append(cut(clean(f, m.astype(np.float32) / 255, a.key, bg, a))); mat.append(cut(m))
     if a.loop and len(col) > a.loop * 3: # the end melts into what comes before the beginning
