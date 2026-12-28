@@ -33,9 +33,12 @@ else:
         if R.random() < .55:
             standing = R.random() < .22 and z < -1
             n0 = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=ppl[(i * 5) % len(ppl)]); new = [o for o in bpy.data.objects if o not in n0]
-            rt = bpy.data.objects.new('g', None); s.collection.objects.link(rt); rt.location = P(x + (.35 if standing else 0), (.62 if standing else .28) + R.uniform(-.03, .03), z + (.55 if standing else 0)); rt.rotation_euler = (0, 0, R.choice([0, .3, -1.3, -1.5, -.9]) if not standing else R.uniform(-1, 1)); rt.scale = (1, 1, 1)
+            rt = bpy.data.objects.new('g', None); s.collection.objects.link(rt); rt.location = P(x + (.35 if standing else 0), (.30 if standing else -.02) + R.uniform(-.03, .03), z + (.55 if standing else 0)); rt.rotation_euler = (0, 0, R.choice([0, .3, -1.3, -1.5, -.9]) if not standing else R.uniform(-1, 1)); rt.scale = (1, 1, 1)
             for o in new:
                 if o.parent is None: o.parent = rt
+                if o.type == 'ARMATURE':  # arms down: the models rest with them out
+                    for sd, k in (('L', 1), ('R', -1)):
+                        pb = o.pose.bones['upperarm01_' + sd]; h0 = pb.head.copy(); pb.matrix = Matrix.Translation(h0) @ Matrix.Rotation(k * .72, 4, 'Y') @ Matrix.Translation(-h0) @ pb.matrix; bpy.context.view_layer.update()
     for k in range(4): tube([(1.3 + k * 2.6, .6, -.9), (1.3 + k * 2.6, 2.2, -.9)], .018, pole, smooth=False)
     s.view_settings.exposure = 0
     shoot(1536, 166, L_, L_ / 2, 1.55, .3, 'street-bus', 74)
