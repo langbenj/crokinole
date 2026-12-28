@@ -234,7 +234,7 @@ vec3 crokAmbient(vec3 viewN) {
         const map = await kit.texture(`${dir}/${name}${quality === 'high' ? '' : '-low'}.webp`);
         map.generateMipmaps = true; map.anisotropy = quality === 'high' ? 4 : 1;
         const mat = kit.keep(new THREE.ShaderMaterial({
-          name: `projected-${name}`,
+          name: `projected-${name}`, side: THREE.DoubleSide,
           uniforms: {
             map: { value: map }, gain: { value: new THREE.Color(1, 1, 1) },
             eye: { value: new THREE.Vector3(0, HEAD_REST.y, near ? HEAD_REST.z : -HEAD_REST.z) },

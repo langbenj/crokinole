@@ -18,7 +18,11 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
   const person = async (n: string, x: number, z: number, yaw: number) => {
     // half a stop over the measured light, so the jokes read from across the room
-    const a = await loadActor(kit, n, cubes[n]!.map((c) => c.map((v) => v * 1.6)) as AmbientCube);
+    // half a stop over the measured light, so the jokes read from across the room; the customer sits in his own
+    // shadow under the wall lamp, so he also gets a warm lift on the sides that face the room
+    const lift = n === 'customer' ? [0.20, 0.17, 0.04, 0, 0.26, 0] : [0, 0, 0, 0, 0, 0];
+    const cube = cubes[n]!.map((c, i) => [c[0] * 1.6 + lift[i]!, c[1] * 1.6 + lift[i]! * 0.72, c[2] * 1.6 + lift[i]! * 0.46]) as AmbientCube;
+    const a = await loadActor(kit, n, cube);
     a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a;
   };
   const prop = async (path: string, cube?: AmbientCube) => { const o = (await kit.glb(path)).scene; if (cube) kit.ambient(o, cube, 1); return o; };
@@ -29,7 +33,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
     prop(`${COMMON}/pendant.glb`),
     person('bartender', -2.42, -3.34, 0),
-    person('customer', -1.04, -1.92, Math.PI + 1.65),
+    person('customer', -0.99, -1.92, Math.PI + 1.65),
     person('sleeper', 1.75, -3.0, 0),
     person('darter', 0.98, 3.38, Math.PI / 2),
     prop(`${COMMON}/pint.glb`, cubes['bartender']),
@@ -40,7 +44,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   ]);
   dart.scale.setScalar(1.5); // a touch over life size, or it vanishes at this distance
   root.add(table, w0.mesh, w1.mesh, pint, dart, picture);
-  const key = kit.keyLight({ color: 0xffc48c, candela: 5.2, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
+  const key = kit.keyLight({ color: 0xffc48c, candela: 6.2, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
   root.add(key);
   lamp.position.y = 1.0; lamp.traverse((o) => { o.castShadow = false; }); root.add(lamp);
   const nearNeon = scene.get('near-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined;
