@@ -26,8 +26,8 @@ export interface BuiltRoom {
   gags: Gag[];
   /** Who is taken by a gag or by ambient life. Give it when the room's own life moves the same people the gags move. */
   busy?: Busy;
-  /** Ambient life: rain, flicker, breathing. t = seconds since the room was made. calm = the player is aiming: damp, do not freeze. */
-  update?(dt: number, t: number, calm: boolean): void;
+  /** Ambient life: rain, flicker, breathing. t = seconds since the room was made. calm = the player is aiming: damp, do not freeze. side = the viewer's chair: 1 looks at the -z half. */
+  update?(dt: number, t: number, calm: boolean, side: 1 | -1): void;
   /** A moment in the game, for bystanders. The scheduler hears it too. */
   cue?(kind: Cue): void;
   /**
@@ -93,7 +93,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
       if (!begun) void more();
       const d = Math.min(dt, 0.1);
       t += d;
-      built.update?.(d, t, c.calm);
+      built.update?.(d, t, c.calm, scheduler.viewerSide);
       scheduler.update(d, c);
     },
     cue(kind) { built.cue?.(kind); scheduler.cue(kind); },
