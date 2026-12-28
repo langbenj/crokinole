@@ -56,5 +56,8 @@ export const STEPS: ReadonlyArray<{ title: string; text: string; art: () => SVGS
     art: () => svg('0 0 270 150', `<rect width="270" height="150" fill="${PALE}"/><g transform="translate(8 52)">${seatDrawing().replace('pad pad-r"', '" transform="rotate(-16 64 44) translate(0 -9)"')}</g><g transform="translate(142 52)">${seatDrawing().replace('pad pad-l"', '" transform="translate(0 -24)"').replace('pad pad-r"', '" transform="translate(0 -24)"')}</g><path d="M56 130l8 8 16-18" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M194 120l16 18M210 120l-16 18" stroke="${RED}" stroke-width="5" stroke-linecap="round"/>`) },
 ];
 
-export const skinChip = (s: { field: string; rail: string; line: string; discs: [string, string] }) =>
-  svg('-16 -16 32 32', `<circle r="15.5" fill="${s.rail}"/><circle r="12.5" fill="${s.field}"/><g fill="none" stroke="${s.line}" stroke-width="1"><circle r="10.5"/><circle r="4.5"/></g><circle cx="-4" cy="7" r="2.6" fill="${s.discs[0]}"/><circle cx="6.5" cy="-4" r="2.6" fill="${s.discs[1]}"/>`, 'chip');
+/** The rose of the stained-glass board, small enough to read at chip size. */
+const roseChip = ['#1b49b8', '#a81420', '#1b49b8', '#e09a22'].map((c, i) => `<circle r="${[10.5, 6.2, 4.5, 2.4][i]}" fill="${c}"/>`).join('') +
+  Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M0-10.2q2.6 2.6 0 5.2q-2.6-2.6 0-5.2" fill="${i % 2 ? '#0f8048' : '#c01822'}"/><path d="M0 0V-10.5" stroke="#14120f" stroke-width=".45" transform="rotate(22.5)"/></g>`).join('');
+export const skinChip = (s: { field: string; rail: string; line: string; discs: [string, string]; rose?: boolean }) =>
+  svg('-16 -16 32 32', `<circle r="15.5" fill="${s.rail}"/><circle r="12.5" fill="${s.field}"/>${s.rose ? roseChip : ''}<g fill="none" stroke="${s.line}" stroke-width="1"><circle r="10.5"/><circle r="4.5"/></g><circle cx="-4" cy="7" r="2.6" fill="${s.discs[0]}"/><circle cx="6.5" cy="-4" r="2.6" fill="${s.discs[1]}"/>`, 'chip');

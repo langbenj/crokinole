@@ -310,6 +310,20 @@ def terrazzo():
     save_surface('terrazzo', c, h, r, .24, q=(90, 82))
     c, h, r, _, _ = rail('oak', 77); save_rail('terrazzo', c, h, r, .44)
 
+def glass():
+    """Fumed walnut, near black, round a leaded rose. The wood under the rose is left blank: nobody ever sees it."""
+    import glassrose
+    c, h, r = panel('walnut', N, N, PPM, 91, widths=(.085, .13), tone=.05)
+    g = c.mean(-1, keepdims=True); c = (g+(c-g)*.75)*np.array([.52, .475, .455], np.float32)*patina(6, .08)
+    x, z = grid(); k = np.clip((np.hypot(x, z)-.198)/.003, 0, 1)
+    for cx, cz, q in ((0, 0, .021), (-.19*EXT, -.13*EXT, .021)): k = np.maximum(k, np.clip((q-np.hypot(x-cx, z-cz))/.002, 0, 1))      # the bore and floor of the hole
+    del x, z
+    c = c*k[..., None]+c.mean((0, 1))*(1-k[..., None]); h = h*k+.82*(1-k); r = r*k
+    save_surface('glass', c, h, r, .42, q=(88, 82))
+    c, h, r, _, _ = rail('walnut', 63, tone=.04); g = c.mean(-1, keepdims=True); save_rail('glass', (g+(c-g)*.75)*np.array([.34, .31, .305], np.float32), h, r, .38)
+    dye, lead, rip = glassrose.build()
+    save('glass-dye', rgb=dye, hi=2048, lo=1024, q=(90, 84)); save('glass-lead', grey=lead, hi=2048, lo=1024, q=(94, 90)); save('glass-ripple', grey=rip, hi=2048, lo=1024, q=(88, 80))
+
 # ---------- shared ----------
 def shared():
     n = 2048; ext = .36; ppm = n/ext                                       # tiling wear, .36 m
@@ -368,7 +382,7 @@ def scratches(s, n, seed, ppm):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    allm = dict(shared=shared, maple=maple, walnut=walnut, pond=pond, quilt=quilt, neon=neon, terrazzo=terrazzo)
+    allm = dict(shared=shared, maple=maple, walnut=walnut, pond=pond, quilt=quilt, neon=neon, terrazzo=terrazzo, glass=glass)
     if len(sys.argv) != 2:                       # one process each: 4K float maps are heavy
         import subprocess
         for k in (sys.argv[1:] or allm): subprocess.run([sys.executable, os.path.abspath(__file__), k], check=True)

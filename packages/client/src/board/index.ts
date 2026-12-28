@@ -2,6 +2,7 @@ import { Color, Group, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter
 import { BOARD, DISC, type Seat, type SkinId } from '@crok/shared';
 import type { BoardView, Quality } from '../contracts';
 import { discGeometry, ditchGeometry, pegGeometry, railGeometry, surfaceGeometry, triangles } from './geometry';
+import { darkTexture, glassLight } from './glass';
 import { MAX_DISCS, blankTexture, discMaterial, discUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
 import { SKINS } from './skins';
 
@@ -60,9 +61,9 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
 
   async function setSkin(id: SkinId): Promise<void> {
     const mine = ++ticket, k = SKINS[id];
-    const names = [`${id}-surface`, `${id}-surface-height`, `${id}-surface-rough`, `${id}-rail`, `${id}-rail-height`, `${id}-rail-rough`, ...(k.inner ? [`${id}-inner`] : [])];
+    const names = [`${id}-surface`, `${id}-surface-height`, `${id}-surface-rough`, `${id}-rail`, `${id}-rail-height`, `${id}-rail-rough`, ...(k.inner ? [`${id}-inner`] : []), ...(k.glass ? ['glass-ripple', 'glass-dye', 'glass-lead'] : [])];
     const [got, common] = await Promise.all([
-      Promise.all(names.map((n) => load(n, quality, n.endsWith('-surface') || n.endsWith('-rail')))),
+      Promise.all(names.map((n) => load(n, quality, /-(surface|rail|dye)$/.test(n)))),
       shared.length ? shared : Promise.all(sharedNames.map((n) => load(n, quality, false))),
     ]);
     if (dead || mine !== ticket) { got.forEach(free); if (common !== shared) common.forEach(free); return; }
@@ -70,6 +71,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     const [scratch, dust, grain] = shared, c = (u: { value: unknown }, hex: number, gain = 1) => (u.value as Color).set(hex).multiplyScalar(gain);
 
     uS.uAlbedo!.value = got[0]; uS.uHeight!.value = got[1]; uS.uRough!.value = got[2]; uS.uInner!.value = got[6] ?? blankTexture;
+    uS.uLead!.value = got[8] ?? blankTexture; glassLight.uGlassDye.value = got[7] ?? darkTexture; (glassLight.uGlass.value as Vector4).set(k.glass?.lamp ?? 0, k.glass?.spill ?? 0, 0, 0);
     for (const u of [uR, uT]) { u.uAlbedo!.value = got[3]; u.uHeight!.value = got[4]; u.uRough!.value = got[5]; u.uBump!.value = k.rail.bump; }
     for (const u of [uS, uR, uT]) { u.uScratch!.value = scratch; u.uDust!.value = dust; }
     uS.uBump!.value = k.surface.bump; c(uS.uTint!, k.surface.tint ?? 0xffffff);
@@ -98,7 +100,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
       const d = k.discs[owner]!;
       u.uGrain!.value = grain; u.uScratch!.value = scratch;
       c(u.uLight!, d.light); c(u.uDark!, d.dark); c(u.uMark!, d.mark); c(u.uWorn!, d.worn);
-      u.uD!.value.set(d.wear, d.glow ?? 0, owner, d.glow ? 1 : tone);
+      u.uBand!.value = d.band ?? 0; u.uD!.value.set(d.wear, d.glow ?? 0, owner, d.glow ? 1 : tone);
       m.roughness = d.rough; m.metalness = d.metal ?? 0; m.clearcoat = d.coat; m.clearcoatRoughness = d.glow ? 0.06 : 0.28;
       m.opacity = d.opacity ?? 1; const see = m.opacity < 1; if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
     }));
