@@ -12,3 +12,4 @@ export async function loadPerson(file: string): Promise<unknown> {
   const b = readFileSync(new URL(`../../public/models/people/${file}.glb`, import.meta.url)), g = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ''), meshes: THREE.SkinnedMesh[] = [];
   g.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isMesh) meshes.push(o as THREE.SkinnedMesh); }); return { model: g.scene, meshes };
 }
+export const handMaterials = manMaterials;
