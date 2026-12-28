@@ -25,14 +25,14 @@ const actions: UiActions = {
   cancelQuick() { net.cancelQuick(); net.leave(); home(); },
   createRoom() { ui.show('loading', { message: 'Setting the table' }); net.start({ t: 'create' }); },
   joinRoom(c) { joining = true; ui.show('loading', { message: 'Finding the table' }); net.start({ t: 'join', code: c.trim().toUpperCase() }); },
-  practice(level: Level) { endTable(); const s = ui.settings(); practice = new Practice(level, (m) => got(m, practice!), s); practice.start(); },
+  practice(level: Level) { net.leave(); endTable(); const s = ui.settings(); practice = new Practice(level, (m) => got(m, practice!), s); practice.start(); },
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
   settings(s) { scene?.setOptions(pickOptions(s)); if (!table) { const { skin, env } = ui.settings(); if (env === worn.env) { void dress(skin, env); return; } const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); }); } },
   previewBoards(on) { if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
 };
-function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
+function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'control', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
 async function makeUi(): Promise<UiApi> {
   try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const mod = await get(), u = mod.createUi(uiRoot, actions); if (mod.playAmbience) ambience = mod.playAmbience; partStatus['ui.createUi'] = 'real'; return u; }
@@ -48,24 +48,24 @@ function got(m: ServerMsg, from: Session) {
   switch (m.t) {
     case 'queued': ui.show('queue'); break;
     case 'room': {
-      joining = false;
+      joining = net.joining && from.online;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
       scene.setSeat(m.seat); void dress(m.skin, m.env); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
       if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
-    case 'pose': scene.setOpponent(m.aim ? { pose: m.pose, aim: m.aim } : { pose: m.pose }); break;
+    case 'pose': table?.pose(m.pose, m.aim); break;
     case 'react': if (table) { const s: Seat = table.me === 0 ? 1 : 0; ui.reaction(s, m.r); scene.setOpponent({ reaction: m.r }); } break;
     case 'peer': table?.peer(m.connected); break;
-    case 'rematch_wanted': if (table?.state) { table.rematch[m.seat] = true; if (table.state.phase === 'game_end') ui.gameEnd(table.hud(), true); } break;
+    case 'rematch_wanted': if (table?.state) { table.rematch[m.seat] = true; if (table.state.phase === 'game_end') ui.gameEnd(table.hud(), table.wanted); } break;
     case 'closed': if (table?.over && m.reason === 'peer_left') { table.peer(false); break; }
       endTable(); home({ peer_left: 'The other player has left.', idle: 'The table was closed after a long quiet spell.', server_shutdown: 'The server is restarting. Try again in a minute.' }[m.reason]); break;
-    case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (m.code === 'rate' && table) break; else if (!table && (m.code === 'no_room' || m.code === 'room_full') && joining) { joining = false; url('/'); scene.setView('home'); ui.show('lobby', { message: m.msg }); } else { endTable(); home(m.msg); } break;
+    case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (joining && (m.code === 'no_room' || m.code === 'room_full' || (m.code === 'rate' && table))) { joining = false; ui.show('lobby', { message: m.msg }); if (!table) { url('/'); scene.setView('home'); net.start({ t: 'create' }); } /* a dead link: a table of one's own, with the reason beside it */ } else if (m.code === 'rate' && table) break; else if (m.code === 'bad_message' && table?.state) console.warn('[net]', m.msg); else { net.hangUp(); endTable(); home(m.msg); } break;
   }
 }
 const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env }; },
-  link(l, detail) { if (table && table.session === net) { table.connected[table.me] = l === 'open'; table.connected = [...table.connected]; table.refresh(); } if (l === 'lost') { endTable(); home(detail); } else if (l === 'retrying' && !table) ui.show('loading', { message: 'Looking for the server' }); } });
+  link(l, detail) { if (table && table.session !== net) return; if (table) { table.connected[table.me] = l === 'open'; table.connected = [...table.connected]; table.refresh(); } if (l === 'lost') { endTable(); home(detail); } else if (l === 'retrying' && !table) ui.show('loading', { message: 'Looking for the server' }); } });
 
 const ui = await makeUi();
 ui.show('loading', { progress: 0.1 });

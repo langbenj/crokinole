@@ -36,8 +36,12 @@ export function mix(a: HandShape, b: HandShape, t: number): HandShape {
 
 /** What a wrist and a forearm can do, in radians: palm-ward, backward, toward the little finger, toward the thumb, palm turned down, palm turned up (from thumb-up). */
 export interface Limits { flex: number; ext: number; ulnar: number; radial: number; pron: number; sup: number }
-/** Comfortable at rest, and the most he ever does while shooting. */
-export const EASY: Limits = { flex: 0.45, ext: 0.62, ulnar: 0.36, radial: 0.3, pron: 1.45, sup: 1.2 }, REACH: Limits = { flex: 0.8, ext: 0.85, ulnar: 0.52, radial: 0.36, pron: 1.45, sup: 1.2 };
+/** Comfortable at rest, and the most anybody at this table does while holding or shooting: a wrist that bends further than this looks broken, whatever it is doing. */
+export const EASY: Limits = { flex: 0.36, ext: 0.5, ulnar: 0.32, radial: 0.26, pron: 1.45, sup: 1.2 }, REACH: Limits = { flex: 0.42, ext: 0.42, ulnar: 0.32, radial: 0.24, pron: 1.5, sup: 1.2 };
+/** For an arm of which only hand and cuff are ever seen: the turn that a real shoulder would give may come out of the sleeve. */
+const SLEEVE: Limits = { ...REACH, pron: 2.3 };
+/** Follows x near zero and eases into the limit k, so a joint never slams into its stop. */
+const soft = (x: number, k: number) => x / Math.pow(1 + (Math.abs(x) / k) ** 4, 0.25);
 export type Ground = (x: number, z: number) => number;
 /** Skin points of a hand shape in the hand's own space: x, y, z and the digit (0 palm, 1 thumb .. 5 little finger). */
 export type Cloud = Float32Array[];
@@ -135,19 +139,21 @@ export class Arm {
    * Poses shoulder to fingertips. The elbow is found by trying the whole circle it can lie on and scoring each place:
    * out of the table, rail, board and ribs first, then a natural elbow-down-and-out look, then staying where it was.
    */
-  solve(wrist: THREE.Vector3, hand: THREE.Quaternion, shape: HandShape, dt: number, torso: { c: THREE.Vector3; r: number } | null, sleeve = 0.047, prefer = v(this.side === 'r' ? 0.62 : -0.62, -0.7, 0.35)): void {
-    const rig = this.rig, S = rig.at(this.n('upperarm')).clone();
-    const d = v().subVectors(wrist, S), max = (this.L1 + this.L2) * 0.998;
-    if (d.length() > max) d.setLength(max);
-    const dist = d.length(), W = this.wrist.copy(S).add(d), n = d.clone().normalize();
-    const a = clamp((this.L1 ** 2 - this.L2 ** 2 + dist * dist) / (2 * dist), -this.L1, this.L1), h = Math.sqrt(Math.max(0, this.L1 ** 2 - a * a));
-    const e1 = v().copy(prefer).normalize();
-    e1.addScaledVector(n, -e1.dot(n)).normalize(); const e2 = v().crossVectors(n, e1);
-    const C = S.clone().addScaledVector(n, a), E = v(), P = v();
-    const place = (w: number) => E.copy(C).addScaledVector(e1, Math.cos(w) * h).addScaledVector(e2, Math.sin(w) * h);
+  solve(wrist: THREE.Vector3, hand: THREE.Quaternion, shape: HandShape, dt: number, torso: { c: THREE.Vector3; r: number } | null, sleeve = 0.047, prefer = v(this.side === 'r' ? 0.62 : -0.62, -0.7, 0.35), k: Limits = SLEEVE): void {
+    const rig = this.rig, S = rig.at(this.n('upperarm')).clone(), W = this.wrist, n = v(), e1 = v(), e2 = v(), C = v(), E = v(), P = v(), u = v(), l = v(), hinge = v(), over = { x: 0 }; let h = 0;
+    const aim = (to: THREE.Vector3) => {
+      const d = v().subVectors(to, S); d.clampLength(0.12, (this.L1 + this.L2) * 0.994); W.copy(S).add(d); const dist = d.length(); n.copy(d).normalize();
+      const a = (this.L1 ** 2 - this.L2 ** 2 + dist * dist) / (2 * dist); h = Math.sqrt(Math.max(0, this.L1 ** 2 - a * a)); C.copy(S).addScaledVector(n, a);
+      e1.copy(prefer).normalize(); e1.addScaledVector(n, -e1.dot(n)).normalize(); e2.crossVectors(n, e1);
+    };
+    const place = (w: number) => { E.copy(C).addScaledVector(e1, Math.cos(w) * h).addScaledVector(e2, Math.sin(w) * h); u.subVectors(E, S).normalize(); l.subVectors(W, E).normalize(); hinge.copy(e1).multiplyScalar(Math.cos(w)).addScaledVector(e2, Math.sin(w)).cross(n).normalize(); };
+    // the place between fingertip and thumb is what the caller really asked for: the wrist gives way round it when the hand cannot be turned as far as he wished
+    const touch = (H: THREE.Quaternion) => this.reach(shape, 'index', H).add(this.reach(shape, 'thumb', H)).multiplyScalar(0.5), mark = touch(hand).add(wrist);
+    const give = (H: THREE.Quaternion) => { const w = mark.clone().sub(touch(H)); w.y += this.clearance(shape, H, w, ['index', 'thumb']); return w; };
+    aim(this.started ? give(this.given) : wrist);
     const cost = (w: number) => {
-      place(w);
-      let c = 0;
+      place(w); this.limit(hand, hinge, u, l, k, over);
+      let c = over.x * 6;
       for (let k = 0; k <= 6; k++) { const t = k / 6; P.lerpVectors(E, W, t); c += Math.max(0, solidAt(P.x, P.z) + lerp(sleeve, 0.027, t) - P.y) * 60; }
       for (let k = 3; k <= 6; k++) { P.lerpVectors(S, E, k / 6); c += Math.max(0, solidAt(P.x, P.z) + 0.05 - P.y) * 60; }
       if (torso) for (let k = 4; k <= 8; k++) { if (k <= 6) P.lerpVectors(S, E, k / 6); else P.lerpVectors(E, W, (k - 6) / 6); c += Math.max(0, torso.r + 0.045 - Math.hypot(P.x - torso.c.x, (P.z - torso.c.z) * 1.25)) * 14; }
@@ -160,9 +166,8 @@ export class Arm {
     while (best - this.swivel.x > Math.PI) this.swivel.x += 2 * Math.PI;
     while (best - this.swivel.x < -Math.PI) this.swivel.x -= 2 * Math.PI;
     this.swivel.step(best, dt, 16);
-    place(this.swivel.x); this.elbow.copy(E);
-
-    this.write(S, E, W, null, hand, shape, C);
+    let Q = this.given; for (let i = 0; i < 4; i++) { place(this.swivel.x); Q = this.limit(hand, hinge, u, l, k); aim(give(Q)); } place(this.swivel.x);
+    this.given.copy(Q); this.elbow.copy(E); this.write(S, E, W, hinge, Q, shape);
   }
   private write(S: THREE.Vector3, E: THREE.Vector3, W: THREE.Vector3, hinge: THREE.Vector3 | null, hand: THREE.Quaternion, shape: HandShape, C = E): void {
     const rig = this.rig;
@@ -226,7 +231,7 @@ export class Arm {
     const m = this.side === 'r' ? 1 : -1, f = v().copy(this.fwd).applyQuaternion(goal), N = q().setFromUnitVectors(f, l).multiply(goal), r = v().copy(this.radial).applyQuaternion(N), b = v().copy(this.back).applyQuaternion(N);
     const up = v().crossVectors(l, h).normalize(); if (up.dot(u) > 0) up.negate();
     const pron = Math.atan2(-m * r.dot(h), r.dot(up)), flex = Math.atan2(-f.dot(b), f.dot(l)), dev = Math.asin(clamp(-f.dot(r), -1, 1));
-    const P = clamp(pron, -k.sup, k.pron), F = clamp(flex, -k.ext, k.flex), D = clamp(dev, -k.radial, k.ulnar);
+    const P = clamp(pron, -k.sup, k.pron), F = soft(flex, flex < 0 ? k.ext : k.flex), D = soft(dev, dev < 0 ? k.radial : k.ulnar);
     if (over) over.x = (pron - P) ** 2 + (flex - F) ** 2 + (dev - D) ** 2;
     // the same turn about l that raises the angle by P - pron
     const N2 = q().setFromAxisAngle(l, (P - pron) * m * (v().crossVectors(l, up).dot(h) > 0 ? -1 : 1)).multiply(N), r2 = v().copy(this.radial).applyQuaternion(N2), b2 = v().copy(this.back).applyQuaternion(N2);
@@ -249,7 +254,7 @@ export class Arm {
       for (let i = 0; i <= 6; i++) { const t = i / 6; P.lerpVectors(E, W, t); c += Math.max(0, solidAt(P.x, P.z) + lerp(0.05, 0.034, t) - P.y) * 80; }
       for (let i = 3; i <= 10; i++) { if (i <= 5) P.lerpVectors(S, E, i / 5); else P.lerpVectors(E, W, (i - 5) / 5); const y = inTrunk(P); c += Math.max(0, y) * (i < 5 ? 10 : 45); }
       c += Math.max(0, E.y - S.y + 0.03) * 20 + Math.max(0, (S.x - E.x) * m - 0.02) * 8; // elbow never above the shoulder, nor across the chest
-      this.limit(hand(l), hinge, u, l, k, over); return c + over.x * 2.2 + (1 - Math.cos(w)) * 0.35;
+      this.limit(hand(l), hinge, u, l, k, over); return c + over.x * 6 + (1 - Math.cos(w)) * 0.35;
     };
     const inTrunk = (p: THREE.Vector3): number => { let i = 0; while (i < trunk.length - 2 && p.y > trunk[i + 1]!.y) i++; const a = trunk[i]!, b = trunk[i + 1]!, t = clamp((p.y - a.y) / (b.y - a.y || 1)), x = p.x - lerp(a.x, b.x, t), z = p.z - lerp(a.z, b.z, t); return 0.215 - Math.hypot(x, z); };
     if (!this.started) aim(at(hand(v(0, -0.3, -1).normalize()))); else aim(at(this.given));

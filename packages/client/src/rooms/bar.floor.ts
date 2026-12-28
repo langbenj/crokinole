@@ -102,7 +102,7 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
   const go = (me: Person, to: Place, o: { speed?: number; far?: boolean } = {}) => { const from = me.place; me.walk({ via: way(from, to, o.far), to, speed: o.speed ?? 0.9 }); };
   const SPOTS: Record<string, Place> = {
     offL: { x: -2.45, z: 0.12, yaw: 0 }, offR: { x: 2.45, z: 0.12, yaw: 0 }, // beside the players: neither of them sees this
-    watchL: { x: -1.64, z: -1.06, yaw: Math.atan2(1.64, 1.06) }, watchR: { x: 1.62, z: -1.12, yaw: Math.atan2(-1.62, 1.12) }, watchFL: { x: -1.60, z: 1.12, yaw: Math.atan2(1.6, -1.12) }, watchFR: { x: 1.62, z: 1.10, yaw: Math.atan2(-1.62, -1.10) },
+    watchL: { x: -1.9, z: -2.35, yaw: Math.atan2(1.9, 2.35) }, watchR: { x: 2.35, z: -1.95, yaw: Math.atan2(-2.35, 1.95) }, watchFL: { x: -1.60, z: 1.12, yaw: Math.atan2(1.6, -1.12) }, watchFR: { x: 1.62, z: 1.10, yaw: Math.atan2(-1.62, -1.10) },
     juke: { x: -2.05, z: 1.85, yaw: Math.atan2(-0.83, 0.7) }, table2: { x: 0.92, z: -2.24, yaw: PI - 0.1 }, table1: { x: 2.46, z: -2.36, yaw: PI }, sleeper: { x: 1.75, z: -1.86, yaw: PI },
   };
   const taken = new Map<string, Person>();

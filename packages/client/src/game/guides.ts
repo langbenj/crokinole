@@ -15,6 +15,10 @@ export class Guides {
   private pointer: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** The same pointer where the player's hand is in front of it, fainter, so it is never lost. */
   private through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The rim of the disc where the hand covers it. */
+  private rim: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** Power around the disc, and the spot the cursor points at. Both lie over the hand: they are read, not looked at. */
+  private dial: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private spot: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private path: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Shared by the shaders: keeps the light the same strength whatever the room's exposure. */
@@ -74,6 +78,24 @@ export class Guides {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 } }));
+    const over = mat(`uniform float a,gain; void main(){ float r=length(vP.xz)/${DISC.r.toFixed(5)}; float d=abs(r-.95); gl_FragColor=vec4(vec3(1.35,.62,.2)*gain,smoothstep(.09,.03,d)*.6*a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`, { a: { value: 0 }, gain: this.gain }); over.depthFunc = THREE.GreaterDepth; over.polygonOffset = false;
+    this.rim = new THREE.Mesh(flat(new THREE.CircleGeometry(DISC.r, 40)), over); this.rim.renderOrder = 21; this.rim.frustumCulled = false; this.rim.visible = false; this.root.add(this.rim);
+    const top = (m: THREE.ShaderMaterial) => { m.depthTest = false; m.polygonOffset = false; return m; };
+    this.dial = new THREE.Mesh(flat(new THREE.RingGeometry(DISC.r * 1.3, DISC.r * 2.15, 72, 1)), top(mat(`uniform float a,p,gain; void main(){ float r=length(vP.xz)/${DISC.r.toFixed(5)}, th=atan(vP.x,-vP.z)/6.2831853; if(th<0.) th+=1.;
+        float d=abs(r-1.72), band=smoothstep(.3,.24,d), rim=smoothstep(.41,.34,d), full=smoothstep(.004,-.004,th-p), mark=smoothstep(.006,.002,abs(th-.25))+smoothstep(.006,.002,abs(th-.5))+smoothstep(.006,.002,abs(th-.75));
+        vec3 c=mix(vec3(1.25,.42,.045),vec3(1.1,.07,.01),smoothstep(.4,1.,p))*gain, base=mix(vec3(.03,.018,.01),vec3(.5,.4,.26)*gain,mark*.8);
+        gl_FragColor=vec4(mix(base,c,band*full),mix(rim*.62,rim*.97,full)*a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`, { a: { value: 0 }, p: { value: 0 }, gain: this.gain })));
+    this.spot = new THREE.Mesh(flat(new THREE.PlaneGeometry(0.034, 0.034)), top(mat(`uniform float a,gain; void main(){ float r=length(vUv-.5)*2.; float dot=smoothstep(.2,.13,r), ring=smoothstep(.085,.05,abs(r-.74)), dark=max(smoothstep(.3,.2,r),smoothstep(.2,.12,abs(r-.74)))*.8; float k=max(dot,ring); gl_FragColor=vec4(mix(vec3(.03,.012,.005),vec3(1.5,.34,.03)*gain,k),max(k,dark)*a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`, { a: { value: 0 }, gain: this.gain })));
+    for (const [m, o] of [[this.dial, 22], [this.spot, 23]] as const) { m.renderOrder = o; m.frustumCulled = false; m.visible = false; m.position.y = Y; this.root.add(m); }
     for (const [m, o] of [[this.arc, 3], [this.path, 4], [this.ghost, 4], [this.pointer, 5]] as const) { m.position.y = Y; m.renderOrder = o; m.frustumCulled = false; m.visible = false; this.root.add(m); }
     this.pointer.scale.set(POINTER.width, 1, POINTER.len);
   }
@@ -97,7 +119,7 @@ export class Guides {
     const p = placePosition(seat, place), d = shotDir(seat, place, aim), yaw = Math.atan2(-d.x, -d.z);
     this.arc.material.uniforms.place!.value = clampPlace(place);
     this.pointer.position.set(p.x + d.x * POINTER.from, Y, p.z + d.z * POINTER.from); this.pointer.rotation.y = yaw;
-    this.pointer.material.uniforms.p!.value = power ?? 0;
+    this.pointer.material.uniforms.p!.value = power ?? 0; this.rim.position.set(p.x, DISC.h + 0.0006, p.z);
     this.pathOn = pathLine;
     if (pathLine) {
       const c = firstContact(board, seat, place, aim), len = Math.hypot(c.x - p.x, c.z - p.z), from = POINTER.from + POINTER.len;
@@ -107,12 +129,19 @@ export class Guides {
     }
   }
 
+  private dialTo = 0; private spotTo = 0;
+  /** power: null when none is being given. at: where the cursor points, or null. */
+  load(seat: Seat, place: number, power: number | null, at: { x: number; z: number } | null) {
+    const p = placePosition(seat, place); this.dialTo = power === null ? 0 : 1; this.dial.position.set(p.x, DISC.h, p.z); this.dial.rotation.y = seat === 0 ? 0 : Math.PI; if (power !== null) this.dial.material.uniforms.p!.value = power;
+    this.spotTo = at ? 1 : 0; if (at) this.spot.position.set(at.x, DISC.h + 0.001, at.z);
+  }
+
   update(dt: number) {
     this.t += dt;
     const ease = (m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, to: number, w: number) => { const u = m.material.uniforms.a!; u.value += (to - u.value) * (1 - Math.exp(-dt * w)); if (Math.abs(to - u.value) < 0.004) u.value = to; m.visible = u.value > 0; };
     this.arc.material.uniforms.t!.value = this.t;
-    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5;
+    ease(this.arc, this.arcTo, 10); ease(this.dial, this.dialTo, 24); ease(this.spot, this.spotTo, 30); ease(this.pointer, this.ptrTo, 22); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5; this.rim.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value; this.rim.visible = this.pointer.visible;
     const p = this.pathOn ? this.ptrTo : 0; ease(this.path, p, 22); ease(this.ghost, p && this.ghost.userData.on ? 1 : 0, 22);
   }
-  dispose() { for (const m of [this.arc, this.pointer, this.through, this.path, this.ghost]) { m.geometry.dispose(); m.material.dispose(); } }
+  dispose() { for (const m of [this.arc, this.pointer, this.through, this.rim, this.dial, this.spot, this.path, this.ghost]) { m.geometry.dispose(); m.material.dispose(); } }
 }

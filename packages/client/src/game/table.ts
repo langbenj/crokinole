@@ -1,5 +1,5 @@
 /** Runs one match on screen: takes the server's messages in order, plays each shot, settles on the server's board. */
-import { applyShot, resolveShot, scoreRound, type GameState, type Ruling, type Seat, type ServerMsg, type Shot, type SimResult } from './core.ts';
+import { applyShot, resolveShot, scoreRound, type AimPreview, type GameState, type Pose, type Ruling, type Seat, type ServerMsg, type Shot, type SimResult } from './core.ts';
 import type { MatchHud, UiApi } from '../contracts.ts';
 import type { Session } from '../net.ts';
 import type { GameScene } from './scene.ts';
@@ -13,19 +13,28 @@ export class Table {
   private seq = -1; private deadline: number | null = null; private queue: Play[] = []; private busy = false; private closed = false;
   /** My shot, already on its way before the server has answered. */
   private guess: { seq: number; shot: Shot; done: Promise<void> } | null = null; private rulingT = 0; rematch: [boolean, boolean] = [false, false];
+  /** The state in which I went off my chair. */
+  private fell = -1;
+  /** Where the other player's hand is in the newest turn, which may not be on screen yet: he sends it again only when it moves. */
+  private hand: AimPreview | null = null;
   constructor(private scene: GameScene, private ui: UiApi, readonly session: Session, private skew: () => number) {}
 
   hud(): MatchHud { return { state: this.state!, me: this.me, names: this.names, deadline: this.deadline, clockSkew: this.skew(), connected: this.connected }; }
   /** The other player's line dropped or came back. While the one to move is away the server stops the clock and says no more about it. */
   peer(on: boolean) { this.connected = [...this.connected]; this.connected[this.me === 0 ? 1 : 0] = on; if (!on && this.state && this.state.turn !== this.me) this.deadline = null; this.refresh(); }
   refresh() { if (this.state && !this.closed) safely('ui.hud', () => this.ui.hud(this.hud())); }
+  /** The other player asks for a rematch. */
+  get wanted() { return this.rematch[this.me === 0 ? 1 : 0]; }
+  pose(pose: Pose, aim?: AimPreview) { if (aim) this.hand = aim; this.scene.setOpponent(aim ? { pose, aim } : { pose }); }
   /** The match is decided, even if the last shot is still being shown. */
   get over() { return (this.queue[this.queue.length - 1]?.state ?? this.state)?.phase === 'game_end' || this.ending; }
   private ending = false;
   close() { this.closed = true; this.queue = []; clearTimeout(this.rulingT); this.scene.setTurn(false, null); }
 
   take(m: Play) {
-    if (m.t === 'state' && m.seq === this.seq && !this.guess) { this.deadline = m.deadline; this.refresh(); return; }
+    // Nothing has changed since: somebody's line came back. What I did last may have been lost with it, so say it again; the number keeps it from counting twice.
+    if (m.t === 'state' && m.seq === this.seq) { this.deadline = m.deadline; if (this.guess) this.session.shot(m.seq, this.guess.shot); else if (this.fell === m.seq) this.session.scratch(m.seq); this.refresh(); return; }
+    this.hand = null;
     if (m.state.phase === 'game_end') this.ending = true; else this.ending = false;
     // A snapshot replaces everything that was waiting: this is a new round or a return after a lost line.
     if (m.t === 'state') this.queue = [];
@@ -60,7 +69,7 @@ export class Table {
   private say(t: string | null) { this.lastSaid = t; this.ui.ruling(t); clearTimeout(this.rulingT); if (t) this.rulingT = window.setTimeout(() => this.ui.ruling(null), 3600); }
   private arm() {
     const st = this.state!, live = st.phase === 'aiming'; this.scene.setTurn(live && st.turn === this.me, live ? st.nextDiscId : null);
-    this.scene.setOpponent({ aim: null, mood: live ? (st.turn === this.me ? 'waiting' : 'aiming') : 'waiting' });
+    this.scene.setOpponent({ aim: live && st.turn !== this.me ? this.hand : null, mood: live ? (st.turn === this.me ? 'waiting' : 'aiming') : 'waiting' });
   }
   private watch(seat: Seat, sim: SimResult, ruling: Ruling) { this.scene.setOpponent({ aim: null, mood: 'watching' }); void seat; void sim; void ruling; }
   private verdict(seat: Seat, r: Ruling) {
@@ -68,17 +77,20 @@ export class Table {
     if (!r.valid && r.reason) this.say(REASON[r.reason]); else if (t) this.say('Twenty!'); else this.say(null);
   }
   finish() { const st = this.state!; if (st.winner !== undefined) this.scene.celebrate(); // no winner = a drawn game
-    this.ui.gameEnd(this.hud(), this.rematch[0] || this.rematch[1]); this.scene.setOpponent({ mood: st.winner === undefined ? 'waiting' : st.winner === this.me ? 'gutted' : 'happy' }); }
+    this.ui.gameEnd(this.hud(), this.wanted); this.scene.setOpponent({ mood: st.winner === undefined ? 'waiting' : st.winner === this.me ? 'gutted' : 'happy' }); }
 
   /** My release. The disc leaves at once; the server's answer is checked against it when it comes. */
   shoot(raw: Shot) {
-    const st = this.state; if (!st || st.phase !== 'aiming' || st.turn !== this.me || this.guess || this.closed) return;
+    const st = this.state; if (!st || st.phase !== 'aiming' || st.turn !== this.me || this.guess || this.fell === this.seq || this.closed) return;
     const shot = resolveShot(st.board, this.me, raw), r = applyShot(st, shot); this.watch(this.me, r.sim, r.ruling);
     // The guess has to stand before the shot is sent: an answer can come back within this very call, and would otherwise play the shot a second time and cut the first one off.
     const seq = this.seq; this.guess = { seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) }; this.session.shot(seq, shot);
   }
   /** Off the chair: the turn goes to the other player. */
-  scratch() { const st = this.state; if (st?.phase === 'aiming' && st.turn === this.me && !this.guess && !this.closed) this.session.scratch(this.seq); }
+  scratch() { const st = this.state; if (st?.phase === 'aiming' && st.turn === this.me && !this.guess && !this.closed) { this.fell = this.seq; this.session.scratch(this.seq); } }
   /** The server would not have it: put everything back as it was. */
-  refused() { if (!this.guess || !this.state) return; this.guess = null; this.scene.setTally(this.state.twenties, this.state.shotsLeft); this.scene.setBoard(this.state.board); this.arm(); this.refresh(); }
+  refused() {
+    if (!this.guess || !this.state || this.guess.seq !== this.seq || this.queue.length) return; // answered already
+    this.guess = null; this.scene.setTurn(false, null); /* or the disc that flew would not be laid out again */ this.scene.setTally(this.state.twenties, this.state.shotsLeft); this.scene.setBoard(this.state.board); this.arm(); this.refresh();
+  }
 }
