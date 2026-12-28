@@ -6,7 +6,7 @@ import scipy.sparse as sp, scipy.sparse.linalg as spl
 from wrap import D
 from ras import *
 OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/models/people/') + '/'
-b0 = np.load(D + 'body0.npz'); X, body, W, bn, J = b0['X'].copy(), b0['body'], b0['W'], list(b0['bn']), dict(zip(b0['bn'], b0['J'])); s = np.load(D + 'split.npz'); hs = np.load(D + 'head_sub.npz'); pr = np.load(D + 'prep.npz'); src = np.load(D + 'scan.npz')
+b0 = np.load(D + 'body0.npz'); X, body, W, bn, J = b0['X'].copy(), b0['body'], b0['W'], list(b0['bn']), dict(zip(b0['bn'], b0['J'])); s = np.load(D + 'split.npz'); Q = (sys.argv[1:] or ['high'])[0]; HI = Q == 'high'; hs = np.load(D + ('head_sub.npz' if HI else 'head_sub_low.npz')); pr = np.load(D + 'prep.npz'); src = np.load(D + 'scan.npz')
 bi = {k: i for i, k in enumerate(bn)}
 scan = trimesh.Trimesh(src['v'], src['f'], process=False)
 # --- forearms: hug the scan between cuff and wrist
@@ -75,15 +75,16 @@ def layered(E, uvp):
         if i == 8: continue
         m[NAMES[i] + '_U'] = E[i] * u; m[NAMES[i] + '_L'] = E[i] * (1 - u)
     lid = lambda x: np.exp(-(np.maximum(0, np.hypot((uvp[:, 0] - x) / 62, (uvp[:, 1] - 494) / 40) - .75) / .30) ** 2)[:, None]; m['blink_l'] = E[8] * lid(698.5); m['blink_r'] = E[8] * lid(465.6); m['shut_U'] = E[8] * u * (1 - np.maximum(lid(698.5), lid(465.6))); m['shut_L'] = E[8] * (1 - u); return m
-Q, inn = hs['Q'], hs['inner']; tri = lambda q: np.r_[q[:, [0, 1, 2]], q[:, [0, 2, 3]]]; HV = hs['V']; HM = layered(hs['E'], hs['uvp']); HW = tomain(hs['W'], list(hs['wn']), HV); HU = np.r_[hs['uv'][:, [0, 1, 2]], hs['uv'][:, [0, 2, 3]]]; HF = tri(Q); fi = np.r_[inn, inn]; HN = normals(HV, HF)
+QD, inn = hs['Q'], hs['inner']; tri = lambda q: np.r_[q[:, [0, 1, 2]], q[:, [0, 2, 3]]]; HV = hs['V']; HM = layered(hs['E'], hs['uvp']); HW = tomain(hs['W'], list(hs['wn']), HV); HU = np.r_[hs['uv'][:, [0, 1, 2]], hs['uv'][:, [0, 2, 3]]]; HF = tri(QD); fi = np.r_[inn, inn]; HN = normals(HV, HF)
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
 fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
 for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] - .0065) # sockets behind the balls are never seen
-for nm, sel in (('skin', ~fi), ('mouth', fi & ~deep)):
+_h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < .025) & (_sd > .030) & (fc[:, 2] > 1.55) # scalp far under the hair
+for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep)):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith('blink')}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
 RE = float(pr['RE']); one = lambda n, k: np.eye(len(names))[[ni[k]] * n]
-def ringmesh(prof, seg=40):
+def ringmesh(prof, seg=32 if HI else 18):
     P = [np.r_[0, -prof[0][1], 0]]; F = []
     for r, y in prof[1:]: a = np.arange(seg) / seg * 2 * np.pi; P += list(np.stack([np.cos(a) * r, np.full(seg, -y), np.sin(a) * r], 1))
     for i in range(seg): F.append([0, 1 + (i + 1) % seg, 1 + i][::-1] if False else [0, 1 + i, 1 + (i + 1) % seg])
@@ -119,7 +120,7 @@ for sd, cx in (('l', 698.5), ('r', 465.6)):
     for k in HM: R = R0 + HM[k][r]; OM[k].append(bands(R, (.0012, .0028, .0050), .00012) - B0); WM[k].append(bands(R, (.0004, .0008), .00035) - B1)
     # lashes: curved tapered hairs rooted on the margin, turning with the lid as it closes
     gap0 = np.ptp(zl)
-    for up, cnt in ((True, 110), (False, 46)):
+    for up, cnt in ((True, 110), (False, 46)) if HI else ((True, 45), (False, 0)):
         ok = [t for t in rg.random(4000) if (lambda q: (up_[q % n] > .12) if up else (up_[q % n] < -.15))(np.searchsorted(par_t, t) - 1)][:cnt]
         for t in ok:
             i = min(np.searchsorted(par_t, t, side='right') - 1, n - 1); f = (t - par_t[i]) / max(par_t[i + 1] - par_t[i], 1e-9); j = (i + 1) % n; ln = (.0068 if up else .0042) * rg.uniform(.65, 1.1); wob = rg.normal(size=3) * [.16, .10, .10]; wid = rg.uniform(.00005, .00009)
@@ -137,10 +138,10 @@ add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, colo
 def settle(P): c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * .0060 * k * k * (3 - 2 * k)
 _h = np.load(D + 'head_src.npz'); st_skin = cKDTree(_h['v'][np.setdiff1d(np.unique(_h['f']), np.unique(s['hairfull_F']))])
 # --- hair follows the skull; the nape moves a little with the neck
-hv = settle(s['hair_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; add('hair', hv, s['hair_F'], s['hair_U'], hw)
+hk = 'hair' if HI else 'hairlo'; hv = settle(s[hk + '_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; add('hair', hv, s[hk + '_F'], s[hk + '_U'], hw)
 # --- clothes
 for nm, it in (('cloth', 14), ('legs', 10)):
-    P, F = s[nm + '_V'], s[nm + '_F']; add(nm, P, F, s[nm + '_U'], tomain(transfer(P, F, it), bn, P))
+    kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; add(nm, P, F, s[kq + '_U'], tomain(transfer(P, F, it), bn, P))
 # --- forearms and hands: hm08 topology carrying the detailed hand's form; the left is the right, mirrored onto the left arm's joints
 def basis(a, b): a = a / np.linalg.norm(a); b = b - a * (a @ b); b /= np.linalg.norm(b); return np.stack([a, b, np.cross(a, b)], 1)
 def frames(j, m):
@@ -156,24 +157,32 @@ for sd, mx in (('r', 1), ('l', -1)):
     Z_ = hf_['Z'] * fl; Pn = np.einsum('ij,jkl,il->ik', hw0, np.stack(M_), Z_) + hw0 @ np.stack(t_); F_ = hf_['F'] if mx > 0 else hf_['F'][:, ::-1]; Uh = np.load(D + 'hands_uv.npy'); Uh = Uh if mx > 0 else Uh[:, ::-1]
     ax = J['hand_' + sd] - J['lowerarm_' + sd]; tt = ((Pn - J['lowerarm_' + sd]) @ ax) / (ax @ ax); sel = tt[F_].min(1) > .24; WW_ = np.zeros((len(Pn), len(names)))
     for i, n in enumerate(hn): WW_[:, ni[n[:-1] + sd]] += hw0[:, i]
-    add('hands', Pn, F_[sel], Uh[sel], WW_)
+    # carry the forearm on past the elbow inside the sleeve, so an open cuff never shows an end
+    Fs, Us = F_[sel], Uh[sel]; ed = np.r_[Fs[:, [0, 1]], Fs[:, [1, 2]], Fs[:, [2, 0]]]; eu = np.r_[Us[:, [0, 1]], Us[:, [1, 2]], Us[:, [2, 0]]]; ky = {(a, b) for a, b in ed}; bd = [(i, a, b) for i, (a, b) in enumerate(ed) if (b, a) not in ky and tt[a] < .5]; ln = np.linalg.norm(ax); axn = ax / ln; prev = {v_: v_ for _, a, b in bd for v_ in (a, b)}; base_i = dict(prev)
+    for st in range(5):
+        cur = {}
+        for v_ in prev:
+            p_ = Pn[base_i[v_]]; c_ = J['lowerarm_' + sd] + axn * ((p_ - J['lowerarm_' + sd]) @ axn); q_ = c_ + (p_ - c_) * (1 + .02 * st) - axn * .026 * (st + 1); cur[v_] = len(Pn); Pn = np.vstack([Pn, q_]); w_ = np.zeros(len(names)); k_ = np.clip((st - .3) / 3.2, 0, 1); w_[ni['upperarm_twist_' + sd]] = k_; w_[ni['lowerarm_' + sd]] = 1 - k_; WW_ = np.vstack([WW_, w_])
+        for i, a, b in bd: Fs = np.vstack([Fs, [prev[b], prev[a], cur[a]], [prev[b], cur[a], cur[b]]]); ua, ub = eu[i]; Us = np.concatenate([Us, [[ub, ua, ua], [ub, ua, ub]]])
+        prev = cur
+    add('hands', Pn, Fs, Us, WW_)
 # --- teeth and tongue: undistorted hm08 assets at true size, set 6 mm behind the lips; the lower row rides on the jaw
 from mh import Proxy
 V0 = np.load(D + 'mhface.npz')['V']; mh0 = np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10; WR = np.load(D + 'wrap.npz'); used = WR['used']; PV = pr['V']; near_chin = used[np.argsort(np.linalg.norm(PV[used] - [.003, -.125, 1.545], axis=1))[:40]]
-tp = Proxy('teeth/teeth_base', 'teeth_base').fit(mh0); tp = np.stack([tp[:, 0], -tp[:, 2], tp[:, 1]], 1) * .1; kT = .061 / np.ptp(tp[:, 0]); midz = None
+tp = Proxy('teeth/teeth_base', 'teeth_base').fit(mh0); tp = np.stack([tp[:, 0], -tp[:, 2], tp[:, 1]], 1) * .1; kT = .064 / np.ptp(tp[:, 0]); midz = None
 for nm, px_ in (('teeth', ('teeth/teeth_base', 'teeth_base')), ('tongue', ('tongue/tongue01', 'tongue01'))):
     p = Proxy(*px_); q = p.fit(mh0); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; F = tri(p.f); U = p.uv[tri(p.fuv)]
     if nm == 'teeth':
         from scipy.sparse.csgraph import connected_components
         cc = connected_components(sp.coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(P), len(P))), directed=False)[1]; zc = np.array([P[cc == c, 2].mean() for c in range(cc.max() + 1)]); midz = (P[:, 2].min() + P[:, 2].max()) / 2; low = zc[cc] < midz; edge = np.percentile(P[~low, 2], 1); org = np.array([0, P[:, 1].min(), edge])
-    P = (P - org) * kT + [.0035, -.1172, 1.5722]; Dl = {}
+    P = (P - org) * kT + [.0035, -.1178, 1.5709]; Dl = {}
     for k in NAMES[1:]:
         jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low if nm == 'teeth' else slice(None)] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; Dl[k + '_L'] = mv
     if nm == 'teeth': # only the outer faces near the front are ever seen
-        n = normals(P, F); c = P[F].mean(1); fn = n[F].mean(1); axis = np.array([.0035, -.09, 0]); radial = (c - axis) * [1, 1, 0]; radial /= np.linalg.norm(radial, axis=1, keepdims=True); vis = ((fn * radial).sum(1) > -.1) & (c[:, 1] < -.068) & (np.abs(c[:, 2] - 1.5722) < .0135); F, U = F[vis], U[vis]
+        n = normals(P, F); c = P[F].mean(1); fn = n[F].mean(1); axis = np.array([.0035, -.09, 0]); radial = (c - axis) * [1, 1, 0]; radial /= np.linalg.norm(radial, axis=1, keepdims=True); vis = ((fn * radial).sum(1) > -.35) & (c[:, 1] < -.060) & (np.abs(c[:, 2] - 1.5722) < .0135); F, U = F[vis], U[vis]
     add(nm, P, F, U, one(len(P), 'head'), Dl); print('   box', P[np.unique(F)].min(0).round(4), P[np.unique(F)].max(0).round(4))
-c = np.load(D + 'cards.npz'); add('haircard', settle(c['V']), c['F'], c['U'][c['F']], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
+c = np.load(D + 'cards.npz'); cF = c['F'] if HI else c['F'][(np.arange(len(c['F'])) // 6) % 3 == 0]; add('haircard', settle(c['V']), cF, c['U'][cF], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
 hh = [p for p in parts if p['name'] == 'hands']; parts = [p for p in parts if p['name'] != 'hands']; o_ = len(hh[0]['P']); parts.append(dict(name='hands', P=np.r_[hh[0]['P'], hh[1]['P']], F=np.r_[hh[0]['F'], hh[1]['F'] + o_], U=np.r_[hh[0]['U'], hh[1]['U']], N=np.r_[hh[0]['N'], hh[1]['N']], W=np.r_[hh[0]['W'], hh[1]['W']], M={}, MN={}, uv1=None, col=None))
 J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] for k in names}; J.update(J1); print('shoulder joints', J['upperarm_l'][0] - J['upperarm_r'][0])
 from glb import glb
-glb(OUT + 'man_high.glb', parts, names, par, J)
+glb(OUT + f'man_{Q}.glb', parts, names, par, J)

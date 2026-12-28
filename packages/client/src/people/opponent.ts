@@ -24,10 +24,10 @@ interface Hold { pos: V3; fwd: V3; back: V3; shape: HandShape; elbow?: V3 }
 const T = TABLE_TOP;
 /** Resting places for right hand and left hand. All clear of the rail (radius 0.401) and behind the table edge. */
 const HOLDS: Record<string, { r: Hold; l: Hold }> = {
-  folded: { r: { pos: [0.075, T + 0.088, 0.487], fwd: [-0.97, -0.17, -0.12], back: [-0.14, 0.98, -0.1], shape: SHAPES.drape }, l: { pos: [-0.03, T + 0.034, 0.492], fwd: [0.99, -0.02, -0.03], back: [0.03, 0.96, -0.25], shape: SHAPES.relaxed } },
+  folded: { r: { pos: [0.085, T + 0.085, 0.502], fwd: [-0.97, -0.17, -0.1], back: [-0.14, 0.98, -0.1], shape: SHAPES.drape }, l: { pos: [-0.045, T + 0.034, 0.507], fwd: [0.99, -0.02, -0.03], back: [0.03, 0.96, -0.25], shape: SHAPES.relaxed } },
   apart: { r: { pos: [0.245, T + 0.034, 0.497], fwd: [-0.62, -0.03, -0.78], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.235, T + 0.034, 0.502], fwd: [0.68, -0.03, -0.73], back: [-0.05, 0.99, -0.06], shape: SHAPES.relaxed } },
   chin: { r: { pos: [0.045, 0.205, 0.585], fwd: [-0.25, 0.93, -0.12], back: [0.25, 0.12, -0.96], shape: SHAPES.fist }, l: { pos: [0.03, T + 0.034, 0.495], fwd: [0.99, -0.02, -0.05], back: [0.03, 0.97, -0.2], shape: SHAPES.relaxed } },
-  brace: { r: { pos: [0.245, T + 0.034, 0.497], fwd: [-0.62, -0.03, -0.78], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.315, T + 0.036, 0.485], fwd: [0.1, -0.06, -0.99], back: [-0.06, 0.99, -0.05], shape: SHAPES.flat } },
+  brace: { r: { pos: [0.245, T + 0.034, 0.497], fwd: [-0.62, -0.03, -0.78], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.335, T + 0.036, 0.505], fwd: [-0.22, -0.05, -0.97], back: [-0.06, 0.99, -0.05], shape: SHAPES.flat } },
   up: { r: { pos: [0.27, 0.13, 0.53], fwd: [-0.1, 0.95, -0.2], back: [0.35, 0.2, 0.9], shape: SHAPES.fist }, l: { pos: [-0.27, 0.13, 0.53], fwd: [0.1, 0.95, -0.2], back: [-0.35, 0.2, 0.9], shape: SHAPES.fist } },
   open: { r: { pos: [0.29, 0.02, 0.51], fwd: [0.18, 0.35, -0.9], back: [0.25, -0.86, -0.38], shape: SHAPES.relaxed }, l: { pos: [-0.29, 0.02, 0.51], fwd: [-0.18, 0.35, -0.9], back: [-0.25, -0.86, -0.38], shape: SHAPES.relaxed } },
 };
@@ -114,7 +114,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // --- pelvis: rolls over one cheek, which never leaves the chair
     const tip = clamp(Math.abs(ps.side.x) * 0.24 + ps.rise.x * 0.4 + ps.forward.x * 0.05, 0, 0.46), side = Math.abs(h.x) < 0.02 ? -1 : Math.sign(h.x), tl = lift.step(tip * side, dt);
     const piv = CHEEK * Math.sign(tl) * smooth(Math.abs(tl) / 0.12); // the contact point travels out to the loaded cheek
-    const hip = v(piv * (1 - Math.cos(tl)), SEAT_TOP + HIP_H + 0.018 * ps.rise.x + Math.sin(Math.abs(tl)) * Math.abs(piv), CHAIR_Z + 0.015 - 0.035 * ps.forward.x);
+    const hip = v(piv * (1 - Math.cos(tl)), SEAT_TOP + HIP_H + 0.018 * ps.rise.x + Math.sin(Math.abs(tl)) * Math.abs(piv), CHAIR_Z + 0.05 - 0.035 * ps.forward.x);
     Pn[0]!.copy(hip).add(v(Math.sin(tl) * hipDrop, Math.cos(tl) * hipDrop, 0));
     // --- where he looks decides how the head sits
     const look3 = gazeTarget(), to = look3.clone().sub(eye.lengthSq() ? eye : E), gy = Math.atan2(to.x, -to.z), gp = Math.atan2(-to.y, Math.hypot(to.x, to.z));
@@ -136,7 +136,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     rig.set('head', headQ);
     const top = rig.has('spine3') ? 'spine3' : 'spine1', br = breath * B.breath, shrug = B.shrug + laugh * 0.006;
     rig.delta(top).multiply(tq.setFromAxisAngle(AX, br * 0.008));
-    for (const sd of ['l', 'r'] as const) rig.set(`clavicle_${sd}`, q().copy(rig.delta(top)).multiply(tq.setFromAxisAngle(AZ, (sd === 'r' ? 1 : -1) * (br * 0.012 + shrug * 5.5))).multiply(tq.setFromAxisAngle(AY, sd === 'r' ? 0.3 * reachR.x : 0)));
+    for (const sd of ['l', 'r'] as const) rig.set(`clavicle_${sd}`, q().copy(rig.delta(top)).multiply(tq.setFromAxisAngle(AZ, (sd === 'r' ? 1 : -1) * (br * 0.012 + shrug * 5.5))).multiply(tq.setFromAxisAngle(AY, sd === 'r' ? 0.16 + 0.24 * reachR.x : -0.16)));
     // the last millimetres are the give of the cushion and of the back
     eye.copy(rig.carry('head', eyeBind)); pel.pos.add(E.clone().sub(eye).clampLength(0, 0.03)); eye.copy(rig.carry('head', eyeBind));
 
