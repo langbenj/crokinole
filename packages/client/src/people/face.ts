@@ -41,7 +41,7 @@ const SCRIPTS: Record<string, Script[]> = {
   ],
   // so close: breath held, then it goes out of him, and only at the end a wry look
   ownNear: [
-    (r, k) => [{ at: 0, u: { breath: 0.6, worry: 0.3 }, l: { parted: 0.7 }, body: { lean: 0.03, shrug: 0.014, breath: 0 }, gaze: 'board' }, { at: 0.5, u: { shut: 0.6, concentrate: 0.5 }, l: { wince: 0.9 }, lids: 0.95, body: { lean: -0.005, slump: 0.025 * k, pitch: 0.12 * k } }, { at: j(r, 1.4, 1.8), u: { worry: 0.8 }, l: { sag: 0.7 }, lids: 0, body: { slump: 0.02, pitch: 0.04, roll: 0.04 }, gaze: 'board' }, { at: j(r, 2.5, 2.9), u: { brow: 0.4, smile: 0.2 }, l: { smirk: 0.45 }, body: { slump: 0.012 }, gaze: 'you' }],
+    (r, k) => [{ at: 0, u: { breath: 0.6, worry: 0.3 }, l: { parted: 0.7 }, body: { lean: 0.03, shrug: 0.014, breath: 0 }, gaze: 'board' }, { at: 0.5, u: { shut: 0.6, concentrate: 0.5 }, l: { wince: 0.5, frown: 0.5 }, lids: 0.95, body: { lean: -0.005, slump: 0.025 * k, pitch: 0.12 * k } }, { at: j(r, 1.4, 1.8), u: { worry: 0.8 }, l: { sag: 0.7 }, lids: 0, body: { slump: 0.02, pitch: 0.04, roll: 0.04 }, gaze: 'board' }, { at: j(r, 2.5, 2.9), u: { brow: 0.4, smile: 0.2 }, l: { smirk: 0.45 }, body: { slump: 0.012 }, gaze: 'you' }],
     (r, k) => [{ at: 0, u: { breath: 0.5, brow: 0.3 }, l: { parted: 0.4 }, body: { lean: 0.03, roll: 0.05, breath: 0 }, gaze: 'board' }, { at: 0.65, u: { concentrate: 0.9 }, l: { frown: 0.8 }, body: { slump: 0.024 * k, pitch: 0.08 } }, { at: j(r, 1.4, 1.8), u: { worry: 0.8 }, l: { sag: 0.6, pout: 0.15 }, body: { yaw: 0.09, slump: 0.015 } }, { at: j(r, 2.4, 2.8), u: { brow: 0.4 }, l: { smirk: 0.4 }, body: { slump: 0.01 } }],
     (r, k) => [{ at: 0, u: { breath: 0.6 }, l: { parted: 0.7 }, body: { lean: 0.028, breath: 0 }, gaze: 'board' }, { at: 0.55, u: { concentrate: 0.7 }, l: { wince: 0.9 }, lids: 0.55, body: { pitch: -0.06 * k, slump: 0.01 }, gaze: 'away' }, { at: j(r, 1.4, 1.8), u: { worry: 0.7 }, l: { frown: 0.5 }, body: { yaw: -0.07, slump: 0.022, pitch: 0.04 }, lids: 0, gaze: 'board' }],
   ],
@@ -51,9 +51,9 @@ const SCRIPTS: Record<string, Script[]> = {
     (r, k) => [{ at: 0.1, u: { concentrate: 0.5 }, l: { frown: 0.6 * k }, body: { slump: 0.012 } }, { at: j(r, 0.8, 1.1), u: { concentrate: 0.3, brow: 0.3 }, l: { pout: 0.35 * k, sag: 0.4 } }],
   ],
   ownBlunder: [
-    (r, k) => [{ at: 0, u: { breath: 0.35, concentrate: 0.45 }, l: { wince: 0.9 }, body: { shrug: 0.016, breath: 0.1 }, gaze: 'board' }, { at: 0.4, u: { shut: 0.8, concentrate: 0.6 }, l: { wince: 0.7, frown: 0.3 }, lids: 1, body: { pitch: 0.2 * k, slump: 0.028 * k, shrug: 0.008 } }, { at: j(r, 1.5, 1.9), u: { worry: 1 }, l: { frown: 0.8 }, lids: 0, body: { pitch: 0.09, slump: 0.028, yaw: 0.05 }, gaze: 'down' }, { at: 2.7, u: { worry: 0.8 }, l: { sag: 0.8 }, body: { pitch: 0.04, slump: 0.02 }, gaze: 'board' }],
+    (r, k) => [{ at: 0, u: { breath: 0.35, concentrate: 0.45 }, l: { wince: 0.9 }, body: { shrug: 0.016, breath: 0.1 }, gaze: 'board' }, { at: 0.4, u: { shut: 0.8, concentrate: 0.6 }, l: { wince: 0.3, frown: 0.75 }, lids: 1, body: { pitch: 0.2 * k, slump: 0.028 * k, shrug: 0.008 } }, { at: j(r, 1.5, 1.9), u: { worry: 1 }, l: { frown: 0.8 }, lids: 0, body: { pitch: 0.09, slump: 0.028, yaw: 0.05 }, gaze: 'down' }, { at: 2.7, u: { worry: 0.8 }, l: { sag: 0.8 }, body: { pitch: 0.04, slump: 0.02 }, gaze: 'board' }],
     (r, k) => [{ at: 0, u: { breath: 0.55, worry: 0.3 }, l: { parted: 0.8 }, body: { breath: 0.1 }, gaze: 'board' }, { at: 0.7, u: { concentrate: 0.9 }, l: { frown: 0.8 * k }, body: { yaw: 0.11, pitch: 0.05 } }, { at: 1.1, body: { yaw: -0.1, pitch: 0.07 }, u: { shut: 0.5, concentrate: 0.5 }, lids: 0.85, l: { sag: 0.8 } }, { at: j(r, 1.7, 2), body: { yaw: 0.02, pitch: 0.08, slump: 0.028 * k }, u: { worry: 0.9 }, l: { frown: 0.7 }, lids: 0, gaze: 'down' }],
-    (r, k) => [{ at: 0, u: { breath: 0.3, brow: 0.3 }, l: { parted: 0.4 }, gaze: 'board' }, { at: 0.45, u: { shut: 0.8, concentrate: 0.3 }, l: { wince: 0.6, sag: 0.3 }, lids: 1, body: { pitch: -0.09 * k, slump: 0.012 } }, { at: j(r, 1.4, 1.8), u: { worry: 0.9 }, l: { frown: 0.7 }, lids: 0, body: { pitch: 0.07, slump: 0.028 }, gaze: 'board' }, { at: 2.6, u: { worry: 0.6 }, l: { smirk: 0.35, sag: 0.2 }, body: { slump: 0.018 }, gaze: 'you' }],
+    (r, k) => [{ at: 0, u: { breath: 0.3, brow: 0.3 }, l: { parted: 0.4 }, gaze: 'board' }, { at: 0.45, u: { shut: 0.8, concentrate: 0.3 }, l: { wince: 0.35, sag: 0.8 }, lids: 1, body: { pitch: -0.09 * k, slump: 0.012 } }, { at: j(r, 1.4, 1.8), u: { worry: 0.9 }, l: { frown: 0.7 }, lids: 0, body: { pitch: 0.07, slump: 0.028 }, gaze: 'board' }, { at: 2.6, u: { worry: 0.6 }, l: { smirk: 0.35, sag: 0.2 }, body: { slump: 0.018 }, gaze: 'you' }],
   ],
   // impressed: brows up, the mouth turned down in respect, a nod, then a smile
   yourBrilliant: [
@@ -98,7 +98,7 @@ const SCRIPTS: Record<string, Script[]> = {
   ],
   oops: [
     () => [{ at: 0, u: { worry: 0.8 }, l: { wince: 1 }, body: { shrug: 0.018, pitch: 0.04 }, gaze: 'you' }, { at: 0.9, u: { worry: 0.8 }, l: { wince: 0.5, frown: 0.2 }, body: { roll: 0.05, shrug: 0.006 } }, { at: 1.6, u: { brow: 0.4, smile: 0.25 }, l: { smirk: 0.5 }, body: { roll: 0.03 } }],
-    () => [{ at: 0, u: { shut: 0.8, concentrate: 0.4 }, l: { wince: 0.8 }, lids: 1, body: { pitch: 0.12 } }, { at: 0.85, lids: 0, u: { worry: 0.9 }, l: { sag: 0.5, wince: 0.2 }, body: { pitch: 0.03 }, gaze: 'you' }, { at: 1.7, u: { smile: 0.35, brow: 0.3 }, l: { rueful: 0.6 } }],
+    () => [{ at: 0, u: { shut: 0.8, concentrate: 0.4 }, l: { wince: 0.4, frown: 0.6 }, lids: 1, body: { pitch: 0.12 } }, { at: 0.85, lids: 0, u: { worry: 0.9 }, l: { sag: 0.5, wince: 0.2 }, body: { pitch: 0.03 }, gaze: 'you' }, { at: 1.7, u: { smile: 0.35, brow: 0.3 }, l: { rueful: 0.6 } }],
     () => [{ at: 0, u: { brow: 0.6, breath: 0.15 }, l: { frown: 0.9 }, body: { shrug: 0.024, roll: 0.03 }, gaze: 'you' }, { at: 1.1, u: { brow: 0.3, smile: 0.3 }, l: { smirk: 0.5 } }],
   ],
   thinking: [

@@ -75,7 +75,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), leanLimit: new Set(), power: new Set(), sound: new Set(), scratch: new Set() };
   const emit = <K extends keyof SceneEvents>(k: K, ...a: Parameters<SceneEvents[K]>) => { for (const f of subs[k]) safely(`listener:${k}`, () => (f as (...x: unknown[]) => void)(...a)); };
 
-  let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, disposed = false, paused = false;
+  let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, spent = false /* the disc of this turn has been shot or lost, and the next turn has not come yet */, disposed = false, paused = false;
   let board: BoardView | null = null, room: RoomView | null = null, person: PersonView | null = null, hand: HandView | null = null;
   let oppAim: AimPreview | null = null, oppShown: AimPreview | null = null, tally: [number, number] = [0, 0], left: [number, number] = [8, 8], trayShown: [number, number] = [0, 0];
   const pieces = new Map<number, Piece>(), carries: Carry[] = [], ditch: Array<{ mesh: THREE.Object3D; ang: number }> = [];
@@ -140,7 +140,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   /** Until it is set down a disc is in its player's hand, a little above the line. It gets there from beside the board, where the hand rests. */
   const FLOAT = 0.026, FROM = { x: 0.3, y: -0.012, z: 0.455 }, TAKE = 0.5; let hover = 0, hoverT = 0, landed = true, takeT = 0; const inHand = { x: 0, y: 0, z: 0 };
-  const holding = () => nextId !== null && !run && (mine ? controls.stage === 'float' : fallT < 0 && (!oppAim || !!oppAim.hold));
+  const holding = () => nextId !== null && !run && !spent && (mine ? controls.stage === 'float' : fallT < 0 && (!oppAim || !!oppAim.hold));
   function floatDisc(dt: number) {
     const up = holding(); hoverT += dt; takeT += dt;
     if (up) { hover += (FLOAT + (o.reducedMotion ? 0 : Math.sin(hoverT * 2.6) * 0.0016) - hover) * (1 - Math.exp(-dt * 11)); landed = false; }
@@ -162,11 +162,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- controls ------------------------------------------------------------------------------------------------------------
   const hint = new Hint(canvas.parentElement ?? document.body);
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
-    ready: () => mine && nextId !== null && !run && !!board && view.kind === 'match' && !view.scripted,
+    ready: () => mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
     shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
 
   let poseAt = 0, poseKey = '', effortWas = -1, tipWas = 0, powerWas: number | null = null, handKey = '';
-  const myAim = (): AimPreview | null => (mine && nextId !== null && !run ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
+  const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
   function sendPose(force = false, a = myAim()) {
     const now = performance.now(); if (!force && now - poseAt < 1000 / 15) return;
     const p = lean.pose, key = [p.side, p.forward, p.rise, p.yaw, a?.place ?? 9, a?.aim ?? 9, a?.drag ?? 9, a?.hold ? 1 : 0].map((v) => v.toFixed(3)).join(); if (!force && key === poseKey) return;
@@ -259,21 +259,22 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const was = peer.fallen, ev = peer.update(dt, controls.close && !controls.aiming && !run && !view.scripted); view.side = peer.side;
     view.tip = peer.fallen ? (peer.landed ? 0 : 1 - peer.fall) : controls.close ? view.tip + (peer.tip - view.tip) * (1 - Math.exp(-dt * 14)) : Math.max(0, view.tip - dt * 4);
     view.fall = o.reducedMotion ? 0 : peer.fall;
-    if (ev === 'fell') { controls.cancel(); controls.engage(false); loseShooter(); emit('scratch'); safely('person.react', () => person?.react('laugh')); }
+    if (ev === 'fell') { controls.cancel(); controls.engage(false); loseShooter(); spent = true; emit('scratch'); safely('person.react', () => person?.react('laugh')); }
     if (ev === 'thud') { emit('sound', { kind: 'rail', speed: 2.2, pan: peer.side * 0.5 }); view.impact(3); }
     if (was && !peer.fallen) lean.recentre();
     const p = lean.update(dt);
-    view.focusTo = mine && nextId !== null && !run && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
+    view.focusTo = mine && nextId !== null && !run && !spent && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
     view.update(dt, p);
     const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
-    const pw = controls.pull.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
+    const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     floatDisc(dt); placeShooter();
-    const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
+    const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(peer.fallen ? null : show ? (controls.power !== null || controls.swipe.active ? 'pull' : controls.stage) : null, controls.by);
+    hint.show(show && !peer.fallen ? controls.say : null);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
+    guides.load(seat, controls.shownPlace, show && controls.loading ? controls.power ?? 0 : null, show ? controls.target : null);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
@@ -295,22 +296,15 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   // --- off the chair ---------------------------------------------------------------------------------------------------------
   let fallT = -1, fallSide = 1, fallHit = false, fallUp = false, fallDone: (() => void) | null = null; const oppLean = { side: 0 };
-  const TEETER = 0.6, HIT = 1.08, LIE = 2.2, SAT = 4.3, CHEEK = new THREE.Vector3(), off = new THREE.Vector3(), rollQ = new THREE.Quaternion(), faceQ = new THREE.Quaternion(), FWD = new THREE.Vector3(0, 0, 1);
-  type Holds = PersonView & { hold?(name: string | null): void };
-  /** The whole man tips over his loaded cheek, drops beside the table, lies there a moment, then hauls himself up by the edge. */
+  const HIT = 1, SLAP = 1.68, SLAP2 = 1.94, PEEK = 2.2, SAT = 4.3; // the body itself is moved in people/tumble.ts; these are its moments
+  type Falls = PersonView & { hold?(name: string | null): void; tumble?(side: number): void };
+  /** He goes over his loaded cheek, drops beside the table, slaps a hand on the edge, looks over it and hauls himself back up. Here: the sounds, the face, and when he sits again. */
   function topple(dt: number) {
-    if (fallT < 0 || !person) return; const was = fallT; fallT += dt; const t = fallT, mix = (a: number, b: number, u: number) => a + (b - a) * u; let roll = 0, x = 0, y = 0, z = 0;
-    if (t < TEETER) roll = 0.2 * (t / TEETER) ** 2 + 0.035 * Math.sin(t * 19) * (1 - t / TEETER);
-    else if (t < HIT) { const u = ((t - TEETER) / (HIT - TEETER)) ** 1.7; roll = mix(0.2, 1.3, u); x = 0.42 * u; y = -0.36 * u; z = 0.16 * u; }
-    else if (t < LIE) { const u = t - HIT; roll = 1.3 - 0.07 * Math.exp(-u * 7) * Math.abs(Math.sin(u * 16)); x = 0.42; y = -0.36 + 0.03 * Math.exp(-u * 7) * Math.abs(Math.sin(u * 16)); z = 0.16; }
-    else { const u = Math.min(1, (t - LIE) / (SAT - LIE)), a = smooth(u / 0.45), b = smooth((u - 0.58) / 0.42); // first his eyes over the edge, a look around, then the rest of him
-      roll = mix(1.3, 0.16, a) * (1 - b) + 0.03 * Math.sin(u * 14) * (1 - b) * a; x = mix(0.42, 0.06, a) * (1 - b); y = mix(-0.36, -0.33, a) * (1 - b); z = mix(0.16, 0.12, a) * (1 - b); }
-    if (!fallHit && t >= HIT) { fallHit = true; emit('sound', { kind: 'rail', speed: 2.4, pan: -fallSide * 0.5 }); view.impact(3); }
-    if (was < LIE && t >= LIE) (person as Holds).hold?.('brace');
-    if (!fallUp && t >= LIE + 0.75) { fallUp = true; person.react('oops'); }
-    faceQ.setFromAxisAngle(UP, seat === 0 ? Math.PI : 0); rollQ.setFromAxisAngle(FWD, -fallSide * roll); CHEEK.set(fallSide * 0.13, -0.342, 0.85); off.copy(CHEEK).applyQuaternion(rollQ).negate().add(CHEEK); off.x += fallSide * x; off.y += y; off.z += z;
-    person.root.quaternion.copy(faceQ).multiply(rollQ); person.root.position.copy(off).applyQuaternion(faceQ);
-    if (t >= SAT) { fallT = -1; person.root.position.set(0, 0, 0); person.root.quaternion.copy(faceQ); (person as Holds).hold?.(null); fallDone?.(); fallDone = null; }
+    if (fallT < 0 || !person) return; const was = fallT, at = (m: number) => was < m && fallT >= m, thump = (speed: number) => emit('sound', { kind: 'rail', speed, pan: -fallSide * 0.5 }); if (!was) (person as Falls).tumble?.(fallSide); fallT += dt;
+    if (!fallHit && at(HIT)) { fallHit = true; thump(2.4); view.impact(3); }
+    if (at(SLAP) || at(SLAP2)) thump(0.7);
+    if (!fallUp && at(PEEK)) { fallUp = true; person.react('oops'); }
+    if (fallT >= SAT) { fallT = -1; (person as Falls).hold?.(null); fallDone?.(); fallDone = null; }
   }
   /** A disc that was in the hand when its player went down is lost. */
   function loseShooter() { if (!shooter) return; const m = shooter.mesh; shooter = null; toDitch(m, Math.atan2(m.position.x, m.position.z), 'hand'); }
@@ -414,10 +408,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     draw(); v.getContext('2d')?.drawImage(c, 0, 0); canvas.after(v); veil = v; veilWait = 2;
   }
   function liftVeil() { if (!veil || --veilWait > 0) return; const v = veil; veil = null; v.style.opacity = '0'; setTimeout(() => v.remove(), 800); }
+  /** Is anybody sitting there? Remembered for when he is not loaded yet. */
+  let here = true;
   async function putPeople() {
     await Promise.race([firstRoom, new Promise((ok) => setTimeout(ok, 9000))]);
     const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
-    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; scene.add(p.root, h.root); handKey = '?'; facing();
+    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
@@ -439,7 +435,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       if (run) settle(run, false);
       return new Promise<void>((done) => {
         if (!board) { boardNow = ruling.board; done(); return; }
-        layOut(before);
+        layOut(before); spent = true;
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
@@ -447,20 +443,20 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
       });
     },
-    setTurn(m, id) { const fresh = m !== mine || id !== nextId; mine = m; nextId = id; if (fresh) { controls.reset(); oppAim = oppShown = null; setShooter(); } },
+    setTurn(m, id) { const fresh = spent || m !== mine || id !== nextId; spent = false; mine = m; nextId = id; if (fresh) { controls.reset(); oppAim = oppShown = null; setShooter(); } },
     setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
     setOpponent(x) {
       if (x.pose) oppLean.side = x.pose.side; if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
-      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined && person) person.root.visible = x.present;
+      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
     },
     async showScoring() { if (view.kind !== 'match') return; view.overTo = 1; await new Promise((r) => setTimeout(r, o.reducedMotion ? 2200 : 3600)); view.overTo = 0; await new Promise((r) => setTimeout(r, o.reducedMotion ? 60 : 1100)); },
     setCovered(left, bottom) { view.covered = { left, bottom }; },
     tumble() {
       loseShooter(); nextId = null; oppAim = oppShown = null; if (!person || o.reducedMotion) { safely('person.react', () => person?.react('oops')); return new Promise<void>((ok) => setTimeout(ok, 1200)); }
-      fallSide = Math.sign(oppLean.side) || 1; fallT = 0; fallHit = fallUp = false; (person as Holds).hold?.('open'); return new Promise<void>((ok) => { fallDone = ok; });
+      fallSide = Math.sign(oppLean.side) || 1; fallT = 0; fallHit = fallUp = false; (person as Falls).hold?.('open'); return new Promise<void>((ok) => { fallDone = ok; });
     },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
-    setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
+    setView(k) { view.kind = k; if (k !== 'match') { controls.peer.reset(); view.fall = view.tip = 0; if (fallT >= 0) { fallT = SAT; topple(0.001); } controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
