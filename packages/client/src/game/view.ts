@@ -108,6 +108,11 @@ export class View {
 
   /** Screen position (CSS pixels) of a board point. */
   project(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }
+  /** Like hit, but above the horizon it is a point very far off in that direction, so pointing works everywhere on the screen. */
+  aimAt(px: number, py: number, y = 0): { x: number; z: number } {
+    const g = this.hit(px, py, y), c = this.cam.position; if (g && Math.hypot(g.x - c.x, g.z - c.z) < 40) return g;
+    const v = new THREE.Vector3((px / this.w) * 2 - 1, 1 - (py / this.h) * 2, 0.5).unproject(this.cam).sub(c), k = 40 / Math.max(1e-6, Math.hypot(v.x, v.z)); return { x: c.x + v.x * k, z: c.z + v.z * k };
+  }
   /** Board point under a screen position, or null above the horizon. */
   hit(px: number, py: number, y = 0): { x: number; z: number } | null {
     const v = new THREE.Vector3((px / this.w) * 2 - 1, 1 - (py / this.h) * 2, 0.5).unproject(this.cam).sub(this.cam.position); if (v.y > -1e-4) return null;

@@ -42,8 +42,8 @@ export abstract class PointMethod {
     if (!this.active || this.phase !== 'point' || !Number.isFinite(p.u) || !Number.isFinite(p.v) || Math.hypot(p.u, p.v) < METHOD.near) return;
     this.set(wrap(Math.atan2(p.u, -p.v) + this.place), t);
   }
-  /** A finger, wheel or key turns the line by hand. */
-  nudge(rad: number, t = this.last): void { if (this.active && Number.isFinite(rad) && this.phase === 'point') this.set(this.aim + rad, t); else if (this.active && Number.isFinite(rad)) this.aim = clamp(this.aim + rad, -FEEL.maxAim, FEEL.maxAim); }
+  /** A finger, wheel or key turns the line by hand. That is on purpose, so no part of it is taken for a jerk. */
+  nudge(rad: number, t = this.last): void { if (!this.active || !Number.isFinite(rad)) return; this.last = Math.max(this.last, t); this.aim = clamp(this.aim + rad, -FEEL.maxAim, FEEL.maxAim); this.hist = [{ t: this.last, aim: this.aim }]; }
   private set(a: number, t: number) { this.last = Math.max(this.last, t); this.aim = clamp(a, -FEEL.maxAim, FEEL.maxAim); this.hist.push({ t: this.last, aim: this.aim }); while (this.hist.length > 2 && this.hist[1]!.t < this.last - 200) this.hist.shift(); }
   protected freeze(t: number): void {
     let was = this.hist[0]!; for (const h of this.hist) if (h.t <= t - METHOD.before) was = h; if (Math.abs(was.aim - this.aim) < METHOD.jerk) this.aim = was.aim;

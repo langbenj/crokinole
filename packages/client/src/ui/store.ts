@@ -26,7 +26,7 @@ export function load(): Saved {
   return {
     name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
     volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
-    gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: bool(s.realFlick, false),
+    gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: bool(s.realFlick, false), control: oneOf(s.control, ['lock', 'point', 'pull', 'meter'] as const, 'lock'),
     sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
   };
 }
