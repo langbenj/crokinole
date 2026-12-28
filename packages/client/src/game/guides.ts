@@ -59,7 +59,7 @@ export class Guides {
         float aa=fwidth(x)*1.2+.01, body=smoothstep(w+aa,w-aa,x);
         float fade=smoothstep(0.,.22,y);
         float shade=smoothstep(w+aa+.26,w,x)*fade*.85;
-        vec3 c=mix(vec3(1.35,.42,.045),vec3(1.1,.09,.01),p)*gain;
+        vec3 c=mix(vec3(1.25,.17,.02),vec3(1.0,.04,.01),p)*gain;
         gl_FragColor=vec4(mix(vec3(.04,.02,.01),c,body),max(body*fade*.96,shade)*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -91,7 +91,7 @@ export class Guides {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 }, p: { value: 0 }, gain: this.gain })));
-    this.spot = new THREE.Mesh(flat(new THREE.PlaneGeometry(0.034, 0.034)), top(mat(`uniform float a,gain; void main(){ float r=length(vUv-.5)*2.; float dot=smoothstep(.2,.13,r), ring=smoothstep(.085,.05,abs(r-.74)), dark=max(smoothstep(.3,.2,r),smoothstep(.2,.12,abs(r-.74)))*.8; float k=max(dot,ring); gl_FragColor=vec4(mix(vec3(.03,.012,.005),vec3(1.5,.34,.03)*gain,k),max(k,dark)*a);
+    this.spot = new THREE.Mesh(flat(new THREE.PlaneGeometry(0.034, 0.034)), top(mat(`uniform float a,gain; void main(){ float r=length(vUv-.5)*2.; float dot=smoothstep(.2,.13,r), ring=smoothstep(.085,.05,abs(r-.74)), dark=max(smoothstep(.3,.2,r),smoothstep(.2,.12,abs(r-.74)))*.8; float k=max(dot,ring); gl_FragColor=vec4(mix(vec3(.03,.012,.005),vec3(1.4,.12,.015)*gain,k),max(k,dark)*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 }, gain: this.gain })));

@@ -21,7 +21,7 @@ export const METHOD = {
   /** hold: the rise to full, how long it waits there, and how slowly it sinks again. A press shorter than `tap` is no shot. */
   rise: 1400, bend: 1.35, stay: 600, sink: 4200, least: 0.12, tap: 110,
   /** lock: pixels before anything happens, pixels of travel to full power on a 1080 px high window, and the curve: above 1 the soft end gets more of the way. */
-  slack: 8, travel: 300, travelMin: 150, curve: 1.25,
+  slack: 8, travel: 360, travelMin: 150, curve: 1.15,
   /** lock: where the power was this long before the click. */
   settle: 60,
   /** meter: there and back. */

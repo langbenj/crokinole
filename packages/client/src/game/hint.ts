@@ -12,15 +12,18 @@ const TEXT: Record<string, string> = {
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */
 export class Hint {
-  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.bottom = t ? '222px' : 'max(4px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? 'calc(100% - 24px)' : 'max(200px,calc(100% - 372px))'; this.el.style.left = t ? '50%' : 'calc(50% + 26px)'; };
+  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.bottom = t ? '196px' : 'max(4px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? 'min(calc(100% - 144px),440px)' : 'max(200px,calc(100% - 372px))'; this.el.style.left = t ? `calc(50% ${this.lefty ? '+' : '-'} 60px)` : 'calc(50% + 26px)'; };
+  /** The power button is under the left thumb. */
+  private lefty = false;
   private el = document.createElement('div'); private now: string | null = null; private seen: Record<string, number> = {}; private key = '';
   constructor(parent: HTMLElement) {
     this.el.className = 'crok-hint'; this.el.setAttribute('role', 'status');
     this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:4px 12px;background:#f6eed8;color:#231f1a;font:500 clamp(13.5px,1.1vw,17px)/1.25 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
-    // On an upright phone the score and seat cards fill the foot of the screen, and the fine-aim wheel lies over them, so the line sits above all three.
+    // On an upright phone the score and seat cards fill the foot of the screen, and the fine-aim wheel lies over them, so the line sits above them, beside the power button.
     this.fit(); this.tall.addEventListener('change', this.fit); parent.appendChild(this.el);
   }
-  show(say: string | null) {
+  show(say: string | null, lefty = false) {
+    if (lefty !== this.lefty) { this.lefty = lefty; this.fit(); }
     if (say !== this.now) { if (this.now && say) this.seen[this.now] = (this.seen[this.now] ?? 0) + 1; this.now = say; }
     const on = say !== null && (this.seen[say] ?? 0) < 3 && !!TEXT[say], key = on ? say : ''; if (key === this.key) return; this.key = key;
     if (on) this.el.textContent = TEXT[say]!; this.el.style.opacity = on ? '1' : '0';

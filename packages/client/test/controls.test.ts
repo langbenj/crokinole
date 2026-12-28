@@ -6,16 +6,16 @@ import { View } from '../src/game/view.ts';
 import { DISC, placePosition, type Shot } from '../src/game/core.ts';
 
 class El extends EventTarget { style: Record<string, string> = {}; clientWidth = 1280; clientHeight = 720; parentElement = null; setAttribute() {} appendChild() {} remove() {} setPointerCapture() {} getAttribute() { return null; } getBoundingClientRect() { return { left: 0, top: 0 }; } matches() { return false; } }
-function table(o: Partial<{ realFlick: boolean; control: MethodId }> = { control: 'pull' }) {
+function table(o: Partial<{ realFlick: boolean; control: MethodId }> = { control: 'pull' }, seat: 0 | 1 = 0) {
   const canvas = new El(), body = new El(), win = new EventTarget(), doc = Object.assign(new EventTarget(), { createElement: () => new El(), body, hidden: false, activeElement: null });
   vi.stubGlobal('window', Object.assign(win, { setTimeout, clearTimeout })); vi.stubGlobal('document', doc);
-  const view = new View(), lean = new Lean(), shots: Shot[] = []; view.resize(1280, 720); let now = 0; clock = () => now; let nothing = 0, mine = true;
-  const c = new Controls({ canvas: canvas as never, view, lean, seat: () => 0, board: () => [], ready: () => mine, options: () => ({ realFlick: false, sensitivity: 1, leftHanded: false, ...o }), shoot: (s) => { shots.push(s); mine = false; }, nothing: () => { nothing++; } });
+  const view = new View(), lean = new Lean(), shots: Shot[] = []; view.resize(1280, 720); view.seat = seat; let now = 0; clock = () => now; let nothing = 0, mine = true;
+  const c = new Controls({ canvas: canvas as never, view, lean, seat: () => seat, board: () => [], ready: () => mine, options: () => ({ realFlick: false, sensitivity: 1, leftHanded: false, ...o }), shoot: (s) => { shots.push(s); mine = false; }, nothing: () => { nothing++; } });
   const step = (s: number) => { for (let t = 0; t < s; t += 1 / 60) { now += 1000 / 60; c.engage(mine); c.update(1 / 60); if (c.close && !c.aiming) { lean.set(c.peer.pose()); view.look = c.peer.look(); } c.peer.update(1 / 60, c.close && !c.aiming); view.update(1 / 60, lean.update(1 / 60)); } };
   const ev = (type: string, x: number, y: number, button = 0, pointerType = 'mouse') => { const e = Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, pointerType, button }); Object.defineProperty(e, 'timeStamp', { value: now }); canvas.dispatchEvent(e); };
   const go = (x0: number, y0: number, x: number, y: number, s = 0.3, kind = 'mouse') => { const n = Math.ceil(s * 60); for (let i = 1; i <= n; i++) { ev('pointermove', x0 + (x - x0) * i / n, y0 + (y - y0) * i / n, 0, kind); step(1 / 60); } };
   const key = (type: string, k: string, repeat = false) => { const e = Object.assign(new Event(type), { key: k, repeat }); Object.defineProperty(e, 'target', { value: body }); Object.defineProperty(e, 'timeStamp', { value: now }); win.dispatchEvent(e); };
-  const disc = () => { const p = placePosition(0, c.place), q = view.project(p.x, DISC.h / 2, p.z); return [q.x, q.y] as const; };
+  const disc = () => { const p = placePosition(seat, c.place), q = view.project(p.x, DISC.h / 2, p.z); return [q.x, q.y] as const; };
   /** Set the disc down and bring the mouse over it. */
   const down = () => { step(1); go(640, 400, 660, 400); ev('pointerdown', 660, 400); ev('pointerup', 660, 400); for (let i = 0; i < 6; i++) { const d = disc(); go(d[0], d[1], d[0], d[1], 0.4); } return disc(); };
   return { c, shots, view, opts: o, step, ev, go, key, disc, down, win, get nothing() { return nothing; } };
@@ -67,6 +67,7 @@ describe('pointing methods', () => {
   test('meter: two clicks', () => { const t = table({ control: 'meter' }), [x, y] = on(t); t.go(x, y, 640, 200); still(t, 640, 200); t.ev('pointerdown', 640, 200); t.ev('pointerup', 640, 200); t.step(0.45); t.ev('pointerdown', 640, 200); expect(t.shots.length).toBe(1); expect(t.shots[0]!.power).toBeGreaterThan(0.3); expect(t.shots[0]!.power).toBeLessThan(0.6); });
   test('the camera stands still from the hand on the disc to the shot', () => { for (const control of ['lock', 'point', 'meter'] as const) { const t = table({ control }), [x, y] = on(t), px = t.c.peer.x; t.go(x, y, 1270, 20); t.step(3); expect(t.c.peer.x).toBe(px); expect(t.c.peer.fallen).toBe(false); } });
   test('another method chosen in the middle of it takes the hand off, and the next click uses the new one', () => { const o: { control: MethodId } = { control: 'lock' }, t = table(o); on(t); o.control = 'point'; t.step(0.1); expect(t.c.stage).toBe('set'); });
+  test('the same from the other chair', () => { const t = table({ control: 'lock' }, 1), [x, y] = on(t), q = t.view.project(0, DISC.h / 2, 0); t.go(x, y, q.x, q.y); still(t, q.x, q.y); expect(t.c.aim).toBeCloseTo(0, 3); t.go(q.x, q.y, q.x + 80, q.y); expect(t.c.aim).toBeGreaterThan(0.1); });
   test('finger: tap the disc, slide to turn, hold Power', () => {
     const t = table({}), [x, y] = t.down(); t.ev('pointerdown', x, y, 0, 'touch'); t.ev('pointerup', x, y, 0, 'touch'); expect(t.c.led).toBe('touch'); t.ev('pointerdown', 300, 500, 0, 'touch'); t.go(300, 500, 340, 500, 0.4, 'touch'); t.ev('pointerup', 340, 500, 0, 'touch'); expect(t.c.aim).toBeGreaterThan(0.02); expect(t.c.led).toBe('touch'); expect(t.shots).toEqual([]);
     const b = (t.c as unknown as { button: EventTarget }).button, send = (type: string) => { const e = Object.assign(new Event(type), { pointerId: 9, clientX: 0, clientY: 0 }); Object.defineProperty(e, 'timeStamp', { value: clock() }); b.dispatchEvent(e); }; send('pointerdown'); t.step(0.7); send('pointerup'); expect(t.shots.length).toBe(1); expect(t.shots[0]!.power).toBeGreaterThan(0.3);
