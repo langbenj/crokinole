@@ -58,13 +58,14 @@ class BotClient {
   seq = -1;
   state: GameState | null = null;
   checked = 0;
+  collisions = 0;
   mismatches: string[] = [];
   errors: string[] = [];
   resumes = 0;
   /** Drop the line instead of taking this shot. */
   dropAtShot = -1;
   private taken = 0;
-  constructor(private readonly name: string, private readonly rand: () => number) {}
+  constructor(private readonly name: string, private readonly rand: () => number, private readonly shake: number) {}
 
   connect(first?: ClientMsg): void {
     const ws = (this.ws = open());
@@ -87,8 +88,10 @@ class BotClient {
       const local = JSON.stringify({ state: mine.state, ruling: mine.ruling });
       const remote = JSON.stringify({ state: m.state, ruling: m.ruling });
       if (local !== remote) this.mismatches.push(`seq ${m.seq}\n${local}\n${remote}`);
+      if (m.seat !== this.state!.turn) this.mismatches.push(`seq ${m.seq}: wrong seat`);
       if (m.seq !== this.seq + 1) this.mismatches.push(`seq jumped from ${this.seq} to ${m.seq}`);
       this.checked++;
+      this.collisions += mine.sim.contacts.length;
       // Carry on from our own copy, so that any drift would add up and show.
       this.state = JSON.parse(JSON.stringify(mine.state)) as GameState;
       this.seq = m.seq;
@@ -117,20 +120,25 @@ class BotClient {
     }
     this.taken++;
     this.shotSeq = this.seq;
-    say(this.ws, { t: 'shot', seq: this.seq, shot: chooseShot(s, this.seat!, 'medium', this.rand) });
+    // An unsteady hand on top of the bot: two steady ones can tie for ever, and misses fill the board with more to get wrong.
+    const shot = chooseShot(s, this.seat!, 'medium', this.rand);
+    const wobble = (size: number) => (this.rand() - 0.5) * 2 * size;
+    const msg: ClientMsg = { t: 'shot', seq: this.seq, shot: { place: shot.place + wobble(0.5), aim: shot.aim + wobble(this.shake), power: shot.power + wobble(0.1) } };
+    // Slower than the server's message limit of five a second.
+    setTimeout(() => say(this.ws, msg), 220);
   }
 }
 
 describe('over real sockets', () => {
   it('plays a whole game with one drop, and both ends compute the same boards', async () => {
     await start({ roundPauseMs: 50, settleMs: 0 });
-    const a = new BotClient('Ann', seeded(1));
-    const b = new BotClient('Bob', seeded(2));
+    const a = new BotClient('Ann', seeded(1), 0.07);
+    const b = new BotClient('Bob', seeded(2), 0.1);
     b.dropAtShot = 11;
     a.connect({ t: 'create' });
     await until(() => a.code !== '', 'room');
     b.connect({ t: 'join', code: a.code });
-    await until(() => a.state?.phase === 'game_end' && b.state?.phase === 'game_end', 'game end', 170_000);
+    await until(() => a.errors.length + b.errors.length > 0 || (a.state?.phase === 'game_end' && b.state?.phase === 'game_end'), 'game end', 170_000);
     expect(a.mismatches).toEqual([]);
     expect(b.mismatches).toEqual([]);
     expect(a.errors).toEqual([]);
@@ -139,6 +147,7 @@ describe('over real sockets', () => {
     // Four rounds of sixteen, or more when tied.
     expect(a.checked).toBeGreaterThanOrEqual(64);
     expect(b.checked).toBe(a.checked);
+    expect(a.collisions).toBeGreaterThan(20); // or it proved little
     expect(a.state).toEqual(b.state);
     expect(a.state!.endReason).toBe('points');
     say(a.ws, { t: 'rematch' });

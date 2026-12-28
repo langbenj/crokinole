@@ -1,4 +1,4 @@
-import { applyShot, applyTimeout, forfeit, newGame, nextRound } from '@crok/shared';
+import { applyShot, applyTimeout, forfeit, newGame, nextRound, resolveShot } from '@crok/shared';
 import type { AimPreview, EnvironmentId, GameState, PlayerInfo, Pose, Reaction, Seat, ServerMsg, Shot, SkinId } from '@crok/shared';
 import type { Clock } from './clock.ts';
 import type { GameConfig } from './config.ts';
@@ -150,7 +150,7 @@ export class Room {
 
   // ---- play ----
 
-  shot(seat: Seat, seq: number, shot: Shot): void {
+  shot(seat: Seat, seq: number, wanted: Shot): void {
     const st = this.state;
     if (this.closed || !st || st.phase !== 'aiming') return this.fail(seat, 'not_your_turn', 'No shot can be taken now');
     if (seq !== this.seq) return this.fail(seat, 'stale', 'The game has moved on');
@@ -160,6 +160,8 @@ export class Room {
       this.timeOut();
       return this.fail(seat, 'stale', 'Out of time');
     }
+    // What is really played: moved off any disc in the way. The opponent sees the hand in the right place.
+    const shot = resolveShot(st.board, seat, wanted);
     const { state, sim, ruling } = applyShot(st, shot);
     this.idleTurns = 0;
     this.setState(state);

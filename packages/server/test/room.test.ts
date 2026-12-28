@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPlace, clampPose } from '@crok/shared';
+import { chooseShot, clampPlace, clampPose, resolveShot } from '@crok/shared';
 import { CODE_ALPHABET } from '../src/lobby.ts';
 import { FakePeer, setup, softShot, table } from './helpers.ts';
 
@@ -93,7 +93,7 @@ describe('turns', () => {
     expect(a.all('error').map((e) => e.code)).toEqual(Array(7).fill('bad_message'));
     expect(b.all('shot')).toHaveLength(0);
     a.say({ t: 'shot', seq, shot: { place: 1e9, aim: -1e9, power: 50 } });
-    expect(b.last('shot').shot).toEqual({ place: clampPlace(1e9), aim: -Math.PI / 2, power: 1 });
+    expect(b.last('shot').shot).toEqual(resolveShot([], 0, { place: clampPlace(1e9), aim: -Math.PI / 2, power: 1 }));
   });
 
   it('survives junk', () => {
@@ -280,7 +280,15 @@ describe('ending', () => {
     const t = table({ maxIdleTurns: 1000 });
     t.a.say({ t: 'rematch' });
     expect(t.a.all('rematch_wanted')).toHaveLength(0);
-    const end = runOut(t, 'game_end');
+    // Two idle players would tie for ever, so Ann plays and Bob lets his turns run out.
+    let end = t.a.got.at(-1)!;
+    for (let i = 0; i < 100_000; i++) {
+      end = t.a.got.filter((m) => m.t === 'state' || m.t === 'timeout' || m.t === 'shot').at(-1)!;
+      if (!('state' in end) || end.state.phase === 'game_end') break;
+      if (end.state.phase === 'aiming' && end.state.turn === 0) t.a.say({ t: 'shot', seq: end.seq, shot: chooseShot(end.state, 0, 'hard', () => 0.5) });
+      else t.clock.advance(1000);
+    }
+    expect(end).toMatchObject({ state: { phase: 'game_end', winner: 0, endReason: 'points' } });
     const states = t.a.all('state').length;
     t.a.say({ t: 'rematch' });
     t.a.say({ t: 'rematch' });
