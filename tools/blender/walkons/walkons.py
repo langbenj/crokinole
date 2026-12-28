@@ -44,7 +44,7 @@ PEOPLE = {
         wear=[O('male_casualsuit01', legs01(stripes((.66, .66, .62), (.42, .47, .55)), (.95, .80, .62))), S(1, tone=(.8, .75, 1)), H('short04', tone=(0, 3.4, .7)), brow(1, tone=(0, 2.6, .6)), ('hats', dict(id='fedora01', fn=recolour((.16, .13, .10), .8)))],
         waistcoat=dict(low=.545, half=2.1, colour=(.24, .10, .065))),
     # a big gentle man in checks
-    'otis': dict(gender='male', age=.66, muscle=.62, weight=.80, height=.54, skin='middleage_african_male', race={'african': 1}, eyes='brown', extra={**SQ, 'neck/neck-double-incr': .4, 'stomach/stomach-pregnant-incr': .3},
+    'otis': dict(gender='male', age=.66, muscle=.62, weight=.80, height=.54, skin='middleage_african_male', skintone=(.85, 1.45, .92), race={'african': 1}, eyes='brown', extra={**SQ, 'neck/neck-double-incr': .4, 'stomach/stomach-pregnant-incr': .3},
         wear=[O('male_casualsuit02', top('02', plaid((.52, .36, .10), (.10, .10, .11), (.62, .58, .46), 52), (.55, .58, .68))), S(1, tone=(.7, .55, 1)), H('short01', tint=(.42, .38, .36)), brow(1, tint=(.6, .6, .6))]),
     # fifties, fair, red cardigan, the loudest laugh in the room
     'paula': dict(gender='female', age=.78, muscle=.42, weight=.68, height=.46, skin='middleage_caucasian_female', eyes='blue', extra={'head/head-round': .5, 'neck/neck-double-incr': .3},
