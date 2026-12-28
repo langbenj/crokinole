@@ -16,29 +16,42 @@ export class FaceLight {
   readonly catch = { dir: new THREE.Vector3(-0.28, 0.42, -1).normalize(), color: new THREE.Color(1, 0.93, 0.82), intensity: 1.1 };
   readonly uniforms = {
     fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
-    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() },
+    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 },
   };
   /** Turns world directions into the view space the shaders work in. Called right before each draw. */
-  sync(camera: THREE.Camera): void {
+  sync(camera: THREE.Camera, exposure: number): void {
+    this.uniforms.fExpo.value = exposure;
     const u = this.uniforms, m = camera.matrixWorldInverse;
     for (const [d, c, l] of [[u.fKeyDir, u.fKeyCol, this.key], [u.fRimDir, u.fRimCol, this.rim], [u.fCatDir, u.fCatCol, this.catch]] as const) {
-      d.value.copy(l.dir).transformDirection(m); c.value.copy(l.color).multiplyScalar(l.intensity);
+      d.value.copy(l.dir).transformDirection(m); c.value.copy(l.color).multiplyScalar(l.intensity / Math.max(exposure, 0.05));
     }
   }
 }
 
 const LIGHTS = /* glsl */ `
-uniform vec3 fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol;
-#define PERSON_LIGHT(d, c) { IncidentLight pl; pl.direction = d; pl.color = c; pl.visible = true; RE_Direct( pl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+uniform vec3 fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol; uniform float fExpo; float gRoom = 0.0;
+// light already falling here, as the screen will show it: the person's own light only fills what the room leaves dark
+#define PERSON_FILL ( 1.0 / ( 1.0 + gRoom * gRoom * 0.32 ) )
+// a gentle shoulder, so a very bright room cannot burn him out
+#define PERSON_CAP { float cap = 1.0 / ( 1.0 + max( 0.0, gRoom - 2.4 ) * 0.36 ); reflectedLight.directDiffuse *= cap; reflectedLight.indirectDiffuse *= cap; reflectedLight.directSpecular *= cap; }
+#define PERSON_LIGHT(d, c) { IncidentLight pl; pl.direction = d; pl.color = ( c ) * PERSON_FILL; pl.visible = true; RE_Direct( pl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
 `;
+const ROOM = /* glsl */ `{ vec3 e = reflectedLight.directDiffuse / max( material.diffuseContribution, vec3( 0.02 ) ) * PI;
+#ifdef RE_IndirectDiffuse
+  e += irradiance;
+#endif
+#if defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV ) && defined( RE_IndirectDiffuse )
+  e += iblIrradiance;
+#endif
+  gRoom = dot( e, vec3( 0.3333 ) ) * fExpo; }`;
 const BLEED = /* glsl */ `
 vec3 gSoft; float gThin = 0.0; uniform float uBleed;
 vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
-  vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.8 ) ), l ), dot( normalize( mix( n, gSoft, 0.45 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
-  vec3 w = vec3( 0.36, 0.12, 0.06 ) * uBleed;
+  vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.7 ) ), l ), dot( normalize( mix( n, gSoft, 0.4 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
+  vec3 w = vec3( 0.24, 0.11, 0.07 ) * uBleed;
   vec3 wrap = clamp( ( d + w ) / ( ( 1.0 + w ) * ( 1.0 + w * 0.5 ) ), 0.0, 1.0 );
   float back = clamp( 0.35 - dot( gSoft, l ), 0.0, 1.0 );
-  return ( wrap + vec3( 0.85, 0.19, 0.08 ) * gThin * back * uBleed ) * c;
+  return ( wrap + vec3( 0.6, 0.16, 0.08 ) * gThin * back * uBleed ) * c;
 }`;
 
 const chunk = (THREE.ShaderChunk as Record<string, string>)['lights_physical_pars_fragment']!;
@@ -59,7 +72,7 @@ function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
     f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : chunk) + LIGHTS + (p.head ?? ''));
     if (p.color) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n${p.color}`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
-    f = f.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}`);
+    f = f.replace('#include <lights_fragment_end>', `${ROOM}\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}\n#include <lights_fragment_end>\nPERSON_CAP`);
     if (p.ao) f = f.replace('#include <aomap_fragment>', (THREE.ShaderChunk as Record<string, string>)['aomap_fragment']!.replace('vAoMapUv ).r', 'vAoMapUv ).b'));
     s.fragmentShader = f;
   };
@@ -76,9 +89,9 @@ export async function loadTexture(name: string, quality: Quality, srgb: boolean)
 }
 
 export async function manMaterials(quality: Quality): Promise<Look> {
-  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true]];
-  const textures = await Promise.all(names.map(([n, s]) => loadTexture(n, quality, s)));
-  const [headC, headN, headO, expr, hairC, hairN, clothC, clothN, clothO, eye, handsC] = textures as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
+  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['strands', false]];
+  const textures = await Promise.all(names.map(([n, s]) => loadTexture(n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
+  const headC = tex('head_color'), headN = tex('head_normal'), headO = tex('head_orm'), expr = tex('expr'), hairC = tex('hair_color'), hairN = tex('hair_normal'), clothC = tex('cloth_color'), clothN = tex('cloth_normal'), clothO = tex('cloth_orm'), eye = tex('eye'), handsC = tex('hands_color'), strands = tex('strands');
   expr.wrapS = expr.wrapT = THREE.ClampToEdgeWrapping;
   const light = new FaceLight();
   const e: ExprUniforms = { wU: { value: new Array(11).fill(0) }, wL: { value: new Array(11).fill(0) }, wB: { value: new THREE.Vector2() } };
@@ -126,7 +139,9 @@ vec3 expression() {
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vShade;');
   };
   const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: 0.52, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
+  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: 0x8a6244, roughness: 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.42, 0.5), side: THREE.DoubleSide })); patch(cloth, light, {});
-  const byName: Record<string, THREE.Material> = { skin, hands, mouth, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, cloth, legs: cloth };
+  const byName: Record<string, THREE.Material> = { skin, hands, mouth, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
 }

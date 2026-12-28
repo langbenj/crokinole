@@ -14,8 +14,8 @@ export async function loadPerson(file: string, mats: Record<string, THREE.Materi
     m.frustumCulled = false; // bounds of the bind pose say nothing about the seated pose
     const clear = mat.transparent;
     m.castShadow = !clear && !['eye', 'lash', 'mouth', 'tongue'].includes(name); m.receiveShadow = !clear;
-    m.renderOrder = { lidshade: 1, cornea: 2, wet: 3 }[name] ?? 0;
-    m.onBeforeRender = (_r, _s, camera) => light.sync(camera);
+    m.renderOrder = { lidshade: 1, cornea: 2, wet: 3, haircard: 4 }[name] ?? 0;
+    m.onBeforeRender = (r, _s, camera) => light.sync(camera, r.toneMappingExposure);
   });
   return { model: g.scene, meshes };
 }

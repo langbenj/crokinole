@@ -41,6 +41,9 @@ def seat(P):
 V1 = seat(V1)
 for i in range(1, 12):
     P = seat(fixall(V + Dv[i])); Dv[i] = P - V1
+# the skull is smaller than the hair that covers it
+hh = np.load(D + 'split.npz')['hairfull_F']; hsv = np.load(D + 'head_src.npz')['v']; ht = cKDTree(hsv[np.unique(hh)]); sk0 = np.setdiff1d(np.unique(np.load(D + 'head_src.npz')['f']), np.unique(hh)); st = cKDTree(hsv[sk0]); up = mv[V1[mv, 2] > 1.53]
+dh, ds = ht.query(V1[up])[0], st.query(V1[up])[0]; cov = np.clip((ds - .004) / .022, 0, 1) * (dh < .02); cov = cov * cov * (3 - 2 * cov); cen = np.array([0, .02, 1.655]); r = cen - V1[up]; V1[up] += r / np.linalg.norm(r, axis=1, keepdims=True) * (cov * .0095)[:, None]; print('scalp vertices tucked', (cov > .1).sum())
 # neck and shoulders go inside the body scan's t-shirt
 b = np.load(D + 'scan.npz'); body = trimesh.Trimesh(b['v'], b['f'], process=False)
 low = mv[(V1[mv, 2] < 1.50)]; import trimesh.proximity as px

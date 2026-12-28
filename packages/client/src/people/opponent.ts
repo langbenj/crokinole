@@ -20,7 +20,7 @@ const HINGE = [0.62, 0.8, 0.95, 1.05, 1.0], CURL = [-0.55, -0.15, 0.35, 0.8, 1.1
 const CHEEK = 0.13, HIP_H = 0.092;
 
 type V3 = [number, number, number];
-interface Hold { pos: V3; fwd: V3; back: V3; shape: HandShape }
+interface Hold { pos: V3; fwd: V3; back: V3; shape: HandShape; elbow?: V3 }
 const T = TABLE_TOP;
 /** Resting places for right hand and left hand. All clear of the rail (radius 0.401) and behind the table edge. */
 const HOLDS: Record<string, { r: Hold; l: Hold }> = {
@@ -93,7 +93,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   }
   function rested(sd: 'l' | 'r', h: Hold, dt: number, dy: number): void {
     const A = arms[sd], w = v(...h.pos), Q = A.orient(v(...h.fwd).normalize(), v(...h.back).normalize()); w.y += dy; w.y += A.clearance(h.shape, Q, w);
-    A.solve(w, Q, h.shape, dt, { c: rig.at('spine2').clone(), r: 0.15 });
+    const m = sd === 'r' ? 1 : -1; A.solve(w, Q, h.shape, dt, { c: rig.at('spine2').clone(), r: 0.15 }, 0.047, v(m * 0.95, -0.85, -0.3));
   }
 
   function update(dt: number): void {
@@ -104,7 +104,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     if (!act && onDisc.x < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
     as.place.step(last.place, dt); as.aim.step(last.aim, dt); if (flickT < 0) as.drag.step(aim ? aim.drag : 0, dt);
     onDisc.step(act ? 1 : 0, dt, act ? 8.5 : 6);
-    face.mood = act && !face.busy ? 'aiming' : mood; face.update(dt, clamp((eyePitch.x - 0.12) * 1.15, 0, 0.55));
+    face.mood = act && !face.busy ? 'aiming' : mood; face.update(dt, clamp(0.05 + eyePitch.x * 1.3, 0, 0.62));
     const B = face.body, breath = Math.sin(time * 1.55) * 0.5 + Math.sin(time * 3.1 - 0.6) * 0.12, laugh = face.shake * Math.sin(time * 27) * (0.6 + 0.4 * Math.sin(time * 5.3));
 
     // --- head place from the lean, plus the smallest signs of life

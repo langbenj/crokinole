@@ -6,7 +6,7 @@ import { CHAIR_Z, FLOOR, SEAT_TOP, TABLE_TOP } from '../src/people/motion.ts';
 
 const qs = new URLSearchParams(location.search), quality = qs.get('q') === 'low' ? 'low' : 'high', size = (qs.get('size') ?? '').split('x').map(Number);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.appendChild(renderer.domElement);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.02, 20), aux = new THREE.PerspectiveCamera(20, 1, 0.02, 20);
 const resize = () => { const w = size[0] || innerWidth, h = size[1] || innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }; resize(); addEventListener('resize', resize);
 

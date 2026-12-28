@@ -45,11 +45,22 @@ def smooth_w(Wx, F, it, n):
     return Wx
 def transfer(P, F, it):
     bodyN = normals(X, body); u = np.unique(body); t = cKDTree(X[u]); d, j = t.query(P, 12); N = normals(P, F); w = (1 / (d + .004) ** 2) * np.clip((N[:, None] * bodyN[u][j]).sum(2) + .35, .02, None); w /= w.sum(1, keepdims=True); return smooth_w((W[u][j] * w[..., None]).sum(1), F, it, len(P))
+HEADK, WIDE = .95, .93 # the generated meshes run a little large: bring head and shoulders to an average man's
+def true_size(P, Wx, delta=None):
+    c = J0['head']; O = np.zeros_like(P); col = lambda f: sum(Wx[:, ni[k]] for k in names if f(k))[:, None]
+    hd = col(lambda k: k in ('head', 'eye_l', 'eye_r', 'neck_01'))
+    if delta is not None: return delta * (1 - hd * (1 - HEADK))
+    O += hd * (P - c) * (HEADK - 1)
+    for sd in 'lr':
+        a = col(lambda k: k.endswith('_' + sd) and k.split('_')[0] in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')); O += a * np.array([J0[f'upperarm_{sd}'][0] * (WIDE - 1), 0, 0])
+    rest = 1 - hd - sum(col(lambda k: k.endswith('_' + sd) and k.split('_')[0] in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')) for sd in 'lr'); O[:, :1] += rest * P[:, :1] * (WIDE - 1); return P + O
+J0 = {k: np.array(J[k]) for k in J}
 parts = []
 def split_uv(P, F, U, extra):
     """One vertex per position+uv pair."""
     key = np.concatenate([F.reshape(-1, 1).astype(float), np.round(U.reshape(-1, 2), 6)], 1); k, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vi = F.reshape(-1)[first]; return P[vi], inv.reshape(-1, 3), U.reshape(-1, 2)[first], [e[vi] for e in extra]
 def add(name, P, F, U, Wt, morphs=None, uv1=None, color=None, N=None):
+    morphs = {k: true_size(P, Wt, x) for k, x in (morphs or {}).items()}; P = true_size(P, Wt)
     N = normals(P, F) if N is None else N; mk = list(morphs or {}); mN = [normals(P + morphs[k], F) - N for k in mk]
     ex = [N, Wt] + [morphs[k] for k in mk] + mN + ([uv1] if uv1 is not None else []) + ([color] if color is not None else [])
     P2, F2, U2, ex = split_uv(P, F, U, ex); i = 2 + len(mk); col = ex.pop() if color is not None else None; u1 = ex.pop() if uv1 is not None else None
@@ -66,7 +77,10 @@ def layered(E, uvp):
     lid = lambda x: np.exp(-(np.maximum(0, np.hypot((uvp[:, 0] - x) / 62, (uvp[:, 1] - 494) / 40) - .75) / .30) ** 2)[:, None]; m['blink_l'] = E[8] * lid(698.5); m['blink_r'] = E[8] * lid(465.6); m['shut_U'] = E[8] * u * (1 - np.maximum(lid(698.5), lid(465.6))); m['shut_L'] = E[8] * (1 - u); return m
 Q, inn = hs['Q'], hs['inner']; tri = lambda q: np.r_[q[:, [0, 1, 2]], q[:, [0, 2, 3]]]; HV = hs['V']; HM = layered(hs['E'], hs['uvp']); HW = tomain(hs['W'], list(hs['wn']), HV); HU = np.r_[hs['uv'][:, [0, 1, 2]], hs['uv'][:, [0, 2, 3]]]; HF = tri(Q); fi = np.r_[inn, inn]; HN = normals(HV, HF)
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
-for nm, sel in (('skin', ~fi), ('mouth', fi)):
+fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
+for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] - .0065) # sockets behind the balls are never seen
+deep |= (fc[:, 1] > -.055) # nor is the throat
+for nm, sel in (('skin', ~fi), ('mouth', fi & ~deep)):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith('blink')}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
 RE = float(pr['RE']); one = lambda n, k: np.eye(len(names))[[ni[k]] * n]
@@ -120,8 +134,11 @@ eyeM = [k for k in HM if k.endswith('_U') or k.startswith('blink')]; z = lambda 
 LF, OF, WF = np.array(LF), np.array(OF), np.array(WF)
 add('lash', cat(LP), LF, z(LF), one(no, 'head'), {k: cat(LM[k]) for k in eyeM}, N=np.tile([0, -1., 0], (no, 1)))
 add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, color=cat(OC)[:, None]); add('wet', cat(WP), WF, z(WF), cat(WW), {k: cat(WM[k]) for k in eyeM})
+# --- hair lies closer to the skull than the source sculpt has it
+def settle(P): c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * .0060 * k * k * (3 - 2 * k)
+_h = np.load(D + 'head_src.npz'); st_skin = cKDTree(_h['v'][np.setdiff1d(np.unique(_h['f']), np.unique(s['hairfull_F']))])
 # --- hair follows the skull; the nape moves a little with the neck
-hv = s['hair_V']; d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; add('hair', hv, s['hair_F'], s['hair_U'], hw)
+hv = settle(s['hair_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; add('hair', hv, s['hair_F'], s['hair_U'], hw)
 # --- clothes
 for nm, it in (('cloth', 14), ('legs', 10)):
     P, F = s[nm + '_V'], s[nm + '_F']; add(nm, P, F, s[nm + '_U'], tomain(transfer(P, F, it), bn, P))
@@ -133,15 +150,22 @@ for sd in 'lr': ax = J['hand_' + sd] - J['lowerarm_' + sd]; q = ((X - J['lowerar
 for i, g in enumerate(G):
     if g == 'body' and wa[Fq[i]].min() > .5 and tt[Fq[i]].min() > .22: q, u = Fq[i], T[FT[i]]; hf += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]; hu += [[u[0], u[1], u[2]], [u[0], u[2], u[3]]]
 hf, hu = np.array(hf), np.array(hu); u = np.unique(hf); mm = -np.ones(len(X), int); mm[u] = np.arange(len(u)); add('hands', X[u], mm[hf], hu, tomain(W[u], bn, X[u])); np.savez(D + 'hands.npz', V=X[u], F=mm[hf], U=hu, W=tomain(W[u], bn, X[u]), names=np.array(names), J=np.array([J[k] for k in names]))
-# --- teeth and tongue from hm08 assets, riding on the wrapped head
-from mh import Proxy, rig
-PV = pr['V'] * 1.0; mhV = np.stack([PV[:, 0], PV[:, 2], -PV[:, 1]], 1) * 10
-np.savez(D + 'teeth_in.npz', V=mhV)
+# --- teeth and tongue: undistorted hm08 assets at true size, set 6 mm behind the lips; the lower row rides on the jaw
+from mh import Proxy
+V0 = np.load(D + 'mhface.npz')['V']; mh0 = np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10; WR = np.load(D + 'wrap.npz'); used = WR['used']; PV = pr['V']; near_chin = used[np.argsort(np.linalg.norm(PV[used] - [.003, -.125, 1.545], axis=1))[:40]]
+tp = Proxy('teeth/teeth_base', 'teeth_base').fit(mh0); tp = np.stack([tp[:, 0], -tp[:, 2], tp[:, 1]], 1) * .1; kT = .057 / np.ptp(tp[:, 0]); midz = None
 for nm, px_ in (('teeth', ('teeth/teeth_base', 'teeth_base')), ('tongue', ('tongue/tongue01', 'tongue01'))):
-    p = Proxy(*px_); q = p.fit(mhV); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; F = tri(p.f); U = p.uv[tri(p.fuv)]; low = P[:, 2] < np.median(P[:, 2]); Dl = {}
+    p = Proxy(*px_); q = p.fit(mh0); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; F = tri(p.f); U = p.uv[tri(p.fuv)]
+    if nm == 'teeth':
+        from scipy.sparse.csgraph import connected_components
+        cc = connected_components(sp.coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(P), len(P))), directed=False)[1]; zc = np.array([P[cc == c, 2].mean() for c in range(cc.max() + 1)]); midz = (P[:, 2].min() + P[:, 2].max()) / 2; low = zc[cc] < midz; edge = np.percentile(P[~low, 2], 1); org = np.array([0, P[:, 1].min(), edge])
+    P = (P - org) * kT + [.0035, -.1190, 1.5722]; Dl = {}
     for k in NAMES[1:]:
-        i = NAMES.index(k); e = pr['D'][i]; chin = e[np.load(D + 'wrap.npz')['used']][np.argsort(np.linalg.norm(PV[np.load(D + 'wrap.npz')['used']] - [0, -.12, PV[13380 - 1, 2] * 0 + 1.545], axis=1))[:30]].mean(0); mv = np.zeros_like(P); mv[low if nm == 'teeth' else slice(None)] = [chin[0] * .4, max(-.004, chin[1]), min(0, chin[2])]; Dl[k + '_L'] = mv
-    add(nm, P, F, U, one(len(P), 'head'), Dl); print('   teeth box', P.min(0), P.max(0))
+        jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low if nm == 'teeth' else slice(None)] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; Dl[k + '_L'] = mv
+    if nm == 'teeth': # only the outer faces near the front are ever seen
+        n = normals(P, F); c = P[F].mean(1); fn = n[F].mean(1); axis = np.array([.0035, -.09, 0]); radial = (c - axis) * [1, 1, 0]; radial /= np.linalg.norm(radial, axis=1, keepdims=True); vis = ((fn * radial).sum(1) > -.1) & (c[:, 1] < -.078) & (np.abs(c[:, 2] - 1.5722) < .0135); F, U = F[vis], U[vis]
+    add(nm, P, F, U, one(len(P), 'head'), Dl); print('   box', P[np.unique(F)].min(0).round(4), P[np.unique(F)].max(0).round(4))
+c = np.load(D + 'cards.npz'); add('haircard', settle(c['V']), c['F'], c['U'][c['F']], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
 # ---------------------------------------------------------------- GLB
 def glb(path, parts):
     B = bytearray(); acc = []; views = []; meshes = []; nodes = []
@@ -183,4 +207,5 @@ def glb(path, parts):
     j = json.dumps(js, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); B.extend(b'\0' * (-len(B) % 4)); js_len = len(j)
     with open(path, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 28 + js_len + len(B))); f.write(struct.pack('<II', js_len, 0x4E4F534A)); f.write(j); f.write(struct.pack('<II', len(B), 0x004E4942)); f.write(B)
     print(path, os.path.getsize(path) / 1e6, 'MB', sum(len(p['F']) for p in parts), 'tris')
+J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] for k in names}; J.update(J1); print('shoulder joints', J['upperarm_l'][0] - J['upperarm_r'][0])
 glb(OUT + 'man_high.glb', parts)
