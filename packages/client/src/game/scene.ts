@@ -233,7 +233,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   /** Steady frame rate first, sharpness second. Never changes while a disc is held, so a flick is never interrupted by it. */
   function tune(ms: number) {
-    if (pinned || document.hidden || ms > 5000) return;
+    if (pinned || document.hidden || ms > 5000 || [...kept.values()].some((k) => !k.view)) return; // building a room says nothing about how fast this machine draws
     // Far too slow is dealt with at once, not after a polite average: everything optional goes.
     if (ms > 250) { if (++stalls >= 3 && !controls.aiming) { stalls = 0; shed(); } return; } if (ms < 120) stalls = 0;
     avg += (ms - avg) * 0.05; tuned += ms;
@@ -241,9 +241,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     slow = avg > target * 1.22 ? slow + ms : 0; quick = avg < target * 1.04 ? quick + ms : 0;
     // Effects go before sharpness: thin lines on the board matter more than soft corners.
     if (slow > 500) { slow = 0; tuned = 0; avg = target; if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
+    // A good machine that had a bad moment gets its picture back, twice at most.
+    else if (quick > 4000 && !post && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = 1; renderer.shadowMap.autoUpdate = true; setQuality(); }
     else if (quick > 6000 && scale < 1) { quick = 0; tuned = 0; scale = Math.min(1, scale * 1.08); resize(true); }
   }
-  let stalls = 0;
+  let stalls = 0, restores = 0;
   function shed() { if (post) { post.dispose(); post = null; } else renderer.shadowMap.autoUpdate = false; scale = 0.6; resize(true); }
   function setQuality() { if (o.quality === 'high' && !post) { post = new Post(renderer); } else if (o.quality === 'low' && post) { post.dispose(); post = null; } resize(true); }
 
@@ -302,6 +304,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   // --- parts ---------------------------------------------------------------------------------------------------------------
+  const kept = new Map<EnvironmentId, Kept>();
   let roomIn = () => {}; const firstRoom = new Promise<void>((ok) => { roomIn = ok; });
   let roomAsk = 0, wantSkin: SkinId = 'maple';
   async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
@@ -316,7 +319,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
    * Rooms stay in memory once built, so changing between them is a cross-fade and not a wait. A machine with a real graphics chip builds the
    * others in the quiet moments on the menu; a phone keeps the last two.
    */
-  const kept = new Map<EnvironmentId, Kept>(), roomy = chip === 'strong' && !small && !coarse && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8, KEEP = roomy ? 5 : 2;
+  const roomy = chip === 'strong' && !small && !coarse && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8, KEEP = roomy ? 5 : 2;
   function prepare(env: EnvironmentId, urgent: boolean): Kept {
     const old = kept.get(env); if (old && !old.stale) { old.urgent ||= urgent; return old; }
     const k: Kept = { made: null!, view: null, urgent, used: performance.now(), stale: false };
