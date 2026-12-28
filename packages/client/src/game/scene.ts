@@ -266,14 +266,15 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     view.focusTo = mine && nextId !== null && !run && !spent && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
     view.update(dt, p);
     const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
-    const pw = controls.pull.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
+    const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(peer.fallen ? null : show ? (controls.power !== null || controls.swipe.active ? 'pull' : controls.stage) : null, controls.by);
+    hint.show(show && !peer.fallen ? controls.say : null);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
+    guides.load(seat, controls.shownPlace, show && controls.loading ? controls.power ?? 0 : null, show ? controls.target : null);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);

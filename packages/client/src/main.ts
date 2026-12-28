@@ -32,7 +32,7 @@ const actions: UiActions = {
   settings(s) { scene?.setOptions(pickOptions(s)); if (!table) { const { skin, env } = ui.settings(); if (env === worn.env) { void dress(skin, env); return; } const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); }); } },
   previewBoards(on) { if (!table) scene?.setView(on === 'place' ? 'place' : on ? 'boards' : 'home'); },
 };
-function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
+function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'control', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
 async function makeUi(): Promise<UiApi> {
   try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const mod = await get(), u = mod.createUi(uiRoot, actions); if (mod.playAmbience) ambience = mod.playAmbience; partStatus['ui.createUi'] = 'real'; return u; }
