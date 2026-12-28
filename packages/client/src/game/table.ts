@@ -73,8 +73,9 @@ export class Table {
   /** My release. The disc leaves at once; the server's answer is checked against it when it comes. */
   shoot(raw: Shot) {
     const st = this.state; if (!st || st.phase !== 'aiming' || st.turn !== this.me || this.guess || this.closed) return;
-    const shot = resolveShot(st.board, this.me, raw), r = applyShot(st, shot); this.session.shot(this.seq, shot); this.watch(this.me, r.sim, r.ruling);
-    this.guess = { seq: this.seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) };
+    const shot = resolveShot(st.board, this.me, raw), r = applyShot(st, shot); this.watch(this.me, r.sim, r.ruling);
+    // The guess has to stand before the shot is sent: an answer can come back within this very call, and would otherwise play the shot a second time and cut the first one off.
+    const seq = this.seq; this.guess = { seq, shot, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) }; this.session.shot(seq, shot);
   }
   /** The server would not have it: put everything back as it was. */
   refused() { if (!this.guess || !this.state) return; this.guess = null; this.scene.setTally(this.state.twenties, this.state.shotsLeft); this.scene.setBoard(this.state.board); this.arm(); this.refresh(); }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
+import { Hint } from './hint.ts';
 import { Guides } from './guides.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
@@ -131,9 +132,16 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (!board || nextId === null || run) { syncTally(); return; }
     const owner: Seat = mine ? seat : seat === 0 ? 1 : 0; shooter = { mesh: make(owner), owner }; shooter.mesh.rotation.y = spinOf(nextId); syncTally(); placeShooter();
   }
+  /** My disc hangs over the line until it is set down. */
+  const FLOAT = 0.03; let hover = 0, hoverT = 0, landed = true;
+  function floatDisc(dt: number) {
+    const up = mine && nextId !== null && !run && controls.stage === 'float'; hoverT += dt;
+    if (up) { hover += (FLOAT + (o.reducedMotion ? 0 : Math.sin(hoverT * 2.6) * 0.0016) - hover) * (1 - Math.exp(-dt * 11)); landed = false; }
+    else if (hover > 0) { hover = Math.max(0, hover - dt * (0.12 + (FLOAT - Math.min(FLOAT, hover)) * 9)); if (!hover && !landed) { landed = true; if (!run) emit('sound', { kind: 'disc', speed: 0.3, pan: 0 }); } }
+  }
   function placeShooter() {
     if (!shooter) return;
-    const pl = mine ? controls.shownPlace : oppShown?.place ?? 0, p = placePosition(shooter.owner, pl); shooter.mesh.position.set(p.x, TOP, p.z);
+    const pl = mine ? controls.shownPlace : oppShown?.place ?? 0, p = placePosition(shooter.owner, pl); shooter.mesh.position.set(p.x, TOP + (mine ? hover : 0), p.z);
   }
   /** Discs out of play lie in the ditch until the round is over, spaced so none overlap. */
   function toDitch(mesh: THREE.Object3D, ang: number, from: 'edge' | 'hand', delay = 0) {
@@ -144,6 +152,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
 
   // --- controls ------------------------------------------------------------------------------------------------------------
+  const hint = new Hint(canvas.parentElement ?? document.body);
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o,
     ready: () => mine && nextId !== null && !run && !!board && view.kind === 'match' && !view.scripted,
     shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
@@ -241,9 +250,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const eff = lean.effort(); if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1)) { effortWas = eff; emit('leanLimit', eff); }
     if (controls.power !== powerWas) { powerWas = controls.power; emit('power', powerWas); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
-    placeShooter();
+    floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
-    guides.show(show && !controls.aiming, show, controls.hover === 'arc' || controls.placing);
+    const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
+    guides.show(show && !armed && !controls.aiming, show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    hint.show(show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
@@ -365,7 +376,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); guides.dispose(); post?.dispose(); for (const p of [board, room, person, hand]) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); post?.dispose(); for (const p of [board, room, person, hand]) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

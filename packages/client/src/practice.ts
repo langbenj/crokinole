@@ -21,7 +21,8 @@ export class Practice implements Session {
     this.say({ t: 'room', code: '', seat: ME, token: '', skin: this.me.skin, env: this.me.env, players: [{ name: this.me.name, connected: true }, { name: BOT_NAMES[this.level], connected: true }] }); this.fresh();
   }
   private fresh() { this.state = newGame(this.starter); this.starter = this.starter === 0 ? 1 : 0; this.snapshot(); }
-  private say(m: ServerMsg) { if (!this.dead) this.out(m); }
+  /** Never inside the caller's own call: a real server cannot answer that fast either. */
+  private say(m: ServerMsg) { queueMicrotask(() => { if (!this.dead) this.out(m); }); }
   private snapshot() { this.seq++; this.say({ t: 'state', seq: this.seq, state: this.state, deadline: null, serverNow: Date.now() }); void this.next(500); }
 
   shot(seq: number, shot: Shot) { if (seq !== this.seq || this.state.turn !== ME || this.state.phase !== 'aiming') { this.say({ t: 'error', code: 'stale', msg: 'The game has moved on' }); return; } this.play(ME, shot); }
