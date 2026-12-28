@@ -30,7 +30,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     // shadow under the wall lamp, so he also gets a warm lift on the sides that face the room
     const lift = n === 'customer' ? [0.20, 0.28, 0.06, 0, 0.30, 0] : [0, 0, 0, 0, 0, 0];
     const up = n === 'bartender' ? 2.3 : 1.6, cube = cubes[n]!.map((c, i) => [c[0] * up + lift[i]!, c[1] * up + lift[i]! * 0.72, c[2] * up + lift[i]! * 0.46]) as AmbientCube;
-    const a = await loadActor(kit, n, cube);
+    const a = await loadActor(kit, n, cube, 'bar');
     a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a;
   };
   const prop = async (path: string, cube?: AmbientCube) => { const o = (await kit.glb(path)).scene; if (cube) kit.ambient(o, cube, 1); return o; };
@@ -233,7 +233,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   };
   const shared: BarShared = {
     light, busy, bus, plan: PLAN, actors: { bartender, customer, darter },
-    async person(name, x, z, yaw, up = 1) { const a = await loadActor(kit, name, light(x, z, up)); a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a; },
+    async person(name, x, z, yaw, up = 1) { const a = await loadActor(kit, name, light(x, z, up), 'bar'); a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a; },
   };
 
   const tv = makeTv(kit, [-0.13, H(2.02), -4.05], 0.03, light(0.3, -3.6, 1.2)); root.add(tv.mesh);
@@ -249,7 +249,6 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     cue(kind) { bus.emit('cue', { kind }); work.cue(kind); lane.cue(kind); if (kind === 'twenty') tv.show('replay', 9); },
     async later(alive) {
       const gags: Gag[] = [];
-      const nana = await shared.person('nana', 1.92, 2.58, -Math.PI / 2 - 0.55, 1.9); if (!alive()) return gags; gags.push(...lane.join(nana));
       await Promise.all(Object.entries(PARTS).map(async ([name, load]) => {
         try { const p = await (await load()).build(ctx, shared); if (!alive()) { p.dispose?.(); return; } p.update?.(0, now, true); parts.push(p); gags.push(...p.gags); } catch (e) { console.warn(name, e); }
       }));
@@ -258,7 +257,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     dispose() { for (const p of parts) p.dispose?.(); },
     update(dt, t, calm) {
       now = t; for (const p of parts) p.update?.(dt, t, calm); w0.tick(t); w1.tick(t);
-      rest(); tv.update(dt); work.update(dt, t, calm); lane.update(dt * (calm ? 0.8 : 1), t);
+      rest(); tv.update(dt); work.update(dt, t, calm); if (!darter.absent) lane.update(dt * (calm ? 0.8 : 1), t); else dart.visible = false;
       const hum = 1 + 0.02 * Math.sin(t * 13.1) + 0.015 * Math.sin(t * 31.7); nearNeon.setScalar(hum); farNeon.setScalar(2 - hum);
     },
   };

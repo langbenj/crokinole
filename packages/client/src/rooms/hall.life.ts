@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { RoomCtx } from './index.ts';
 import { FLOOR, type AmbientCube } from './kit.ts';
 import { Busy, easeBack, easeIn, easeOut, mix, smooth, track, type Cue, type Gag } from './gags.ts';
-import { Actor, blend, type ActorPose } from './people.ts';
+import { Actor, blend, ghost, gone, type ActorPose } from './people.ts';
 import { contact } from './beast.ts';
 import { during, listen, Person, planWalk, reaction, seeded, sitting, talk, wander, type Place, type Seat, type V3 } from './life.ts';
 import { hip, own, sit, stand } from './crowd.ts';
@@ -20,7 +20,7 @@ interface Cast { olga: Actor; walt: Actor; farA: Actor; farB: Actor; gus: Actor;
 
 export async function hallLife(ctx: RoomCtx, room: Room, old: Cast, busy: Busy): Promise<{ gags: Gag[]; update(dt: number, t: number, calm: boolean): void; cue(k: Cue): void }> {
   const { kit } = ctx, root = new THREE.Group(), low = kit.high ? '' : '-low', V = new THREE.Vector3(), B = new THREE.Vector3(); root.visible = false; ctx.root.add(root);
-  const someone = async (file: string, at: Place, seed: number, cube: AmbientCube, small = false): Promise<Person> => { const g = await kit.glb(`models/rooms/${file}${small ? '-low' : low}.glb`); kit.ambient(g.scene, cube, 0.4); const a = new Actor(file.split('/').pop()!, g.scene); a.root.position.y = F; a.root.visible = false; root.add(a.root); return new Person(a, at, seed); };
+  const someone = async (file: string, at: Place, seed: number, cube: AmbientCube, small = false): Promise<Person> => { if (gone('hall', file)) { const a = await ghost(kit, file); a.root.position.y = F; root.add(a.root); return new Person(a, at, seed); } const g = await kit.glb(`models/rooms/${file}${small ? '-low' : low}.glb`); kit.ambient(g.scene, cube, 0.4); const a = new Actor(file.split('/').pop()!, g.scene); a.root.position.y = F; a.root.visible = false; root.add(a.root); return new Person(a, at, seed); };
   const REF = room.probe('ref'), FAR = room.probe('far'), URN = room.probe('urn'), OFF: Place = { x: 5.35, z: -2.75, yaw: -PI / 2 }, people = 'common/people/';
   // where the public sits: along the right wall, on the edge of the stage, by the left wall
   const seats: [string, Seat, number][] = [[`${people}rolf`, { x: 4.74, z: -3.78, yaw: -PI / 2 + 0.35 }, 17], [`${people}paula`, { x: 4.78, z: -4.46, yaw: -PI / 2 + 0.30 }, 19], [`${people}bert`, { x: 4.76, z: -5.14, yaw: -PI / 2 + 0.25 }, 6], [`${people}tom`, { x: -2.38, z: -5.80, yaw: 0.12, h: 0.85 }, 11], [`${people}lena`, { x: -1.84, z: -5.80, yaw: -0.10, h: 0.85 }, 13], [`${people}ines`, { x: -4.76, z: -4.75, yaw: PI / 2 - 0.35 }, 8]];
@@ -32,7 +32,7 @@ export async function hallLife(ctx: RoomCtx, room: Room, old: Cast, busy: Busy):
 
   // ---------------------------------------------------------------- chairs for the public: copies of the one across your table
   const chair = lift(kit, room.near, (p) => p.x > -0.32 && p.x < 0.32 && p.z > 0.56 && p.z < 1.35 && p.y < H(1.0), new THREE.Vector3(0, F, 0.85), false), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
-  const sitters = seats.filter(([, s]) => !s.h); chair.children.forEach((c) => { const m = c as THREE.Mesh, i = new THREE.InstancedMesh(m.geometry, m.material, sitters.length); i.frustumCulled = false; sitters.forEach(([, s], k) => i.setMatrixAt(k, M.compose(V.set(s.x, F, s.z), Q.setFromAxisAngle(UP, s.yaw + PI), ONE).multiply(m.matrix))); root.add(i); });
+  const sitters = seats.filter(([f, s]) => !s.h && !gone('hall', f)); chair.children.forEach((c) => { const m = c as THREE.Mesh, i = new THREE.InstancedMesh(m.geometry, m.material, sitters.length); i.frustumCulled = false; sitters.forEach(([, s], k) => i.setMatrixAt(k, M.compose(V.set(s.x, F, s.z), Q.setFromAxisAngle(UP, s.yaw + PI), ONE).multiply(m.matrix))); root.add(i); });
   crowd.forEach((p, i) => { const s = seats[i]![1]; p.seat = s; p.place = { ...s }; show(p, true); p.actor.root.position.y = F; });
   // who sits next to whom: they talk in turns, and look up when something happens at your table
   const pairs: [number, number][] = [[0, 1], [3, 4]], say = [0, 0];
@@ -212,7 +212,7 @@ export async function hallLife(ctx: RoomCtx, room: Room, old: Cast, busy: Busy):
     gags: [tube, speech, walking, thief, mascot],
     update(dt, t, calm) {
       now = t; root.visible = true; const by = (n: string) => !!busy.by(n)?.startsWith('gag:');
-      if (!by('olga') && !by('walt')) { T0.update(dt, calm); playing(t, T0, old.olga, 0, 1); playing(t, T0, old.walt, 1, 4); } T1.update(dt, calm); playing(t, T1, old.farA, 0, 9); playing(t, T1, old.farB, 1, 11, 0.28); discs.flush();
+      if (!by('olga') && !by('walt')) { T0.update(dt, calm); playing(t, T0, old.olga, 0, 1); playing(t, T0, old.walt, 1, 4); } playing(t, T1, old.farA, 0, 9); playing(t, T1, old.farB, 1, 11, 0.28); discs.flush();
       pairs.forEach((_, i) => { if (rnd() < dt * 0.14) say[i] = 1 - say[i]!; }); crowd.forEach((p, i) => { saw[i]! += (applause * (1 - 0.12 * i) - saw[i]!) * (1 - Math.exp(-dt * (3 + (i % 3)))); p.update(dt, t); });
       if (!by('lamp')) lamps(t, null); sweepUpdate(dt, t); boss.update(dt, t); if (!boss.held) clipAt(boss); else if (!by('organiser') || !(act % 3 === 1)) clip.visible = false; girl.update(dt, t); void girlIn;
     },

@@ -45,12 +45,15 @@ export class Actor {
   readonly bones: Record<string, THREE.Bone> = {};
   private rest: Record<string, THREE.Vector3> = {}; // joint positions in the rest pose, actor space
   readonly height: number;
+  /** Nobody sees him: no need to work out his pose. */
+  absent = false;
   private readonly hipRest: THREE.Vector3;
+  private readonly phase: number; private beat = 0; private lastLook = 0;
   /** Rotation of a bone in actor space, filled while posing. */
   private rot = new Map<string, THREE.Quaternion>();
 
   constructor(readonly name: string, scene: THREE.Object3D) {
-    this.root.name = `actor-${name}`;
+    this.root.name = `actor-${name}`; this.phase = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 100;
     this.root.add(scene);
     scene.updateMatrixWorld(true);
     const inv = this.root.matrixWorld.clone().invert();
@@ -83,6 +86,10 @@ export class Actor {
   }
 
   pose(p: ActorPose): void {
+    if (this.absent) return;
+    const T = performance.now() / 1000, me = this.phase, still = 1 - Math.min(1, Math.abs(p.jaw ?? 0) * 3); // what no pose has to ask for: breath, balance, a head that is never quite still, eyes that go first
+    const breath = Math.sin(T * (1.55 + 0.25 * Math.sin(me * 3)) + me), nod = 0.010 * Math.sin(T * 0.83 + me * 2) + 0.006 * Math.sin(T * 2.17 + me), roll = 0.012 * Math.sin(T * 0.61 + me * 5) + 0.005 * Math.sin(T * 1.9 + me * 3), drift = 0.014 * Math.sin(T * 0.47 + me * 7) + 0.007 * Math.sin(T * 1.31 + me);
+    this.beat = T;
     const q = (x: number, y: number, z: number, o: THREE.EulerOrder = 'YXZ') => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, o));
     this.rot.clear();
     const root = this.bones['root']!;
@@ -92,15 +99,17 @@ export class Actor {
     // spine: five joints share the bend
     let cur = base.clone(), prev = 'root';
     for (const s of ['spine05', 'spine04', 'spine03', 'spine02', 'spine01']) {
-      cur = cur.clone().multiply(q((p.bend ?? 0) / 5, (p.twist ?? 0) / 5, -(p.sway ?? 0) / 5)); this.aim(s, cur, prev); prev = s;
+      cur = cur.clone().multiply(q(((p.bend ?? 0) + (s === 'spine02' || s === 'spine01' ? 0.030 : -0.010) * breath) / 5, (p.twist ?? 0) / 5, -(p.sway ?? 0) / 5)); this.aim(s, cur, prev); prev = s;
     }
     const chest = cur.clone();
-    const [ly, lp, lr = 0] = p.look ?? [0, 0, 0];
+    const [ly0, lp0, lr0 = 0] = p.look ?? [0, 0, 0], ly = ly0 + drift * still, lp = lp0 + nod * still, lr = lr0 + roll;
+    const jump = Math.floor(T * 0.9 + me), dart = (k: number) => { const s = Math.sin((jump * 12.9898 + me * 78.233) * k) * 43758.5453; return (s - Math.floor(s) - 0.5) * 2; }; // the eyes hop from point to point, and lead the head
+    const eyes = p.eyes ?? [Math.max(-0.45, Math.min(0.45, 0.16 * dart(1) + (ly0 - this.lastLook) * 1.6)), 0.06 * dart(1.7)]; this.lastLook += (ly0 - this.lastLook) * 0.12;
     for (const [s, k] of [['neck01', 0.2], ['neck02', 0.2], ['neck03', 0.2], ['head', 0.4]] as const) {
       cur = cur.clone().multiply(q(lp * k, ly * k, -lr * k)); this.aim(s, cur, prev); prev = s;
     }
     this.bones['jaw']?.quaternion.copy(q(p.jaw ?? 0, 0, 0));
-    for (const e of ['eye_L', 'eye_R']) this.bones[e]?.quaternion.copy(q(p.eyes?.[1] ?? 0, p.eyes?.[0] ?? 0, 0));
+    for (const e of ['eye_L', 'eye_R']) this.bones[e]?.quaternion.copy(q(eyes[1], eyes[0], 0));
     for (const side of ['L', 'R'] as const) this.arm(side, chest, p);
     for (const side of ['L', 'R'] as const) this.leg(side, p);
   }
@@ -124,7 +133,7 @@ export class Actor {
   private arm(side: 'L' | 'R', chest: THREE.Quaternion, p: ActorPose): void {
     const k = side === 'L' ? 1 : -1, L = side === 'L';
     const n = (s: string) => `${s}_${side}`;
-    const sh = (p.shrug ?? 0) * 0.35;
+    const sh = (p.shrug ?? 0) * 0.35 + 0.012 * Math.sin(this.beat * 1.6 + this.phase);
     const cl = chest.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, k * sh));
     this.aim(n('clavicle'), cl, 'spine01'); this.aim(n('shoulder01'), cl.clone(), n('clavicle'));
     const S = this.at(n('upperarm01')), E = this.at(n('lowerarm01')), H = this.at(n('wrist')), K = this.at(n('finger3-1'));
@@ -158,7 +167,7 @@ export class Actor {
     const g = (L ? p.leftGrip : p.rightGrip) ?? 0.25;
     for (let i = 2; i <= 5; i++) {
       const a = this.at(n(`finger${i}-1`)), b = this.at(n(`finger${i}-2`)), dir = b.clone().sub(a).normalize(), ax = palm0.clone().cross(dir).normalize().negate();
-      const bend = new THREE.Quaternion().setFromAxisAngle(ax, g * (1.25 + 0.06 * i));
+      const bend = new THREE.Quaternion().setFromAxisAngle(ax, g * (1.25 + 0.06 * i) + (g < 0.5 ? 0.055 * Math.sin(this.beat * (0.7 + 0.13 * i) + this.phase + i * 1.9 + k) : 0));
       for (let j = 1; j <= 3; j++) this.bones[n(`finger${i}-${j}`)]?.quaternion.copy(bend);
     }
     const ta = this.at(n('finger1-1')), tb = this.at(n('finger1-2')), td = tb.clone().sub(ta).normalize(), tax = td.clone().cross(t0.clone().negate().addScaledVector(palm0, 0.8)).normalize();
@@ -200,6 +209,22 @@ export class Actor {
   hold(n: string, prop: THREE.Object3D, offset: V3 = [0, 0, 0]): void { prop.position.set(...offset); this.bones[n]!.add(prop); }
 }
 
+/**
+ * People who have gone home. The rooms were too full to look at anything; the few who stay get the attention. Their parts in the code are played by
+ * a figure nobody can see, so whatever leans on them still stands.
+ */
+export const GONE: Record<string, { people: string[]; jokes: string[] }> = {
+  bar: { people: ['customer', 'darter', 'nana'], jokes: ['dart-ceiling', 'crooked-picture', 'pint-slide'] },
+  hall: { people: ['rolf', 'paula', 'bert', 'tom', 'lena', 'ines', 'otis', 'rosa', 'dev', 'jan', 'theo'], jokes: ['nap', 'urn'] },
+  cafe: { people: ['waiter', 'theo', 'nadia', 'emil', 'hugo'], jokes: ['waiter-stack', 'rulebook', 'lost-die', 'window-mirror', 'more-foam', 'everybody-stops'] },
+  kitchen: { people: [], jokes: [] }, cottage: { people: [], jokes: [] },
+};
+export const gone = (env: string, file: string) => !!GONE[env]?.people.includes(file.split('/').pop()!.replace(/-low$/, ''));
+export async function ghost(kit: Kit, name: string): Promise<Actor> {
+  const g = await kit.glb('models/rooms/common/people/bartender-low.glb'), out: THREE.Object3D[] = []; g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) out.push(o); }); for (const o of out) o.removeFromParent();
+  const a = new Actor(name, g.scene); a.absent = true; return a;
+}
+
 /** Linear blend of two poses (numbers and vectors); missing values fall back to the other pose. */
 export function blend(a: ActorPose, b: ActorPose, k: number): ActorPose {
   if (k <= 0) return a; if (k >= 1) return b;
@@ -214,7 +239,8 @@ export function blend(a: ActorPose, b: ActorPose, k: number): ActorPose {
 }
 
 /** name = file in models/rooms/common/people. cube = light where they stand (tools/blender/rooms-a, `probes`). */
-export async function loadActor(kit: Kit, name: string, cube?: AmbientCube): Promise<Actor> {
+export async function loadActor(kit: Kit, name: string, cube?: AmbientCube, env = ''): Promise<Actor> {
+  if (gone(env, name)) return ghost(kit, name);
   const g = await kit.glb(`models/rooms/common/people/${name}${kit.high ? '' : '-low'}.glb`);
   if (cube) kit.ambient(g.scene, cube, 0.5);
   return new Actor(name, g.scene);

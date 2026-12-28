@@ -127,7 +127,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
       p.look = [track(t, [[0.8, 0.1], [1.4, -0.1], [8, 0], [9.9, 0.35], [12, 0.45], [13, 0]]) , mix(0.1, track(t, [[0.8, 0.25], [1.3, 0.55], [2.4, 0.42], [6.9, 0.42], [8, 0.1], [10, 0.45], [11.6, 0.45], [12, 0.0]]), k), 0]; p.twist = 0;
       bar.pose(p);
     },
-    done() { [mine, spare] = [spare, mine]; level = 1; stream(0, false, 0); handle(0, 0); spare.mesh.visible = false; bus.emit('served', { who: 'customer', x: COASTER[0] }); },
+    done() { [mine, spare] = [spare, mine]; level = 1; stream(0, false, 0); handle(0, 0); spare.mesh.visible = false; if (guest.absent) waiting = 1; bus.emit('served', { who: 'customer', x: COASTER[0] }); },
   };
 
   const wipe: Job = {
@@ -191,7 +191,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
 
   /** Elbows on the counter, a story for the man on the stool. Both of them are in it. */
   const chat: Job = {
-    id: 'chat', dur: 17, weight: 2.6, uses: ['customer'],
+    id: 'chat', dur: 17, weight: guest.absent ? 0 : 2.6, uses: ['customer'],
     play(t) {
       const x = X([0, HOME], [1.5, -2.16], [15.0, -2.16], [16.6, HOME]); const k = gate(t, 1.4, 15.0, 0.8);
       let p = inAisle(bar, t, x, mix(0.955, 0.90, k), lean(), 0.35 * k);
@@ -223,7 +223,8 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   for (let i = 0; i < 26; i++) setNut(i, nutHome(i), i);
   /** Glass standing at its place on the bar unless somebody has it. */
   let glassHeld = false;
-  const guestDone = () => { if (!glassHeld && busy.by('pint-guest') === undefined) { mine.level(level); put(mine.mesh, COASTER); } };
+  let waiting: number | null = null; // a glass somebody brought back, or the fresh pint in its place
+  const guestDone = () => { if (guest.absent) { if (busy.by('pint-guest') === undefined) { mine.mesh.visible = waiting !== null; if (waiting !== null) { mine.level(waiting); put(mine.mesh, COASTER); } } return; } if (!glassHeld && busy.by('pint-guest') === undefined) { mine.level(level); put(mine.mesh, COASTER); } };
   /** k: 0 on the bar .. 1 at the lips; tilt 0..1. */
   const lifted = (base: ActorPose, k: number, tilt: number, toast = 0): ActorPose => {
     guest.pose(base); const m = guest.mouth(new THREE.Vector3()), ml = L(guest, [m.x, m.y, m.z]), c = L(guest, COASTER), a = 0.12 * k + (0.35 + 0.85 * (1 - level)) * tilt, up: V3 = [0, Math.cos(a), -Math.sin(a)];
@@ -530,8 +531,9 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   bus.on('order', (e) => { orders.push(e); }); const orders: { who: string; x: number }[] = [];
   root.userData['shifts'] = { bar: shiftBar, guest: shiftGuest, get mel() { return shiftMel; } };
 
+  shared.counter = { put(l) { waiting = level = l; }, pour() { if (waiting !== null && waiting < 0.9) shiftBar.ask('pour'); }, take() { waiting = null; }, get full() { return waiting === 1 && busy.by('pint-guest') === undefined; } };
   return {
-    gags: [cocktail, peanuts, bell, mouse], hire,
+    gags: guest.absent ? [cocktail, mouse] : [cocktail, peanuts, bell, mouse], hire,
     cue(kind) { react = { kind, t: 0 }; },
     resetCustomer() { glassHeld = false; }, resetBartender() { bar.root.position.set(HOME, FLOOR, AISLE); bar.root.rotation.y = 0; },
     update(dt, t, aiming) {
@@ -539,7 +541,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
       if (react && (react.t += dt) > 4.5) { react = null; glassHeld = false; } if (startled >= 0 && (startled += dt) > 1.8) startled = -1;
       if (thirsty >= 0) { thirsty += dt; if (thirsty > 2) { shiftBar.ask('pour'); if (busy.by('pint-guest') === 'shift:bartender') thirsty = -1; } }
       if (shiftBar.update(slow) && !shiftBar.job) { const p = reactBar(resting(now)); if (startled >= 0) { const k = gate(startled, 0.1, 1.7, 0.2); p.look = [mix(p.look![0], 0.8, k), 0.05, 0]; p.shrug = 0.4 * k; } bar.root.position.set(HOME, FLOOR, AISLE); bar.root.rotation.y = 0; bar.pose(p); }
-      if (shiftGuest.update(slow)) { if (!shiftGuest.job) { glassHeld = false; guest.pose(reactGuest(seated(now))); guestDone(); } }
+      if (guest.absent) guestDone(); else if (shiftGuest.update(slow)) { if (!shiftGuest.job) { glassHeld = false; guest.pose(reactGuest(seated(now))); guestDone(); } }
       else if (busy.by('customer') !== 'shift:bartender' && !busy.by('customer')?.startsWith('gag:')) guestDone();
       melUpdate(slow); towelOnShoulder();
       if (shiftMel && orders.length && !shiftBar.job) { const o = orders.shift()!; bus.emit('served', o); }

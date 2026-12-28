@@ -233,13 +233,20 @@ export class Person {
     if (!this.act) return;
     this.u += dt; const raw = this.act.frame(Math.min(this.u, this.act.dur), t); let f = raw;
     if (this.fade < 1 && this.was) { this.fade = Math.min(1, this.fade + dt / this.fadeT); f = { ...raw, pose: blendPose(rebase(this.was.pose, this.was, raw), raw.pose, ease(this.fade)) }; }
-    this.last = f; let p = f.pose;
+    this.last = f; let p = f.pose; const soft = Math.min(dt, 0.05);
     for (const w of this.worn) { w.k += Math.sign(w.to - w.k) * Math.min(Math.abs(w.to - w.k), dt / w.s); if (w.k > 0) p = blend(p, w.fn(p, t, this), ease(w.k)); }
     this.worn = this.worn.filter((w) => w.to || w.k > 0);
     this.gaze += (this.gazeTo - this.gaze) * (1 - Math.exp(-dt * 5)); if (this.target && this.gaze > 0.01) p = { ...p, look: blend({ look: p.look ?? [0, 0, 0] }, { look: this.toward(this.target, f, p) }, this.gaze).look! };
-    let face: Face = { ...this.feel, ...f.face };
+    p = this.weigh(p, soft); let face: Face = { ...this.feel, ...f.face };
     if (this.mood) { const m = this.mood; m.t += dt; const u = m.t - m.wait; if (u > 0) { const r = reaction(m.kind, u, this.seed, !!this.seat, p, this); p = r.pose; face = { ...face, ...r.face }; if (u > r.dur) this.mood = null; } }
     this.show({ ...f, pose: p, face }, t);
+  }
+
+  private mass: Record<string, [number, number]> = {};
+  /** Head and trunk follow what is asked of them with a little lag and a touch of overshoot, the head quicker than the back. Hands and feet stay exact: they hold things and stand on the floor. */
+  private weigh(p: ActorPose, dt: number): ActorPose {
+    if (dt <= 0) return p; const go = (n: string, to: number, w: number, z: number) => { const s = (this.mass[n] ??= [to, 0]), steps = Math.max(1, Math.ceil(dt / 0.017)), h = dt / steps; for (let i = 0; i < steps; i++) { s[1] += (w * w * (to - s[0]) - 2 * z * w * s[1]) * h; s[0] += s[1] * h; } return s[0]; };
+    const l = p.look ?? [0, 0, 0]; return { ...p, look: [go('ly', l[0], 11, 0.62), go('lp', l[1], 12, 0.66), go('lr', l[2] ?? 0, 9, 0.6)], bend: go('b', p.bend ?? 0, 9, 0.7), lean: p.lean ?? 0, sway: go('s', p.sway ?? 0, 8, 0.66), twist: go('t', p.twist ?? 0, 9, 0.68), shrug: go('sh', p.shrug ?? 0, 16, 0.7) };
   }
 
   /** Puts him somewhere, whatever he was doing. For gags: hold him first. */

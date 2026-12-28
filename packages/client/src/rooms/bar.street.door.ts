@@ -67,6 +67,8 @@ export class Door {
   dispose(): void { this.group.removeFromParent(); for (const { m, was } of this.holes) { m.fragmentShader = was; m.needsUpdate = true; } }
 }
 
+/** Do people come in off the street? Not any more: the room belongs to those who are in it. */
+const GUESTS = false as boolean;
 /** The stool under the right end of the window. He sits with the window at his side, an elbow on the shelf, the room before him. */
 export const STOOL = { x: 2.62, z: -3.66, yaw: -1.15, h: 0.74, rung: 0.27 };
 const ROUND: [number, number][] = [[2.36, -3.30]];
@@ -86,6 +88,7 @@ export class Guest {
   get here(): boolean { return !!this.person; }
   /** May he come in? Takes the door and the stool. */
   admit(o: Outsider, u: Umbrella | null): boolean {
+    if (!GUESTS) return false;
     if (this.person || this.cool > 0 || !wayIn(this.ctx.root, (q) => q === o.actor.root) || !this.shared.busy.claim('guest', [o.name, 'door', 'stool-window'])) return false;
     const { root } = this.ctx; this.who = o; this.u = u; o.show(true); root.add(o.actor.root); o.cube(this.shared.light(2.5, -3.3, 1.65)); o.actor.root.position.y = FLOOR; o.actor.root.add(this.shadow);
     if (u) { root.add(u.root); u.root.visible = true; u.shape(0, 0, 1); }

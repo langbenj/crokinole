@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { RoomCtx } from './index.ts';
 import type { BarShared } from './bar.shared.ts';
 import { FLOOR, type AmbientCube } from './kit.ts';
-import { Actor } from './people.ts';
+import { Actor, ghost, gone } from './people.ts';
 import { Beast, contact } from './beast.ts';
 import { Person, type Place } from './life.ts';
 
@@ -61,6 +61,7 @@ export function floorKit(ctx: RoomCtx, shared: Pick<BarShared, 'light'>) {
     kit, root, cast, spots,
     /** Somebody new, lit for wherever he goes. */
     async person(name: string, at: Place, seed: number, gain = 1.35): Promise<Person> {
+      if (gone(ctx.env, name)) { const a = await ghost(kit, name); a.root.position.set(at.x, FLOOR, at.z); root.add(a.root); return new Person(a, at, seed); }
       const g = await kit.glb(`models/rooms/common/people/${name}${low}.glb`), cube = kit.ambient(g.scene, shared.light(at.x, at.z, gain), 0.5), a = new Actor(name, g.scene);
       a.root.position.set(at.x, FLOOR, at.z); a.root.rotation.y = at.yaw; a.root.visible = false; root.add(a.root); const who = new Person(a, at, seed); cast.push({ who, cube, gain, next: seed * 0.01 }); return who;
     },

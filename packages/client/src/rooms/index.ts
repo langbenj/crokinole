@@ -5,6 +5,7 @@
  * The framework (this file) owns the gag scheduler, the reflection map, ambient updates and disposal.
  */
 import * as THREE from 'three';
+import { GONE } from './people.ts';
 import type { EnvironmentId } from '@crok/shared';
 import type { Quality, RoomView } from '../contracts.ts';
 import { createKit, type Kit } from './kit.ts';
@@ -62,7 +63,8 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   root.name = `room-${env}`;
   const kit = createKit(quality);
   const built = await mod.build({ env, quality, root, kit });
-  const scheduler = new GagScheduler(built.gags, Math.random, built.busy);
+  const played = (g: Gag) => !GONE[env]?.jokes.includes(g.id);
+  const scheduler = new GagScheduler(built.gags.filter(played), Math.random, built.busy);
 
   // Learn which chair the viewer is in, so the gag that plays is one they can see.
   const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -80,7 +82,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   /** Asked for by the scene, which shows a room only when it is whole; or with the first frame where nobody asks. */
   const more = async () => {
     begun = true;
-    try { const g = await built.later!(() => !disposed); if (!disposed) scheduler.add(...g); } catch (e) { console.warn(`rooms/${env}: extras`, e); }
+    try { const g = await built.later!(() => !disposed); if (!disposed) scheduler.add(...g.filter(played)); } catch (e) { console.warn(`rooms/${env}: extras`, e); }
     done = true;
   };
   let whole: Promise<void> | null = null; const complete = () => (whole ??= begun ? Promise.resolve() : more());

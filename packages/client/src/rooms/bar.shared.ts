@@ -65,4 +65,6 @@ export interface BarShared {
   busy: Busy;
   bus: Bus;
   plan: typeof PLAN;
+  /** The glass on the counter: put an empty one there, ask for a pint, take it when it is full. */
+  counter?: { put(level: number): void; pour(): void; take(): void; readonly full: boolean };
 }

@@ -17,7 +17,7 @@ export const gate = (t: number, a: number, b: number, e = 0.25) => sm((t - a) / 
 export const drift = (t: number, seed: number, hz = 0.1) => Math.sin(t * hz * 6.28 + seed) * 0.6 + Math.sin(t * hz * 2.7 * 6.28 + seed * 2.3) * 0.4;
 
 export async function person(ctx: RoomCtx, room: string, name: string, cube: AmbientCube, x: number, z: number, yaw: number, low = false): Promise<Actor> {
-  const a = await loadActor(ctx.kit, `../../${room}/${name}${low && ctx.kit.high ? '-low' : ''}`, cube);
+  const a = await loadActor(ctx.kit, `../../${room}/${name}${low && ctx.kit.high ? '-low' : ''}`, cube, ctx.env);
   HIP.set(a, a.bones['root']!.position.y - 0.012);
   a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; ctx.root.add(a.root); return a;
 }
