@@ -99,7 +99,7 @@ def cap(V):
 def coat_tex(c):
     w, h_ = 1024, 512; r = np.random.default_rng(4); y, x = np.mgrid[0:h_, 0:w]; col = np.array(c['color'], float); import cv2
     big = cv2.GaussianBlur(r.normal(0, 1, (h_, w)), (0, 0), 24); big /= big.std(); mid = cv2.GaussianBlur(r.normal(0, 1, (h_, w)), (0, 0), 9, sigmaY=30); mid /= mid.std()
-    g = 1 + .05 * big + .05 * mid + (0 if c.get('rubber') else 1) * r.normal(0, .06, (h_, w)); v = y / h_; wet = np.clip((.36 + .06 * big - v) / .12, 0, 1); g *= 1 - (.12 if c.get('rubber') else .42) * wet; g *= 1 - .22 * np.clip((v - .9) / .1, 0, 1)
+    g = 1 + .05 * big + .05 * mid + (0 if c.get('rubber') else 1) * r.normal(0, .06, (h_, w)); v = y / h_; wet = np.clip((.36 + .06 * big - v) / .12, 0, 1) * c.get('wet', 1); g *= 1 - (.12 if c.get('rubber') else .42) * wet; g *= 1 - .22 * np.clip((v - .9) / .1, 0, 1)
     a = col[None, None] * g[..., None]; m = w // 2
     def line(x0, y0, x1, y1, k, t=3): cv2.line(a, (int(x0), int(y0)), (int(x1), int(y1)), tuple((col * k).tolist()), t, cv2.LINE_AA)
     line(m + 26, 60, m + 26, h_, .35, 4); line(m + 21, 60, m + 21, h_, 1.25, 2); line(m - 20, 60, m - 20, h_, .8, 1)
@@ -173,9 +173,16 @@ PEOPLE = {
     'lake-boy': dict(gender='male', ages=[('child', .96), ('young', .04)], muscle=.5, weight=.45, height=.42, skin='young_caucasian_male', eyes='blue', extra={'ears/l-ear-scale-incr': .4, 'ears/r-ear-scale-incr': .4}, coat=dict(vest=1, color=(.95, .36, .06), loose=.42, ribs=3.4, rough=.6),
         wear=[O('male_casualsuit04', fn=lambda x: b.top('04', b.plain((.30, .55, .72)))(x)), S(4), HA('short02', tint=(1.5, 1.05, .6)), BR(2, tint=(1.3, 1, .6))]),
     'lake-swimmer': dict(gender='female', age=.9, muscle=.55, weight=.62, height=.5, skin='old_caucasian_female', eyes='green', cap=(.92, .90, .84), coat=dict(vest=1, color=(.08, .17, .34), loose=.07, ribs=0, low=-2.4, leg=.55, rubber=1, rough=.4, button=(.08, .17, .34)), wear=[BR(5, tone=(0, 2, .6))]),
+    # the hall: the caretaker in his grey dust coat, the lady who runs it all, her granddaughter
+    'hall-caretaker': dict(gender='male', age=.9, muscle=.5, weight=.55, height=.52, skin='old_african_male', race={'african': 1}, eyes='brown', extra={'head/head-square': .3}, coat=dict(color=(.42, .46, .50), hem=.33, collar=.35, belt=False, flare=.05, loose=.3, seed=21, rough=.85, wet=0),
+        wear=[O('male_casualsuit02', tone=(.3, .6, 1)), S(1, tone=(.5, .4, 1)), HA('short01', tone=(0, 3.0, .75)), BR(1, tone=(0, 2.2, .7))]),
+    'hall-organiser': dict(gender='female', age=.84, muscle=.45, weight=.66, height=.56, skin='middleage_caucasian_female', eyes='blue', extra={'head/head-round': .3, 'chin/chin-prominent-incr': .3},
+        wear=[O('female_elegantsuit01', fn=b.top and (lambda x: np.concatenate([np.clip(np.array((.62, .10, .16)) * (.55 + .9 * x[..., :3].mean(-1, keepdims=True) / max(.05, float(x[..., :3].mean()))) * .8, 0, 1), x[..., 3:]], -1).astype(np.float32))), S(3), HA('elvs_reverse_french_braid_bun', tone=(.35, 1.5, .85)), BR(5)]),
+    'hall-girl': dict(gender='female', ages=[('child', .97), ('young', .03)], muscle=.5, weight=.42, height=.40, skin='young_caucasian_female', eyes='green', extra={'head/head-round': .3},
+        wear=[O('female_casualsuit02', fn=lambda x: b.top('f', b.stripes((.92, .78, .22), (.95, .92, .85)) if hasattr(b, 'stripes') else b.plain((.93, .74, .16)))(x)), S(4), HA('ponytail01', tint=(1.7, .95, .5)), BR(5, tint=(1.4, 1, .6))]),
 }
 if __name__ == '__main__':
     for n, p in PEOPLE.items():
         if names and n not in names: continue
         build(n, p)
-        for suf, a in (('', ['--tex', '1024', '--q', '80', '--simplify', '.40', '--error', '.004']), ('-low', ['--tex', '512', '--q', '72', '--simplify', '.16', '--error', '.02'])): print(subprocess.run(['node', f'{HERE}/../rooms-b/pack.mjs', f'{TMP}/{n}.glb', f"{OUT + '/../cottage' if n.startswith('lake') else OUT}/{n}{suf}.glb", *a], capture_output=True, text=True).stdout.strip().split('\n')[-1])
+        for suf, a in (('', ['--tex', '1024', '--q', '80', '--simplify', '.40', '--error', '.004']), ('-low', ['--tex', '512', '--q', '72', '--simplify', '.16', '--error', '.02'])): print(subprocess.run(['node', f'{HERE}/../rooms-b/pack.mjs', f'{TMP}/{n}.glb', f"{OUT + ('/../cottage' if n.startswith('lake') else '/../hall' if n.startswith('hall') else '')}/{n}{suf}.glb", *a], capture_output=True, text=True).stdout.strip().split('\n')[-1])
