@@ -17,7 +17,7 @@ const DIR = 'models/rooms/bar/';
 const OUT: AmbientCube = [[0.30, 0.22, 0.155], [0.30, 0.22, 0.155], [0.36, 0.31, 0.25], [0.12, 0.085, 0.055], [0.62, 0.40, 0.22], [0.34, 0.235, 0.13]];
 const FARC: AmbientCube = [[0.24, 0.18, 0.12], [0.24, 0.18, 0.12], [0.34, 0.27, 0.19], [0.12, 0.09, 0.06], [0.10, 0.085, 0.08], [0.85, 0.60, 0.33]];
 
-export interface Outsider { name: string; actor: Actor; walker: Walker; light(gain: number, far?: number): void; pose(p: ActorPose): void; show(on: boolean): void }
+export interface Outsider { name: string; actor: Actor; walker: Walker; light(gain: number, far?: number): void; /** Light of another place, for when he is indoors. */ cube(c: AmbientCube): void; pose(p: ActorPose): void; show(on: boolean): void }
 export type Rnd = () => number;
 export const seeded = (s: number): Rnd => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -35,9 +35,9 @@ export class Street {
   private readonly traffic: { v: Vehicle; near: boolean; x: number; speed: number; on: boolean; big: boolean }[] = [];
   private carWait = 1.5; private busWait = 14; private strike = 25; private bolt: number[] = []; t = 0;
   /** Wind along the street, -1..1; gags may push it. */
-  wind = 0; gust = 0;
-  /** Where and when tyres last threw water at the pavement. */
-  onBus: ((x: number) => void) | null = null;
+  wind = 0; gust = 0; /** No new cars while somebody needs the road. */ closed = false;
+  /** Is our half of the road empty? */
+  get clear(): boolean { return !this.traffic.some((c) => c.on && c.near && c.x < 9); }
   bike!: ReturnType<typeof bicycle>;
 
   private constructor(readonly kit: Kit, readonly busy: Busy) { this.scene.name = 'street'; this.scene.background = new THREE.Color(0.006, 0.008, 0.014); }
@@ -86,7 +86,7 @@ void main(){ float a = 0.; for (int i = 0; i < 2; i++) { vec2 q = p / k; q.x += 
 
   async person(name: string, file = name): Promise<Outsider> {
     const g = await this.kit.glb(`${DIR}${file}${this.kit.high ? '' : '-low'}.glb`), v = this.kit.ambient(g.scene, OUT, 0.55), actor = new Actor(name, g.scene); this.scene.add(actor.root); actor.root.visible = false;
-    const o: Outsider = { name, actor, walker: new Walker(actor), pose: (p) => actor.pose(p), show: (on) => { actor.root.visible = on; },
+    const o: Outsider = { name, actor, walker: new Walker(actor), pose: (p) => actor.pose(p), show: (on) => { actor.root.visible = on; }, cube: (c) => { for (let i = 0; i < 6; i++) v[i]!.set(...c[i]!); },
       light: (gain, far = 0) => { for (let i = 0; i < 6; i++) for (const [j, k] of (['x', 'y', 'z'] as const).entries()) v[i]![k] = ((OUT[i]![j]! * (1 - far) + FARC[i]![j]! * far) * gain) + this.flash.value * [0.5, 0.58, 0.8][j]!; } };
     this.people.set(name, o); return o;
   }
@@ -103,6 +103,7 @@ void main(){ float a = 0.; for (int i = 0; i < 2; i++) { vec2 q = p / k; q.x += 
     this.wind = 0.5 * Math.sin(t * 0.31) + 0.3 * Math.sin(t * 0.83 + 2) + this.gust;
     // traffic
     this.carWait -= dt; this.busWait -= dt;
+    if (this.closed) { this.carWait = Math.max(this.carWait, 1.5); this.busWait = Math.max(this.busWait, 6); }
     if (this.carWait <= 0) { const free = this.traffic.filter((c) => !c.on && !c.big), near = rnd() < 0.45, c = free[Math.floor(rnd() * free.length)]; if (c && !this.traffic.some((o) => o.on && o.near === near && Math.abs(o.x - (near ? -15 : 27)) < 13)) this.launch(c, near, near ? -15 : 27, 6 + rnd() * 3); this.carWait = (calm ? 5 : 2.2) + rnd() * 6; }
     if (this.busWait <= 0) { this.callBus(); this.busWait = 50 + rnd() * 45; }
     let li = 0; const put = (x: number, y: number, z: number, w: number, r: number, g: number, b: number) => { if (li < 6) { this.lamps[li]!.set(x, y, z, w); this.lampC[li++]!.set(r, g, b); } };
@@ -127,7 +128,11 @@ interface Trip { who: Outsider; way: 1 | -1; z: number; x: number; from: number;
 export class Passers {
   private trips: Trip[] = []; private wait = 0.6; private last = '';
   readonly brolly = new Map<string, Umbrella>(); private readonly rnd = seeded(90210);
+  /** Somebody has walked off to the right along our pavement, where the door is. True if he went in. */
+  onExit: ((who: Outsider) => boolean) | null = null;
   constructor(private readonly st: Street, private readonly names: string[]) {}
+  /** He comes out of the door and goes on his way. */
+  comeOut(who: Outsider): void { if (!this.st.busy.claim(`walk:${who.name}`, [who.name])) return; this.trips.push({ who, way: -1, z: -5.9, from: 6.6, to: -2.6, x: 0, speed: 1.35, bike: false, far: 0 }); }
   give(name: string, u: Umbrella): void { this.brolly.set(name, u); this.st.scene.add(u.root); u.root.visible = false; }
   private start(): void {
     const { rnd, st } = this, free = this.names.filter((n) => n !== this.last && !this.trips.some((t) => t.who.name === n) && st.people.has(n) && st.busy.free([n])); if (!free.length) return;
@@ -140,7 +145,7 @@ export class Passers {
     this.wait -= dt; if (this.wait <= 0) { if (this.trips.length < (calm ? 2 : 3)) this.start(); this.wait = (calm ? 3.5 : 1.4) + this.rnd() * 5; }
     for (const q of [...this.trips]) {
       q.x += q.speed * dt; const { who, st } = this.unpack(q), x = q.from + q.way * q.x, yaw = q.way * Math.PI / 2, a = who.actor, w = who.walker, u = this.brolly.get(who.name); who.show(true);
-      if (q.way > 0 ? x > q.to : x < q.to) { who.show(false); if (u) u.root.visible = false; if (q.bike) st.bike.root.visible = false; st.busy.release(`walk:${who.name}`); this.trips.splice(this.trips.indexOf(q), 1); continue; }
+      if (q.way > 0 ? x > q.to : x < q.to) { who.show(false); if (u) u.root.visible = false; if (q.bike) st.bike.root.visible = false; st.busy.release(`walk:${who.name}`); this.trips.splice(this.trips.indexOf(q), 1); if (q.way > 0 && !q.far && !q.bike) this.onExit?.(who); continue; }
       who.light(1 + 0.9 * st.beam(x, q.z), q.far);
       if (q.bike) { ride(st, who, x, q.z, yaw, q.x); continue; }
       w.place(x, PAVE, q.z, yaw); let p = w.pose(q.x, { hunch: u ? 0.25 : 0.8, stride: 0.92 + 0.12 * q.speed });
