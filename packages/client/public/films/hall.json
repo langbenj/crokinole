@@ -1,0 +1,6 @@
+{
+ "actors": [
+  {"id": "players", "pos": [-2.55, -2.9], "size": [1.885, 1.332], "px": [928, 656], "floorRow": 644, "column": 0.5, "turn": 0.25, "follow": 0.5, "idle": "hall/players-idle.mp4", "poster": "hall/players-idle.webp", "light": {"exposure": 1, "tint": [1, 1, 1], "shadow": 0.45, "shadowSize": [1.9, 0.8]}, "replaces": ["actor-../../hall/walt", "actor-../../hall/olga"], "hides": ["side-table", "side-discs"]},
+  {"id": "organiser", "pos": [1.5, -3.9], "size": [0.849, 1.867], "px": [440, 968], "floorRow": 931, "column": 0.4, "idle": "hall/organiser-idle.mp4", "poster": "hall/organiser-idle.webp", "light": {"exposure": 0.9, "tint": [1, 1, 1], "shadow": 0.5, "shadowSize": [0.6, 0.45]}, "replaces": ["actor-hall-organiser"], "hides": []}
+ ]
+}
