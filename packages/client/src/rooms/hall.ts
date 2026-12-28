@@ -1,10 +1,15 @@
+/** Community hall on tournament day: fluorescent light, folding chairs, a stage, trophies and a coffee urn. */
 import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
+import { loadBaked, type LightInfo } from './baked.ts';
+import { hallGags } from './hall.gags.ts';
+import light from './hall.light.json';
 
-/** Placeholder: bare table and chairs until the real room lands. */
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx;
-  root.add(await kit.tableSet());
-  root.add(kit.keyLight());
-  return { environment: kit.plainEnvironment(), background: new THREE.Color(0x15110e), exposure: 1, gags: [] };
+  const room = await loadBaked(ctx, light as LightInfo);
+  // same numbers as KEY in tools/blender/rooms-b/hall.py
+  root.add(kit.keyLight({ color: new THREE.Color().setRGB(1, 0.955, 0.87), candela: 9, position: [0.35, 2.008, 0.12], angle: 0.62, penumbra: 0.6, radius: 9, far: 3.4 }));
+  const show = await hallGags(ctx, room.probe);
+  return { environment: room.environment, background: new THREE.Color(0x3a332a), exposure: 0.92, gags: show.gags, update: show.update };
 }

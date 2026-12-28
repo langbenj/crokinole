@@ -13,7 +13,8 @@ export async function loadBaked(ctx: RoomCtx, info: LightInfo, o: { gloss?: numb
   const low = kit.high ? '' : '-low';
   const [g, map, environment] = await Promise.all([kit.glb(`${dir}room${low}.glb`), kit.texture(`${dir}light${low}.webp`), kit.environment(`${dir}env.hdr`)]);
   kit.lightmap(g.scene, map, info.max);
-  const far = g.scene.getObjectByName('room')!, near = g.scene.getObjectByName('near')!;
+  const find = (n: string) => g.scene.children.find((c) => c.name.startsWith(n)) ?? new THREE.Group();
+  const far = find('room'), near = find('near');
   far.traverse((c) => { // materials shared with the table set need their own copy
     const m = c as THREE.Mesh; if (!m.isMesh) return;
     const src = m.material as THREE.MeshStandardMaterial, mat = src.clone();
@@ -26,7 +27,7 @@ export async function loadBaked(ctx: RoomCtx, info: LightInfo, o: { gloss?: numb
     let live = false; for (let p: THREE.Object3D | null = m; p; p = p.parent) live ||= p === near;
     m.castShadow = live && !mat.transparent; m.receiveShadow = live;
     if (mat.transparent) mat.depthWrite = false;
-    mat.envMapIntensity = o.gloss ?? 1;
+    mat.envMapIntensity = (o.gloss ?? 1) * (mat.name.startsWith('gold') ? 6 : mat.metalness > 0.7 ? 2.6 : 1); // bare metal shows nothing but reflections
     m.matrixAutoUpdate = false; m.updateMatrix();
   });
   root.add(g.scene);

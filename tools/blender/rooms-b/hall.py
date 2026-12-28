@@ -3,7 +3,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from props import *
 X, ZB, ZF, H = 5.4, -8.2, 6.4, 2.85   # half width, stage end, door end, ceiling
 TABLES = [(-2.55, -2.9, 90), (2.75, -4.5, 90), (2.5, 3.0, 90), (-3.7, .3, 0)]
-URN = (-1.75, 3.55)
+URN = (-1.95, 3.55)
 
 
 def materials():
@@ -23,13 +23,13 @@ def materials():
     g['DOORW'] = mat('doorwood', (.98, .55, .26), fit='wall.oak', scale=.9)
     g['OAK'] = mat('stagefloor', (.95, .75, .55), fit='floor.oak', scale=1.6)
     w = 256; q = np.array([.36, .33, .28]) * (.9 + .2 * fbm(w, w, 6, 5, 2))[..., None]; ch = fbm(w, w, 40, 4, 11) > .90; q[ch] = q[ch] * .55; q *= (.9 + .1 * (fbm(w, w, 60, 2, 8) > .3))[..., None]
-    g['PAINT'] = mat('chairpaint', (1.25, 1.2, 1.12), img=save_tex('chpaint.jpg', q), rough=.38, metal=.0, scale=.5)
+    g['PAINT'] = mat('chairpaint', (1.8, 1.7, 1.5), img=save_tex('chpaint.jpg', q), rough=.38, metal=.0, scale=.5)
     g['RUB'] = mat('rubber', (.02, .02, .02), .8); g['BLACK'] = mat('blackmetal', (.035, .035, .035), .4, .6)
     g['CHROME'] = mat('chrome', (.72, .72, .72), .16, 1.); g['STEEL'] = mat('steel', (.62, .62, .62), .28, 1.)
     g['LAM'] = mat('laminate', (.62, .44, .33), fit='wall.walnut', scale=.9, nstr=.3)
     g['PLASTIC'] = mat('plastictable', (.70, .67, .60), .5)
     g['GOLD'] = mat('gold', (.83, .56, .20), .22, 1.); g['MARBLE'] = mat('marble', (.10, .09, .09), .15); g['FELT'] = mat('felt', (.06, .16, .10), .95)
-    g['VELVET'] = mat('velvet', (.55, .32, .34), fit='fabric.velvet', scale=.6); g['LINEN'] = cloth('tablecloth', (.72, .70, .66))
+    g['VELVET'] = mat('velvet', (.40, .27, .27), fit='fabric.velvet', scale=.6); g['LINEN'] = cloth('tablecloth', (.72, .70, .66))
     g['MAPLE'] = mat('maple', (1.25, .95, .60), fit='floor.oak', scale=.8); g['RIM'] = mat('rim', (.60, .42, .32), fit='wall.walnut', scale=.6); g['LINE'] = mat('line', (.02, .02, .02), .6)
     g['DL'] = mat('disclight', (.75, .58, .36), .45); g['DD'] = mat('discdark', (.03, .028, .026), .4)
     g['PAPER'] = mat('papercup', (.80, .78, .72), .7); g['COFFEE'] = mat('coffee', (.05, .02, .01), .1)
@@ -44,7 +44,7 @@ def panelwall(x0, x1, z, facing, h0=0, h1=H):
 
 def urn(x, h, z):
     lathe('urn', x, h, z, [(0, .0), (.14, 0), (.145, .02), (.125, .035), (.125, .05), (.135, .06), (.137, .40), (.142, .405), (.142, .42), (.12, .45), (.05, .47), (0, .472)], STEEL, 32, cap=False)
-    lathe('knob', x, h + .47, z, [(.012, 0), (.012, .015), (.024, .025), (.018, .045), (0, .048)], RUB, 14, cap=False); tube('tap', bent([(x, h + .10, z - .13), (x, h + .10, z - .19), (x, h + .065, z - .19)], .015), .011, CHROME, 8); box('lever', x, h + .135, z - .175, .016, .05, .016, RUB, .004)
+    lathe('knob', x, h + .47, z, [(.012, 0), (.012, .015), (.024, .025), (.018, .045), (0, .048)], RUB, 14, cap=False); tube('tap', bent([(x, h + .10, z - .13), (x, h + .10, z - .19), (x, h + .065, z - .19)], .015), .011, CHROME, 8)
     for s in (-1, 1): tube('uh', bent([(x + .135 * s, h + .30, z), (x + .19 * s, h + .30, z), (x + .19 * s, h + .36, z), (x + .135 * s, h + .36, z)], .02), .008, RUB, 6)
     box('sight', x, h + .25, z - .139, .014, .2, .008, COFFEE, .002)
 
@@ -110,7 +110,7 @@ def build():
     ch = folding_chair(PAINT, RUB)
     with Made() as near: main_table(); dupgroup(ch, 0, 0, .85); dupgroup(ch, 0, 0, -.85, 180)
     for o in near.objs: o['near'] = 1
-    dupgroup(ch, -.98, 0, 1.15, 40)
+    dupgroup(ch, 1.3, 0, 1.35, -35)
     for i, (x, z, ry) in enumerate(TABLES):
         tb = folding_table(LAM if i % 2 == 0 else PLASTIC, CHROME if i % 2 == 0 else PLASTIC, BLACK, 1.5, .8); group(tb, x, 0, z, 0); board_prop(MAPLE, RIM, LINE, x, .742, z, (DL, DD), i)
         a = 1.0 if ry == 90 else .72
@@ -122,14 +122,13 @@ def build():
     quad('cloth', [(tx - .95, .745, tz + .36), (tx + .95, .745, tz + .36), (tx + .95, .745, tz - .36), (tx - .95, .745, tz - .36)], FELT, uv=((0, 0), (3, 0), (3, 1), (0, 1)))
     for c, w in ((((tx - .95, .12, tz + .39), (tx + .95, .12, tz + .39), (tx + .95, .745, tz + .36), (tx - .95, .745, tz + .36)), 1), (((tx + .98, .12, tz + .36), (tx + .98, .12, tz - .36), (tx + .95, .745, tz - .36), (tx + .95, .745, tz + .36)), 0), (((tx - .98, .12, tz - .36), (tx - .98, .12, tz + .36), (tx - .95, .745, tz + .36), (tx - .95, .745, tz - .36)), 0)):
         quad('skirt', c, FELT, nx=60 if w else 20, ny=4, fn=lambda u, v, p, w=w: p + Vector((0, -.03 * (1 - v) * math.sin(u * 55), 0) if w else (.02 * (1 - v) * math.sin(u * 25), 0, 0)))
-    for x, s, k in ((-.6, 1.15, 1), (-.3, 1.3, 0), (0, 2.0, 0), (.32, 1.5, 0), (.62, 1.2, 1)): trophy(tx + x, .746, tz, s, k)
+    for x, s, k in ((-.6, 1.15, 1), (0, 2.0, 0), (.32, 1.5, 0), (.62, 1.2, 1)): trophy(tx + x, .746, tz, s, k)
     # coffee: table along the +z end with urn, cups, tin, napkins
-    ux, uz = URN; group(folding_table(PLASTIC, PLASTIC, BLACK, 1.83, .76), ux, 0, uz + .2); urn(ux - .35, .742, uz + .15)
+    ux, uz = URN; group(folding_table(PLASTIC, PLASTIC, BLACK, 1.83, .76), ux, 0, uz + .2); urn(ux + .35, .742, uz + .15)
     for i, n in enumerate((7, 5, 3)):
-        for k in range(n): cup(ux + .05 + .09 * i, .742 + .017 * k, uz + .3)
-    for i in range(3): cup(ux + .35 + .1 * i, .742, uz + .05 + .03 * i, True)
-    lathe('tin', ux + .62, .742, uz + .35, [(.05, 0), (.05, .13), (.052, .132), (.052, .15), (0, .15)], BLUEP, 24, cap=False); box('naps', ux + .75, .765, uz + .1, .13, .05, .13, WHITE, .004); box('biscuit', ux - .75, .772, uz + .25, .3, .06, .2, CARD, .006)
-    box('drip', ux - .35, .746, uz - .06, .2, .008, .14, STEEL, .003); lathe('bin', ux - 1.25, 0, uz + .3, [(.15, 0), (.19, .5), (.2, .51), (.19, .515), (.18, .5), (.14, .02), (0, .02)], RUB, 24, cap=False)
+        for k in range(n): cup(ux - .05 - .09 * i, .742 + .017 * k, uz + .3)
+    lathe('tin', ux - .62, .742, uz + .35, [(.05, 0), (.05, .13), (.052, .132), (.052, .15), (0, .15)], BLUEP, 24, cap=False); box('naps', ux - .75, .765, uz + .1, .13, .05, .13, WHITE, .004); box('biscuit', ux + .75, .772, uz + .25, .3, .06, .2, CARD, .006)
+    box('drip', ux + .35, .746, uz - .06, .2, .008, .14, STEEL, .003); lathe('bin', ux - 1.2, 0, uz + .3, [(.15, 0), (.19, .5), (.2, .51), (.19, .515), (.18, .5), (.14, .02), (0, .02)], RUB, 24, cap=False)
     # door end: double doors, notice board, extinguisher, clock, stacked chairs, radiator, frames
     zd = ZF - .02
     for s in (-1, 1):
@@ -153,7 +152,7 @@ def build():
     for o in ch: bpy.data.objects.remove(o)
 
 
-KEY = dict(x=.35, h=2.80, z=.12, candela=15, color=(1, .955, .87), angle=.62)
+KEY = dict(x=.35, h=2.80, z=.12, candela=9, color=(1, .955, .87), angle=.62)
 
 
 def lights():
@@ -165,6 +164,22 @@ def lights():
     return spot('key', KEY['x'], KEY['h'], KEY['z'], KEY['candela'], KEY['color'], angle=KEY['angle'], r=.16)
 
 
-PROBES = {'ref': (-1.6, .8, -2.9), 'far': (2.75, 1.0, -4.5), 'urn': (-1.9, 1.1, 2.7), 'near': (2.5, 1.0, 3.0), 'banner': (0, 1.9, -5.2)}
-PEOPLE = [(-3.55, 0, -2.9), (-1.55, 0, -2.9), (1.5, 0, 3.0), (3.5, 0, 3.0)]
+PROBES = {'ref': (-1.6, .8, -2.9), 'far': (2.75, 1.0, -4.5), 'urn': (-1.7, 1.1, 2.9), 'near': (2.5, 1.0, 3.0), 'banner': (0, 1.9, -5.2)}
+PEOPLE = [(-1.05, 0, 3.05), (-2.35, 0, 3.0), (-3.55, 0, -2.9), (-1.55, 0, -2.9), (1.5, 0, 3.0), (3.5, 0, 3.0)]
 LOW = .55
+
+
+def props():
+    """Moving pieces, each round its own pivot at y = 0 in the file."""
+    reset(); materials(); O = -FLOOR; out = {}
+    with Made() as t: cup(0, O, 0)
+    out['cup'] = t.objs
+    with Made() as t: lathe('cf', 0, O, 0, [(.035, 0), (0, 0)], COFFEE, 16, cap=False)
+    out['coffee'] = t.objs
+    with Made() as t: box('card', 0, O, .075, .10, .002, .15, WHITE, 0)
+    out['card'] = t.objs
+    with Made() as t: trophy(0, O, 0, 1.3, 0)
+    out['trophy'] = t.objs
+    with Made() as t: box('lever', 0, O + .02, 0, .016, .05, .016, REDP, .004)
+    out['lever'] = t.objs
+    return out

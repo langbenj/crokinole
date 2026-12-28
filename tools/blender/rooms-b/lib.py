@@ -346,13 +346,15 @@ def unwrap(o, res, margin_px=2.5):
 def split_near(o):
     """After unwrapping: (far, near) objects that share the lightmap atlas. Near = lit live by the key lamp."""
     out = []
+    o.name = 'joined'
     for name, keep in (('room', 0), ('near', 1)):
         n = o.copy(); n.data = o.data.copy(); n.name = name; link(n); bm = bmesh.new(); bm.from_mesh(n.data); l = bm.faces.layers.float['near']
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if round(f[l]) != keep], context='FACES')
         used = sorted({f.material_index for f in bm.faces}); mp = {a: i for i, a in enumerate(used)}
         for f in bm.faces: f.material_index = mp[f.material_index]
-        bm.to_mesh(n.data); bm.free(); ms = [o.data.materials[a] for a in used]; n.data.materials.clear()
+        idx = [f.material_index for f in bm.faces]; bm.to_mesh(n.data); bm.free(); ms = [o.data.materials[a] for a in used]; n.data.materials.clear()
         for m in ms: n.data.materials.append(m)
+        n.data.polygons.foreach_set('material_index', idx)  # clear() had reset them
         out.append(n)
     bpy.data.objects.remove(o); return out
 

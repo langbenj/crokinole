@@ -2,13 +2,13 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from props import *
 XL, XR, ZB, ZF, H = -4.3, 3.6, -5.4, 3.5, 3.3
-RULE, CHESS, SIDE = (1.95, -2.75), (1.75, 2.0), (-1.9, 2.3)
+RULE, CHESS, SIDE = (1.72, -2.52), (1.75, 2.0), (-1.9, 2.3)
 
 
 def materials():
     g = globals()
     g['BRICK'] = mat('brick', (.90, .78, .72), fit='wall.brick-red', scale=1.0, nstr=1.3)
-    g['FLOORW'] = mat('floorw', (1.15, .85, .66), fit='floor.walnut', scale=1.6)
+    g['FLOORW'] = mat('floorw', (1.5, 1.1, .85), fit='floor.walnut', scale=1.6)
     p = shrink(art('oak_top'), 'oaktop', (1024, 1024)); n, o = bumps(p, 'oaktop', 2.0, (.30, .55)); g['OAKTOP'] = mat('oaktop', (1.5, 1.3, 1.1), img=p, nrm=n, orm=o, scale=1.25)
     g['TIMBER'] = mat('timber', (1.0, .66, .40), fit='wall.oak', scale=.9, nstr=2.); g['CHAIR'] = mat('chairwood', (.42, .24, .15), fit='wall.oak', scale=.7); g['PAD'] = mat('leather', (.5, .5, .5), fit='fabric.leather', scale=.5)
     g['BARW'] = mat('barwood', (.62, .42, .30), fit='floor.walnut', scale=1.1); g['BLACK'] = mat('blackmetal', (.03, .03, .032), .42, .5); g['STEEL'] = mat('steel', (.62, .62, .62), .25, 1.); g['CHROME'] = mat('chrome', (.75, .75, .75), .12, 1.)
@@ -167,12 +167,13 @@ def build():
     for side, m in ((-1, PB), (1, PW)):
         for row in (0, 1):
             for c in range(8):
+                if c in (3, 4): continue  # the moving pieces stand here
                 if side == 1 and r.random() < .55 and row == 1 or r.random() < .15: continue
                 piece(CHESS[0] + side * (.1575 - row * .045), .757, CHESS[1] - .1575 + c * .045, m, 0 if row else r.randint(1, 3))
     for i in range(6): piece(CHESS[0] - .24 - .02 * (i % 2), .74, CHESS[1] - .28 + i * .022, PW, i % 3)
-    mug(CHESS[0] + .24, .74, CHESS[1] + .27, CREAM, liquid=COFFEE); mug(RULE[0] + .3, .74, RULE[1] - .24, BLUE, liquid=COFFEE); mug(RULE[0] - .32, .74, RULE[1] + .25, CREAM, liquid=COFFEE)
-    for i in range(9): box('token', RULE[0] - .1 + r.uniform(-.3, .3), .744, RULE[1] - .3 + r.uniform(0, .1), .018, .01, .018, (BLUE, TERR, CREAM)[i % 3], .003, rot=(0, 0, 40 * i))
-    gamebox(RULE[0] + .32, .74, RULE[1] + .22, .28, .07, .28, 7, 14); gamebox(SIDE[0] - .05, .74, SIDE[1] - .05, .3, .06, .3, 2, 20); gamebox(SIDE[0] - .03, .80, SIDE[1] - .04, .26, .05, .26, 9, 8); mug(SIDE[0] + .25, .74, SIDE[1] + .2, BLUE, liquid=COFFEE)
+    mug(CHESS[0] + .24, .74, CHESS[1] + .27, CREAM, liquid=COFFEE); mug(RULE[0] + .41, .74, RULE[1] - .28, BLUE, liquid=COFFEE); mug(RULE[0] - .41, .74, RULE[1] + .28, CREAM, liquid=COFFEE)
+    for i in range(9): box('token', RULE[0] - .38 + r.uniform(-.06, .1), .744, RULE[1] - .3 + r.uniform(0, .12), .018, .01, .018, (BLUE, TERR, CREAM)[i % 3], .003, rot=(0, 0, 40 * i))
+    gamebox(RULE[0] + .37, .74, RULE[1] + .20, .2, .06, .2, 7, 8); gamebox(SIDE[0] - .05, .74, SIDE[1] - .05, .3, .06, .3, 2, 20); gamebox(SIDE[0] - .03, .80, SIDE[1] - .04, .26, .05, .26, 9, 8); mug(SIDE[0] + .25, .74, SIDE[1] + .2, BLUE, liquid=COFFEE)
     for o in fit('decor.books', 2.6, .585, ZF - .2, 180, .9, lm=.4, lite=True, dec=.12), : pass
     # lamps
     for x, h, z in LAMPS: edison(x, h, z)
@@ -181,19 +182,46 @@ def build():
 
 
 LAMPS = [(-2.75, 2.1, -1.6), (-2.75, 2.1, -2.9), (-2.75, 2.1, -4.2), (-.4, 2.25, -3.9)]
-PEND = [(1.95, -2.75), (1.75, 2.0), (-1.9, 2.3)]
-KEY = dict(x=.0, h=2.02, z=.0, candela=7.5, color=(1, .80, .56), angle=.80)
+PEND = [(1.72, -2.52), (1.75, 2.0), (-1.9, 2.3)]
+KEY = dict(x=.0, h=2.02, z=.0, candela=5, color=(1, .80, .56), angle=.80)
 
 
 def lights():
-    picture_wall('street', art('bd_street_day', 'street_day'), 0, 3.2, 95, 30, horizon=.36); picture_wall('street2', art('bd_street_day', 'street_day'), 90, 3.2, 95, 29, horizon=.36)
+    picture_wall('street', art('bd_street_day', 'street_day'), 0, 2.6, 95, 30, horizon=.36); picture_wall('street2', art('bd_street_day', 'street_day'), 90, 2.6, 95, 29, horizon=.36)
     bg = bpy.context.scene.world.node_tree.nodes['Background']; bg.inputs[0].default_value = (.75, .85, 1, 1); bg.inputs[1].default_value = 2.2
     area('win', -.9, 1.7, ZF + .15, 5.2, 2.2, 190, (.86, .93, 1), look=(0, -.25, -1)); area('win2', XR + .15, 1.75, 1.9, 3, 1.9, 90, (.86, .93, 1), look=(-1, -.25, 0))
     for x, h, z in LAMPS: point('ed', x, h + .03, z, 16, (1, .66, .34), .03)
     for x, z in PEND: spot('pd', x, 1.92, z, 9, (1, .78, .52), (x, .7, z), 1.05, .05)
-    area('bar', XL + .5, 2.85, -2.9, 3.4, .1, 40, (1, .72, .42), look=(-.35, -1, 0)); area('fill', 0, 3.0, -2.6, 5, 4, 110, (1, .86, .68))
+    area('bar', XL + .5, 2.85, -2.9, 3.4, .1, 40, (1, .72, .42), look=(-.35, -1, 0)); area('fill', 0, 3.0, -2.6, 5.5, 5, 190, (1, .86, .68))
     return spot('key', KEY['x'], KEY['h'], KEY['z'], KEY['candela'], KEY['color'], angle=KEY['angle'], r=.06)
 
 
-PROBES = {'rule': (1.95, 1.0, -2.75), 'walk': (-.2, 1.1, -3.0), 'chess': (1.75, 1.0, 2.0), 'side': (-1.9, 1.0, 2.3)}
+PROBES = {'rule': (1.72, 1.0, -2.52), 'walk': (-.2, 1.1, -1.9), 'chess': (1.75, 1.0, 2.0), 'side': (-1.9, 1.0, 2.3)}
 PEOPLE = [(RULE[0] - .8, 0, RULE[1]), (RULE[0] + .8, 0, RULE[1]), (CHESS[0] + .7, 0, CHESS[1])]
+
+
+def props():
+    """Moving pieces, each round its own pivot at y = 0 in the file."""
+    reset(); materials(); O = -FLOOR; out = {}
+    for i, (c, w, hh) in enumerate(((0, .30, .07), (6, .29, .06), (12, .30, .075), (5, .27, .055), (13, .30, .065), (9, .28, .06), (2, .12, .04))):
+        out[f'box{i}'] = [gamebox(0, O, 0, w, hh, w * .98, c)]
+    for k, m, n in ((3, PW, 'king'), (2, PW, 'bishop'), (3, PB, 'queen')):
+        with Made() as t: piece(0, O, 0, m, k)
+        if n == 'king':
+            with Made() as u: box('x', 0, O + .064, 0, .003, .012, .003, PW, 0); box('x', 0, O + .066, 0, .009, .003, .003, PW, 0)
+            t.objs += u.objs
+        out[n] = t.objs
+    w = 256; y, x = np.mgrid[0:512, 0:w]; pg = np.ones((512, w, 3)) * [.83, .78, .67]; r = np.random.default_rng(2)
+    for ln in range(28):  # grey lines that only look like print
+        yy = 40 + ln * 16; end = int(w * r.uniform(.6, .92)); pg[yy:yy + 5, 20:end] *= (.62 + .3 * r.random((1, end - 20, 1)))
+    pg[60:150, 130:236] = [.55, .60, .55]
+    PG = mat('page', img=save_tex('page.jpg', pg), rough=.85); CV = mat('cover', (.13, .02, .03), .55); ED = mat('pageedge', (.70, .64, .52), .9)
+    # open rulebook as two hinged halves: spine on the x axis' origin line, halves reach -x and +x; plus one loose leaf
+    for n, sg in (('bookL', -1), ('bookR', 1)):
+        with Made() as t:
+            box('c', sg * .175, O + .004, 0, .35, .007, .46, CV, .002); box('p', sg * .165, O + .030, 0, .32, .044, .43, ED, .004)
+            a, b = sorted((sg * .005, sg * .322)); quad('pg', [(a, O + .0525, .213), (b, O + .0525, .213), (b, O + .0525, -.213), (a, O + .0525, -.213)], PG, nx=10, fn=lambda u, v, p: p + Vector((0, 0, .010 * math.sin(math.pi * (u if sg > 0 else 1 - u)) ** .6)))
+        out[n] = t.objs
+    with Made() as t: quad('lf', [(0, O, .213), (.317, O, .213), (.317, O, -.213), (0, O, -.213)], tinted(PG, (1, 1, 1)), nx=10); t2 = None
+    out['leaf'] = t.objs
+    return out

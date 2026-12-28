@@ -13,11 +13,11 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const room = await loadBaked(ctx, light as LightInfo);
   const size = kit.high ? '' : '-low';
   root.add(
-    await backdrop(kit, `textures/rooms/cottage/lake${size}.webp`, { azimuth: 180, strength: 3.6, span: 125, aspect: 21 / 9 }),
+    await backdrop(kit, `textures/rooms/cottage/lake${size}.webp`, { azimuth: 180, strength: 3.5, span: 125, aspect: 21 / 9, tint: 0xffe9cb }),
     await backdrop(kit, `textures/rooms/cottage/yard${size}.webp`, { azimuth: 0, strength: 2.6, span: 105, aspect: 21 / 9, radius: 30.5 }),
   );
-  const sun = kit.keep(new THREE.DirectionalLight(0xffb86b, 4.2));
-  sun.color.setRGB(1, 0.76, 0.48);
+  const sun = kit.keep(new THREE.DirectionalLight(0xffb86b, 6.5));
+  sun.color.setRGB(1, 0.74, 0.44);
   sun.name = 'key';
   sun.position.copy(SUN).multiplyScalar(8);
   sun.castShadow = true;

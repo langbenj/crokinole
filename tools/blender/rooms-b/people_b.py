@@ -6,7 +6,10 @@ import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.environ.get('CROK_SRC', '/tmp/crok-rooms-b/src') + '/ara3d/package/assets'; TMP = '/tmp/crok-rooms-b/people'
 os.makedirs(TMP, exist_ok=True); names = sys.argv[1:]; sys.argv = ['humans.py', SRC, TMP, '_none_']; sys.path.insert(0, os.path.join(HERE, '../rooms-a'))
-import humans  # noqa: E402
+# the builder only lifts an apron off the front; a waistcoat needs the back too
+import types
+humans = types.ModuleType('humans'); _f = os.path.join(HERE, '../rooms-a/humans.py'); humans.__file__ = _f
+exec(compile(open(_f).read().replace("(n[:, 2] > .15)", "(n[:, 2] > p['apron'].get('front', .15))"), _f, 'exec'), humans.__dict__)
 
 def weave(n, m, rgb, seed=3, amp=.05): r = np.random.default_rng(seed); y, x = np.mgrid[0:n, 0:m]; return np.array(rgb)[None, None] * (1 + amp * np.sin(x * np.pi / 2) + amp * np.sin(y * np.pi / 2) + r.normal(0, .03, (n, m)))[..., None]
 def plain(rgb): return lambda n, m: weave(n, m, rgb)
@@ -32,16 +35,16 @@ U = 'expression/units/caucasian/'; SMILE = {U + 'mouth-corner-puller': .35}; bro
 O = lambda id, fn=None, **k: ('outfits', dict(id=id, **({'fn': fn} if fn else {}), **k)); S = lambda i, **k: ('shoes', dict(id=f'shoes{i:02d}', **k)); H = lambda id, **k: ('hair', dict(id=id, **k))
 PEOPLE = {
     'referee': dict(gender='male', age=.8, muscle=.5, weight=.62, height=.5, skin='middleage_caucasian_male', eyes='grey', extra=MAN, wear=[O('male_casualsuit01', top('01', plaid((.16, .18, .20), (.30, .32, .34), (.5, .5, .5)), (1.1, .95, .75))), S(1, tone=(.6, .5, 1)), H('short04', tone=GREY), brow(1, tone=(0, 2, .7))],
-                    apron=dict(low=.52, high=.86, half=2.4, uv=.2, png=lambda: hivis())),
-    'olga': dict(gender='female', age=.95, muscle=.4, weight=.66, height=.42, skin='old_caucasian_female', eyes='blue', extra={'head/head-round': .4}, wear=[O('female_casualsuit02', top('f', knit((.34, .10, .16)), (.5, .5, .55))), S(3), H('short03', tone=GREY), brow(5, tone=(0, 2, .6))]),
+                    apron=dict(low=.52, high=.835, half=2.6, uv=.2, front=-2, png=lambda: hivis())),
+    'olga': dict(gender='female', age=.95, muscle=.4, weight=.66, height=.42, skin='old_caucasian_female', eyes='blue', extra={'head/head-round': .4}, wear=[O('female_casualsuit01', top('f', knit((.34, .10, .16)), (.5, .5, .55))), S(3), H('short03', tone=GREY), brow(5, tone=(0, 2, .6))]),
     'walt': dict(gender='male', age=.95, muscle=.45, weight=.7, height=.5, skin='old_caucasian_male', eyes='blue', extra={**MAN, 'neck/neck-double-incr': .4}, wear=[O('male_casualsuit02', top('02', knit((.20, .23, .17)), (.75, .7, .6))), S(5), H('short04', tone=(0, 3, .75)), brow(1, tone=(0, 2.4, .7))]),
     'dev': dict(gender='male', age=.55, muscle=.5, weight=.45, height=.55, skin='young_african_male', race={'african': 1}, eyes='brown', wear=[O('male_casualsuit04', top('04', knit((.45, .43, .40)))), S(4), H('short01', tint=(.35, .3, .28)), brow(2)]),
     'rosa': dict(gender='female', age=.72, muscle=.45, weight=.55, height=.5, skin='middleage_asian_female', race={'asian': 1}, eyes='brown', wear=[O('female_casualsuit01', top('f', knit((.12, .20, .30)), (.6, .6, .65))), S(3), H('bob02', tint=(.55, .45, .4)), brow(6)]),
     'gus': dict(gender='male', age=.75, muscle=.55, weight=.85, height=.6, skin='middleage_caucasian_male', eyes='brown', extra={'neck/neck-double-incr': .6, 'stomach/stomach-pregnant-incr': .25}, wear=[O('male_casualsuit02', top('02', plaid((.36, .08, .06), (.06, .06, .07), (.6, .5, .3)))), S(1), H('short02', tint=(.6, .5, .42)), brow(3)]),
-    'jan': dict(gender='female', age=.6, muscle=.45, weight=.5, height=.55, skin='middleage_caucasian_female', eyes='green', wear=[O('female_casualsuit02', top('f', plain((.30, .27, .14)))), S(4), H('ponytail01'), brow(5)]),
+    'jan': dict(gender='female', age=.6, muscle=.45, weight=.5, height=.55, skin='middleage_caucasian_female', eyes='green', wear=[O('female_casualsuit01', top('f', plain((.30, .27, .14)))), S(4), H('ponytail01'), brow(5)]),
     'waiter': dict(gender='male', age=.55, muscle=.5, weight=.42, height=.52, skin='young_caucasian_male2', eyes='brown', extra={'nose/nose-scale-vert-incr': .3}, wear=[O('male_casualsuit02', top('02', plain((.46, .50, .52)), (.35, .35, .42))), S(4), H('short01', tint=(.5, .4, .35)), brow(4)], apron=dict(low=.27, high=.74, half=2.0, png=lambda: humans.PEOPLE and apron((.30, .27, .22)))),
-    'nadia': dict(gender='female', age=.55, muscle=.45, weight=.45, height=.5, skin='young_african_female', race={'african': 1}, eyes='brown', wear=[O('female_casualsuit02', top('f', knit((.62, .50, .34)))), S(3), H('afro01', tint=(.5, .42, .38)), brow(6)]),
-    'theo': dict(gender='male', age=.56, muscle=.5, weight=.5, height=.55, skin='young_caucasian_male', eyes='blue', extra={'chin/chin-prominent-incr': .3}, wear=[O('male_casualsuit04', top('04', knit((.32, .06, .10)))), S(1), H('short02', tint=(.7, .52, .4)), brow(2)]),
+    'nadia': dict(gender='female', age=.55, muscle=.45, weight=.45, height=.5, skin='young_african_female', race={'african': 1}, eyes='brown', wear=[O('female_casualsuit01', top('f', knit((.62, .50, .34)))), S(3), H('afro01', tint=(.5, .42, .38)), brow(6)]),
+    'theo': dict(gender='male', age=.56, muscle=.5, weight=.5, height=.55, skin='young_caucasian_male', eyes='blue', extra={'chin/chin-prominent-incr': .3}, wear=[O('male_casualsuit02', top('02', knit((.24, .05, .08)))), S(1), H('short02', tint=(.7, .52, .4)), brow(2)]),
     'chessman': dict(gender='male', age=.72, muscle=.4, weight=.6, height=.5, skin='middleage_asian_male', race={'asian': 1}, eyes='brown', wear=[O('male_casualsuit02', top('02', knit((.38, .38, .37)), (.55, .55, .6))), S(2), H('short04', tint=(.6, .58, .56)), brow(1)]),
     'wader': dict(gender='male', age=.7, muscle=.5, weight=.72, height=.5, skin='middleage_caucasian_male', eyes='brown', extra=MAN, wear=[O('male_casualsuit02', top('02', plaid((.10, .22, .30), (.5, .5, .42), (.7, .6, .3)))), S(1), H('short02', tint=(.6, .5, .42)), brow(1)]),
 }

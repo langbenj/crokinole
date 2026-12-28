@@ -6,7 +6,7 @@ SUN = (-.867, .30, -.498); X, Z = 2.7, 2.3
 
 def materials():
     g = globals()
-    g['POST'] = mat('post', (1.0, .76, .57), fit='wall.oak', scale=.9, nstr=1.4)
+    g['POST'] = mat('post', (.84, .70, .57), fit='wall.oak', scale=.9, nstr=1.4)
     try:
         p = shrink(art('barnwood'), 'barn', (1024, 1024)); n, o = bumps(p, 'barn', 3.5, (.6, .9)); g['BOARDW'] = mat('kneewall', (1, .93, .84), img=p, nrm=n, orm=o, scale=1.1)
     except FileNotFoundError: g['BOARDW'] = mat('kneewall', (.60, .42, .30), fit='wall.oak', scale=.8, nstr=1.6)
@@ -21,9 +21,9 @@ def materials():
     g['LAMPGLASS'] = mat('lampglass', (1, .93, .8), .08, alpha=.22, double=True)
     g['FLAME'] = mat('flame', (1, .6, .2), emit=(1, .55, .18), estr=30)
     g['GLASS'] = mat('glass', (.5, .55, .55), .04, alpha=.14, double=True)
-    g['TEA'] = mat('tea', (.22, .06, .01), .08, alpha=.9, double=True)
+    g['TEA'] = mat('tea', (.17, .055, .012), .08)
     g['ICE'] = mat('ice', (.95, .95, .95), .15, alpha=.35)
-    g['RED'] = mat('red', (.42, .05, .03), .5)
+    g['RED'] = mat('red', (.26, .035, .025), .5)
     g['CREAM'] = mat('cream', (.78, .72, .60), .35)
     g['WALLIN'] = mat('wallin', (.72, .55, .36), fit='wall.plaster-clay', scale=1.5)
     g['SHADE'] = mat('shade', (1, .85, .6), .8, emit=(1, .66, .32), estr=1.1, double=True)
@@ -71,8 +71,8 @@ def door(x, z, ry):
     with Made() as t:
         w = .84
         for a in (.045, w - .045): box('stile', a, 1.05, 0, .09, 2.04, .034, POST, .005, uvrot=True)
-        for h, hh in ((.12, .2), (.98, .13), (2.02, .1)): box('rail', w / 2, h, 0, w - .18, hh, .034, POST, .005, uvrot=True)
-        screen(.09, w - .09, .22, .92, -.004); screen(.09, w - .09, 1.04, 1.98, -.004)
+        for h, hh in ((.12, .2), (.66, .11), (2.02, .1)): box('rail', w / 2, h, 0, w - .18, hh, .034, POST, .005, uvrot=True)
+        screen(.09, w - .09,   .22, .61, -.004); screen(.09, w - .09, .71, 1.98, -.004)
         tube('pull', bent([(w - .06, 1.0, .02), (w - .06, 1.0, .06), (w - .06, 1.12, .06), (w - .06, 1.12, .02)], .02), .006, IRON, 6)
     group(t.objs, x, 0, z, ry)
 
@@ -132,14 +132,15 @@ def build():
     for k in (.955, 1.45, 1.955): box('sash', -1.45, k, Z - .012, .96, .04, .03, TRIM, .003)
     quad('wglass', [(-.97, .95, Z - .004), (-1.93, .95, Z - .004), (-1.93, 1.95, Z - .004), (-.97, 1.95, Z - .004)], GLASS)
     # the room behind the window (the raccoon joke plays here)
-    for c in (((-.4, .3, Z + 1.4), (-2.6, .3, Z + 1.4), (-2.6, 2.4, Z + 1.4), (-.4, 2.4, Z + 1.4)), ((-2.6, .3, Z + 1.4), (-2.6, .3, Z), (-2.6, 2.4, Z), (-2.6, 2.4, Z + 1.4)), ((-.4, .3, Z), (-.4, .3, Z + 1.4), (-.4, 2.4, Z + 1.4), (-.4, 2.4, Z)), ((-.4, 2.3, Z), (-.4, 2.3, Z + 1.4), (-2.6, 2.3, Z + 1.4), (-2.6, 2.3, Z))):
+    for c in (((-.52, .3, Z + 1.4), (-2.6, .3, Z + 1.4), (-2.6, 2.4, Z + 1.4), (-.52, 2.4, Z + 1.4)), ((-2.6, .3, Z + 1.4), (-2.6, .3, Z), (-2.6, 2.4, Z), (-2.6, 2.4, Z + 1.4)), ((-.52, .3, Z), (-.52, .3, Z + 1.4), (-.52, 2.4, Z + 1.4), (-.52, 2.4, Z)), ((-.52, 2.3, Z), (-.52, 2.3, Z + 1.4), (-2.6, 2.3, Z + 1.4), (-2.6, 2.3, Z))):
         quad('in', c, WALLIN, uv=((0, 0), (1.4, 0), (1.4, 1.4), (0, 1.4)), lm=.4)
+    for i in range(16): box('lap2', -.47, .078 + .15 * i, Z + .75, .016, .165, 1.5, SIDING, .003, rot=(0, 3.5, 0), uvrot=True, lm=.6)
     for sx in (-1, 1):
         c = -1.45 + sx * .4
         quad('curt', [(c + .13, .93, Z + .07), (c - .13, .93, Z + .07), (c - .13, 1.98, Z + .07), (c + .13, 1.98, Z + .07)], CURTAIN, nx=40, ny=6, uv=((0, 0), (1.6, 0), (1.6, 3), (0, 3)),
              fn=lambda u, v, p, sx=sx: p + Vector((sx * .05 * (1 - v), .018 * math.sin(u * 38 + v * 1.5) * (1.1 - .5 * v), 0)))
     box('sill', -1.45, .93, Z + .09, 1.0, .03, .16, TRIM, .004)
-    lathe('ls', -1.72, 1.27, Z + 1., [(.17, 0), (.10, .2)], SHADE, 24, cap=False); lathe('lb', -1.72, .95, Z + 1., [(.07, 0), (.03, .05), (.05, .15), (.015, .25), (.015, .32)], RED, 16)
+    lathe('ls', -1.42, 1.27, Z + 1., [(.17, 0), (.10, .2)], SHADE, 24, cap=False); lathe('lb', -1.42, .95, Z + 1., [(.07, 0), (.03, .05), (.05, .15), (.015, .25), (.015, .32)], RED, 16)
     fit('shelf.display-oak', -1.0, 0, Z + 1.2, 180, 1, lm=.4, lite=True); fit('decor.books', -1.05, 1.58, Z + 1.2, 180, .9, lm=.3, lite=True, dec=.15)
     for s in (-1, 1):
         with Made() as t: bays(0, 1, [-.85, .75], [(-Z, -.85), (-.85, .75), (.75, Z)], (-Z, Z))
@@ -157,7 +158,7 @@ def build():
         table(); c = wood_chair(CHAIR); dupgroup(c, 0, 0, .85, 0); group(c, 0, 0, -.85, 180)
         tumbler(.49, .7405, -.38, GLASS, TEA, ice=ICE); tumbler(-.49, .7405, .40, GLASS, TEA, ice=ICE)
     for o in near.objs: o['near'] = 1
-    lantern(1.02, .815, -Z + .03); lantern(-2.3, 1.42, Z - .16)
+    lantern(.80, .815, -Z + .03); lantern(-2.3, 1.42, Z - .16)
     tube('hook', bent([(-2.3, 1.80, Z - .03), (-2.3, 1.80, Z - .16), (-2.3, 1.75, Z - .16)], .03), .005, IRON, 6)
     paddle(-.62, .62, Z - .07, 3); paddle(-.78, .60, Z - .075, -2)
     # bench under the cottage window
@@ -186,13 +187,13 @@ def lights():
     tc = nt.nodes.new('ShaderNodeTexCoord'); sp = nt.nodes.new('ShaderNodeSeparateXYZ'); cr = nt.nodes.new('ShaderNodeValToRGB')
     nt.links.new(tc.outputs['Generated'], sp.inputs[0]); nt.links.new(sp.outputs[2], cr.inputs[0]); nt.links.new(cr.outputs[0], bg.inputs[0])
     cr.color_ramp.elements[0].color = (.10, .085, .06, 1); cr.color_ramp.elements.new(.03).color = (1.0, .66, .42, 1); cr.color_ramp.elements[-1].color = (.42, .55, .80, 1)
-    bg.inputs[1].default_value = 9
-    area('fill', 0, 2.4, 0, 4.5, 4, 95, (1, .84, .66))
-    point('lantern', 1.02, .94, -Z + .03, 3); point('lantern2', -2.3, 1.55, Z - .16, 5); point('inside', -1.72, 1.35, Z + 1., 9, (1, .7, .4), .1)
-    return sun('key', SUN, 4.2, (1, .76, .48), 6)
+    bg.inputs[1].default_value = 6.5
+    area('fill', 0, 2.4, 0, 4.5, 4, 48, (1, .84, .66))
+    point('lantern', .80, .94, -Z + .03, 3); point('lantern2', -2.3, 1.55, Z - .16, 5); point('inside', -1.42, 1.35, Z + 1., 16, (1, .7, .4), .1)
+    return sun('key', SUN, 6.5, (1, .74, .44), 5)
 
 # where moving things are lit from: (x, height, z)
-PROBES = {'cooler': (1.4, .35, -1.3), 'deck': (-1.4, .5, -2.9), 'lake': (0, .6, -12), 'yard': (1.2, .9, 3.0), 'window': (-1.4, 1.25, 2.75)}
+PROBES = {'cooler': (1.4, .35, -1.3), 'deck': (-1.4, .5, -2.9), 'lake': (0, .6, -12), 'yard': (1.2, .9, 3.0), 'window': (-1.8, 1.25, 2.72)}
 
 
 def props():
