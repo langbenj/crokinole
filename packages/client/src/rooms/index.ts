@@ -65,7 +65,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   const kit = createKit(quality);
   const built = await mod.build({ env, quality, root, kit });
   const played = (g: Gag) => !GONE[env]?.jokes.includes(g.id);
-  const scheduler = new GagScheduler(built.gags.filter(played), Math.random, built.busy);
+  const scheduler = new GagScheduler(built.gags.filter(played), Math.random, built.busy); scheduler.once = true;
 
   // Learn which chair the viewer is in, so the gag that plays is one they can see.
   const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));

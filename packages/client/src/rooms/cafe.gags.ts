@@ -79,7 +79,7 @@ export async function cafeGags(ctx: RoomCtx, probe: (k: string) => AmbientCube):
 
   // ------------------------------------------------ the rulebook
   const book = new THREE.Group(), left = get('bookL', 'rule'), right = get('bookR', 'rule'), leaf = get('leaf', 'rule'); leaf.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.side = THREE.DoubleSide; });
-  book.add(left, right, leaf); book.position.set(RULE[0], TOP + 0.001, RULE[1]); book.rotation.y = P / 2; root.add(book); leaf.position.y = 0.054;
+  book.name = 'rulebook'; book.add(left, right, leaf); book.position.set(RULE[0], TOP + 0.001, RULE[1]); book.rotation.y = P / 2; root.add(book); leaf.position.y = 0.054;
   /** They read; now and then one of them has something to say about it, and the other looks up. */
   const reader = (t: number, seed: number, o: ActorPose, sign: number): ActorPose => {
     const b = sit(t, seed, 0.26, o), says = smooth(wander(t, 91, 0.13) * sign * 3 - 0.7), hears = smooth(-wander(t, 91, 0.13) * sign * 3 - 0.9), look = b.look!;

@@ -98,21 +98,27 @@ export class Film {
     while (!r.look() && !r.broken && !r.refused && now() < end) await new Promise((ok) => setTimeout(ok, 30));
     r.pause(); this.blocked = r.refused; if (!r.shown) return false; this.show(0); return true;
   }
+  /** Asked for a performance: he goes before those who only idle. */
+  get wanted(): boolean { return this.asked !== null; }
+  /** Has anything still to play. */
+  get lives(): boolean { return !this.kept && this.spec.idle.length > 0; }
   get able(): boolean { return this.has; }
   get gag(): boolean { return this.clip !== 'idle' || (this.next !== null && this.coming !== 'idle'); }
   get plays(): boolean { return this.reels.some((r) => r.plays); }
   get running(): number { return this.reels.filter((r) => r.plays).length; }
 
   // ---- gags
-  ready(g: FilmGag): boolean { return this.root.visible && this.allowed && !this.blocked && !this.asked && !this.gag && this.on >= 0 && this.urls.has(g.src) && this.unseen < 0.5; }
+  ready(g: FilmGag): boolean { return !this.kept && this.root.visible && this.allowed && !this.blocked && !this.asked && !this.gag && (this.on >= 0 || !!this.poster) && this.urls.has(g.src) && this.unseen < 0.5; }
   ask(g: FilmGag): void { this.asked = { gag: g, at: now() }; const spare = this.reels[this.on === 0 ? 1 : 0]!; if (this.next === null) spare.load(this.urls.get(g.src)!); }
-  busyWith(g: FilmGag): boolean { return this.asked?.gag === g || this.clip === g || (this.next !== null && this.coming === g); }
+  busyWith(g: FilmGag): boolean { return !this.kept && (this.asked?.gag === g || this.clip === g || (this.next !== null && this.coming === g)); }
   /** Back to the idle clip, whatever he was doing. */
-  drop(g: FilmGag): void { if (this.asked?.gag === g) this.asked = null; if (this.next !== null && this.coming === g) { this.reels[this.next]!.pause(); this.next = null; this.k = 0; this.u.fade.value = 0; } if (this.clip === g && this.next === null) this.bring('idle'); }
+  drop(g: FilmGag): void { if (this.kept) return; if (this.asked?.gag === g) this.asked = null; if (this.next !== null && this.coming === g) { this.reels[this.next]!.pause(); this.next = null; this.k = 0; this.u.fade.value = 0; } if (this.clip === g && this.next === null) this.bring('idle'); }
 
+  /** What happened stays: the last picture of that clip, whatever comes. */
+  private kept = false;
   update(dt: number, calm: boolean, still: boolean, crowded: boolean, eye: THREE.Vector3): void {
     this.root.rotation.y = facing(this.spec, eye); this.unseen += dt; const T = now();
-    if (!this.has) return;
+    if (!this.has || this.kept || !this.spec.idle.length) return;
     if (this.asked && T - this.asked.at > 16) this.asked = null; // it never got its turn
     const may = this.allowed && !still && !this.blocked;
     if (!may) { // hold the picture; a still stands there from the start
@@ -122,8 +128,9 @@ export class Film {
     }
     if (this.next === null) {
       const r = this.on >= 0 ? this.reels[this.on]! : null; let what: 'idle' | FilmGag | null = null;
-      if (!r || !r.url) { if (T > this.retry) what = 'idle'; } // from the still, or awake again
+      if (!r || !r.url) { if (this.asked && !calm) { what = this.asked.gag; this.asked = null; } else if (T > this.retry) what = 'idle'; } // from the still, or awake again: every clip begins as the still
       else if (r.broken) { this.fail(T); return; }
+      else if (this.clip !== 'idle' && this.clip.stay) { if (r.left > 0.05) r.resume(); else { r.pause(); this.kept = true; } return; }
       else { const over = r.left <= FADE + LEAD, g = this.asked; if (g && !calm && this.clip === 'idle' && (over || g.gag.anywhere)) { what = g.gag; this.asked = null; } else if (!over) r.resume(); else if (T > this.retry) what = 'idle'; }
       if (what) { if (crowded) r?.pause(); /* all the decoders are taken: his last frame waits for the first new one */ this.bring(what); }
     } else {
@@ -143,9 +150,9 @@ export class Film {
     this.next = null; this.k = 0; this.u.fade.value = 0; this.asked = null; this.clip = 'idle'; bad.free(); this.retry = T + (++this.misses > 3 ? 1e9 : 4 * this.misses); if (this.poster && this.on >= 0) this.show(-1);
   }
   /** Inside a tap: the one moment when a browser that refused will allow it. */
-  bless(): void { if (!this.blocked) return; this.blocked = false; this.retry = this.misses = 0; for (const r of this.reels) { if (!r.url) r.load(this.urls.get(this.idle())!); const p = r.el.play(); p.then(() => { if (this.on < 0 || this.reels[this.on] !== r) r.pause(); }, () => {}); } }
+  bless(): void { if (!this.blocked || !this.spec.idle.length) return; this.blocked = false; this.retry = this.misses = 0; for (const r of this.reels) { if (!r.url) r.load(this.urls.get(this.idle())!); const p = r.el.play(); p.then(() => { if (this.on < 0 || this.reels[this.on] !== r) r.pause(); }, () => {}); } }
   doze(): void { for (const r of this.reels) r.pause(); if (this.next !== null) { this.next = null; this.k = 0; this.u.fade.value = 0; } }
-  sleep(): void { this.doze(); this.asked = null; this.clip = 'idle'; if (this.poster && this.has) this.show(-1); for (const r of this.reels) r.free(); }
+  sleep(): void { this.doze(); if (this.kept) { for (const r of this.reels) r.free(); return; } this.asked = null; this.clip = 'idle'; if (this.poster && this.has) this.show(-1); for (const r of this.reels) r.free(); }
   dispose(): void { for (const r of this.reels) r.dispose(); this.geo.dispose(); for (const m of this.mats) m.dispose(); this.root.removeFromParent(); }
 }
 
@@ -171,13 +178,13 @@ export class Films {
   }
   private joke(f: Film, g: FilmGag): Gag {
     let on = false; // the clip says how long it lasts, so the scheduler waits for it
-    return { id: `film:${f.spec.id}:${g.id}`, side: f.side, weight: g.weight, ...(g.cues.length ? { cues: g.cues } : {}), ...(g.rare ? { rare: true as const } : {}), uses: [`film:${f.spec.id}`], get duration() { return !on ? 6 : f.busyWith(g) ? 1e9 : 0; }, ready: () => f.ready(g), play() { if (!on) { on = true; f.ask(g); } }, reset() { on = false; f.drop(g); } };
+    return { id: `film:${f.spec.id}:${g.id}`, side: f.side, weight: g.weight, ...(g.cues.length ? { cues: g.cues } : {}), ...(g.rare ? { rare: true as const } : {}), ...(g.stay ? { stay: true as const } : {}), uses: [`film:${f.spec.id}`], get duration() { return !on ? 6 : f.busyWith(g) ? 1e9 : 0; }, ready: () => f.ready(g), play() { if (!on) { on = true; f.ask(g); } }, reset() { on = false; f.drop(g); } };
   }
 
   update(dt: number, o: { calm: boolean; still: boolean }, eye: THREE.Vector3, viewer: 1 | -1): void {
     if (this.gone) return; const T = now(); this.last = T; this.asleep = 0; const side = -viewer as -1 | 1;
     if (side !== this.side) { this.side = side; for (const h of this.hidden) h.put(h.side === side); for (const a of this.actors) { a.root.visible = a.side === side; if (!a.root.visible) a.sleep(); } }
-    const here = this.actors.filter((a) => a.side === side), may = shareDecoders(here.map((a) => ({ wants: !document.hidden && !o.still && a.unseen < 0.8, gag: a.gag, plays: a.plays })), this.most); let n = 0;
+    const here = this.actors.filter((a) => a.side === side), may = shareDecoders(here.map((a) => ({ wants: !document.hidden && !o.still && a.unseen < 0.8 && a.lives, gag: a.gag || a.wanted, plays: a.plays })), this.most); let n = 0;
     here.forEach((a, i) => { a.allowed = may[i]!; }); for (const a of here) n += a.running; for (const a of here) { const was = a.running; a.update(dt, o.calm, o.still || !this.most, n >= this.most, eye); n += a.running - was; }
   }
   dispose(): void { this.gone = true; clearInterval(this.guard); document.removeEventListener('visibilitychange', this.watch); for (const e of TAPS) removeEventListener(e, this.tap, { capture: true }); for (const a of this.actors) a.dispose(); this.box.remove(); for (const b of this.blobs) URL.revokeObjectURL(b); }
@@ -195,7 +202,7 @@ export async function loadFilms(env: string, kit: Kit, root: THREE.Object3D, ali
   let turn: Promise<unknown> = Promise.resolve(); // clips are tried one after another: a phone would choke on all of them at once
   const made = await Promise.all(list.map(async (spec) => {
     const urls = new Map<string, string>(), [poster, ...idles] = await Promise.all([spec.poster ? get(spec.poster).then(async (r) => (r ? kit.texture(`films/${spec.poster}`, { srgb: false, flipY: true }) : null)).catch(() => null) : null, ...spec.idle.map(async (s) => { const u = await clip(s); if (u) urls.set(s, u); return u; })]);
-    if (!alive() || !idles.some(Boolean)) return null; const f = new Film(spec, kit, box, urls, poster); if (most) await (turn = turn.then(() => alive() && f.rehearse())); if (!f.able) { console.warn(`films: ${spec.id} cannot play and has no still`); f.dispose(); return null; }
+    if (!alive() || (spec.idle.length ? !idles.some(Boolean) : !poster)) return null; const f = new Film(spec, kit, box, urls, poster); if (most && spec.idle.length) await (turn = turn.then(() => alive() && f.rehearse())); if (!f.able) { console.warn(`films: ${spec.id} cannot play and has no still`); f.dispose(); return null; }
     return f;
   }));
   const actors = made.filter((f): f is Film => !!f); if (!alive() || !actors.length) { for (const f of actors) f.dispose(); box.remove(); for (const b of blobs) URL.revokeObjectURL(b); return null; }

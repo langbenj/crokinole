@@ -12,7 +12,7 @@ export const HEAP = { angle: -0.42, x: Math.sin(-0.42) * RING, y: FLOOR, z: Math
 /** Pinches last for this many discs. */
 const USES = 3;
 /** Taking a pinch and strewing it, seconds. */
-const POUR = { in: 0.72, up: 0.95, sift: 1.65, end: 2.55 } as const;
+const POUR = { over: 0.62, in: 0.86, up: 1.10, lift: 1.34, sift: 2.05, end: 3.0 } as const;
 type P3 = { x: number; y: number; z: number };
 interface Way { t: number; p: P3; lift?: number }
 
@@ -55,12 +55,12 @@ export class Powder {
   start(job: 'pour' | 'rub', from: P3, still: boolean) {
     this.job = job; this.t = 0; this.spilled = 0; this.sifted = 0; const s = { ...from }, d = this.dish.position, low = { x: HEAP.x, y: FLOOR + TOP + 0.001, z: HEAP.z }, over = (a: number, y: number) => ({ x: Math.sin(HEAP.angle + a) * RING, y, z: Math.cos(HEAP.angle + a) * RING });
     // to the dish, fingers open; down into it; close; up; across; then slowly along the gutter while the fingers rub the powder out
-    this.ways = job === 'pour' ? [{ t: 0, p: s }, { t: 0.5, p: { x: d.x, y: d.y + 0.06, z: d.z }, lift: 0.05 }, { t: POUR.in, p: { x: d.x, y: d.y + 0.017, z: d.z } }, { t: POUR.up, p: { x: d.x + 0.003, y: d.y + 0.016, z: d.z - 0.002 } }, { t: 1.15, p: { x: d.x, y: d.y + 0.075, z: d.z } }, { t: POUR.sift, p: over(-0.12, 0.026), lift: 0.035 }, { t: POUR.end, p: over(0.13, 0.024) }]
+    this.ways = job === 'pour' ? [{ t: 0, p: s }, { t: POUR.over, p: { x: d.x, y: d.y + 0.06, z: d.z }, lift: 0.05 }, { t: POUR.in, p: { x: d.x, y: d.y + 0.017, z: d.z } }, { t: POUR.up, p: { x: d.x + 0.003, y: d.y + 0.016, z: d.z - 0.002 } }, { t: POUR.lift, p: { x: d.x, y: d.y + 0.075, z: d.z } }, { t: POUR.sift, p: over(-0.12, 0.026), lift: 0.035 }, { t: POUR.end, p: over(0.13, 0.024) }]
       : [{ t: 0, p: s }, { t: 0.55, p: { ...low, y: 0.03 }, lift: 0.025 }, { t: 0.72, p: low }, { t: 1.75, p: low }, { t: 1.95, p: { ...low, y: 0.03 } }];
     if (still) { this.t = 9; } this.at.set(s.x, s.y, s.z);
   }
   /** How far the fingers are open while they take and strew the powder. */
-  get grip() { const t = this.t; if (t < POUR.up) return 1 - smooth((t - POUR.in) / (POUR.up - POUR.in)); if (t < POUR.sift) return 0; if (t < POUR.end) return 0.16 + 0.13 * Math.sin(t * 24); return smooth((t - POUR.end) / 0.25); }
+  get grip() { const t = this.t; if (t < POUR.up) return 1 - smooth((t - POUR.in) / (POUR.up - POUR.in)); if (t < POUR.sift) return 0; if (t < POUR.end) return (0.16 + 0.13 * Math.sin(t * 24)) * smooth((t - POUR.sift) / 0.15) * smooth((POUR.end - t) / 0.15); return smooth((t - POUR.end) / 0.25); }
   get scraping() { return this.job === 'pour' ? this.t > POUR.sift && this.t < POUR.end : this.t > 0.72 && this.t < 1.75; }
   stop() { this.job = null; }
   clear() { this.left = 0; this.job = null; }
@@ -72,8 +72,8 @@ export class Powder {
       if (t >= last.t) { const u = smooth((t - last.t) / back); this.at.set(last.p.x + (home.x - last.p.x) * u, last.p.y + (home.y - last.p.y) * u + 0.03 * Math.sin(Math.PI * u), last.p.z + (home.z - last.p.z) * u); if (t >= last.t + back) { done = this.job; if (this.spilled === 0) this.land(this.job); this.job = null; } }
       else { let i = 1; while (w[i]!.t <= t) i++; const a = w[i - 1]!, b = w[i]!, u = smooth((t - a.t) / (b.t - a.t)); this.at.set(a.p.x + (b.p.x - a.p.x) * u, a.p.y + (b.p.y - a.p.y) * u + (b.lift ?? 0) * Math.sin(Math.PI * u), a.p.z + (b.p.z - a.p.z) * u); }
       if (this.job === 'pour') {
-        if (t > POUR.up && t < 1.3 && this.r() < dt * 30) this.puff(this.at.x, this.at.y - 0.004, this.at.z, 0.02, -0.02); // what was too much falls back into the dish
-        if (t > POUR.sift && t < POUR.end) { this.sifted = (t - POUR.sift) / (POUR.end - POUR.sift); this.owed += dt * 190; this.at.x += 0.0011 * Math.sin(t * 24); while (this.owed > 1) { this.owed--; this.puff(this.at.x, this.at.y - 0.003, this.at.z, 0.035, -0.03); } if (this.sifted > 0.93 && !this.spilled) this.land('pour'); }
+        if (t > POUR.up && t < POUR.lift + 0.15 && this.r() < dt * 30) this.puff(this.at.x, this.at.y - 0.004, this.at.z, 0.02, -0.02); // what was too much falls back into the dish
+        if (t > POUR.sift && t < POUR.end) { this.sifted = (t - POUR.sift) / (POUR.end - POUR.sift); this.owed += dt * 190; this.at.x += 0.0011 * Math.sin(t * 24) * smooth((t - POUR.sift) / 0.15) * smooth((POUR.end - t) / 0.15); while (this.owed > 1) { this.owed--; this.puff(this.at.x, this.at.y - 0.003, this.at.z, 0.035, -0.03); } if (this.sifted > 0.93 && !this.spilled) this.land('pour'); }
       }
       if (this.job === 'rub' && t > 0.72 && t < 1.75) { const u = Math.sin(Math.PI * Math.min(1, (t - 0.72) / 1.03)), a = (t - 0.72) * 13; const c = Math.cos(HEAP.angle), s = Math.sin(HEAP.angle), x = Math.cos(a) * 0.011 * u, z = Math.sin(a) * 0.0055 * u; this.at.x += x * c + z * s; this.at.z += -x * s + z * c; if (this.r() < dt * 26) this.puff(this.at.x, FLOOR + 0.006, this.at.z, 0.09, 0.05); if (t > 1.3 && !this.spilled) this.land('rub'); }
     }

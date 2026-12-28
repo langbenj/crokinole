@@ -21,6 +21,8 @@ export interface Gag {
   uses?: string[];
   /** A surprise: plays about once in ten minutes, never on a cue. */
   rare?: true;
+  /** Something is broken or lies on the floor at its end: it stays so. The last picture is kept, and what it used is left to it. */
+  stay?: true;
   /** How often it is chosen beside the others, 1 = like any other. */
   weight?: number;
   /** May it start now? For gags that need somebody to be in his place. */
@@ -66,6 +68,8 @@ export class GagScheduler {
   readonly running: { gag: Gag; time: number }[] = [];
   readonly gags: Gag[];
   readonly busy: Busy;
+  /** Everything happens once while a room is open; nothing starts over. */
+  once = false; private readonly told = new Set<string>();
   private wait: number;
   private rareWait: number;
   private recent: string[] = [];
@@ -96,17 +100,18 @@ export class GagScheduler {
 
   private between([a, b]: [number, number]): number { return a + (b - a) * this.rnd(); }
   private visible(g: Gag): boolean { return g.side === 0 || g.side === -this.viewerSide; }
+
   /** May run beside what is running now. */
   private goes(g: Gag): boolean {
-    if (this.running.length >= SIDE_BY_SIDE[this.level]) return false;
+    if (this.told.has(g.id) || this.running.length >= SIDE_BY_SIDE[this.level]) return false;
     if (this.running.length && (!g.uses || this.running.some((r) => !r.gag.uses || r.gag.uses.some((u) => g.uses!.includes(u))))) return false;
     return g.ready?.() ?? true;
   }
   private fits(g: Gag): boolean { return this.goes(g) && this.busy.free(g.uses ?? []); }
 
   private pick(cue: Cue | null, rare = false, now = true): Gag | null {
-    const seen = this.gags.filter((g) => this.visible(g) && !g.rare), memory = Math.max(MEMORY, Math.min(LONG, Math.floor(seen.length * 0.6)));
-    let pool = this.gags.filter((g) => this.visible(g) && !!g.rare === rare && (now ? this.fits(g) : g.ready?.() ?? true));
+    const seen = this.gags.filter((g) => this.visible(g) && !g.rare && !this.told.has(g.id)), memory = Math.max(MEMORY, Math.min(LONG, Math.floor(seen.length * 0.6)));
+    let pool = this.gags.filter((g) => this.visible(g) && !!g.rare === rare && !this.told.has(g.id) && (now ? this.fits(g) : g.ready?.() ?? true));
     if (cue) pool = pool.filter((g) => g.cues?.includes(cue));
     const last = this.recent[this.recent.length - 1], old = this.recent.slice(-memory);
     const fresh = pool.filter((g) => !old.includes(g.id));
@@ -135,9 +140,8 @@ export class GagScheduler {
   }
 
   private end(r: { gag: Gag; time: number }): void {
-    this.running.splice(this.running.indexOf(r), 1);
-    r.gag.reset();
-    this.busy.release(`gag:${r.gag.id}`);
+    this.running.splice(this.running.indexOf(r), 1); const through = r.time >= r.gag.duration; if (this.once && through) this.told.add(r.gag.id);
+    if (!(this.once && through && r.gag.stay)) { r.gag.reset(); this.busy.release(`gag:${r.gag.id}`); }
     this.sinceEnd = 0;
   }
 
@@ -145,7 +149,7 @@ export class GagScheduler {
   start(id: string): boolean {
     const g = this.gags.find((x) => x.id === id);
     if (!g) return false;
-    this.stop();
+    this.stop(); this.told.delete(id); this.busy.release(`gag:${id}`);
     this.begin(g);
     return true;
   }

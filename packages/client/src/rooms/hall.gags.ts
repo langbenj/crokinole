@@ -84,7 +84,7 @@ boxes: [[V(TX - 0.96, 0, TZ - 0.37), V(TX + 0.96, 0.75, TZ + 0.37)], [V(TX - 0.2
   const rope = kit.keep(new THREE.CylinderGeometry(0.004, 0.004, 0.42, 6)), rMat = kit.keep(new THREE.MeshStandardMaterial({ color: 0x6f6350, roughness: 1 }));
   const ropes = [-1.55, 0.52, 2.59].map((x) => { const m = new THREE.Mesh(rope, rMat); m.position.set(x, H(2.63), -5.36); root.add(m); return m; });
   let down = false, wasDown = false, lastT = 99;
-  const bannerGag = gag({ id: 'banner', duration: 20, side: -1, cues: ['win', 'twenty'], play(t) {
+  const bannerGag = gag({ id: 'banner', duration: 20, side: -1, stay: true, cues: ['win', 'twenty'], play(t) {
     if (t < lastT) wasDown = down; lastT = t;
     // if it already fell, someone hoists it back up first
     const hoist = wasDown ? 3.2 : 0, c = t < hoist ? 12 * (1 - smooth(t / 3)) : Math.min(14, t - hoist);

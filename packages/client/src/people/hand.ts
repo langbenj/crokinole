@@ -40,7 +40,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
   arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
-  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, snap = 1, salt: number | null = null; let pet: PetHand | null = null;
+  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, snap = 1, salt: number | null = null; let pet: PetHand | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
   let aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, flickT = -1, clearAim = false, time = 0, lean = headTransform({ side: 0, forward: 0, rise: 0, yaw: 0 });
   /** Relaxed on the table, right of the board and clear of the rail. */
   const rest = { pos: v(0.318, TABLE_TOP + 0.034, 0.478), fwd: v(-0.45, -0.05, -0.89).normalize(), back: v(0.04, 0.99, -0.08).normalize(), shape: SHAPES.drape };
@@ -60,7 +60,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const shoulderAt = () => v(0.185 + lean.x * 0.8, 0.205 + (lean.y - 0.46) * 0.8, 0.725 + (lean.z - 0.66) * 0.8);
 
   function update(dt: number): void {
-    dt = clamp(dt, 0, 0.1); time += dt;
+    dt = clamp(dt, 0, 0.1); time += dt; if (salt !== null) salted = salt; salting.step(salt !== null ? 1 : 0, dt);
     if (flickT >= 0) { flickT += dt * snap; if (flickT > FLICK.back) { flickT = -1; if (clearAim) { aim = null; clearAim = false; } } }
     if (aim) last = aim;
     const act = !!aim || carrying || flickT >= 0; if (carrying) last = { place: Math.atan2(held.x, held.z), aim: 0, drag: 0 };
@@ -77,7 +77,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
       // near by the elbow is out to the side; the further he reaches, the more the whole arm lies in one line from the shoulder
       straight = far * k; const carryAt = lerp(CARRY + 0.15 * x, Math.atan2(at.x - home.x, home.z - at.z) - 0.1, far);
       let h = carryAt, flick: FlickPose | null = null; if (gr < 0.999) { const most = Math.min(FROM_LEFT, Math.atan2(D.x - home.x, home.z - D.z) + ACROSS - 0.2 * smooth((-x - 0.15) / 0.55)); /* a right arm comes from the right shoulder: for a shot to the right the hand turns, the elbow never goes round to the left of him */ let g = clamp(as.aim.x - x, FROM_RIGHT, most); for (let i = 0; i < 3; i++) { flick = flickPose(arm, a, flickT, from(g, D)); g = clamp(Math.atan2(flick.fwd.x, -flick.fwd.z), FROM_RIGHT, most); } h = g + (carryAt - g) * gr; }
-      const hold = gr > 0.001 ? carryPose(arm, held, from(carryAt, held), salt) : null; f = !flick ? hold! : !hold ? flick : between(arm, flick, hold, gr);
+      const sa = smooth(salting.x), disc = gr > 0.001 && sa < 0.999 ? carryPose(arm, held, from(carryAt, held), null) : null, pinch = gr > 0.001 && sa > 0.001 ? carryPose(arm, held, from(carryAt, held), salted) : null, hold = !pinch ? disc : !disc ? pinch : between(arm, disc, pinch, sa); f = !flick ? hold! : !hold ? flick : between(arm, flick, hold, gr);
       fw.lerp(f.fwd, k).normalize(); bk.lerp(f.back, k).normalize(); shape = mix(shape, f.shape, k); load = k * f.load; way.step(REST + (h - REST) * k, dt);
     } else way.step(REST, dt);
     // The hand follows the forearm within what a wrist does without looking bent; `at` keeps the fingertips on their mark whatever it does.
@@ -87,6 +87,8 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     const place = (dip: number) => { l.copy(line(way.x, -dip)); holdTo(Q.copy(Q0), l); if (f) { w.copy(r0).lerp(f.at(Q), k); w.x += Math.sin(time * 83) * tr; w.y += Math.sin(time * 71) * tr + 0.05 * Math.sin(Math.PI * k) * (1 - 0.6 * gr); } };
     up = Math.min(0.09, up); if (straight > 0.01) up = lerp(up, Math.max(up, 0.13), straight); /* at full stretch the arm runs down in one line from the shoulder, no sagging elbow */ for (let i = 0; i < 24; i++, up += 0.03) { place(up); if (free(w, l)) break; }
     place(fresh ? (fresh = false, tilt.snap(up), up) : tilt.step(up, dt)); if (k < 0.995) w.y += arm.clearance(shape, Q, w, k > 0.9 ? ['index', 'thumb'] : []);
+    // With something in his fingers the hand crosses the whole table. Where the wrist comes to one of its limits it must turn over, not jump: the fingertips stay on their mark meanwhile.
+    { const loose = gr * k; if (loose < 0.02 || !f) steady = false; else { if (!steady) { steady = true; Qs.copy(Q); } const p0 = f.at(Q); Qs.slerp(Q, lerp(1, 1 - Math.exp(-dt * 11), smooth(loose * 3))); Q.copy(Qs); w.add(f.at(Q).sub(p0).multiplyScalar(k)); } }
     if (pet && pet.k > 0.001) { // down beside the chair, on the dog
       const g = smooth(pet.k), S = rig.part('upperarm_r').pos; S.set(lerp(0.185, 0.555, g), lerp(0.205, 0.215, g), lerp(0.725, 0.825, g)); const q = arm.orient(fw.lerp(pet.fwd, g).normalize(), bk.lerp(pet.back, g).normalize());
       // the mark is under the palm, or under the three long fingertips while they scratch; the wrist is held by the quiet shape, so the fingers are free to work
@@ -99,8 +101,9 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     const E = w.clone().addScaledVector(l, -arm.L2), S = rig.part('upperarm_r').pos, S0 = shoulderAt(); S0.y += Math.sin(time * 1.4) * 0.0012; { const left = smooth((0.02 - E.x) / 0.3) * (1 - straight); S0.y -= 0.22 * left; S0.z += 0.12 * left; } // with the elbow to the left the shoulder dips and stays behind him, out of his own sight
     // an elbow bends one way and not much past a right angle; beyond that the body comes along with the shoulder
     const s = S0.sub(E).normalize(), b0 = l.clone().negate(), ang = Math.acos(clamp(s.dot(b0), -1, 1)); if (ang > BENT) s.copy(b0).applyAxisAngle(v().crossVectors(b0, s).normalize(), BENT);
+    if (!calm) { calm = true; Ss.copy(s); } Ss.lerp(s, lerp(1, 1 - Math.exp(-dt * 14), smooth(gr * k * 3))).normalize(); s.copy(Ss);
     S.copy(E).addScaledVector(s, arm.L1); cap.visible = false; // the round of the shoulder is only for the view beside the table; here it would hang before his eyes
-    const n = w.clone().sub(S).normalize(), out = E.clone().sub(S); out.addScaledVector(n, -out.dot(n)).add(v(0.0016, -0.0015, 0.0004)); arm.solve(w, Q, shape, dt, null, 0.05, out); rig.commit();
+    const n = w.clone().sub(S).normalize(), out = E.clone().sub(S); out.addScaledVector(n, -out.dot(n)).add(v(0.0016, -0.0015, 0.0004).multiplyScalar(1 + 70 * smooth(salting.x) * gr)); /* on the way across with the powder the arm passes through a straight line: the elbow keeps hanging down and out instead of whipping round */ arm.solve(w, Q, shape, dt, null, 0.05, out); rig.commit();
     for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = clamp(load); }
   }
   const view: PlayerHand = {

@@ -25,6 +25,7 @@ const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
 export interface Head { x: number; y: number; z: number; pitch: number; yaw: number }
 
+const EU = new THREE.Euler();
 export class View {
   readonly cam = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
   private w = 1; private h = 1; private fov = FOV;
@@ -108,6 +109,11 @@ export class View {
     cam.position.set(x * s, y, z * s);
     cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, roll, 'YXZ');
     cam.updateMatrixWorld();
+  }
+  /** Where the eyes will be once they are on the dog: the filmed dog hangs there from the start, so it does not swim while they turn. */
+  petPose(out: THREE.Matrix4): THREE.Matrix4 {
+    const s = this.seat === 0 ? 1 : -1, t = this.petAt, x = Math.sign(t.x) * 0.36, y = 0.55, z = 0.60, dx = t.x - x, dz = z - t.z; EU.set(-Math.atan2(y - t.y, Math.hypot(dx, dz)), (this.seat === 0 ? 0 : Math.PI) - Math.atan2(dx, dz), 0, 'YXZ');
+    return out.makeRotationFromEuler(EU).setPosition(x * s, y, z * s);
   }
   /** How far from the middle of the screen (0..1) the end of the shooting line lies while nobody leans. */
   lineEnd(pose: Pose, look: { x: number; z: number }): number {

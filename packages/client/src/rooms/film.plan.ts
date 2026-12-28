@@ -15,7 +15,7 @@ export interface FilmLight {
   key: V3; unmix: number; green: number;
 }
 export interface FilmClip { src: string }
-export interface FilmGag extends FilmClip { id: string; weight: number; cues: Cue[]; rare: boolean; /** May cut in at any moment, instead of waiting until the idle clip comes round to its first pose. */ anywhere: boolean }
+export interface FilmGag extends FilmClip { id: string; weight: number; cues: Cue[]; rare: boolean; /** May cut in at any moment, instead of waiting until the idle clip comes round to its first pose. */ anywhere: boolean; /** Something has fallen by its end: the last picture stays for good. */ stay: boolean }
 export interface FilmSpec {
   id: string; pos: V3; size: [number, number];
   /** Row of the floor (or seat), 0 = top of the picture .. 1 = bottom, and the column over `pos`. Pixel rows are divided by `px[1]`. */
@@ -44,14 +44,14 @@ export function readManifest(json: unknown, floor: number): FilmSpec[] {
     if (!raw || typeof raw !== 'object' || raw['off'] === true) continue;
     const id = str(raw['id']), idle = strs(raw['idle']), size = nums(raw['size'], [0, 0] as [number, number]), p = nums(raw['pos'], [NaN, NaN, NaN] as V3), flat = nums(raw['pos'], [NaN, NaN] as [number, number]);
     const pos: V3 | null = Number.isFinite(p[0]) ? p : Number.isFinite(flat[0]) ? [flat[0], floor, flat[1]] : null; // two numbers: x and z, on the floor
-    if (!id || !idle.length || !pos || size[0] <= 0 || size[1] <= 0 || out.some((o) => o.id === id)) { console.warn('films: this actor is not complete', raw); continue; }
+    if (!id || (!idle.length && !str(raw['poster'])) /* a still alone is furniture */ || !pos || size[0] <= 0 || size[1] <= 0 || out.some((o) => o.id === id)) { console.warn('films: this actor is not complete', raw); continue; }
     const row = num(raw['floorRow'], 1), px = nums(raw['px'], [0, 0] as [number, number]); if (row > 1 && !px[1]) { console.warn('films: floorRow in pixels needs px', id); continue; }
     const l = (raw['light'] ?? {}) as Record<string, unknown>;
     out.push({
       id, pos, size, floor: Math.min(1, Math.max(0, row > 1 ? row / px[1] : row)), column: num(raw['column'], 0.5), extend: Math.max(0, num(raw['extend'], 0)), legs: (Array.isArray(raw['legs']) ? raw['legs'] : []).map((q) => nums(q, [0, 0, 0] as V3)).slice(0, 8),
       yaw: typeof raw['yaw'] === 'number' ? raw['yaw'] : null, turn: num(raw['turn'], 0.3), follow: num(raw['follow'], 0.6),
       idle, poster: str(raw['poster']), order: num(raw['order'], 0), replaces: strs(raw['replaces']), hides: strs(raw['hides']), mutes: strs(raw['mutes']),
-      gags: (Array.isArray(raw['gags']) ? (raw['gags'] as Record<string, unknown>[]) : []).flatMap((g) => { const src = str(g?.['src']); return src ? [{ src, id: str(g['id']) ?? src.replace(/^.*\/|\.\w+$/g, ''), weight: Math.max(0, num(g['weight'], 1)), cues: strs(g['cues']).filter((c): c is Cue => (CUES as readonly string[]).includes(c)), rare: g['rare'] === true, anywhere: g['anywhere'] === true }] : []; }),
+      gags: (Array.isArray(raw['gags']) ? (raw['gags'] as Record<string, unknown>[]) : []).flatMap((g) => { const src = str(g?.['src']); return src ? [{ src, id: str(g['id']) ?? src.replace(/^.*\/|\.\w+$/g, ''), weight: Math.max(0, num(g['weight'], 1)), cues: strs(g['cues']).filter((c): c is Cue => (CUES as readonly string[]).includes(c)), rare: g['rare'] === true, anywhere: g['anywhere'] === true, stay: g['stay'] === true }] : []; }),
       light: { exposure: num(l['exposure'], 1), tint: nums(l['tint'], [1, 1, 1] as V3), black: Math.min(0.5, Math.max(0, num(l['black'], 0))), saturation: num(l['saturation'], 1), shadow: num(l['shadow'], 0.5), shadowSize: nums(l['shadowSize'], [size[0] * 0.8, 0.6] as [number, number]), choke: nums(l['choke'], [0.08, 0.94] as [number, number]), key: nums(l['key'], [0, 0, 0] as V3), unmix: num(l['unmix'], 0), green: num(l['green'], 0) },
     });
   }

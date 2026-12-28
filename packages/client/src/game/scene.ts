@@ -345,7 +345,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     for (const [dx, dy, dz, size] of [[0, 0, 0, 0.17], [0.14, -0.22, 0, 0.19], [0.32, -0.36, 0, 0.20]] as const) { const x = (h.x + dx) * m * k, y = h.y + dy, z = (h.z + dz) * k, c = view.cam.position, d = Math.hypot(x - c.x, y - c.y, z - c.z), q = view.project(x, y, z); look.set(x, y, z).applyMatrix4(view.cam.matrixWorldInverse); if (look.z > -0.05) continue; const pr = ((size / d) * canvas.clientHeight) / 2 / Math.tan((view.cam.fov * Math.PI) / 360); if (Math.hypot(px - q.x, py - q.y) < pr) return true; }
     return false;
   }
-  canvas.addEventListener('pointerdown', (e) => { if (view.pet > 0.5) api.pet(); /* keep going */ else if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (pets.active || film?.active) { // on him: keep going. Anywhere else: enough
+      e.stopImmediatePropagation(); const r = canvas.getBoundingClientRect(), on = film?.active && film.mix > 0.3 ? film.covers(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, view.cam) : onDog(e); if (on) api.pet(); else { petWish = false; pets.stop(); film?.stop(); } return;
+    }
+    if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (!mine || view.kind !== 'match') && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
@@ -452,12 +456,14 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function aimEyes(dt: number, m: number) { if (!dog) return; // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
       const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w };
   }
+  /** How far the eyes have turned when the filmed dog takes the place of the other: in the middle of the turn nobody sees the change. */
+  const PET_IN = 0.6, petAnchor = new THREE.Matrix4();
   function petting(dt: number) {
     if (!dog) return; const m = o.leftHanded ? -1 : 1, d = dog; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m; dog.gap(roomEnv === 'cottage' ? 0.08 : 0);
     if (petWish && !powder.job) { petWish = false; if (pets.active) pets.start(); else if (film && (film.active || (film.able && !o.reducedMotion))) { film.light(roomEnv ?? 'bar'); film.start(); } else pets.start(); } /* the hand is busy: first the powder, then the dog */ if (view.kind === 'boards') { pets.stop(); film?.end(); }
     if (film?.active) { // the filmed hand and dog take over once the eyes are on him
-      view.petTo = 1; dog.notice(true); if (petWas !== true) { petWas = true; document.documentElement.classList.add('petting'); } if (hand && view.pet > 0.35) hand.root.visible = false;
-      if (view.pet > 0.985) { const r = film.update(dt, view.cam, o.leftHanded); if (r === 'failed') pets.start(); } else film.wait();
+      view.petTo = film.closing ? 0 : 1; dog.notice(true); if (petWas !== true) { petWas = true; document.documentElement.classList.add('petting'); } if (hand && view.pet > 0.35) hand.root.visible = false;
+      if (view.pet > PET_IN || film.closing) { const r = film.update(dt, view.cam, o.leftHanded, view.petPose(petAnchor), view.pet); if (r === 'failed') pets.start(); } else film.wait();
       dog.body.visible = film.mix < 0.995; dog.touch(0); aimEyes(dt, m); dog.look(null); dog.update(dt); if (film.active || pets.active) return;
     } else dog.body.visible = true;
     const on = pets.active, near = on && view.pet > 0.45; view.petTo = on ? 1 : 0; dog.notice(on); if (petWas !== on) { petWas = on; document.documentElement.classList.toggle('petting', on); }

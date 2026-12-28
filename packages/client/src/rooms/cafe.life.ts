@@ -33,7 +33,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   const k = floorKit(ctx, { light }), P = '../../cafe/', offs: (() => void)[] = [];
   const cast = Promise.all([k.person(`${P}mira`, { ...MIRA }, 31, 1), k.person(`${P}kofi`, { ...KOFI }, 37, 1.25), k.person(`${P}sol`, { x: -3.60, z: -2.98, yaw: PI / 2 - 0.30 }, 41, 1), k.person(`${P}emil`, { x: -2.24, z: -2.80, yaw: -PI / 2 + 0.34 }, 43, 1), k.person(`${P}greta`, { x: 2.35, z: -4.55, yaw: PI }, 47, 1), k.person(`${P}hugo`, { x: 7, z: 4.45, yaw: -PI / 2 }, 53, 1)]);
   const cats = k.beast('models/rooms/kitchen/cat', ['pawL', 'pawR', 'shinL', 'shinR'], 0, -5, 2.3, { hips: 'root', thighL: 'legL', thighR: 'legR' }), chairSrc = await kit.glb('models/rooms/bar/chair.glb'), props = await kit.glb(`models/rooms/cafe/props${kit.high ? '' : '-low'}.glb`);
-  const [mira, kofi, sol, emil, greta, hugo] = (await cast) as [Person, Person, Person, Person, Person, Person], cat = await cats;
+  const [mira, kofi, sol, emil, greta, hugo] = (await cast) as [Person, Person, Person, Person, Person, Person], cat = await cats; cat.root.name = 'shelf-cat'; /* on film there is a better one (public/films/cafe.json) */
   k.furniture([MIRA, KOFI], [{ ...TOWER, r: 0.33 }], chairSrc.scene, 'tower');
 
   const mat = (color: number, roughness: number, extra: THREE.MeshStandardMaterialParameters = {}) => kit.own(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
@@ -235,7 +235,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   });
 
   // ================================================================ the cat on the shelves
-  const SHELF = 2.062, catWho = { x: 2.4, yaw: -PI / 2, walk: 0, ph: 0 }, boxSrc = props.scene.getObjectByName('box2')!, gameBox = new THREE.Group(); gameBox.add(kit.copy(boxSrc)); kit.ambient(gameBox, light(1.1, -5, 1.6), 0.5); gameBox.traverse((c) => { c.frustumCulled = false; }); root.add(gameBox);
+  const SHELF = 2.062, catWho = { x: 2.4, yaw: -PI / 2, walk: 0, ph: 0 }, boxSrc = props.scene.getObjectByName('box2')!, gameBox = new THREE.Group(); gameBox.name = 'shelf-box'; gameBox.add(kit.copy(boxSrc)); kit.ambient(gameBox, light(1.1, -5, 1.6), 0.5); gameBox.traverse((c) => { c.frustumCulled = false; }); root.add(gameBox);
   const BOX = new THREE.Vector3(1.14, H(SHELF), -5.10), cards = new Many(new THREE.Mesh(kit.keep(new THREE.PlaneGeometry(0.082, 0.120).rotateX(-PI / 2)), mat(0xffffff, 0.6, { side: THREE.DoubleSide })), 36); kit.ambient(cards.group, light(1.1, -4.4, 1.7), 0.5); root.add(cards.group);
   { const c = new THREE.Color(), pal = [0xffffff, 0xf2e6c4, 0xe2553a, 0xffd25a]; for (let i = 0; i < 36; i++) cards.meshes[0]!.mesh.setColorAt(i, c.set(pal[i % 4]!)); }
   let boxFall = -1, swept = 0, catLook: Turn = [0, 0, 0], catPaw = 0, catGo: { from: number; to: number; at: number; dur: number } | null = null, catNext = 4, catTurn = -PI / 2;

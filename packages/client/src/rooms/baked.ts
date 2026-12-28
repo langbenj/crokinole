@@ -85,11 +85,11 @@ export function act(root: THREE.Object3D, clip: THREE.AnimationClip): Act {
   return { root, pose(t) { a.enabled = true; a.paused = false; a.time = Math.min(t, clip.duration - 1e-4); a.weight = 1; mixer.update(0); } };
 }
 
-export function gag(o: { id: string; duration: number; side: -1 | 0 | 1; cues?: Cue[]; play(t: number): void; reset?(): void; show?: THREE.Object3D[] }): Gag {
+export function gag(o: { id: string; duration: number; side: -1 | 0 | 1; cues?: Cue[]; play(t: number): void; reset?(): void; show?: THREE.Object3D[]; stay?: true }): Gag {
   const set = (v: boolean) => { for (const s of o.show ?? []) s.visible = v; };
   set(false);
   const g: Gag = { id: o.id, duration: o.duration, side: o.side, play(t) { set(true); o.play(t); }, reset() { set(false); o.reset?.(); } };
-  if (o.cues) g.cues = o.cues;
+  if (o.cues) g.cues = o.cues; if (o.stay) g.stay = true;
   return g;
 }
 

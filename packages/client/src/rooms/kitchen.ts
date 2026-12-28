@@ -145,7 +145,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
         mug.visible = y > FLOOR + 0.05; mug.position.set(MUG.x + DIRX * 0.12 + 0.25 * f, y, z); mug.rotation.set(1.1 * smooth(f / 0.12) + 5 * f, -0.7, 0.8 * f);
       }
     },
-    reset() { mugBack = now + 14; rest(); },
+    reset() { mugBack = Infinity; rest(); },
   };
 
   /** One slice leaves the building. The other cannot be bothered. */
@@ -170,7 +170,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       toastB.rotation.set(0, 0, 0);
       poseCat(mixCat(idleCat(), { ...idleCat(), headYaw: 0.45, headPitch: track(t, [[1.5, 0.1], [1.75, -0.5, easeOut], [3.7, -0.5], [4.2, 0.12, easeOut], [6.2, 0.1]]), crouch: track(t, [[1.45, 0.05], [1.6, 0.6, easeOut], [2.4, 0.2]]), tail: 0.8 }, track(t, [[1.4, 0], [1.6, 1], [8.6, 1], [9.6, 0]])));
     },
-    reset() { toastA.visible = true; toastBack = now + 16; rest(); },
+    reset() { toastA.visible = true; toastBack = Infinity; rest(); },
   };
 
   /** Caught. */
@@ -223,7 +223,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       grandma.pose(blend(base, { ...base, twist: -0.75, look: [track(t, [[5, -0.6], [6.0, -1.15], [9, -1.15]]), track(t, [[5.4, -0.05], [6.9, -0.05], [8.4, 0.55], [9.2, 0.55]]), 0.1], shrug: track(t, [[9.0, 0], [9.25, 0.8, easeOut], [9.8, 0]]) }, k));
       dress(FORK_DOWN(), false);
     },
-    reset() { sheetBack = now + 15; rest(); },
+    reset() { sheetBack = Infinity; rest(); },
   };
   catMug.uses = ['cat', 'mug']; toast.uses = ['toast', 'cat']; pie.uses = ['grandma']; drawing.uses = ['grandma', 'drawing'];
   const busy = new Busy(), sun1: AmbientCube = [[1.15, 1.05, 0.85], [0.75, 0.75, 0.70], [1.25, 1.2, 1.1], [0.42, 0.45, 0.30], [0.72, 0.72, 0.66], [0.9, 0.88, 0.8]];
