@@ -9,6 +9,7 @@ import { GONE } from './people.ts';
 import type { EnvironmentId } from '@crok/shared';
 import type { Quality, RoomView } from '../contracts.ts';
 import { createKit, type Kit } from './kit.ts';
+import { loadFilms, type Films } from './film.ts';
 import { GagScheduler, type Busy, type Cue, type Gag } from './gags.ts';
 
 export interface RoomCtx {
@@ -70,7 +71,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
   probe.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
   probe.frustumCulled = false;
-  const eye = new THREE.Vector3();
+  const eye = new THREE.Vector3(0, 0.64, 1.1);
   probe.onBeforeRender = (_r, _s, camera) => {
     camera.getWorldPosition(eye);
     if (Math.abs(eye.z) > 0.15) scheduler.viewerSide = eye.z > 0 ? 1 : -1;
@@ -78,14 +79,18 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   root.add(probe);
 
   let t = 0, side = scheduler.viewerSide;
-  let disposed = false, begun = !built.later, done = begun;
+  let disposed = false, begun = false, done = false;
+  /** Filmed people, if this room has any. Fetched beside everything else; whoever is late (or has no clip) stays a 3D figure. */
+  let films: Films | null = null; const filming = loadFilms(env, kit, root, () => !disposed).catch((e) => { console.warn(`rooms/${env}: films`, e); return null; });
   /** Asked for by the scene, which shows a room only when it is whole; or with the first frame where nobody asks. */
   const more = async () => {
     begun = true;
-    try { const g = await built.later!(() => !disposed); if (!disposed) scheduler.add(...g.filter(played)); } catch (e) { console.warn(`rooms/${env}: extras`, e); }
+    if (built.later) try { const g = await built.later(() => !disposed); if (!disposed) scheduler.add(...g.filter(played)); } catch (e) { console.warn(`rooms/${env}: extras`, e); }
+    let late = false; const f = await Promise.race([filming, new Promise<null>((ok) => setTimeout(() => { late = true; ok(null); }, 25_000))]);
+    if (late) void filming.then((x) => x?.dispose()); else if (f && disposed) f.dispose(); else if (f) { f.attach(scheduler); films = f; if (import.meta.env.DEV) Object.assign(root.userData, { films, scheduler }); films.update(0, { calm: true, still: false }, eye, scheduler.viewerSide); }
     done = true;
   };
-  let whole: Promise<void> | null = null; const complete = () => (whole ??= begun ? Promise.resolve() : more());
+  let whole: Promise<void> | null = null; const complete = () => (whole ??= more());
   return {
     root, complete,
     environment: built.environment,
@@ -101,12 +106,14 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
       if (scheduler.viewerSide !== side) { side = scheduler.viewerSide; scheduler.stop(); } // the other chair: whatever was playing is behind the viewer now
       built.update?.(d, t, c.calm, side);
       scheduler.update(d, c);
+      films?.update(d, { calm: c.calm, still: !!c.still }, eye, side);
     },
     cue(kind) { built.cue?.(kind); scheduler.cue(kind); },
     dispose() {
       if (disposed) return;
       disposed = true;
       scheduler.stop();
+      films?.dispose(); // clips that are still being fetched give up by themselves
       built.dispose?.();
       kit.dispose();
       built.environment.dispose();

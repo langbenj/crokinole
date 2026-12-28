@@ -22,10 +22,11 @@ const BOARD = new THREE.Vector3(0, 0, 0), PLATE = new THREE.Vector3(1.16, H(TOP 
 
 /** Somebody with a glass in front of him: lifts it now and then. */
 class Drink {
-  u = -1; private next: number;
+  u = -1; private next: number; private gone = false;
   constructor(readonly me: Person, readonly glass: Glass, readonly rest: () => THREE.Vector3, readonly side: 'left' | 'right', private readonly every = 20) { this.next = 4 + me.rnd() * every; me.wear((p) => (this.u >= 0 ? sip(p, this.u, me.own(...(this.rest().toArray() as V3)), side, me) : p), 0.01); }
   start(): void { if (this.u < 0 && this.glass.level > 0.12) this.u = 0; }
   update(dt: number, ok: boolean): void {
+    if (this.me.actor.absent) { this.gone ||= this.glass.on; this.glass.on = false; return; } this.glass.on ||= this.gone; this.gone = false; // on film he has his own glass
     if (this.u >= 0) { this.u += dt; if (this.u > 2 && this.u - dt <= 2) this.glass.level = Math.max(0.06, this.glass.level - 0.09); if (this.u > 4.3) this.u = -1; } else if (ok && (this.next -= dt) < 0) { this.next = this.every * (0.6 + 0.9 * this.me.rnd()); this.start(); }
   }
   /** After everybody is posed. */
@@ -89,7 +90,8 @@ export async function build(ctx: RoomCtx, shared: BarShared): Promise<BarPart> {
 
   // ---------------------------------------------------------------- the waitress
   const trayMesh = thing(new THREE.LatheGeometry([[0, 0], [0.165, 0], [0.18, 0.018], [0.175, 0.018], [0.162, 0.004], [0, 0.004]].map(([r, y]) => new THREE.Vector2(r, y)), 48), mat(0x6a4c34, 0.40, 0.05, { side: THREE.DoubleSide })), rag = thing(new THREE.BoxGeometry(0.17, 0.012, 0.13, 6, 1, 6), mat(0xb9b2a2, 0.95), 2.4, -2.1);
-  const served = waitress(ctx, shared, ines, trayMesh, [pints.take(0.95), pints.take(0.05)], rag, [{ who: rolf, glass: rolfPint, rest: () => rolfRest, busy: () => drinks.rolf.u >= 0 || !rolf.free }, { who: paula, glass: paulaPint, rest: spot(1.27, -3.00), busy: () => drinks.paula.u >= 0 || !paula.free }], attend, { head: () => dog.bones['head']!.getWorldPosition(new THREE.Vector3()), at: DOG, petted(on) { if (stealTick) return; wag.v = on ? 0.9 : 0.2; fond = on; } }); let fond = false;
+  trayMesh.name = 'waitress-tray'; rag.name = 'waitress-rag'; // film.ts knows things by name
+  const served = waitress(ctx, shared, ines, trayMesh, [pints.take(0.95), pints.take(0.05)], rag, [{ who: rolf, glass: rolfPint, rest: () => rolfRest, busy: () => rolf.actor.absent || drinks.rolf.u >= 0 || !rolf.free }, { who: paula, glass: paulaPint, rest: spot(1.27, -3.00), busy: () => paula.actor.absent || drinks.paula.u >= 0 || !paula.free }], attend, { head: () => dog.bones['head']!.getWorldPosition(new THREE.Vector3()), at: DOG, petted(on) { if (stealTick) return; wag.v = on ? 0.9 : 0.2; fond = on; } }); let fond = false;
 
   // ================================================================ the jokes
   const watchAll = (at: () => THREE.Vector3, who: Person[], sec: number, late = 0.25) => who.forEach((p, i) => after(late + i * 0.17, () => attend(p, at(), sec)));

@@ -53,6 +53,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
 
   // ================================================================ the tower
   const MAX = 62, blocks = new Many(new THREE.Mesh(kit.keep(new THREE.BoxGeometry(0.128, 0.0245, 0.041)), mat(0xffffff, 0.62)), (MAX + 1) * 3 + 3); kit.ambient(blocks.group, light(TOWER.x, TOWER.z, 1.1), 0.5); root.add(blocks.group);
+  blocks.group.name = 'tower';
   { const c = new THREE.Color(), r = seeded(9); for (let i = 0; i < blocks.n; i++) { c.setRGB(0.60, 0.40, 0.205).multiplyScalar(0.78 + 0.42 * r()); blocks.meshes[0]!.mesh.setColorAt(i, c); } }
   let n = 11, held: Person | null = null, wobble = 0, fallAt = -1, fallN = 0, gone = 0; const topAt = new THREE.Vector3(TOWER.x, H(1.1), TOWER.z), HELD = (MAX + 1) * 3;
   const heightOf = () => TOP + n * LEVEL;
@@ -152,6 +153,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
 
   // ================================================================ milk
   const COUNTER = new THREE.Vector3(-2.92, H(BARTOP), -2.68), china = mat(0xd9d2c4, 0.3), cup = thing(cupGeo(0.044, 0.062), china, -2.6, -4), pot = thing(lathe([[0, 0], [0.043, 0], [0.046, 0.05], [0.036, 0.10], [0.040, 0.118], [0.036, 0.118], [0.032, 0.10], [0.040, 0.05], [0.036, 0.006], [0, 0.006]]), mat(0xb9bcc0, 0.22, { metalness: 0.9 }), -3.4, -4, 1.5);
+  cup.name = 'coffee-cup'; pot.name = 'milk-pot';
   const milk = mat(0xf0ead9, 0.75), foamGeo = new THREE.SphereGeometry(1, 30, 40); { const p = foamGeo.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), r = 1 + 0.12 * Math.sin(y * 9 + a * 1) + 0.06 * Math.sin(a * 3 + y * 5) - 0.18 * Math.max(0, y); p.setXYZ(i, x * r, (y + 1) / 2, z * r); } foamGeo.computeVertexNormals(); }
   const foam = thing(foamGeo, milk, -2.6, -4, 1.1); foam.visible = false;
   const beard = thing((() => { const g = new THREE.SphereGeometry(1, 20, 14), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const s = 1 + 0.16 * Math.sin(i * 7.7) + 0.12 * Math.sin(p.getX(i) * 11); p.setXYZ(i, p.getX(i) * 0.058 * s, p.getY(i) * 0.042 * s, p.getZ(i) * 0.034 * s); } g.computeVertexNormals(); return g; })(), milk, -2.3, -4, 1.1); beard.visible = false; emil.actor.hold('head', beard, [0, 0.030, 0.118]);
@@ -159,6 +161,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   const PUFFS = 26, puffPos = new THREE.BufferAttribute(new Float32Array(PUFFS * 3), 3), puffCol = new THREE.BufferAttribute(new Float32Array(PUFFS * 4), 4), puffGeo = kit.keep(new THREE.BufferGeometry()); puffGeo.setAttribute('position', puffPos); puffGeo.setAttribute('color', puffCol);
   const dot = (() => { const s = 32, px = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const r = Math.hypot(x - 15.5, y - 15.5) / 15.5; px.set([255, 255, 255, 255 * Math.max(0, 1 - r) ** 2], (y * s + x) * 4); } const t = kit.keep(new THREE.DataTexture(px, s, s)); t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
   const steam = new THREE.Points(puffGeo, kit.keep(new THREE.PointsMaterial({ map: dot, size: 0.30, transparent: true, depthWrite: false, vertexColors: true, sizeAttenuation: true }))); steam.frustumCulled = false; steam.renderOrder = 6; root.add(steam);
+  steam.name = 'steam';
   let steaming = 0.15; const steamFrom = new THREE.Vector3(-3.2, H(1.2), -3.0);
   const setSteam = (t: number) => { for (let i = 0; i < PUFFS; i++) { const life = 1.7, q = (t / life + i / PUFFS + 0.13 * Math.sin(i * 9)) % 1, r = 0.02 + 0.16 * q * (0.4 + steaming); puffPos.setXYZ(i, steamFrom.x + r * Math.sin(i * 2.4 + t * 0.7), steamFrom.y + q * (0.22 + 0.42 * steaming), steamFrom.z + r * Math.cos(i * 1.9 + t * 0.6)); puffCol.setXYZW(i, 0.85, 0.80, 0.74, 0.42 * steaming * Math.sin(PI * q) ** 1.5); } puffPos.needsUpdate = puffCol.needsUpdate = true; };
   let potHeld = true, foamed = 0, cupAt = COUNTER.clone(); const emilCup = new Cup(emil, cup, () => cupAt, 'right', 14, 0.05);
@@ -193,6 +196,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
 
   // ================================================================ Greta's die
   const die = thing(new THREE.BoxGeometry(0.034, 0.034, 0.034), mat(0xc92a1c, 0.28), 0.5, -3, 1.7), HAIR: V3 = [0.055, 0.185, 0.045]; { const pips = new Many(new THREE.Mesh(kit.keep(new THREE.SphereGeometry(0.0034, 8, 6)), mat(0xf6f0e4, 0.4)), 21), d = 0.0095; let i = 0; const face = (n_: V3, a: V3, b: V3, list: [number, number][]) => { for (const [p, q] of list) pips.set(i++, M4.makeTranslation(n_[0] * 0.0165 + (a[0] * p + b[0] * q) * d, n_[1] * 0.0165 + (a[1] * p + b[1] * q) * d, n_[2] * 0.0165 + (a[2] * p + b[2] * q) * d)); }; const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1], m = (v: V3): V3 => [-v[0], -v[1], -v[2]], six: [number, number][] = [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]]; face(Y, X, Z, six); face(m(Y), X, Z, [[0, 0]]); face(X, Y, Z, [[-1, -1], [1, 1]]); face(m(X), Y, Z, [[-1, -1], [1, 1], [-1, 1], [1, -1], [0, 0]]); face(Z, X, Y, [[-1, -1], [0, 0], [1, 1]]); face(m(Z), X, Y, [[-1, -1], [1, 1], [-1, 1], [1, -1]]); die.add(pips.group); offs.push(() => pips.dispose()); }
+  die.name = 'die';
   let inHair = true, dieFree: ((t: number) => void) | null = null; const HQ = new THREE.Quaternion();
   const setDie = (t: number) => { if (dieFree) { dieFree(t); return; } die.visible = inHair && greta.actor.root.visible; const h = greta.actor.bones['head']!; h.updateWorldMatrix(true, false); die.position.set(...HAIR).applyMatrix4(h.matrixWorld); h.getWorldQuaternion(HQ); die.quaternion.copy(HQ).multiply(QQ.setFromEuler(EE.set(0.5, 0.6, 0.35))); };
   const HUB = { l: [-0.95, -1.48], r: [1.15, -1.50], c: [-0.12, -2.55] } as const satisfies Record<string, readonly [number, number]>;

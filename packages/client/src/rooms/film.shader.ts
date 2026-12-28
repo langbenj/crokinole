@@ -1,0 +1,52 @@
+/**
+ * How a clip is drawn. Colour is in the top half of the frame, the matte (white = there) in the bottom half; a still is an ordinary picture
+ * with alpha. A clip is finished colour, while the room is light that still has to go through the tone curve (in game/post.ts, or in the
+ * material itself on the light path). So the curve is taken off here first: whatever comes after puts it back, and the clip looks as filmed.
+ */
+import * as THREE from 'three';
+import type { FilmLight } from './film.plan.ts';
+
+const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
+const PICK = `
+varying vec2 vUv; uniform sampler2D a, b; uniform vec2 still, rows; uniform float fade; uniform vec2 choke; uniform vec3 key; uniform vec2 edge;
+vec4 tap(sampler2D t, float s, float h, vec2 u) {
+  u = clamp(u, 0., 1.); if (s > .5) return texture2D(t, u);
+  float v = clamp(u.y, 3. * h, 1. - 3. * h); // the seam between picture and matte must not bleed: colour is stored at half size
+  return vec4(texture2D(t, vec2(u.x, .5 + .5 * v)).rgb, texture2D(t, vec2(u.x, .5 * v)).g);
+}
+/** Clear matte, no rim of the old background; premultiplied, still in screen colours. */
+vec4 look(sampler2D t, float s, float h, vec2 d) {
+  vec4 c = .25 * (tap(t, s, h, vUv + d) + tap(t, s, h, vUv - d) + tap(t, s, h, vUv + vec2(d.x, -d.y)) + tap(t, s, h, vUv - vec2(d.x, -d.y)));
+  float m = clamp((c.a - choke.x) / (choke.y - choke.x), 0., 1.);
+  c.rgb = mix(c.rgb, clamp((c.rgb - key * (1. - c.a)) / max(c.a, .15), 0., 1.), edge.x);
+  c.g = mix(c.g, min(c.g, max(c.r, c.b)), edge.y);
+  return vec4(c.rgb * m, m);
+}
+vec4 both() { vec2 d = .25 * fwidth(vUv); vec4 c = fade < 1. ? look(a, still.x, rows.x, d) : vec4(0.); if (fade > 0.) c = mix(c, look(b, still.y, rows.y, d), fade); return c; }
+`;
+const COLOUR = `${PICK}
+uniform vec3 tint; uniform float expo;
+vec3 unfit(vec3 y) { y = clamp(y, 0., .95); vec3 A = 1. - .983729 * y, B = .0245786 - .432951 * y, C = -.000090537 - .238081 * y; return (-B + sqrt(B * B - 4. * A * C)) / (2. * A); }
+const mat3 OUT_ = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602), IN_ = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777);
+void main() {
+  vec4 p = both(); if (p.a < .004) discard;
+  vec3 c = clamp(p.rgb / p.a, 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
+  c = max(vec3(0.), inverse(IN_) * unfit(inverse(OUT_) * c)) * .6 / max(expo, .01) * tint;
+  gl_FragColor = vec4(c, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * p.a, p.a);
+}`;
+/** A second, invisible drawing writes how far away the solid part is, for the soft focus and for whatever clear things are drawn later. */
+const DEPTH = `${PICK} void main() { if (both().a < .5) discard; gl_FragColor = vec4(1.); }`;
+
+export type FilmUniforms = Record<'a' | 'b' | 'still' | 'rows' | 'fade' | 'choke' | 'key' | 'edge' | 'tint' | 'expo', { value: unknown }>;
+export function filmMaterials(l: FilmLight): { colour: THREE.ShaderMaterial; depth: THREE.ShaderMaterial; uniforms: FilmUniforms } {
+  const uniforms: FilmUniforms = {
+    a: { value: null }, b: { value: null }, still: { value: new THREE.Vector2() }, rows: { value: new THREE.Vector2() }, fade: { value: 0 }, choke: { value: new THREE.Vector2(...l.choke) },
+    key: { value: new THREE.Vector3(...l.key) }, edge: { value: new THREE.Vector2(l.unmix, l.green) }, tint: { value: new THREE.Vector3(...l.tint).multiplyScalar(l.exposure) }, expo: { value: 1 },
+  };
+  const colour = new THREE.ShaderMaterial({ name: 'film', vertexShader: VS, fragmentShader: COLOUR, uniforms, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });
+  const depth = new THREE.ShaderMaterial({ name: 'film-depth', vertexShader: VS, fragmentShader: DEPTH, uniforms, transparent: true, colorWrite: false, depthWrite: true, toneMapped: false, side: THREE.DoubleSide });
+  return { colour, depth, uniforms };
+}

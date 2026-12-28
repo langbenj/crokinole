@@ -54,7 +54,7 @@ export class Actor {
 
   constructor(readonly name: string, scene: THREE.Object3D) {
     this.root.name = `actor-${name}`; this.phase = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 100;
-    this.root.add(scene);
+    this.root.add(scene); this.root.userData['actor'] = this;
     scene.updateMatrixWorld(true);
     const inv = this.root.matrixWorld.clone().invert();
     scene.traverse((o) => {
