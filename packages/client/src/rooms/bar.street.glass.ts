@@ -9,7 +9,7 @@ import { PANO, type Kit } from './kit.ts';
 /** The pane, in the street's own axes: the street always lies toward -z. The far window looks at it turned round by 180 degrees. */
 export interface Pane { x0: number; x1: number; y0: number; y1: number; z: number }
 export interface StreetPane {
-  mesh: THREE.Mesh;
+  mesh: THREE.Mesh; pane: Pane;
   /** Marks on the inside or outside of the glass. strength 0..1, wiped by the caller. */
   uniforms: {
     t: { value: number }; fog: { value: THREE.Vector4[] }; print: { value: THREE.Vector4 }; paws: { value: THREE.Vector4 }; sheet: { value: number }; flash: { value: number }; gust: { value: number };
@@ -71,7 +71,7 @@ export class StreetGlass {
   readonly panes: StreetPane[] = [];
   readonly cam = new THREE.PerspectiveCamera();
   private readonly eye = new THREE.Vector3();
-  constructor(private readonly kit: Kit, readonly scene: THREE.Scene, private readonly before: (eye: THREE.Vector3) => void) { this.cam.matrixAutoUpdate = false; }
+  constructor(private readonly kit: Kit, readonly scene: THREE.Scene) { this.cam.matrixAutoUpdate = false; }
 
   /** at: where the pane is in the room; the street is the same one for both windows. */
   add(o: { near: boolean; pane: Pane; old: THREE.Mesh }): StreetPane {
@@ -85,7 +85,7 @@ export class StreetGlass {
     };
     const mesh = new THREE.Mesh(o.old.geometry, kit.keep(new THREE.ShaderMaterial({ name: 'street-glass', uniforms, vertexShader: VERT, fragmentShader: FRAG })));
     mesh.name = 'street-glass'; mesh.position.copy(o.old.position); mesh.rotation.copy(o.old.rotation);
-    const out: StreetPane = { mesh, uniforms, dirty: true };
+    const out: StreetPane = { mesh, pane, uniforms, dirty: true };
     const seen = new THREE.Vector3(1e9, 0, 0);
     mesh.onBeforeRender = (renderer, _s, camera) => {
       const e = this.eye.setFromMatrixPosition(camera.matrixWorld); if (!near) { e.x *= -1; e.z *= -1; }
@@ -96,7 +96,6 @@ export class StreetGlass {
   }
 
   private draw(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, p: Pane, e: THREE.Vector3, n: number): void {
-    this.before(e);
     const c = this.cam; c.position.copy(e); c.updateMatrix(); c.matrixWorld.copy(c.matrix); c.matrixWorldInverse.copy(c.matrixWorld).invert();
     c.near = n; c.far = 60; c.projectionMatrix.makePerspective(p.x0 - e.x, p.x1 - e.x, p.y1 - e.y, p.y0 - e.y, n, 60, r.coordinateSystem); c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const was = r.getRenderTarget(), sh = r.shadowMap.autoUpdate, tm = r.toneMapping, ac = r.autoClear; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.autoClear = true;

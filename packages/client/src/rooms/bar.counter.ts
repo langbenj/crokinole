@@ -13,16 +13,17 @@ import { drift, gate, walk } from './crowd.ts';
 import type { BarShared } from './bar.shared.ts';
 import { BELL, FONTS, SPOUTS, clothHung, clothMix, clothOnHead, clothPad, makeProps, type Pint } from './bar.props.ts';
 import type { BarTv } from './bar.tv.ts';
+import { mouseGag } from './bar.mouse.ts';
 
 type V3 = [number, number, number];
 const H = (h: number) => FLOOR + h, BAR = H(1.07);
 const AISLE = -3.34, HOME = -2.42, MEL = -0.98, COASTER: V3 = [-1.28, BAR + 0.004, -2.40], TOWER = { x: -0.655, z: -2.86, step: 0.052 };
 const rng = (s: number) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 
-interface Job { id: string; dur: number; weight: number; uses?: string[]; can?(): boolean; play(t: number): void; done?(): void }
+export interface Job { id: string; dur: number; weight: number; uses?: string[]; can?(): boolean; play(t: number): void; done?(): void }
 
 /** Runs one person's jobs with rests between; steps back while a gag holds him. */
-class Shift {
+export class Shift {
   job: Job | null = null; t = 0; rest = 1.5; private last = ''; next: Job | null = null;
   constructor(private who: string, private jobs: Job[], private shared: BarShared, private rnd: () => number, private gap: [number, number]) {}
   update(dt: number): boolean {
@@ -191,7 +192,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   const chat: Job = {
     id: 'chat', dur: 17, weight: 2.6, uses: ['customer'],
     play(t) {
-      const x = X([0, HOME], [1.5, -1.92], [15.0, -1.92], [16.6, HOME]); const k = gate(t, 1.4, 15.0, 0.8);
+      const x = X([0, HOME], [1.5, -2.16], [15.0, -2.16], [16.6, HOME]); const k = gate(t, 1.4, 15.0, 0.8);
       let p = inAisle(bar, t, x, mix(0.955, 0.90, k), lean(), 0.35 * k);
       const talk = gate(t, 2.4, 9.6, 0.5), size = track(t, [[5.0, 0.08], [6.2, 0.16], [7.4, 0.34], [8.6, 0.46], [9.2, 0.46]]); // the fish grows as he tells it
       const elbow: ActorPose = { hips: [0, 0.90, -0.05], lean: 0.30, bend: 0.30, leftHand: [0.14, 1.12, 0.46], rightHand: [-0.14, 1.12, 0.46], leftPoint: [-1, 0.1, 0.5], rightPoint: [1, 0.1, 0.5], leftPalm: [0, -1, 0], rightPalm: [0, -1, 0], leftGrip: 0.35, rightGrip: 0.4, leftElbow: [1, -0.6, 0], rightElbow: [-1, -0.6, 0] };
@@ -216,8 +217,8 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   };
 
   // ------------------------------------------------ the man on the stool
-  const nuts = P.nuts, nutHome = (i: number): V3 => { const a = i * 2.4, r = 0.044 * Math.sqrt((i % 13) / 13); return [P.bowl.position.x + r * Math.cos(a), BAR + 0.026 + (i > 12 ? 0.011 : 0) + 0.004 * Math.sin(i * 7), P.bowl.position.z + r * Math.sin(a)]; };
-  const setNut = (i: number, p: V3 | null, spin = 0) => { M4.compose(p ? tmp.set(...p) : tmp.set(0, -9, 0), tq.setFromEuler(new THREE.Euler(spin, i, spin * 0.7)), ONE); nuts.setMatrixAt(i, M4); nuts.instanceMatrix.needsUpdate = true; };
+  const BIG = new THREE.Vector3(1.6, 1.6, 1.6), nuts = P.nuts, nutHome = (i: number): V3 => { const a = i * 2.4, r = 0.044 * Math.sqrt((i % 13) / 13); return [P.bowl.position.x + r * Math.cos(a), BAR + 0.026 + (i > 12 ? 0.011 : 0) + 0.004 * Math.sin(i * 7), P.bowl.position.z + r * Math.sin(a)]; };
+  const setNut = (i: number, p: V3 | null, spin = 0) => { M4.compose(p ? tmp.set(...p) : tmp.set(0, -9, 0), tq.setFromEuler(new THREE.Euler(spin, i, spin * 0.7)), i === 25 ? BIG : ONE); nuts.setMatrixAt(i, M4); nuts.instanceMatrix.needsUpdate = true; };
   for (let i = 0; i < 26; i++) setNut(i, nutHome(i), i);
   /** Glass standing at its place on the bar unless somebody has it. */
   let glassHeld = false;
@@ -318,7 +319,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
     id: 'peanuts', duration: 19, side: -1, cues: ['miss'], uses: ['bartender', 'customer', 'nuts', 'pint-guest'],
     play(t) {
       const cyc = t < 5 ? t : t < 10 ? t - 5 : t < 15 ? t - 10 : 5, round = t < 5 ? 0 : t < 10 ? 1 : 2;
-      const x = X([0, HOME], [1.4, -2.14], [17.4, -2.14], [18.6, HOME]); let b = inAisle(bar, t, x, 0.955, lean(), 0.25 * gate(t, 1, 17.6, 0.6));
+      const x = X([0, HOME], [1.4, -2.50], [17.4, -2.50], [18.6, HOME]); let b = inAisle(bar, t, x, 0.955, lean(), 0.25 * gate(t, 1, 17.6, 0.6));
       // he throws one-handed over his own head; the arc is honest, his aim is not
       nutToss(cyc, 0, false); const hand = guest.world('finger2-3_R', new THREE.Vector3()), T0 = 1.5; b.look = [track(t, [[0, 0.1], [3, 0.1]]), 0.45, 0];
       const forehead = new THREE.Vector3(), mouth = new THREE.Vector3(); const hit = [3.0, 7.35, 12.5];
@@ -357,6 +358,10 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
     },
     reset() { P.bell.rotation.set(0, 0, 0); P.rope.visible = true; P.rope.position.copy(P.bell.position); P.rope.rotation.set(0, 0, 0); bar.root.position.x = HOME; bar.root.rotation.y = 0; glassHeld = false; },
   };
+
+  const mouse = mouseGag({
+    kit, root, light: shared.light(-2.3, -2.7, 2.0), counter: BAR, home: HOME, stand: (t, x) => inAisle(bar, t, x, 0.955, lean(), 0), grab: (side, at, e) => grab(bar, side, at, e), over, pose: (p) => bar.pose(p), shelf: () => under(bar),
+  });
 
   // ------------------------------------------------ Mel
   const shiftBar = new Shift('bartender', [wipe, polish, short, till, chat, watch, pour], shared, rnd, [2.2, 5.0]);
@@ -420,16 +425,17 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
     };
     /** Lesson two: nothing comes. Harder. Now she holds the handle and the tap has other plans. */
     const fountain = (t: number) => {
-      const place = track(t, [[0.8, 0], [1.6, 1]]), tug = Math.max(gate(t, 2.2, 2.7, 0.12), gate(t, 3.1, 3.6, 0.12), gate(t, 4.1, 5.2, 0.15)), snapT = 5.2, on = t > snapT, jet = gate(t, 5.7, 17.4, 0.25), plug = gate(t, 8.4, 11.2, 0.25), cap = track(t, [[13.6, 0], [14.3, 1]]);
+      const place = track(t, [[0.8, 0], [1.6, 1], [21.4, 1], [22.4, 0]]), tug = Math.max(gate(t, 2.2, 2.7, 0.12), gate(t, 3.1, 3.6, 0.12), gate(t, 4.1, 5.2, 0.15)), snapT = 5.2, on = t > snapT, jet = gate(t, 5.7, 17.4, 0.25), plug = gate(t, 8.4, 11.2, 0.25), cap = track(t, [[13.6, 0], [14.3, 1], [17.7, 1], [18.6, 0]]);
       const sh = under(m, 0.2); let g: V3 = [0, 1, 2].map((i) => mix(sh[i]!, FG[i]!, place)) as V3; foamGlass.level(0); let up: V3 = [0, 1, 0]; const top: V3 = [FONTS[1].x, BAR + 0.30, FONTS[1].z];
-      if (cap > 0) { g = [mix(g[0], top[0], cap), mix(g[1], top[1] + 0.13, cap) + 0.12 * Math.sin(Math.PI * cap), mix(g[2], top[2], cap)]; up = [Math.sin(Math.PI * cap), Math.cos(Math.PI * cap), 0.02]; } if (t > 0.9) put(foamGlass.mesh, g, up);
+      if (cap > 0) { g = [mix(g[0], top[0], cap), mix(g[1], top[1] + 0.13, cap) + 0.12 * Math.sin(Math.PI * cap), mix(g[2], top[2], cap)]; up = [Math.sin(Math.PI * cap), Math.cos(Math.PI * cap), 0.02]; } if (t > 0.9 && t < 22.35) put(foamGlass.mesh, g, up); else foamGlass.mesh.visible = false;
       const hp: V3 = on ? [MEL - 0.20, track(t, [[snapT, BAR + 0.30], [5.45, BAR + 0.42, easeOut], [6.4, BAR + 0.30], [12, BAR + 0.12]]), AISLE + 0.36] : handleTop(1, tug * 0.8);
       if (on) { P.handles[1].position.set(hp[0] + 0.02, hp[1] - 0.11, hp[2]); P.handles[1].rotation.set(0, 0, 0.25); } else handle(1, tug * 0.8);
-      let p = atTap(t, track(t, [[1.6, 0], [2.1, 1]]), 0, hp); p = over(p, grab(m, 'left', [g[0], g[1] + 0.05 * up[1], g[2]]), Math.max(track(t, [[0.2, 0], [0.8, 1], [5.2, 1], [5.6, 0]]), track(t, [[12.8, 0], [13.4, 1], [18.2, 1], [18.9, 0]])));
+      let p = atTap(t, track(t, [[1.6, 0], [2.1, 1]]), 0, hp); p = over(p, grab(m, 'left', [g[0], g[1] + 0.05 * up[1], g[2]]), Math.max(track(t, [[0.2, 0], [0.8, 1], [5.2, 1], [5.6, 0]]), track(t, [[12.8, 0], [13.4, 1], [18.7, 1], [19.3, 0], [20.8, 0], [21.3, 1], [22.4, 1], [23.2, 0]])));
       p = over(p, { ...grab(m, 'left', [top[0], top[1] + 0.02, top[2]], { palm: [0, -1, 0.1], point: [0.2, 0, 1], grip: 0.1, depth: 0.02 }) }, gate(t, 7.9, 11.7, 0.4)); // flat hand on it: worse
       const wet = jet * (1 - 0.7 * cap); p.lean = 0.06 + 0.06 * tug - 0.10 * gate(t, 5.6, 7.6, 0.2); p.bend = 0.10 - 0.10 * tug * Math.sin(t * 22) * 0.3; p.shrug = 0.7 * gate(t, 5.7, 12.6, 0.3); p.look = [track(t, [[4, 0.05], [5.3, -0.25], [5.65, -0.25], [5.9, 0.35, easeOut], [7.4, 0.35], [8, 0.1], [11.4, -0.5], [12.4, -0.5], [13.2, 0.1], [15.2, 0.1], [16, -0.3], [17, 0.1], [19, 0.1], [20, -0.2], [22, 0.1]]), track(t, [[1.6, 0.4], [4, 0.35], [5.3, 0.35], [5.9, 0.0, easeOut], [7.6, 0.0], [8.4, 0.3], [11.4, 0.1], [13.4, 0.3], [15, 0.2], [19.2, 0.25], [20.4, 0.3], [22, 0]]), 0.15 * gate(t, 5.8, 8, 0.3)];
       m.pose(p); if (t > 19.2) { const back = track(t, [[19.2, 0], [20.4, 1]]); P.handles[1].position.set(mix(hp[0] + 0.02, FONTS[1].x, back), mix(hp[1] - 0.11, BAR + 0.285, back), mix(hp[2], FONTS[1].z - 0.012, back)); P.handles[1].rotation.set(0, 0, 0.25 * (1 - back)); m.pose(over(p, { ...grab(m, 'right', [P.handles[1].position.x, P.handles[1].position.y + 0.11, P.handles[1].position.z], { grip: 0.75, palm: [0.3, 0, 1], point: [0.9, 0.25, 0.25] }) }, track(t, [[22.2, 1], [23.2, 0]]))); }
-      const N = wet > 0.02 ? 70 : 0; P.drops.count = N; for (let i = 0; i < N; i++) { const T = 0.75, ph = (t / T + i / 70 + 0.37 * Math.sin(i * 12.9)) % 1, age = ((ph + 1) % 1) * T, a = i * 2.399, side = plug > 0.5 ? 1 : 0, v = (side ? 0.5 : 2.55) * (0.85 + 0.15 * Math.sin(i * 5.1)) * (cap > 0.5 ? 0.25 : 1), out = side ? 1.35 : 0.22 + 0.12 * Math.sin(i * 3.7) + (cap > 0.5 ? 0.3 : 0); const y = top[1] + 0.01 + ballistic(age, v); const s = jet > 0.02 && y > BAR ? 0.0042 + 0.0022 * Math.sin(i * 7.7) : 0; M4.compose(tmp.set(top[0] + Math.cos(a) * out * age, y, top[2] + Math.sin(a) * out * age), tq.identity(), new THREE.Vector3(s, s * 1.5, s)); P.drops.setMatrixAt(i, M4); } P.drops.instanceMatrix.needsUpdate = true;
+      const N = wet > 0.02 ? 70 : 0; P.drops.count = N; for (let i = 0; i < N; i++) { const T = 0.75, ph = (t / T + i / 70 + 0.37 * Math.sin(i * 12.9)) % 1, age = ((ph + 1) % 1) * T, a = i * 2.399, side = plug > 0.5 ? 1 : 0, v = (side ? 0.5 : 2.55) * (0.85 + 0.15 * Math.sin(i * 5.1)) * (cap > 0.5 ? 0.25 : 1), out = side ? 1.35 : 0.22 + 0.12 * Math.sin(i * 3.7) + (cap > 0.5 ? 0.3 : 0); const y = top[1] + 0.01 + ballistic(age, v); const s = jet > 0.02 && y > BAR ? 0.0058 + 0.0026 * Math.sin(i * 7.7) : 0; M4.compose(tmp.set(top[0] + Math.cos(a) * out * age, y, top[2] + Math.sin(a) * out * age), tq.identity(), new THREE.Vector3(s, s * 1.5, s)); P.drops.setMatrixAt(i, M4); } P.drops.instanceMatrix.needsUpdate = true;
+      const core = jet * (1 - plug) * (1 - cap); P.stream.visible = core > 0.05; if (core > 0.05) { P.stream.position.set(top[0], top[1], top[2]); P.stream.scale.set(1.8, -(0.24 + 0.03 * Math.sin(t * 31)) * core, 1.8); }
       if (t > 5.65 && t < 5.8) bus.emit('noise', { x: top[0], y: top[1], z: top[2], loud: 0.5 });
     };
     /** Lesson three: a perfect pint. She shows it to the whole room, and then he comes and drinks it. */
@@ -481,7 +487,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
         let q = polishing(m, clamp01((t + 1.2) / 4.2) * 4.0 + 0.0, MEL, 12.5, inAisle(m, t, x0, HIP, idle(), 0), one, 0.26, 0.045); const hit = gate(t, T1, T1 + 0.5, 0.12), free = track(t, [[10.4, 0], [11.4, 1]]); q.look = [0.05 + 0.10 * Math.sin(t * 1.4) * gate(t, 4.4, 9), 0.36 - 0.36 * gate(t, 3.2, 5.0, 0.2) - 0.1 * hit, 0.10 * Math.sin(t * 1.1) * gate(t, 5, 9)]; q.shrug = 0.7 * hit;
         const wob = Math.sin(t * 9) * gate(t, 5.2, 9.8, 0.4); one.visible = true; q.rightHand = [q.rightHand![0] + 0.0, q.rightHand![1] + 0.03 * wob, q.rightHand![2]];
         const off = gate(t, 10.2, 12.2, 0.5); q = over(q, { rightHand: [-0.10, mix(1.52, 1.20, free), 0.18 + 0.2 * free], rightPoint: [0.6, 0.6, 0.2], rightPalm: [0.4, 0, -0.9], rightGrip: 0.6, rightElbow: [-1, -0.3, 0.2] }, off); { const l = q.look!; q.look = [mix(l[0], -0.85, gate(t, 11.0, 13.4, 0.5)), l[1], l[2] ?? 0]; } m.pose(q);
-        const hand = bar.world('finger3-2_R', new THREE.Vector3()), head = m.world('head', new THREE.Vector3()).add(tmp.set(0, 0.105, 0.012)); towel.mesh.visible = true;
+        const hand = bar.world('finger3-2_R', new THREE.Vector3()), head = m.world('head', new THREE.Vector3()).add(tmp.set(0, 0.062, 0.018)); towel.mesh.visible = true;
         if (t < T0) { const pick = track(t, [[0.5, 0], [1.0, 1]]); towel.mesh.position.set(mix(sh.x - 0.02, hand.x, pick), mix(sh.y + 0.045, hand.y - 0.01, pick), mix(sh.z, hand.z, pick)); towel.mesh.quaternion.identity(); towel.shape(clothMix(clothHung(0.15, 0.52, 0.052, 0.52), clothHung(0.09, 0.42, 0.012, 0.65), pick)); hand0.copy(hand); }
         else if (t < T1) { const u = (t - T0) / (T1 - T0), T = T1 - T0, v = (head.y - hand0.y) / T + 0.5 * 9.81 * T; towel.mesh.position.set(mix(hand0.x, head.x, u), hand0.y + ballistic(u * T, v), mix(hand0.z, head.z, u)); towel.mesh.rotation.set(u * 2, u * 3, -u * 6.28); towel.shape(clothMix(clothHung(0.09, 0.42, 0.012, 0.65), clothOnHead(0.108), u * u)); }
         else if (t < 10.7) { towel.mesh.position.copy(head); towel.mesh.quaternion.copy(m.root.quaternion); towel.mesh.rotateZ(-(q.look![2] ?? 0)); towel.shape(clothOnHead(0.108 + 0.003 * Math.sin(t * 5))); }
@@ -490,10 +496,29 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
       reset() { towelHeld = false; towel.shape(clothHung(0.15, 0.52, 0.052, 0.52)); one.visible = false; bar.root.rotation.y = 0; },
     };
 
+    /** The picture is only there while she holds the set. */
+    const aerial: Gag = {
+      id: 'mel-tv', duration: 27, side: -1, uses: ['mel', 'tv'], cues: ['miss'],
+      play(t) {
+        const spot = { x: -0.60, z: -3.60 }, go = track(t, [[2.2, 0], [3.6, 1], [23.6, 1], [25.2, 0]]), v = Math.abs(track(t + 0.05, [[2.2, 0], [3.6, 1], [23.6, 1], [25.2, 0]]) - go) / 0.05, k = smooth(v * 1.6), turn = track(t, [[2.0, 0], [2.8, 1], [24.0, 1], [25.0, 0]]);
+        m.root.position.set(mix(MEL, spot.x, go), FLOOR, mix(AISLE, spot.z, go)); m.root.rotation.y = 1.95 * turn - (t > 23.6 ? 3.4 * gate(t, 23.8, 25.0, 0.5) : 0);
+        let p = blend(idle(), walk(go * 0.9, k, HIP), k);
+        // touch: picture. let go: snow. touch: picture. She sees how the evening will go.
+        const touch = Math.max(gate(t, 4.6, 5.3, 0.12), gate(t, 6.8, 9.2, 0.25), gate(t, 10.6, 21.4, 0.3)), slap = gate(t, 4.3, 5.3, 0.25), side: V3 = [-0.475, H(1.93), -4.00], away: V3 = [-0.52, H(1.62), -3.90];
+        const hp: V3 = [0, 1, 2].map((i) => mix(away[i]!, side[i]!, Math.max(touch, slap * 0.8))) as V3; p = over(p, { leftHand: m.wristFor(L(m, hp), [0.25, 0.85, 0.3], [0.6, 0, 0.7], 0.015), leftPoint: [0.25, 0.85, 0.3], leftPalm: [0.6, 0, 0.7], leftGrip: 0.15, leftElbow: [0.8, -0.8, -0.1] }, gate(t, 3.6, 22.2, 0.6));
+        // arm goes to sleep, she changes feet, she rests her head on it
+        const long = gate(t, 11.5, 21.2, 1), dr = Math.sin((t - 11) * 1.1); p.tip = 0.05 * long * dr; p.sway = -0.05 * long * dr; p.shrug = 0.3 * gate(t, 9.0, 10.2, 0.3) + 0.5 * gate(t, 15.0, 16.4, 0.4);
+        p.look = [track(t, [[0.4, 0], [1.0, 0.55], [2.4, 0.4], [3.6, 0.15], [5.2, 0.15], [5.7, -0.75], [6.3, 0.15], [8.0, 0.15], [8.5, -0.8], [9.4, 0.2], [10.8, 0.2], [11.8, -0.9], [14.6, -0.9], [15.4, 0.1], [17.0, 0.1], [17.6, -0.9], [20.6, -0.9], [21.0, 0.2], [22.6, 0.2], [23.4, -0.2]]), track(t, [[0.4, 0.1], [1.0, -0.2], [3.6, -0.25], [5.7, 0.05], [6.3, -0.2], [8.5, 0.05], [9.3, -0.2], [11.8, 0.1], [15, -0.15], [17, 0.35], [20.6, 0.2], [21.0, -0.3], [22.6, -0.2], [23.4, 0.3]]), 0.22 * gate(t, 17.4, 20.8, 0.6)]; m.pose(p);
+        // the last straw: she lets go for good, and the picture stays. It is somebody's fireplace.
+        const want = t < 0.9 ? null : t < 4.55 ? 'snow' : t < 5.3 ? 'match' : t < 6.85 ? 'snow' : t < 9.15 ? 'match' : t < 10.65 ? 'snow' : t < 21.0 ? 'match' : t < 21.35 ? 'snow' : 'fire'; if (want && tv.channel() !== want) tv.show(want, 30);
+      },
+      reset() { m.root.rotation.y = 0; m.root.position.set(MEL, FLOOR, AISLE); tv.show('fire', 9); },
+    };
+
     const shift = new Shift('mel', [drying, flick, peek, tvLook, crouch], shared, rndM, [1.2, 4.0]); shift.rest = 4; let age = 0;
     stack(mel.tower);
     return {
-      shift, gags: [pull, topple, toss],
+      shift, gags: [pull, topple, toss, aerial],
       update(dt) { age += dt; if (shift.update(dt)) { if (!shift.job) { let p = inAisle(m, 0, x0, HIP, idle(), 0); if (age < 2.2) p = blend({ ...p, hips: [0, 0.42, -0.1], lean: 0.3, bend: 0.4, leftHand: [0.2, 0.6, 0.3], rightHand: [-0.2, 0.6, 0.3] }, p, smooth((age - 0.6) / 1.5)); m.pose(react ? reactMel(p) : p); } } },
     };
   }
@@ -502,10 +527,10 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   // ------------------------------------------------ who hears what
   bus.on('noise', (e) => { if (e.loud > 0.4 && !react) startled = 0; }); let startled = -1;
   bus.on('order', (e) => { orders.push(e); }); const orders: { who: string; x: number }[] = [];
-  void tv; root.userData['shifts'] = { bar: shiftBar, guest: shiftGuest, get mel() { return shiftMel; } };
+  root.userData['shifts'] = { bar: shiftBar, guest: shiftGuest, get mel() { return shiftMel; } };
 
   return {
-    gags: [cocktail, peanuts, bell], hire,
+    gags: [cocktail, peanuts, bell, mouse], hire,
     cue(kind) { react = { kind, t: 0 }; },
     resetCustomer() { glassHeld = false; }, resetBartender() { bar.root.position.set(HOME, FLOOR, AISLE); bar.root.rotation.y = 0; },
     update(dt, t, aiming) {

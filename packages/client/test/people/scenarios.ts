@@ -1,5 +1,5 @@
 /** Every state and every change of state the opponent's hands can go through, as short timed scripts. Shared by the audit page and the test. */
-import type { AimPreview, Pose, Reaction } from '@crok/shared';
+import { BOARD, DISC, type AimPreview, type Pose, type Reaction } from '@crok/shared';
 import type { Mood } from '../../src/contracts.ts';
 import type { Opponent } from '../../src/people/opponent.ts';
 
@@ -47,11 +47,22 @@ for (const [n, p] of LEANS) {
   add('lean', `lean ${n} laugh`, 2, [[0.05, (m) => m.react('laugh')]], (m) => m.setPose(P(p)));
 }
 add('lean', 'lean swept while aiming', 4, Array.from({ length: 60 }, (_, i) => [0.05 + i * 0.066, (m: Opponent) => m.setPose(P({ side: Math.sin(i * 0.21) * 0.8, forward: 0.3 + 0.3 * Math.sin(i * 0.13) }))] as [number, (m: Opponent) => void]), (m) => m.setAim(A(0.1, 0, 0.6)));
+// a disc in the hand, set down, and the change to the flick; the same with the lean that goes with it, and shots all the way through
+const C = (place: number, up = 0.026) => ({ x: Math.sin(place) * BOARD.outerLineR, y: DISC.h / 2 + up, z: Math.cos(place) * BOARD.outerLineR });
+for (const p of [-PMAX, -0.35, 0, 0.35, PMAX]) for (const [n, l] of [['', {}], [' leaning', { side: Math.sign(p || 1) * 0.7, forward: 0.3 }]] as [string, Partial<Pose>][]) {
+  add('carry', `carry ${p}${n}`, 1.6, [[0.05, (m) => { m.setPose(P(l)); m.setCarry(C(p)); }]]);
+  add('carry', `whole turn ${p}${n}`, 5, [[0.05, (m) => { m.setPose(P(l)); m.setCarry(C(p * 0.3)); }], [0.7, (m) => m.setCarry(C(p))], [1.4, (m) => m.setCarry(C(p, 0))], [1.6, (m) => { m.setCarry(null); m.setAim(A(p, 0.1, 0)); }], [2.3, (m) => m.setAim(A(p, 0.05, 0.6))], [2.7, (m) => m.setAim(A(p, 0.05, 1))], [3.1, (m) => { m.flick(); m.setAim(null); m.setPose(P({})); }]]);
+}
+add('carry', 'carried right across', 3, Array.from({ length: 40 }, (_, i) => [0.05 + i * 0.06, (m: Opponent) => m.setCarry(C(PMAX * Math.sin(i * 0.16 - 1.5)))] as [number, (m: Opponent) => void]));
+add('carry', 'carry dropped', 1.8, [[0.05, (m) => m.setCarry(null)]], (m) => m.setCarry(C(0.3)));
+add('carry', 'laugh with a disc', 2, [[0.05, (m) => m.react('laugh')]], (m) => m.setCarry(C(0.2)));
+// a long time over the line, on one cheek
+for (const s of [-1, 1]) add('balance', `lines it up ${s}`, 8, Array.from({ length: 110 }, (_, i) => [0.05 + i * 0.07, (m: Opponent) => { const t = i * 0.07; m.setPose(P({ side: s * (0.65 + 0.07 * Math.sin(t * 2.5) + 0.035 * Math.sin(t * 5)), forward: 0.3 })); m.setAim(A(s * 0.35, 0.15 * Math.sin(t), 0)); }] as [number, (m: Opponent) => void]));
 export const SCENARIOS = out;
 
 /** Runs one script from a settled start. `each` sees every step of the fixed clock. */
 export function play(m: Opponent, s: Scenario, each: (t: number, frame: number) => void, dt = 1 / 60): void {
-  m.setAim(null); m.setMood('waiting'); m.anticipate(0); m.hold(null); m.setPose(P({})); m.settle(5.5); s.pre?.(m); if (s.pre) m.settle(2.2);
+  m.setAim(null); m.setCarry(null); m.setMood('waiting'); m.anticipate(0); m.hold(null); m.setPose(P({})); m.settle(5.5); s.pre?.(m); if (s.pre) m.settle(2.2);
   let i = 0; const n = Math.round(s.len / dt);
   for (let f = 0; f <= n; f++) { const t = f * dt; while (i < s.steps.length && s.steps[i]![0] <= t) s.steps[i++]![1](m); m.update(dt); each(t, f); }
   m.hold(null);

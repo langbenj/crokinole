@@ -10,6 +10,7 @@ import { blend, loadActor, type Actor, type ActorPose } from './people.ts';
 import { rainWindow } from './glass.ts';
 import { Busy } from './gags.ts';
 import { counter } from './bar.counter.ts';
+import { dartsCorner } from './bar.darts.ts';
 import { makeTv } from './bar.tv.ts';
 import { Bus, PLAN, type BarPart, type BarShared } from './bar.shared.ts';
 
@@ -117,7 +118,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const rest = (which: 'all' | 'bar' | 'sleeper' | 'darts' | 'picture' = 'all') => {
     if (which === 'all' || which === 'bar') { if (which === 'bar') { bartender.pose(idleBartender(now)); customer.pose(idleCustomer(now)); } pint.position.set(...PINT0); pint.rotation.set(0, 0, 0); pint.visible = true; }
     if (which === 'all' || which === 'sleeper') sleeper.pose(sleep(now));
-    if (which === 'all' || which === 'darts') { darter.pose(idleDarter(now)); dartInHand(); }
+    if (which === 'darts') { darter.pose(idleDarter(now)); dartInHand(); }
     if (which === 'all' || which === 'picture') setPicture(0);
   };
 
@@ -250,15 +251,18 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const tv = makeTv(kit, [-0.13, H(2.02), -4.05], 0.03, light(0.3, -3.6, 1.2)); root.add(tv.mesh);
   const work = counter(ctx, shared, idleCustomer, idleBartender, tv);
 
-  rest(); rest('bar');
+  const lane = dartsCorner(ctx, shared, { idle: idleDarter, throwing, dart, inHand: dartInHand, aim: setDart });
+
+  rest(); rest('bar'); rest('darts');
   nearNeon.setScalar(1); farNeon.setScalar(1);
   return {
     environment, background: new THREE.Color(0x050302), exposure: 1,
     gags: [slide, doze, sign, darts, crooked, ...work.gags], busy,
-    cue(kind) { bus.emit('cue', { kind }); work.cue(kind); if (kind === 'twenty') tv.show('replay', 9); },
+    cue(kind) { bus.emit('cue', { kind }); work.cue(kind); lane.cue(kind); if (kind === 'twenty') tv.show('replay', 9); },
     async later(alive) {
       const gags: Gag[] = [];
       const mel = await shared.person('mel', -0.92, -3.34, 0, 1.45); if (!alive()) return []; gags.push(...work.hire(mel));
+      const nana = await shared.person('nana', 1.92, 2.58, -Math.PI / 2 - 0.55, 1.9); if (!alive()) return gags; gags.push(...lane.join(nana));
       await Promise.all(Object.entries(PARTS).map(async ([name, load]) => {
         try { const p = await (await load()).build(ctx, shared); if (!alive()) { p.dispose?.(); return; } parts.push(p); gags.push(...p.gags); } catch (e) { console.warn(name, e); }
       }));
@@ -267,7 +271,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     dispose() { for (const p of parts) p.dispose?.(); },
     update(dt, t, calm) {
       now = t; for (const p of parts) p.update?.(dt, t, calm); w0.tick(t); w1.tick(t);
-      rest(); tv.update(dt); work.update(dt, t, calm);
+      rest(); tv.update(dt); work.update(dt, t, calm); lane.update(dt * (calm ? 0.8 : 1), t);
       const hum = 1 + 0.02 * Math.sin(t * 13.1) + 0.015 * Math.sin(t * 31.7); nearNeon.setScalar(hum); farNeon.setScalar(2 - hum);
     },
   };

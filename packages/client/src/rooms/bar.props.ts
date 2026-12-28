@@ -40,7 +40,7 @@ export class Pint {
     // liquid first (it is drawn before the glass in front of it): side rings, then a domed top
     const n = (RINGS * 2 + 4) * (SEG + 1), liquid = new THREE.BufferGeometry();
     liquid.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); liquid.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-    const idx: number[] = [], quad = (r: number) => { for (let k = 0; k < SEG; k++) { const a = r * (SEG + 1) + k, b = a + SEG + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); } };
+    const idx: number[] = [], quad = (r: number) => { for (let k = 0; k < SEG; k++) { const a = r * (SEG + 1) + k, b = a + SEG + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); } };
     for (let r = 0; r < RINGS - 1; r++) quad(r);
     for (let r = RINGS; r < RINGS * 2 + 3; r++) quad(r);
     liquid.setIndex(idx); P.add(liquid, [1, 1, 1, 1]);
@@ -59,7 +59,7 @@ export class Pint {
       for (let k = 0; k <= SEG; k++) { const a = (k / SEG) * Math.PI * 2, i = this.first + ring * (SEG + 1) + k, s = Math.sin(a), d = Math.cos(a), f = Math.sqrt(1 - ny * ny); pos.setXYZ(i, r * s + dx, y, r * d); nor.setXYZ(i, s * f, ny, d * f); col.setXYZW(i, ...c); }
       ring++;
     };
-    const on = beer > 0.0006 || head > 0.0006, amber: RGBA = [1.55, 0.62, 0.05, 1], dark: RGBA = [1.0, 0.30, 0.012, 1], foam: RGBA = [1.25, 1.08, 0.80, 1], inR = (y: number) => Math.max(0.001, radius(Math.min(y, PINT_H)) - 0.0022);
+    const on = beer > 0.0006 || head > 0.0006, amber: RGBA = [1.2, 0.46, 0.03, 1], dark: RGBA = [0.8, 0.23, 0.01, 1], foam: RGBA = [1.05, 0.88, 0.62, 1], inR = (y: number) => Math.max(0.001, radius(Math.min(y, PINT_H)) - 0.0022);
     for (let r = 0; r < RINGS; r++) { const u = r / (RINGS - 1), y = base + beer * u, m = amber.map((x, i) => x + (dark[i]! - x) * (1 - u) * 0.8) as RGBA; put(on ? y : base, on ? inR(y) : 0, 0, m); }
     // the head: up the wall, then a soft pillar with a round top
     for (let r = 0; r < RINGS; r++) { const u = r / (RINGS - 1), y = top + head * u, up = clamp01((y - PINT_H) / 0.03); put(on ? y : base, on ? (y <= PINT_H ? inR(y) : (0.0385 + 0.0045 * Math.sin(up * Math.PI)) * (1 - 0.18 * clamp01((y - PINT_H) / 0.25)) + 0.0012 * Math.sin(y * 210)) : 0, 0, foam, wob * u * u); }
@@ -94,7 +94,7 @@ export const clothHung = (w: number, l: number, r: number, front = 0.5) => (u: n
 };
 /** Dropped on a head of radius r: a cap with hanging corners. */
 export const clothOnHead = (r: number) => (u: number, v: number, o: THREE.Vector3) => {
-  const a = (u - 0.5) * 2, b = (v - 0.5) * 2, d = Math.hypot(a, b) * 0.30, q = Math.atan2(b, a), arc = r * 1.45;
+  const a = (u - 0.5) * 2, b = (v - 0.5) * 2, d = Math.hypot(a, b) * 0.33, q = Math.atan2(b, a), arc = r * 1.45;
   if (d < arc) { const t = d / r; o.set(Math.cos(q) * r * Math.sin(t), r * 1.12 * Math.cos(t), Math.sin(q) * r * Math.sin(t)); } else { const e = d - arc, f = 1.0 + 0.10 * Math.sin(q * 7) * clamp01(e * 14); o.set(Math.cos(q) * r * f, r * 1.12 * Math.cos(1.45) - e, Math.sin(q) * r * f); }
 };
 export const clothMix = (a: (u: number, v: number, o: THREE.Vector3) => void, b: (u: number, v: number, o: THREE.Vector3) => void, k: number) => { const s = smooth(k), q = new THREE.Vector3(); return (u: number, v: number, o: THREE.Vector3) => { a(u, v, o); if (s > 0) { b(u, v, q); o.lerp(q, s); } }; };
@@ -113,7 +113,7 @@ export function makeProps(kit: Kit, root: THREE.Object3D, light: (x: number, z: 
   const solid = (rough: number, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
   const mesh = (p: Parts, m: THREE.Material, name: string) => { const o = new THREE.Mesh(kit.keep(p.geometry()), m); o.name = name; return o; };
   const clear = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.08, envMapIntensity: 0.7, side: THREE.DoubleSide });
-  const pints = [0, 1, 2, 3].map(() => { const p = new Pint(kit, clear); lit(p.mesh, -2.2, -2.8, 1, 1.15); p.mesh.visible = false; p.mesh.renderOrder = 2; return p; });
+  const pints = [0, 1, 2, 3].map(() => { const p = new Pint(kit, clear); lit(p.mesh, -2.2, -2.8, 1, 2.6); p.mesh.visible = false; p.mesh.renderOrder = 2; return p; });
 
   const steel = hex(0xe6e4de), brass = hex(0xd6a55c), black = hex(0x15120f), wood = hex(0x3a1c0d);
   const shaker = lit(mesh(new Parts().lathe([[0, 0], [0.036, 0], [0.038, 0.004], [0.046, 0.125], [0.0465, 0.13], [0.043, 0.135], [0.038, 0.175], [0.022, 0.19], [0.0215, 0.20], [0.0225, 0.202], [0.0225, 0.222], [0.019, 0.228], [0, 0.229]], steel), solid(0.2, 1), 'shaker'), -2.2, -2.8, 1.6);
@@ -126,7 +126,8 @@ export function makeProps(kit: Kit, root: THREE.Object3D, light: (x: number, z: 
   const bottle = lit(mesh(new Parts().lathe([[0, 0], [0.036, 0], [0.0385, 0.008], [0.0385, 0.19], [0.034, 0.215], [0.018, 0.245], [0.0145, 0.26], [0.0145, 0.305], [0, 0.305]], hex(0x4a1c06)).lathe([[0.0392, 0.055], [0.0392, 0.155]], hex(0xd8c696)).lathe([[0.0396, 0.095], [0.0396, 0.115]], hex(0x7a1c12)).lathe([[0.006, 0.30], [0.005, 0.325], [0.0035, 0.35], [0, 0.35]], steel), solid(0.16), 'bottle'), -2.2, -3.2, 1.2, 1.2);
   const glassWall = (q: Parts) => q.lathe([[0, 0.001], [0.031, 0], [0.0355, 0.09], [0.0335, 0.09], [0.0295, 0.012]], [0.94, 0.97, 0.96, 0.24]).lathe([[0.0335, 0.0895], [0.0345, 0.0912], [0.0357, 0.0895]], [1, 1, 1, 0.75]).lathe([[0, 0.001], [0.031, 0.001], [0.0312, 0.006]], [1, 1, 1, 0.4]);
   const tumbler = lit(mesh(glassWall(new Parts().lathe([[0, 0.010], [0.0285, 0.010], [0.0295, 0.034]], hex(0xb5570c)).lathe([[0.0295, 0.034], [0, 0.034]], hex(0xd07a1c))), clear, 'tumbler'), -2.0, -2.8, 1, 1.15);
-  const empty = lit(mesh(glassWall(new Parts()), clear, 'empty'), -0.9, -2.8, 1.3, 1.6); empty.visible = false;
+  // stacking beakers: white enamel, so the tower reads from across the room
+  const enamel = solid(0.28), empty = lit(mesh(new Parts().lathe([[0, 0], [0.030, 0], [0.0315, 0.004], [0.0355, 0.086]], [0.92, 0.88, 0.78, 1]).lathe([[0.0355, 0.086], [0.0368, 0.090], [0.0345, 0.090]], hex(0x8a1f18)).lathe([[0.0338, 0.090], [0.030, 0.006], [0, 0.005]], [0.6, 0.56, 0.48, 1]).lathe([[0.0330, 0.030], [0.0343, 0.055]], hex(0xa52a20)), enamel, 'beaker'), -0.9, -2.8, 0.9, 1.9); empty.visible = false;
 
   const clothMat = solid(0.95); clothMat.side = THREE.DoubleSide;
   const cloths = [0, 1].map(() => { const c = new Cloth(kit, clothMat); lit(c.mesh, -2.4, -3.2, 0.1, 1.05); return c; });

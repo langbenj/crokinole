@@ -52,6 +52,7 @@ describe('a bad line', () => {
   });
 });
 describe('the other player', () => {
+  test('only his wish for a rematch is a wish to be accepted, not my own', () => { const q = quiet(); q.table.rematch[0] = true; expect(q.table.wanted).toBe(false); q.table.rematch[1] = true; expect(q.table.wanted).toBe(true); });
   test('his hand stays where he holds it when his turn comes on screen late', async () => {
     const q = quiet(); q.table.shoot({ place: 0, aim: 0, power: 0.4 }); const r = applyShot(q.state, { place: 0, aim: 0, power: 0.4 });
     q.say({ t: 'shot', seq: 5, seat: 0, shot: { place: 0, aim: 0, power: 0.4 }, ruling: r.ruling, state: r.state });
