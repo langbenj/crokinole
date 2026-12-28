@@ -122,7 +122,7 @@ export async function hallLife(ctx: RoomCtx, room: Room, old: Cast, busy: Busy):
   const speech: Gag = {
     id: 'the-cup', duration: 23, side: -1, cues: ['win', 'twenty'], uses: ['organiser', 'trophy'],
     play(t) {
-      mb.start(t); if (mb.at(t, 0)) { boss.stop(); bossFrom = { x: boss.actor.root.position.x, z: boss.actor.root.position.z, yaw: boss.actor.root.rotation.y }; plan = toCup(); } const me = boss, T = now, n = act % 3, t1 = plan.duration, u = t - t1; me.held = true; clipOn = 0; let st = me.stands(T); st = { ...st, ...{} };
+      mb.start(t); if (mb.at(t, 0)) { boss.stop(); bossFrom = { x: boss.actor.root.position.x, z: boss.actor.root.position.z, yaw: boss.actor.root.rotation.y }; plan = toCup(); } const me = boss, T = now, n = act % 3, t1 = plan.duration, u = t - t1; me.held = true; clipOn = 0; clip.visible = false; const st = me.stands(T);
       const hug = (y = 1.02, z = 0.30): ActorPose => ({ leftHand: [0.115, y, z], rightHand: [-0.115, y, z], leftPoint: [-0.25, 0.5, 0.9], rightPoint: [0.25, 0.5, 0.9], leftPalm: [-1, 0, 0], rightPalm: [1, 0, 0], leftGrip: 0.5, rightGrip: 0.5 }), inArms = (at: Place, y: number, z: number, tip = 0) => { cup.position.set(at.x + Math.sin(at.yaw) * z, F + y - 0.12, at.z + Math.cos(at.yaw) * z); cup.rotation.set(tip, at.yaw, 0, 'YXZ'); };
       if (u < 0) { cupHome(); me.show(me.gait(plan.at(t)), T); }
       else if (n === 0) { // one last polish, a look at herself, and since nobody is watching
