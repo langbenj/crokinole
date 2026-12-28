@@ -12,11 +12,11 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   // same numbers as KEY in tools/blender/rooms-b/hall.py
   root.add(kit.keyLight({ color: new THREE.Color().setRGB(1, 0.955, 0.87), candela: 9, position: [0.35, 2.008, 0.12], angle: 0.62, penumbra: 0.6, radius: 9, far: 3.4 }));
   const show = await hallGags(ctx, room.probe);
-  const busy = new Busy(); let life: Awaited<ReturnType<typeof import('./hall.life.ts')['hallLife']>> | null = null;
+  const busy = new Busy(); let now = 0; let life: Awaited<ReturnType<typeof import('./hall.life.ts')['hallLife']>> | null = null;
   return {
     environment: room.environment, background: new THREE.Color(0x3a332a), exposure: 0.92, gags: show.gags, busy,
-    async later(alive) { const m = await import('./hall.life.ts'); if (!alive()) return []; const l = await m.hallLife(ctx, room, show.cast, busy); if (!alive()) return []; life = l; return l.gags; },
-    update(dt, t, calm) { show.update(dt, t); life?.update(dt, t, calm); },
+    async later(alive) { const m = await import('./hall.life.ts'); if (!alive()) return []; const l = await m.hallLife(ctx, room, show.cast, busy); if (!alive()) return []; l.update(0, now, true); life = l; return l.gags; },
+    update(dt, t, calm) { now = t; show.update(dt, t); life?.update(dt, t, calm); },
     cue(k) { life?.cue(k); },
   };
 }

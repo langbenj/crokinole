@@ -19,7 +19,7 @@ interface Room { scene: THREE.Object3D; far: THREE.Object3D; near: THREE.Object3
 interface Cast { olga: Actor; walt: Actor; farA: Actor; farB: Actor; gus: Actor; big: THREE.Object3D }
 
 export async function hallLife(ctx: RoomCtx, room: Room, old: Cast, busy: Busy): Promise<{ gags: Gag[]; update(dt: number, t: number, calm: boolean): void; cue(k: Cue): void }> {
-  const { kit } = ctx, root = new THREE.Group(), low = kit.high ? '' : '-low', V = new THREE.Vector3(), B = new THREE.Vector3(); ctx.root.add(root);
+  const { kit } = ctx, root = new THREE.Group(), low = kit.high ? '' : '-low', V = new THREE.Vector3(), B = new THREE.Vector3(); root.visible = false; ctx.root.add(root);
   const someone = async (file: string, at: Place, seed: number, cube: AmbientCube, small = false): Promise<Person> => { const g = await kit.glb(`models/rooms/${file}${small ? '-low' : low}.glb`); kit.ambient(g.scene, cube, 0.4); const a = new Actor(file.split('/').pop()!, g.scene); a.root.position.y = F; a.root.visible = false; root.add(a.root); return new Person(a, at, seed); };
   const REF = room.probe('ref'), FAR = room.probe('far'), URN = room.probe('urn'), OFF: Place = { x: 5.35, z: -2.75, yaw: -PI / 2 }, people = 'common/people/';
   // where the public sits: along the right wall, on the edge of the stage, by the left wall
@@ -211,7 +211,7 @@ export async function hallLife(ctx: RoomCtx, room: Room, old: Cast, busy: Busy):
   return {
     gags: [tube, speech, walking, thief, mascot],
     update(dt, t, calm) {
-      now = t; const by = (n: string) => !!busy.by(n)?.startsWith('gag:');
+      now = t; root.visible = true; const by = (n: string) => !!busy.by(n)?.startsWith('gag:');
       if (!by('olga') && !by('walt')) { T0.update(dt, calm); playing(t, T0, old.olga, 0, 1); playing(t, T0, old.walt, 1, 4); } T1.update(dt, calm); playing(t, T1, old.farA, 0, 9); playing(t, T1, old.farB, 1, 11, 0.28); discs.flush();
       pairs.forEach((_, i) => { if (rnd() < dt * 0.14) say[i] = 1 - say[i]!; }); crowd.forEach((p, i) => { saw[i]! += (applause * (1 - 0.12 * i) - saw[i]!) * (1 - Math.exp(-dt * (3 + (i % 3)))); p.update(dt, t); });
       if (!by('lamp')) lamps(t, null); sweepUpdate(dt, t); boss.update(dt, t); if (!boss.held) clipAt(boss); else if (!by('organiser') || !(act % 3 === 1)) clip.visible = false; girl.update(dt, t); void girlIn;
