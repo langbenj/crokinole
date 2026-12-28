@@ -41,7 +41,8 @@ export const RULES = {
   roundPauseMs: 8_000,
 } as const;
 
-export const SHOT = { minSpeed: 0.3, maxSpeed: 4.5, powerExponent: 1.6 } as const;
+/** Chosen so that the speeds that sink an open 20 (1.13 to 1.40 m/s) take up as much of the pull as possible; even 4 m/s clears any disc off the board. */
+export const SHOT = { minSpeed: 0.5, maxSpeed: 4, powerExponent: 1.7 } as const;
 
 /** One-cheek rule. Ranges a seated head may move from its rest position, in the player's own frame. */
 export const LEAN = {

@@ -32,7 +32,7 @@ describe('sliding and spinning', () => {
     }
   });
   test('without spin the disc stops after v^2 / 2 mu g', () => {
-    for (const v of [0.3, 0.6, 1]) { const r = shoot(v); expect(L - r.rest[0]!.z).toBeCloseTo((v * v) / (2 * MUG), 4); expect(r.rest[0]!.x).toBe(0); }
+    for (const v of [0.5, 0.7, 1]) { const r = shoot(v); expect(L - r.rest[0]!.z).toBeCloseTo((v * v) / (2 * MUG), 4); expect(r.rest[0]!.x).toBe(0); }
   });
   test('about 1.15 m/s just reaches the centre', () => { expect(Math.sqrt(2 * MUG * L)).toBeCloseTo(1.15, 2); });
   test('a spinning disc slides further, more so with more spin, against an independent integration', () => {
@@ -186,6 +186,34 @@ describe('the 20 hole', () => {
     const side = out(0.003, 1); expect(Math.hypot(side.vx, side.vz)).toBeLessThan(0.95); expect(Math.abs(side.vx)).toBeGreaterThan(0.005);
     expect(pass(0, 1.2).events.some((e) => e.kind === 'rim')).toBe(true);
   });
+  test('a fast disc hops a little over the lip: it is not thrown up, does not cross the ditch in the air and does not sink into the wood', () => {
+    for (let v = 1; v <= 4.5; v += 0.25) for (let k = 0; k < 8; k++) {
+      let high = 0, deep = 0;
+      const r = run([{ id: 1, x: k * 0.0006 + 1e-6, z: 0.03, vz: -v }], { probe: (_t, q) => {
+        const d = q[0]!; if (d.mode !== 1) return;
+        high = Math.max(high, d.y);
+        for (let a = 0; a < 6.28; a += 0.17) {
+          const sx = (R - PHYS.discRound) * Math.cos(a), sz = (R - PHYS.discRound) * Math.sin(a);
+          if (Math.hypot(d.x + sx, d.z + sz) > BOARD.holeR + 0.001) deep = Math.min(deep, d.y + d.tx * sx + d.tz * sz);
+        }
+      } });
+      expect(high).toBeLessThan(v > 2.5 ? 0.006 : 0.02); expect(deep).toBeGreaterThan(-2e-4);
+      const t = r.trajectory.discs[1]!;
+      for (let i = 0; i < t.length; i += 3) expect(Math.hypot(t[i]!, t[i + 1]!)).toBeLessThan(BOARD.surfaceR + BOARD.ditchWidth);
+    }
+  });
+  test('a disc still in the air when it reaches the edge falls into the ditch from where it is', () => {
+    let last = 0, step = 0, seen = false;
+    // Kick a disc that is over the hole upward, so that it is certainly still flying at the edge.
+    const r = run([{ id: 1, x: 0, z: 0, vx: 2 }], { probe: (t, q) => {
+      const d = q[0]!; if (t < 0.003) { d.vy = 0.9; d.y = 0.002; return; }
+      if (d.mode === 2 && !seen) { seen = true; step = Math.abs(d.y - last); }
+      last = d.y;
+    } });
+    expect(seen).toBe(true); expect(step).toBeLessThan(0.004); expect(r.ditched).toEqual([1]);
+    expect(Math.hypot(r.trajectory.discs[1]!.at(-3)!, r.trajectory.discs[1]!.at(-2)!)).toBeLessThan(BOARD.surfaceR + BOARD.ditchWidth);
+    expect(r.trajectory.lift![1]!.at(-3)).toBeCloseTo(-BOARD.ditchDepth, 5);
+  });
   test('nothing hangs half in, whatever the approach', () => {
     const rnd = lcg(3);
     for (let k = 0; k < 1500; k++) {
@@ -232,7 +260,7 @@ describe('edge, ditch and the outer line', () => {
     expect(run([{ id: 1, x: line - 2e-5, z: 0 }]).rest).toHaveLength(1);
     // Both start across the line and end inside it.
     expect(run([{ id: 1, x: 0, z: L, vz: -0.4 }]).rest).toHaveLength(1);
-    expect(shoot(0.3).rest).toHaveLength(1);
+    expect(shoot(SHOT.minSpeed).rest).toHaveLength(1);
   });
   test('a disc in the ditch never touches play', () => {
     const r = run([{ id: 1, x: 0, z: 0.325, vz: 1 }, { id: 2, x: 0.02, z: 0.26, vz: 0.6 }]);
@@ -324,7 +352,7 @@ describe('determinism', () => {
   });
   test('golden shot: guards against any silent change of the physics', () => {
     const b: Disc[] = [{ id: 1, owner: 1, x: 0.03, z: 0.09 }, { id: 2, owner: 0, x: -0.05, z: 0.02 }, { id: 3, owner: 1, x: 0.01, z: 0.05 }];
-    const r = simulate(b, 0, { place: 0.1, aim: 0.02, power: 0.6 }, 99);
+    const r = simulate(b, 0, { place: 0.1, aim: 0.02, power: speedToPower(2.154775) }, 99);
     expect({ rest: r.rest, sunk: r.sunk, ditched: r.ditched, contacts: r.contacts, frames: r.trajectory.frames }).toMatchSnapshot();
   });
   test('only exact operations in the simulation', async () => {

@@ -30,8 +30,8 @@ exports[`determinism > golden shot: guards against any silent change of the phys
     {
       "id": 3,
       "owner": 1,
-      "x": 0.00362,
-      "z": -0.11117,
+      "x": 0.01098,
+      "z": -0.10779,
     },
     {
       "id": 99,

@@ -48,6 +48,12 @@ describe('an opposing disc is on the board', () => {
     expect(judge(before, 0, S, sim({ rest: [], sunk: [1], contacts: [[S, 1]] })).twenties).toEqual([0, 1]);
     expect(judge(before, 1, S, sim({ rest: [], sunk: [2, S], contacts: [[S, 2]] })).twenties).toEqual([1, 1]);
   });
+  test('shooter and struck disc both leaving is valid and removes nothing more', () => {
+    expect(judge(before, 0, S, sim({ rest: before.slice(1), ditched: [1, S], contacts: [[S, 1]] }))).toMatchObject({ valid: true, removed: [], twenties: [0, 0], board: before.slice(1) });
+  });
+  test('an own disc sunk on a valid shot counts even when the shooter leaves', () => {
+    expect(judge(before, 0, S, sim({ rest: [before[0]!], sunk: [2], ditched: [S], contacts: [[S, 2], [2, 1]] })).twenties).toEqual([1, 0]);
+  });
   test('a whole state may be passed instead of a board', () => {
     expect(judge({ ...newGame(0), board: before }, 0, S, sim({ contacts: [[S, 1]] })).valid).toBe(true);
   });
@@ -96,6 +102,12 @@ describe('the course of a game', () => {
     expect(scoreRound({ board, twenties: [0, 1] })).toEqual<RoundScore>({ onBoard: [25, 20], twenties: [0, 1], total: [25, 40], points: [0, 2] });
     expect(scoreRound({ board, twenties: [1, 0] }).points).toEqual([2, 0]);
     expect(scoreRound({ board: [], twenties: [2, 2] })).toMatchObject({ total: [40, 40], points: [1, 1] });
+  });
+  test('the last disc of a round timing out still ends and scores it; the last shot may decide it', () => {
+    const last: GameState = { ...newGame(0), turn: 1, shotsLeft: [0, 1], board: [at(1, 0, 0.05)], nextDiscId: 16 };
+    const out = applyTimeout(last); expect(out).toMatchObject({ phase: 'round_end', shotsLeft: [0, 0], points: [2, 0] }); expect(out.history).toHaveLength(1);
+    const sunk = applyShot({ ...last, board: [] }, { place: 0, aim: 0, power: speedToPower(1.2) }).state;
+    expect(sunk).toMatchObject({ phase: 'round_end', twenties: [0, 1], points: [0, 2] });
   });
   test('starter alternates; the board and twenties are cleared; history grows', () => {
     let s = playOut({ ...newGame(0), twenties: [1, 0] });

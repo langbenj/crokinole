@@ -50,8 +50,15 @@ export const PHYS = {
    * This is set low on purpose so that a disc which has tipped always slides in and nobody has to argue over a hanger.
    */
   leanMu: 0.05,
+  /** 1/s. A disc rattling to rest like a dropped coin loses its rocking at this rate to the air squeezed out below it and to rolling. Assumed. */
+  rockLoss: 40,
   /** Lever arm of a lip impact about the disc's centre of mass, as a fraction of the geometric one: friction on the lip resists pitching. Assumed. */
   lipLever: 0.4,
+  /**
+   * Give of the lip, rad/s: a blow against it lasts about pi / this, some 0.6 ms. A disc crossing fast has dropped only a few hundredths of a
+   * millimetre and rides over the rounded lip in less time than that, so the wood gives and the disc hops a little instead of being thrown. Assumed.
+   */
+  lipGive: 5000,
 
   /** Ditch: felt-lined floor and wooden rail. Only for show, never affects play. */
   ditchMu: 0.4,
@@ -543,8 +550,7 @@ class Sim {
             if (s >= 0) { t = s; what = 1; }
           }
         }
-        if (i.mode !== SURFACE) continue;
-        if (far - step <= HOLE_TIP_R) {
+        if (i.mode === SURFACE && far - step <= HOLE_TIP_R) {
           const inward = i.x * i.vx + i.z * i.vz < 0;
           const s = !inward ? -1 : far <= HOLE_TIP_R + 2e-7 ? 0 : timeOfImpact(-i.x, -i.z, -i.vx, -i.vz, -i.ax, -i.az, HOLE_TIP_R, t);
           if (s >= 0) { t = s; what = 2; who = i; }
@@ -660,6 +666,12 @@ class Sim {
       const px = b.x + sx, pz = b.z + sz;
       this.row(0, 0, 1, sx, sz, b.y + b.tx * sx + b.tz * sz - (px * px + pz * pz > LIP_R * LIP_R ? 0 : ground), 0);
     }
+    // The lowest point of a leaning disc, which can lie between those: without it a disc coming down slantwise sinks into the wood.
+    const lean = Math.sqrt(b.tx * b.tx + b.tz * b.tz);
+    if (lean > 1e-3) {
+      const sx = (-b.tx / lean) * FLAT_R, sz = (-b.tz / lean) * FLAT_R, px = b.x + sx, pz = b.z + sz;
+      this.row(0, 0, 1, sx, sz, b.y - lean * FLAT_R - (px * px + pz * pz > LIP_R * LIP_R ? 0 : ground), 0);
+    }
     return this.rowCount;
   }
 
@@ -677,9 +689,13 @@ class Sim {
   private rowJ = new Float64Array(16);
   private rowT = new Float64Array(16);
   private rowK = new Float64Array(16);
+  /** Most each row may push in this substep, and whether the disc is riding over the lip rather than being stopped by it. */
+  private rowM = new Float64Array(16);
+  private riding = false;
   private holeForces(b: Body, h: number): void {
     b.vy -= GRAV * h;
-    const n = this.holeRows(b), r = this.rows, J = this.rowJ, T = this.rowT, K = this.rowK, end = 7 * n;
+    const n = this.holeRows(b), r = this.rows, J = this.rowJ, T = this.rowT, K = this.rowK, M = this.rowM, end = 7 * n;
+    this.riding = false;
     for (let k = 0, o = 0; k < n; k++, o += 7) {
       const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!, gap = r[o + 5]!, kind = r[o + 6]!;
       const vn = hx * b.vx + hz * b.vz + ny * b.vy + jx * b.tvx + jz * b.tvz;
@@ -693,6 +709,12 @@ class Sim {
       }
       T[k] = target; J[k] = 0;
       K[k] = hx * hx + hz * hz + ny * ny + (jx * jx + jz * jz) / K2;
+      M[k] = Infinity;
+      if (kind === 1 && ny > 0 && vn < -KNOCK) {
+        // How far the rim is below riding clear over the lip; a stiff spring of that compression bounds the push.
+        const deep = ROUND * (1 - ny);
+        if (deep * PHYS.lipGive < -vn) { M[k] = (PHYS.lipGive * PHYS.lipGive * deep * h) / K[k]!; this.riding = true; }
+      }
     }
     let { vx, vz, vy, tvx, tvz } = b;
     for (let it = 0; it < 24; it++) {
@@ -700,7 +722,7 @@ class Sim {
       for (let k = 0, o = 0; o < end; k++, o += 7) {
         const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!, j = J[k]!;
         let dj = (T[k]! - (hx * vx + hz * vz + ny * vy + jx * tvx + jz * tvz)) / K[k]!;
-        if (j + dj < 0) dj = -j;
+        if (j + dj < 0) dj = -j; else if (j + dj > M[k]!) dj = M[k]! - j;
         if (dj === 0) continue;
         J[k] = j + dj; if (abs(dj) > worst) worst = abs(dj);
         vx += hx * dj; vz += hz * dj; vy += ny * dj; tvx += (jx * dj) / K2; tvz += (jz * dj) / K2;
@@ -709,11 +731,12 @@ class Sim {
     }
     b.vx = vx; b.vz = vz; b.vy = vy; b.tvx = tvx; b.tvz = tvz;
     // Friction from the load actually carried, shared between slide and spin.
-    let grip = 0;
+    let grip = 0, down = false;
     const leaning = b.tx * b.tx + b.tz * b.tz > 4e-4 && vx * vx + vz * vz < 0.0025;
     for (let k = 0, o = 0; k < n; k++, o += 7) {
       const j = J[k]!;
       if (j <= 0) continue;
+      if (r[o + 6] === 0) down = true;
       const hx = r[o]!, hz = r[o + 1]!;
       grip += j * r[o + 2]! * (leaning ? PHYS.leanMu : this.mu);
       const nh = Math.sqrt(hx * hx + hz * hz);
@@ -722,6 +745,7 @@ class Sim {
       const slip = b.vx * uz - b.vz * ux + b.w * R, lim = LIP_MU * j, f = clamp(-slip / 3, -lim, lim);
       b.vx += uz * f; b.vz -= ux * f; b.w += R * INV_I * f;
     }
+    if (down) { const k = 1 - PHYS.rockLoss * h; b.tvx *= k; b.tvz *= k; }
     const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), wa = abs(b.w);
     if (grip <= 0 || (v === 0 && wa === 0)) return;
     const s = v / (v + wa * RO);
@@ -739,7 +763,7 @@ class Sim {
     for (let it = 0; it < 6; it++) {
       const n = this.holeRows(b);
       let o = -1, least = -1e-7;
-      for (let k = 0; k < n; k++) if (r[7 * k + 5]! < least) { least = r[7 * k + 5]!; o = 7 * k; }
+      for (let k = 0; k < n; k++) if (r[7 * k + 5]! < least && !(this.riding && r[7 * k + 6] === 1)) { least = r[7 * k + 5]!; o = 7 * k; }
       if (o < 0) break;
       const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!;
       const j = -least / (hx * hx + hz * hz + ny * ny + (jx * jx + jz * jz) / K2);
@@ -759,8 +783,12 @@ class Sim {
   // ---- ditch: for show only
 
   private enterDitch(b: Body): void {
-    b.mode = DITCH; b.awake = true; b.lifted = true; b.landed = false; b.airborne = false;
-    b.tx = 0; b.tvx = 0; b.y = 0; b.vy = 0; b.ax = 0; b.az = 0; b.a = 0; b.aw = 0;
+    const hop = b.mode === HOLE && b.y > 0.0005, d = Math.sqrt(b.x * b.x + b.z * b.z);
+    b.mode = DITCH; b.awake = true; b.lifted = true; b.landed = false; b.airborne = hop;
+    // A disc still in the air after the hole flies on from where it is.
+    if (hop) { b.tx = -(b.tx * b.x + b.tz * b.z) / d; b.tvx = -(b.tvx * b.x + b.tvz * b.z) / d; }
+    else { b.tx = 0; b.tvx = 0; b.y = 0; b.vy = 0; }
+    b.tz = 0; b.tvz = 0; b.ax = 0; b.az = 0; b.a = 0; b.aw = 0;
   }
 
   /** In the ditch tx is the outward-down slope and tvx its rate; the slope vector is written out when recording. */
