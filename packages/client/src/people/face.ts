@@ -178,7 +178,7 @@ export class Face {
     let bl = 0;
     if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.38 ? smooth(this.blinkT / 0.38) : smooth((1.35 - this.blinkT) / 0.97); if (this.blinkT > 1.35) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
     // lids ride low by nature, follow the gaze down, and narrow when he is amused
-    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.16 * merry) * (1 - 0.6 * wide));
+    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.16 * merry) * (1 - 0.95 * clamp(wide * 1.2)));
     this.lid[0]!.step(shut, dt, 16); this.lid[1]!.step(shut, dt, 15);
     this.lids[0] = clamp(Math.max(bl, this.lid[0]!.x)); this.lids[1] = clamp(Math.max(bl * 0.98, this.lid[1]!.x));
   }

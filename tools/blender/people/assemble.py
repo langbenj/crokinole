@@ -44,7 +44,9 @@ def smooth_w(Wx, F, it, n):
     for _ in range(it): Wx = .4 * Wx + .6 * (sp.diags(dg) @ A @ Wx)
     return Wx
 def transfer(P, F, it):
-    bodyN = normals(X, body); u = np.unique(body); t = cKDTree(X[u]); d, j = t.query(P, 12); N = normals(P, F); w = (1 / (d + .004) ** 2) * np.clip((N[:, None] * bodyN[u][j]).sum(2) + .35, .02, None); w /= w.sum(1, keepdims=True); return smooth_w((W[u][j] * w[..., None]).sum(1), F, it, len(P))
+    bodyN = normals(X, body); u = np.unique(body); t = cKDTree(X[u]); d, j = t.query(P, 12); N = normals(P, F); w = (1 / (d + .004) ** 2) * np.clip((N[:, None] * bodyN[u][j]).sum(2) + .35, .02, None); w /= w.sum(1, keepdims=True); Wx = smooth_w((W[u][j] * w[..., None]).sum(1), F, it, len(P)); d2, j2 = cKDTree(P).query(P, 16); w2 = np.exp(-(d2 / .007) ** 2); w2 /= w2.sum(1, keepdims=True)
+    for _ in range(4): Wx = (Wx[j2] * w2[..., None]).sum(1) # layers that lie on each other (pocket, placket) move as one
+    return Wx
 HEADK, WIDE = .95, .93 # the generated meshes run a little large: bring head and shoulders to an average man's
 def true_size(P, Wx, delta=None):
     c = J0['head']; O = np.zeros_like(P); col = lambda f: sum(Wx[:, ni[k]] for k in names if f(k))[:, None]
