@@ -8,11 +8,11 @@ import { PAVE, seeded, type Street } from './bar.street.world.ts';
 
 interface Sheet { src: string; cols: number; rows: number; frames: number; /** metres of one round */ stride: number; size: [number, number]; foot: number; way: 1 | -1; speed: number; bright?: number }
 const SHEETS: Sheet[] = [
-  { src: 'black', cols: 7, rows: 5, frames: 30, stride: 1.549, size: [1.584, 2.069], foot: 0.014, way: 1, speed: 1.24, bright: 1.5 },
+  { src: 'black', cols: 7, rows: 5, frames: 30, stride: 1.549, size: [1.584, 2.069], foot: 0.014, way: 1, speed: 1.24, bright: 1.9 },
   { src: 'yellow', cols: 7, rows: 4, frames: 27, stride: 1.34, size: [1.141, 1.738], foot: 0.013, way: -1, speed: 1.19 },
   { src: 'red', cols: 7, rows: 5, frames: 29, stride: 1.377, size: [1.557, 2.019], foot: 0.014, way: 1, speed: 1.14 },
   { src: 'blue', cols: 6, rows: 5, frames: 27, stride: 1.477, size: [1.842, 2.034], foot: 0.017, way: 1, speed: 1.31, bright: 1.25 },
-  { src: 'paper', cols: 6, rows: 4, frames: 22, stride: 1.576, size: [1.242, 1.786], foot: 0.018, way: -1, speed: 1.72, bright: 1.15 },
+  { src: 'paper', cols: 6, rows: 4, frames: 22, stride: 1.576, size: [1.242, 1.786], foot: 0.018, way: -1, speed: 1.72, bright: 1.6 },
 ];
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
 /** glow: light of a lamp or a car on him; rim: the shop windows behind draw a warm edge round a dark coat. */
