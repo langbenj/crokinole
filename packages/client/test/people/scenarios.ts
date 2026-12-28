@@ -1,0 +1,58 @@
+/** Every state and every change of state the opponent's hands can go through, as short timed scripts. Shared by the audit page and the test. */
+import type { AimPreview, Pose, Reaction } from '@crok/shared';
+import type { Mood } from '../../src/contracts.ts';
+import type { Opponent } from '../../src/people/opponent.ts';
+
+export interface Scenario { name: string; /** seconds recorded, after a settling time that is not */ len: number; pre?: (m: Opponent) => void; steps: [number, (m: Opponent) => void][]; group: string }
+const A = (place: number, aim: number, drag: number): AimPreview => ({ place, aim, drag }), P = (p: Partial<Pose>): Pose => ({ side: 0, forward: 0, rise: 0, yaw: 0, ...p });
+export const PMAX = 0.733;
+export const LEANS: [string, Partial<Pose>][] = [['left', { side: -1 }], ['right', { side: 1 }], ['forward', { forward: 1 }], ['rise', { rise: 1 }], ['left-fwd', { side: -0.7, forward: 0.7 }], ['right-fwd', { side: 0.7, forward: 0.7 }], ['yaw', { yaw: 1 }]];
+const out: Scenario[] = [], add = (group: string, name: string, len: number, steps: Scenario['steps'], pre?: Scenario['pre']) => out.push({ group, name, len, steps, ...(pre ? { pre } : {}) });
+
+// at rest
+for (const h of ['folded', 'apart', 'brace', 'chin', 'open']) add('rest', `hold ${h}`, 0.4, [], (m) => m.hold(h));
+for (const [a, b] of [['folded', 'apart'], ['apart', 'folded'], ['folded', 'chin'], ['chin', 'folded'], ['folded', 'brace'], ['brace', 'folded'], ['apart', 'chin'], ['chin', 'apart'], ['chin', 'brace'], ['folded', 'open'], ['open', 'folded'], ['apart', 'open'], ['chin', 'open'], ['brace', 'open']] as const) add('rest', `${a} to ${b}`, 1.3, [[0.05, (m) => m.hold(b)]], (m) => m.hold(a));
+add('rest', 'idle a minute', 60, []);
+// moods
+const MOODS: Mood[] = ['waiting', 'aiming', 'watching', 'happy', 'gutted', 'thinking'];
+MOODS.forEach((a) => add('mood', `mood ${a}`, 1.6, [[0.05, (m) => m.setMood(a)], [1.0, (m) => m.setMood('waiting')]]));
+add('mood', 'moods in quick turn', 3.2, MOODS.map((x, i) => [0.1 + i * 0.35, (m: Opponent) => m.setMood(x)]));
+// reactions, in all their variants
+const KEYS = ['ownBrilliant', 'ownGood', 'ownNear', 'ownPoor', 'ownBlunder', 'yourBrilliant', 'yourGood', 'yourNear', 'yourBlunder', 'ordinary', 'nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'];
+for (const k of KEYS) for (let i = 0; i < (k === 'ordinary' ? 4 : 3); i++) for (const h of ['folded', 'apart']) add('react', `${k} ${i} ${h}`, 3, [[0.05, (m) => m.face.play(k, 1, i)]], (m) => m.hold(h));
+for (const r of ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as Reaction[]) add('react', `aiming, then ${r}`, 2, [[0.05, (m) => m.react(r)]], (m) => m.setAim(A(0.2, 0.05, 0.5)));
+add('react', 'anticipate', 3, [[0.05, (m) => m.anticipate(1)], [1.6, (m) => m.anticipate(0)]]);
+// aiming, still
+for (const p of [-PMAX, -0.5, -0.25, 0, 0.25, 0.5, PMAX]) for (const a of [-1.2, -0.6, -0.3, 0, 0.3, 0.6, 1.2]) add('aim', `aim ${p} ${a}`, 0.7, [[0.05, (m) => m.setAim(A(p, a, 1))]], (m) => m.setAim(A(p, a, 0)));
+// reaching out, flicking and coming back
+for (const p of [-PMAX, -0.35, 0, 0.35, PMAX]) for (const a of [-0.5, 0, 0.5]) add('shot', `shot ${p} ${a}`, 3, [[0.05, (m) => m.setAim(A(p, a, 0))], [0.8, (m) => m.setAim(A(p, a, 0.8))], [1.5, (m) => { m.flick(); m.setAim(null); }]]);
+add('shot', 'aim swept', 3.6, Array.from({ length: 50 }, (_, i) => [0.05 + i * 0.066, (m: Opponent) => m.setAim(A(0.1, 0.9 * Math.sin(i * 0.25), 0.7))] as [number, (m: Opponent) => void]));
+add('shot', 'place swept', 3.6, Array.from({ length: 50 }, (_, i) => [0.05 + i * 0.066, (m: Opponent) => m.setAim(A(PMAX * Math.sin(i * 0.2), 0, 0.2))] as [number, (m: Opponent) => void]));
+add('shot', 'place jumps', 2.4, [[0.05, (m) => m.setAim(A(PMAX, 0, 0))], [0.8, (m) => m.setAim(A(-PMAX, 0, 0))], [1.6, (m) => m.setAim(A(0.3, 0.4, 0.6))]]);
+// interrupted
+add('cut', 'aim cancelled early', 1.8, [[0.05, (m) => m.setAim(A(-0.3, 0, 0))], [0.3, (m) => m.setAim(null)]]);
+add('cut', 'aim cancelled late', 1.8, [[0.05, (m) => m.setAim(null)]], (m) => m.setAim(A(0.5, -0.3, 1)));
+add('cut', 'on and off', 2.6, [0.05, 0.25, 0.4, 0.6, 0.8, 1.1, 1.3].map((t, i) => [t, (m: Opponent) => m.setAim(i % 2 ? null : A(0.2 * i - 0.5, 0.1, 0.4))]));
+add('cut', 'flick then gutted', 2.2, [[0.05, (m) => { m.flick(); m.setAim(null); }], [0.12, (m) => { m.setMood('gutted'); m.reactToShot({ q: -0.9, label: 'ordinary', twenty: false, nearMiss: false, takeouts: 0 } as never, true); }]], (m) => m.setAim(A(0.1, 0, 0.9)));
+add('cut', 'flick then thinking', 2.2, [[0.05, (m) => { m.flick(); m.setAim(null); }], [0.15, (m) => { m.setMood('thinking'); }]], (m) => m.setAim(A(-0.4, 0.2, 0.9)));
+add('cut', 'flick then aim', 2, [[0.05, (m) => { m.flick(); m.setAim(null); }], [0.3, (m) => m.setAim(A(-0.5, 0, 0))]], (m) => m.setAim(A(0.4, 0, 0.9)));
+add('cut', 'flick from rest', 1.8, [[0.05, (m) => m.flick()]]);
+add('cut', 'thinking then aim', 1.6, [[0.05, (m) => { m.setMood('aiming'); m.setAim(A(0, 0, 0)); }]], (m) => m.setMood('thinking'));
+add('cut', 'oops shrug then aim', 2, [[0.05, (m) => m.face.play('oops', 1, 2)], [0.5, (m) => m.setAim(A(0.2, 0, 0))]]);
+// leaning
+for (const [n, p] of LEANS) {
+  add('lean', `lean ${n}`, 2.4, [[0.05, (m) => m.setPose(P(p))], [1.2, (m) => m.setPose(P({}))]]);
+  for (const h of ['folded', 'apart', 'chin', 'open']) add('lean', `lean ${n} ${h}`, 0.4, [], (m) => { m.setPose(P(p)); m.hold(h); });
+  for (const [q, a] of [[-PMAX, 0], [0, 0.4], [0, -0.4], [PMAX, 0]] as const) add('lean', `lean ${n} shot ${q} ${a}`, 1.6, [[0.05, (m) => m.setAim(A(q, a, 0.8))], [0.7, (m) => { m.flick(); m.setAim(null); }]], (m) => { m.setPose(P(p)); m.setAim(A(q, a, 0)); });
+  add('lean', `lean ${n} laugh`, 2, [[0.05, (m) => m.react('laugh')]], (m) => m.setPose(P(p)));
+}
+add('lean', 'lean swept while aiming', 4, Array.from({ length: 60 }, (_, i) => [0.05 + i * 0.066, (m: Opponent) => m.setPose(P({ side: Math.sin(i * 0.21) * 0.8, forward: 0.3 + 0.3 * Math.sin(i * 0.13) }))] as [number, (m: Opponent) => void]), (m) => m.setAim(A(0.1, 0, 0.6)));
+export const SCENARIOS = out;
+
+/** Runs one script from a settled start. `each` sees every step of the fixed clock. */
+export function play(m: Opponent, s: Scenario, each: (t: number, frame: number) => void, dt = 1 / 60): void {
+  m.setAim(null); m.setMood('waiting'); m.anticipate(0); m.hold(null); m.setPose(P({})); m.settle(5.5); s.pre?.(m); if (s.pre) m.settle(2.2);
+  let i = 0; const n = Math.round(s.len / dt);
+  for (let f = 0; f <= n; f++) { const t = f * dt; while (i < s.steps.length && s.steps[i]![0] <= t) s.steps[i++]![1](m); m.update(dt); each(t, f); }
+  m.hold(null);
+}
