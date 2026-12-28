@@ -29,6 +29,19 @@ export function dsincos(x: number): [number, number] {
   }
 }
 
+/** Angle of (x, y), as Math.atan2(y, x). Halve the angle until it is small, then the series. */
+export function datan2(y: number, x: number): number {
+  const r = Math.sqrt(x * x + y * y);
+  if (r === 0) return 0;
+  if (x < 0) return (y < 0 ? -Math.PI : Math.PI) + datan2(-y, -x);
+  let t = y / (r + x);
+  for (let k = 0; k < 3; k++) t = t / (1 + Math.sqrt(1 + t * t));
+  const q = t * t;
+  let term = t, sum = t;
+  for (let k = 3; k <= 21; k += 2) { term = -term * q; sum += term / k; }
+  return 16 * sum;
+}
+
 /** x^p for x >= 0, by square-root range reduction and series. Relative error about 1e-13. */
 export function dpow(x: number, p: number): number {
   if (!(x > 0)) return 0;

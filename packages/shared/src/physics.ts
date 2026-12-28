@@ -1,5 +1,5 @@
 import { BOARD, DISC, QUADRANT_HALF, SHOT } from './constants.ts';
-import { clamp, dpow, dsincos, finite, grid } from './dmath.ts';
+import { clamp, datan2, dpow, dsincos, finite, grid } from './dmath.ts';
 import { buildFrictionTable, lookup } from './friction.ts';
 import type { Disc, Seat, Shot, SimEvent, SimEventKind, SimResult, Vec } from './types.ts';
 
@@ -102,7 +102,7 @@ export const PEGS: ReadonlyArray<Vec> = (() => {
 export function seatDir(seat: Seat): Vec { return seat === 0 ? { x: 0, z: 1 } : { x: 0, z: -1 }; }
 
 /** Placed on the line, the disc touches the dividing line at this angle. */
-export const PLACE_MAX = Math.floor((QUADRANT_HALF - Math.asin(R / BOARD.outerLineR)) * 1e6) / 1e6;
+export const PLACE_MAX = Math.floor((QUADRANT_HALF - datan2(R, Math.sqrt(BOARD.outerLineR * BOARD.outerLineR - R * R))) * 1e6) / 1e6;
 const ANGLE_GRID = 1e6;
 const AIM_MAX = 1.570796;
 
@@ -154,7 +154,8 @@ export function nearestFreePlace(board: readonly Disc[], seat: Seat, place: numb
   for (const o of board) {
     const rho = Math.sqrt(o.x * o.x + o.z * o.z);
     if (rho < L - reach || rho > L + reach) continue;
-    const half = Math.acos(clamp((L * L + rho * rho - reach * reach) / (2 * L * rho), -1, 1)), mid = Math.atan2(o.x * k, o.z * k);
+    const c = clamp((L * L + rho * rho - reach * reach) / (2 * L * rho), -1, 1);
+    const half = datan2(Math.sqrt(1 - c * c), c), mid = datan2(o.x * k, o.z * k);
     consider(Math.ceil((mid + half) * 1e6) / 1e6); consider(Math.floor((mid - half) * 1e6) / 1e6);
   }
   return best;
@@ -557,14 +558,17 @@ class Sim {
     }
   }
 
-  /** Speed of the fastest disc over the hole, -1 if none is moving there. */
+  /** Speed of the fastest disc at the hole, 0 if one is only still hopping beyond it, -1 if none is awake. */
   private holeActive(): number {
     let v = -1;
     for (const b of this.bodies) {
       if (b.mode !== HOLE) continue;
       // A sunk disc that was struck wakes up.
       if (!b.awake && (b.vx !== 0 || b.vz !== 0 || b.w !== 0)) b.awake = true;
-      if (b.awake) v = Math.max(v, Math.sqrt(b.vx * b.vx + b.vz * b.vz));
+      if (!b.awake) continue;
+      // Past the lip a hopping disc only has flat wood below it and needs no fine travel.
+      const near = b.x * b.x + b.z * b.z < (LIP_R + R) * (LIP_R + R);
+      v = Math.max(v, near ? Math.sqrt(b.vx * b.vx + b.vz * b.vz) : 0);
     }
     return v;
   }
@@ -604,12 +608,18 @@ class Sim {
 
   private enterHole(b: Body): void { b.mode = HOLE; b.awake = true; b.lifted = true; b.a = 0; b.aw = 0; b.ax = 0; b.az = 0; }
 
+  private rows = new Float64Array(7 * 16);
+  private rowCount = 0;
+  private row(hx: number, hz: number, ny: number, jx: number, jz: number, gap: number, kind: number): void {
+    const r = this.rows, k = 7 * this.rowCount++;
+    r[k] = hx; r[k + 1] = hz; r[k + 2] = ny; r[k + 3] = jx; r[k + 4] = jz; r[k + 5] = gap; r[k + 6] = kind;
+  }
   /**
    * Contact rows of a disc over the hole: [hx, hz, ny, jx, jz, gap, kind]. The first three are the contact normal, jx/jz its lever on the two tilt
    * rates, gap the distance still open (negative = overlap). kind 0: underside on flat wood; 1: rim on the rounded lip; 2: underside bridging the lip.
    */
-  private holeRows(b: Body): number[][] {
-    const out: number[][] = [];
+  private holeRows(b: Body): number {
+    this.rowCount = 0;
     const d = Math.sqrt(b.x * b.x + b.z * b.z);
     const ux = d > 1e-9 ? b.x / d : 0, uz = d > 1e-9 ? b.z / d : 1;
     const ground = -HOLE_DEPTH;
@@ -621,72 +631,76 @@ class Sim {
       const X = LIP_R - far;
       // Where the disc leans up out of the hole its sloping underside, not its rim, lies on the lip: the push is then square to the underside.
       const lean = slope > 0 ? 1 : 0;
-      if (X <= 0) { out.push([-b.tx * lean, -b.tz * lean, 1, sx * FLAT_R, sz * FLAT_R, b.y + slope * FLAT_R, 0]); continue; }
+      if (X <= 0) { this.row(-b.tx * lean, -b.tz * lean, 1, sx * FLAT_R, sz * FLAT_R, b.y + slope * FLAT_R, 0); continue; }
       const Y = ROUND + b.y + slope * R;
       let nh = 1, ny = 0, gap = X - ROUND;
       if (Y > 0) { const l = Math.sqrt(X * X + Y * Y); nh = X / l; ny = Y / l; gap = l - ROUND; }
       const hx = (-nh * px) / far - b.tx * lean * ny, hz = (-nh * pz) / far - b.tz * lean * ny, drop = Math.max(0, DISC.h / 2 + b.y) * PHYS.lipLever;
-      out.push([hx, hz, ny, sx * ny * R + hx * drop, sz * ny * R + hz * drop, gap, 1]);
-      if (k === 0) out.push([0, 0, 1, sx * FLAT_R, sz * FLAT_R, b.y + slope * FLAT_R - ground, 0]);
+      this.row(hx, hz, ny, sx * ny * R + hx * drop, sz * ny * R + hz * drop, gap, 1);
+      if (k === 0) this.row(0, 0, 1, sx * FLAT_R, sz * FLAT_R, b.y + slope * FLAT_R - ground, 0);
     }
     // Bridging points where the underside crosses the lip.
     if (d > LIP_R - FLAT_R && d < LIP_R + FLAT_R) {
       const a = (d * d + LIP_R * LIP_R - FLAT_R * FLAT_R) / (2 * d), k = Math.sqrt(Math.max(0, LIP_R * LIP_R - a * a));
       for (let s = -1; s <= 1; s += 2) {
         const sx = ux * (a - d) + uz * k * s, sz = uz * (a - d) - ux * k * s;
-        out.push([-b.tx, -b.tz, 1, sx, sz, b.y + b.tx * sx + b.tz * sz, 2]);
+        this.row(-b.tx, -b.tz, 1, sx, sz, b.y + b.tx * sx + b.tz * sz, 2);
       }
     }
     // The three other quarter points of the underside, over wood or over the hole's floor.
     for (let q = 0; q < 3; q++) {
       const sx = (q === 0 ? -ux : q === 1 ? uz : -uz) * FLAT_R, sz = (q === 0 ? -uz : q === 1 ? -ux : ux) * FLAT_R;
       const px = b.x + sx, pz = b.z + sz;
-      out.push([0, 0, 1, sx, sz, b.y + b.tx * sx + b.tz * sz - (px * px + pz * pz > LIP_R * LIP_R ? 0 : ground), 0]);
+      this.row(0, 0, 1, sx, sz, b.y + b.tx * sx + b.tz * sz - (px * px + pz * pz > LIP_R * LIP_R ? 0 : ground), 0);
     }
-    return out;
+    return this.rowCount;
   }
 
+  private rowJ = new Float64Array(16);
+  private rowT = new Float64Array(16);
+  private rowK = new Float64Array(16);
   private holeForces(b: Body, h: number): void {
     b.vy -= GRAV * h;
-    const rows = this.holeRows(b), n = rows.length;
-    const J: number[] = [], T: number[] = [], K: number[] = [];
-    for (const c of rows) {
-      const vn = c[0]! * b.vx + c[1]! * b.vz + c[2]! * b.vy + c[3]! * b.tvx + c[4]! * b.tvz;
-      const gap = c[5]!;
+    const n = this.holeRows(b), r = this.rows, J = this.rowJ, T = this.rowT, K = this.rowK, end = 7 * n;
+    for (let k = 0, o = 0; k < n; k++, o += 7) {
+      const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!, gap = r[o + 5]!, kind = r[o + 6]!;
+      const vn = hx * b.vx + hz * b.vz + ny * b.vy + jx * b.tvx + jz * b.tvz;
       // A closed contact rebounds; an open one may close by no more than its gap.
       let target = gap > 1e-6 ? -gap / h : 0;
       if (vn < -0.05 && gap < -vn * h) {
-        target = -(c[6] === 1 ? PHYS.lipE : PHYS.floorE) * vn;
-        const nh = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]!);
-        if (c[6] === 1 && nh > 0.1 && this.time - b.lastRim > 0.004) { this.log('rim', b.id, undefined, -vn, b.x - (c[0]! / nh) * R, b.z - (c[1]! / nh) * R); b.lastRim = this.time; }
-        if (c[6] === 0 && !b.landed && b.y < -HOLE_DEPTH * 0.4) { b.landed = true; this.log('hole', b.id, undefined, -vn, b.x, b.z); }
+        target = -(kind === 1 ? PHYS.lipE : PHYS.floorE) * vn;
+        const nh = Math.sqrt(hx * hx + hz * hz);
+        if (kind === 1 && nh > 0.1 && this.time - b.lastRim > 0.004) { this.log('rim', b.id, undefined, -vn, b.x - (hx / nh) * R, b.z - (hz / nh) * R); b.lastRim = this.time; }
+        if (kind === 0 && !b.landed && b.y < -HOLE_DEPTH * 0.4) { b.landed = true; this.log('hole', b.id, undefined, -vn, b.x, b.z); }
       }
-      T.push(target); J.push(0);
-      K.push(c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + (c[3]! * c[3]! + c[4]! * c[4]!) / K2);
+      T[k] = target; J[k] = 0;
+      K[k] = hx * hx + hz * hz + ny * ny + (jx * jx + jz * jz) / K2;
     }
+    let { vx, vz, vy, tvx, tvz } = b;
     for (let it = 0; it < 24; it++) {
       let worst = 0;
-      for (let k = 0; k < n; k++) {
-        const c = rows[k]!;
-        const vn = c[0]! * b.vx + c[1]! * b.vz + c[2]! * b.vy + c[3]! * b.tvx + c[4]! * b.tvz;
-        let dj = (T[k]! - vn) / K[k]!;
-        if (J[k]! + dj < 0) dj = -J[k]!;
+      for (let k = 0, o = 0; o < end; k++, o += 7) {
+        const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!, j = J[k]!;
+        let dj = (T[k]! - (hx * vx + hz * vz + ny * vy + jx * tvx + jz * tvz)) / K[k]!;
+        if (j + dj < 0) dj = -j;
         if (dj === 0) continue;
-        J[k]! += dj; worst = Math.max(worst, abs(dj));
-        b.vx += c[0]! * dj; b.vz += c[1]! * dj; b.vy += c[2]! * dj; b.tvx += (c[3]! * dj) / K2; b.tvz += (c[4]! * dj) / K2;
+        J[k] = j + dj; if (abs(dj) > worst) worst = abs(dj);
+        vx += hx * dj; vz += hz * dj; vy += ny * dj; tvx += (jx * dj) / K2; tvz += (jz * dj) / K2;
       }
-      if (worst < 1e-12) break;
+      if (worst < 1e-9) break;
     }
+    b.vx = vx; b.vz = vz; b.vy = vy; b.tvx = tvx; b.tvz = tvz;
     // Friction from the load actually carried, shared between slide and spin.
     let grip = 0;
-    const leaning = b.tx * b.tx + b.tz * b.tz > 4e-4 && b.vx * b.vx + b.vz * b.vz < 0.0025;
-    for (let k = 0; k < n; k++) {
-      const c = rows[k]!, j = J[k]!;
+    const leaning = b.tx * b.tx + b.tz * b.tz > 4e-4 && vx * vx + vz * vz < 0.0025;
+    for (let k = 0, o = 0; k < n; k++, o += 7) {
+      const j = J[k]!;
       if (j <= 0) continue;
-      grip += j * c[2]! * (leaning ? PHYS.leanMu : this.mu);
-      const nh = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]!);
-      if (c[6] !== 1 || nh < 1e-9) continue;
-      const ux = -c[0]! / nh, uz = -c[1]! / nh;
+      const hx = r[o]!, hz = r[o + 1]!;
+      grip += j * r[o + 2]! * (leaning ? PHYS.leanMu : this.mu);
+      const nh = Math.sqrt(hx * hx + hz * hz);
+      if (r[o + 6] !== 1 || nh < 1e-9) continue;
+      const ux = -hx / nh, uz = -hz / nh;
       const slip = b.vx * uz - b.vz * ux + b.w * R, lim = LIP_MU * j, f = clamp(-slip / 3, -lim, lim);
       b.vx += uz * f; b.vz -= ux * f; b.w += R * INV_I * f;
     }
@@ -703,12 +717,15 @@ class Sim {
     b.y += b.vy * h; b.tx += b.tvx * h; b.tz += b.tvz * h;
     const tilt = Math.sqrt(b.tx * b.tx + b.tz * b.tz);
     if (tilt > 0.45) { const k = 0.45 / tilt; b.tx *= k; b.tz *= k; b.tvx *= 0.5; b.tvz *= 0.5; }
+    const r = this.rows;
     for (let it = 0; it < 6; it++) {
-      let deep: number[] | null = null, least = -1e-7;
-      for (const c of this.holeRows(b)) if (c[5]! < least) { least = c[5]!; deep = c; }
-      if (!deep) break;
-      const c = deep, j = -c[5]! / (c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + (c[3]! * c[3]! + c[4]! * c[4]!) / K2);
-      b.x += c[0]! * j; b.z += c[1]! * j; b.y += c[2]! * j; b.tx += (c[3]! * j) / K2; b.tz += (c[4]! * j) / K2;
+      const n = this.holeRows(b);
+      let o = -1, least = -1e-7;
+      for (let k = 0; k < n; k++) if (r[7 * k + 5]! < least) { least = r[7 * k + 5]!; o = 7 * k; }
+      if (o < 0) break;
+      const hx = r[o]!, hz = r[o + 1]!, ny = r[o + 2]!, jx = r[o + 3]!, jz = r[o + 4]!;
+      const j = -least / (hx * hx + hz * hz + ny * ny + (jx * jx + jz * jz) / K2);
+      b.x += hx * j; b.z += hz * j; b.y += ny * j; b.tx += (jx * j) / K2; b.tz += (jz * j) / K2;
     }
     const d = Math.sqrt(b.x * b.x + b.z * b.z), v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
     const flat = Math.sqrt(b.tx * b.tx + b.tz * b.tz) * R, rock = Math.sqrt(b.tvx * b.tvx + b.tvz * b.tvz) * R, vy = abs(b.vy);

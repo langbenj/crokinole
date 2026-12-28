@@ -34,6 +34,8 @@ export const QUADRANT_HALF = Math.PI / 4;
 export const RULES = {
   discsPerPlayer: 8,
   roundsPerGame: 4,
+  /** At most this many extra rounds on level points; then most twenties in the game wins, and if those are level too it is a draw. */
+  tieBreakRounds: 3,
   shotClockMs: 40_000,
   reconnectMs: 60_000,
   roundPauseMs: 8_000,

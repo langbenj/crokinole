@@ -97,11 +97,24 @@ export function applyTimeout(state: GameState): GameState {
   return finishTurn(state, state.board.map((d) => ({ ...d })), [state.twenties[0], state.twenties[1]]);
 }
 
+/** Twenties made in all finished rounds, per seat. */
+export function gameTwenties(state: Pick<GameState, 'history'>): [number, number] {
+  let a = 0, b = 0;
+  for (const h of state.history) { a += h.twenties[0]; b += h.twenties[1]; }
+  return [a, b];
+}
+
 export function nextRound(state: GameState): GameState {
   if (state.phase !== 'round_end') throw new Error(`no next round from phase ${state.phase}`);
   const base = { ...state, points: [state.points[0], state.points[1]] as [number, number], history: state.history.slice() };
   if (state.round >= RULES.roundsPerGame && state.points[0] !== state.points[1]) {
     return { ...base, phase: 'game_end', winner: state.points[0] > state.points[1] ? 0 : 1, endReason: 'points' };
+  }
+  if (state.round >= RULES.roundsPerGame + RULES.tieBreakRounds) {
+    // Still level after the last tie-break round: most twenties in the whole game wins; level again is a draw, with no winner set.
+    const [a, b] = gameTwenties(state), end: GameState = { ...base, phase: 'game_end', endReason: 'points' };
+    if (a !== b) end.winner = a > b ? 0 : 1;
+    return end;
   }
   const starter = other(state.starter);
   return {
