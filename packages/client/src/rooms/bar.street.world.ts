@@ -77,7 +77,7 @@ void main(){ float a = 0.; for (int i = 0; i < 2; i++) { vec2 q = p / k; q.x += 
     for (const [c, k] of [[0x20262c, 'saloon'], [0x5a5d5e, 'van'], [0x3d0d0c, 'saloon']] as const) s.vehicle(car(kit, c, k), false);
     s.vehicle(await bus(kit), true);
     // two that stay parked across the road
-    for (const [c, x, k] of [[0x2b3a35, 5.4, 'saloon'], [0x1b2230, 12.4, 'van']] as const) { const v = car(kit, c, k); v.root.position.set(x, ROAD, FAR_KERB + 1.1); v.root.rotation.y = Math.PI; v.root.children[v.root.children.length - 1]!.visible = false; scene.add(v.root); }
+    for (const [c, x, k] of [[0x2b3a35, 5.4, 'saloon'], [0x1b2230, 12.4, 'van']] as const) { const v = car(kit, c, k, true); v.root.position.set(x, ROAD, FAR_KERB + 1.1); v.root.rotation.y = Math.PI; scene.add(v.root); }
     s.bike = bicycle(kit); s.bike.root.visible = false; scene.add(s.bike.root);
     return s;
   }
