@@ -61,12 +61,13 @@ const ROOM = /* glsl */ `{ vec3 e = reflectedLight.directDiffuse / max( material
 #endif
   gRoom = dot( e, vec3( 0.3333 ) ) * fExpo; }`;
 const BLEED = /* glsl */ `
-vec3 gSoft; float gThin = 0.0; uniform float uBleed;
+vec3 gSoft; float gThin = 0.0, gFront = 0.0; uniform float uBleed;
 vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
   vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.7 ) ), l ), dot( normalize( mix( n, gSoft, 0.4 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
   vec3 w = vec3( 0.20, 0.11, 0.075 ) * uBleed;
   vec3 wrap = clamp( ( d + w ) / ( ( 1.0 + w ) * ( 1.0 + w * 0.5 ) ), 0.0, 1.0 );
   float back = clamp( 0.35 - dot( gSoft, l ), 0.0, 1.0 );
+  c *= 1.0 - gFront * ( 1.0 - smoothstep( -0.05, 0.3, l.z ) ); // a sun behind his head cannot reach his mouth, whatever slips through the shadow map
   return ( wrap + vec3( 0.6, 0.16, 0.08 ) * gThin * back * uBleed ) * c;
 }`;
 
@@ -136,7 +137,7 @@ vec3 expression() {
   return d;
 }`,
     color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); } SKIN_TONE`,
-    normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r;',
+    normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r; gFront = 1.0 - smoothstep( 0.75, 1.1, length( ( vFace * 1168.0 - vec2( 582.0, 700.0 ) ) / vec2( 185.0, 130.0 ) ) );',
     person: 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) PERSON_BOUNCE',
   });
 
