@@ -135,7 +135,7 @@ export class Passers {
   comeOut(who: Outsider): void { if (!this.st.busy.claim(`walk:${who.name}`, [who.name])) return; this.trips.push({ who, way: -1, z: -5.5, from: 6.6, to: -2.6, x: 0, speed: 1.35, bike: false, far: 0 }); }
   give(name: string, u: Umbrella): void { this.brolly.set(name, u); this.st.scene.add(u.root); u.root.visible = false; }
   private start(): void {
-    const { rnd, st } = this, free = this.names.filter((n) => n !== this.last && !this.trips.some((t) => t.who.name === n) && st.people.has(n) && st.busy.free([n])); if (!free.length) return;
+    const { rnd, st } = this, quiet = st.t % 53 > 38 /* leave some people for the jokes */, free = this.names.filter((n) => n !== this.last && !(quiet && n !== 'street-bram') && !this.trips.some((t) => t.who.name === n) && st.people.has(n) && st.busy.free([n])); if (!free.length) return;
     const n = free[Math.floor(rnd() * free.length)]!, who = st.people.get(n)!; if (!st.busy.claim(`walk:${n}`, [n])) return; this.last = n;
     const bike = n === 'street-ken' && rnd() < 0.45, far = !bike && rnd() < 0.35 ? 1 : 0, way = rnd() < 0.5 ? 1 : -1, z = bike ? KERB - 0.8 : far ? -15.7 - rnd() : -5.3 - rnd() * 0.5;
     const lo = far ? -6 : -2.6, hi = far ? 17 : bike ? 9 : 6.6; this.trips.push({ who, way, z, from: way > 0 ? lo : hi, to: way > 0 ? hi : lo, x: 0, speed: bike ? 3.6 : 1.25 + rnd() * 0.5, bike, far });
