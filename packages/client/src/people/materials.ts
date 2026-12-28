@@ -19,7 +19,7 @@ export class FaceLight {
   readonly bounce = { dir: new THREE.Vector3(0, -0.5, -0.86).normalize(), color: new THREE.Color(1, 0.8, 0.58), intensity: 0.5 };
   readonly uniforms = {
     fBncDir: { value: new THREE.Vector3() }, fBncCol: { value: new THREE.Color() }, fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
-    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 },
+    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 }, fWarm: { value: 0.27 },
   };
   /** Sets the lamp colours for a room: key like its main light, rim like what glows behind him. `far` = he sits in the far chair (seat 1). */
   room(env: string, far = true): void {
@@ -28,6 +28,7 @@ export class FaceLight {
       cottage: [0xffdcb4, 0.42, [0.4, 0.6, 0.8], 0xffc890, 0.5, [-0.7, 0.35, -0.65]], hall: [0xf4f6ff, 0.32, [0, 0.8, 0.8], 0xe6f0ff, 0.3, [-0.7, 0.4, -0.6]], cafe: [0xffe8d0, 0.4, [-0.3, 0.7, 0.8], 0xffd2a0, 0.45, [0.7, 0.35, -0.65]],
     }, p = P[env] ?? P['bar']!, s = far ? 1 : -1;
     this.key.color.set(p[0]); this.key.intensity = p[1]; this.key.dir.set(p[2][0] * s, p[2][1], p[2][2] * s).normalize(); this.rim.color.set(p[3]); this.rim.intensity = p[4]; this.rim.dir.set(p[5][0] * s, p[5][1], p[5][2] * s).normalize(); this.catch.dir.set(0.2 * s, 0.42, s).normalize(); this.bounce.dir.set(0, -0.5, 0.86 * s).normalize(); this.bounce.color.copy(this.key.color).lerp(new THREE.Color(1, 0.96, 0.9), 0.35); this.bounce.intensity = p[1] * 0.8;
+    this.uniforms.fWarm.value = ({ bar: 0.27, kitchen: 0.05, cottage: 0.36, hall: 0.08, cafe: 0.16 } as Record<string, number>)[env] ?? 0.2;
   }
   /** Turns world directions into the view space the shaders work in. Called right before each draw. */
   sync(camera: THREE.Camera, exposure: number): void {
@@ -40,9 +41,9 @@ export class FaceLight {
 }
 
 const LIGHTS = /* glsl */ `
-// the photographs were lit warm and every room is warm again: a little less red and yellow keeps him from turning orange
-#define SKIN_TONE diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.74 ) * vec3( 0.98, 1.0, 1.06 );
-uniform vec3 fBncDir, fBncCol, fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol; uniform float fExpo; float gRoom = 0.0;
+// the photographs were lit warm, so under a warm lamp he turned orange: fWarm takes that much of the red and yellow out again
+#define SKIN_TONE diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), fWarm ) * ( 1.0 + fWarm * vec3( -0.08, 0.0, 0.23 ) );
+uniform vec3 fBncDir, fBncCol, fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol; uniform float fExpo, fWarm; float gRoom = 0.0;
 // light already falling here, as the screen will show it: the person's own light only fills what the room leaves dark
 #define PERSON_FILL ( 1.0 / ( 1.0 + gRoom * gRoom * 0.32 ) )
 // a gentle shoulder, so a very bright room cannot burn him out
