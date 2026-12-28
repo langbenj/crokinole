@@ -15,6 +15,8 @@ const AIM_MIN = 24 * D, HAIRLINE = 4.2 * D;
 /** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
 const HALF_W = 0.6;
 /** How much narrower the view gets on my turn. */
+/** Half the height of the filmed petting at one metre (people/petfilm.ts). */
+const PET_REEL = 0.348;
 const ZOOM = 0.33, ZOOM_WIDE = 0.2; // on a wide screen the player's tray beside the board has to stay in the picture
 /** Start screen: standing a little behind the chair, the rack of discs at the foot of the picture and the man at the top. */
 const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
@@ -71,8 +73,8 @@ export class View {
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
     this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); this.back = go(this.back, this.kind === 'match' ? this.backTo : 0, this.reduced ? 0.01 : 1.15); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const dn = this.denU(), half = Math.tan(this.fov / 2), wideNow = half * (1 - this.zoom * this.close) * (1 - 0.18 * Math.min(1, Math.max(0, (1.5 - this.cam.aspect) / 0.8)) * this.back * (1 - this.close)) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (half * 0.54 - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
-    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
+    const dn = this.denU(), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = half * (1 - this.zoom * this.close) * (1 - 0.18 * Math.min(1, Math.max(0, (1.5 - this.cam.aspect) / 0.8)) * this.back * (1 - this.close)) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
     this.apply(pose);

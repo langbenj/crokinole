@@ -1,0 +1,61 @@
+/**
+ * Petting the dog, filmed: two takes of a real-looking hand and dog, seen from the player's own eyes, cut out and hung before the camera at
+ * the dog's distance, so that the room behind and the table in front stay what they are. Every take begins and ends as the 3D dog sits.
+ * Whatever goes wrong (no video, a browser that refuses) the 3D hand does the petting instead: petting.ts.
+ */
+import * as THREE from 'three';
+import type { EnvironmentId } from '@crok/shared';
+import { filmMaterials, type FilmUniforms } from '../rooms/film.shader.ts';
+
+/** The lens the picture for the takes was made with, and how far off the film hangs: behind the edge of the table, before the floor. */
+export const LENS = 38.65, FAR = 1.15, SHAPE = 16 / 9;
+const TAKES = ['dog/pet1.mp4', 'dog/pet2.mp4'], IN = 0.22, OUT = 0.3, PATIENCE = 1600;
+/** The takes were lit evenly; each room has its own light. */
+const LIGHT: Record<EnvironmentId, { exposure: number; tint: [number, number, number] }> = { bar: { exposure: 0.8, tint: [1, 0.8, 0.58] }, kitchen: { exposure: 1.15, tint: [1, 0.97, 0.9] }, cottage: { exposure: 0.95, tint: [1, 0.86, 0.66] }, hall: { exposure: 0.95, tint: [1, 0.98, 0.92] }, cafe: { exposure: 0.95, tint: [1, 0.97, 0.94] } };
+
+export class PetFilm {
+  readonly root = new THREE.Group(); private u: FilmUniforms; private show: { value: number }; private geo: THREE.PlaneGeometry; private mats: THREE.Material[];
+  private reels: { el: HTMLVideoElement; tex: THREE.VideoTexture; seen: boolean; bad: boolean; run: number; held: boolean }[] = []; private on = -1; private asked = 0; private more = false; private last = Math.random() < 0.5 ? 0 : 1;
+  constructor(base: string) {
+    const h = 2 * FAR * Math.tan((LENS * Math.PI) / 360), m = filmMaterials({ exposure: 1, tint: [1, 1, 1], black: 0.01, saturation: 1, shadow: 0, shadowSize: [1, 1], choke: [0.06, 0.94], key: [0, 0, 0], unmix: 0, green: 1 }); this.u = m.uniforms; this.mats = [m.colour, m.depth];
+    this.show = m.uniforms.show as { value: number }; this.show.value = 0;
+    this.geo = new THREE.PlaneGeometry(h * SHAPE, h); for (const [i, mat] of this.mats.entries()) { const q = new THREE.Mesh(this.geo, mat); q.name = 'film-dog'; q.frustumCulled = false; q.renderOrder = 30 + i * 0.001; if (!i) q.onBeforeRender = (r) => { this.u.expo.value = r.toneMappingExposure; }; this.root.add(q); }
+    this.root.visible = false; this.root.matrixAutoUpdate = false; (this.u.still.value as THREE.Vector2).set(0, 0);
+    for (const t of TAKES) {
+      const el = document.createElement('video'); el.muted = el.defaultMuted = true; el.playsInline = true; el.preload = 'auto'; el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', ''); el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.append(el);
+      const tex = new THREE.VideoTexture(el); tex.colorSpace = THREE.NoColorSpace; const r = { el, tex, seen: false, bad: false, run: 0, held: false }; el.addEventListener('error', () => { r.bad = true; }); el.src = `${base}films/${t}`; this.reels.push(r);
+    }
+  }
+  /** One of the takes has arrived far enough to be played through. */
+  get able(): boolean { return this.reels.some((r) => !r.bad && r.el.readyState >= 3); }
+  get active(): boolean { return this.asked > 0; }
+  /** 0 the 3D dog, 1 the film. */
+  get mix(): number { return this.show.value; }
+  light(env: EnvironmentId): void { const l = LIGHT[env]; (this.u.tint.value as THREE.Vector3).set(...l.tint).multiplyScalar(l.exposure); }
+  /** Again while it runs: another take follows this one. */
+  start(): void { if (this.asked) this.more = true; else { this.asked = performance.now(); this.more = false; this.take(); } }
+  private take(): void {
+    const good = this.reels.map((r, i) => ({ r, i })).filter(({ r }) => !r.bad && r.el.readyState >= 2), next = good.find(({ i }) => i !== this.last) ?? good[0]; if (!next) { this.on = -1; return; }
+    const r = next.r, me = ++r.run; this.on = this.last = next.i; r.seen = false; r.el.currentTime = 0; const v = r.el;
+    if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(() => { if (me === r.run) r.seen = true; }); else (v as HTMLVideoElement).addEventListener('timeupdate', () => { if (me === r.run) r.seen = true; }, { once: true });
+    this.play(r);
+  }
+  /** Stopped again before it had begun is no fault; anything else is. */
+  private play(r: { el: HTMLVideoElement; bad: boolean }): void { r.el.play().catch((e: unknown) => { if ((e as DOMException)?.name !== 'AbortError') r.bad = true; }); }
+  /** Every frame, once the eyes are on the dog. Returns 'failed' when the 3D hand has to do it, 'done' at the end. */
+  update(dt: number, cam: THREE.PerspectiveCamera, mirrored: boolean): 'on' | 'done' | 'failed' {
+    const r = this.reels[this.on]; if (!r || r.bad || (!r.seen && performance.now() - this.asked > PATIENCE && this.show.value === 0)) { this.end(); return 'failed'; }
+    if (r.held) { r.held = false; r.el.currentTime = 0; this.play(r); }
+    if (r.seen) { this.u.a.value = this.u.b.value = r.tex; const row = 2 / Math.max(2, r.el.videoHeight); (this.u.rows.value as THREE.Vector2).set(row, row); }
+    const left = r.el.ended ? 0 : r.el.duration - r.el.currentTime;
+    if (this.more && left < 0.09) { this.more = false; this.take(); } // both takes begin and end in one and the same picture
+    const out = !this.more && r.seen && left < OUT; this.show.value = out ? Math.max(0, Math.min(this.show.value, left / OUT)) : r.seen ? Math.min(1, this.show.value + dt / IN) : this.show.value;
+    cam.updateMatrixWorld(); this.root.matrix.copy(cam.matrixWorld).multiply(M.makeTranslation(0, 0, -FAR)); if (mirrored) this.root.matrix.multiply(M.makeScale(-1, 1, 1)); this.root.matrixWorldNeedsUpdate = true; this.root.visible = this.show.value > 0.002;
+    if (r.seen && left <= 0.02 && !this.more) { this.end(); return 'done'; } return 'on';
+  }
+  /** The eyes are still on their way to him: the take begins when they are there. */
+  wait(): void { const r = this.reels[this.on]; this.asked = performance.now(); if (r && !r.el.paused && this.show.value === 0) { r.el.pause(); r.held = true; } }
+  end(): void { this.asked = 0; this.more = false; this.show.value = 0; this.root.visible = false; for (const r of this.reels) r.el.pause(); this.on = -1; }
+  dispose(): void { this.end(); for (const r of this.reels) { r.el.removeAttribute('src'); r.el.load(); r.el.remove(); r.tex.dispose(); } this.geo.dispose(); for (const m of this.mats) m.dispose(); this.root.removeFromParent(); }
+}
+const M = new THREE.Matrix4();
