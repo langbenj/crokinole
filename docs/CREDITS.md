@@ -1,6 +1,6 @@
 
 ## Rooms: bar and kitchen, shared background people (rooms-a)
-- Background people (bartender, customer, darts player, sleeper, grandma): bodies, skins, hair, clothes and rig from MakeHuman (makehumancommunity.org), released CC0 1.0 by Data Collection AB, Joel Palmius and Jonas Hauquier; some hair and dresses from the CC0 community asset packs (Elvaerwyn, culturalibre, RehmanPolanski, aethelraed and others). Taken as data files from the npm package `ara3d-data` 1.4.0 (CC0-1.0, see its LICENSE.txt). Shaped, dyed and re-rigged by tools/blender/rooms-a/humans.py; none of the package's motion capture is used.
+- Background people (bartender, customer, darts player, sleeper, grandma, and in the bar Mel and Nana): bodies, skins, hair, clothes and rig from MakeHuman (makehumancommunity.org), released CC0 1.0 by Data Collection AB, Joel Palmius and Jonas Hauquier; some hair and dresses from the CC0 community asset packs (Elvaerwyn, culturalibre, RehmanPolanski, aethelraed and others). Taken as data files from the npm package `ara3d-data` 1.4.0 (CC0-1.0, see its LICENSE.txt). Shaped, dyed and re-rigged by tools/blender/rooms-a/humans.py; none of the package's motion capture is used.
 - Surface photographs (dark planks, plaster, tiles, oak and so on): Poly Haven, CC0 1.0, via the npm package `fitout-assets` 1.2.0 (authors listed in its LICENSES.md: Amal Kumar, Rob Tuytel, Dimitrios Savva, Jenelle van Heerden, Charlotte Baglioni, James Ray Cock, Kuutti Siitonen and others).
 - Curtain print, night street, garden, oak table top, sailing boat and pointer pictures, tabby cat mesh: generated for this project (docs: coordinator's concepts folder).
 - Everything else in the two rooms: modelled here in Blender (barscene.py, kitchenscene.py).
@@ -13,6 +13,7 @@
 
 ## Board
 All board, peg and disc geometry, shaders and textures were made for this project: textures are computed by `tools/blender/board/build_textures.py`, geometry by `packages/client/src/board/geometry.ts`. No outside images, models or scans.
+- Stained-glass board: the rose (tools/blender/board/glassrose.py) and its shader (packages/client/src/board/glass.ts) were written for this project. The way the glass is made to look like glass (colour deepening with path length, a tone and streak direction for every pane, light threads under ripples, glass darkening into the lead, coloured light carried to what stands near) is adapted from the player's own project, Stained Glass Destruction Derby (Shatterdrive).
 
 ## Rooms: cottage, hall and cafe (rooms-b)
 - Background people (referee, players, coffee queue, waiter, couple with the rulebook, chess player, canoe owner): MakeHuman bodies, skins, hair, clothes and rig, CC0 1.0 (Data Collection AB, Joel Palmius, Jonas Hauquier), as data from the npm package `ara3d-data` (CC0-1.0). Built with rooms-a/humans.py; shirts, waistcoat and apron repainted by tools/blender/rooms-b/people_b.py, which also removes the MakeHuman logo from the clothes.

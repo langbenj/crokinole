@@ -19,7 +19,7 @@ export class Post {
   private frame = 0; private invP = new THREE.Matrix4(); private nf = new THREE.Vector2();
   aoOn = true; dofOn = true;
   /** Distance from the eye where the room starts to go soft, and where it is fully soft. */
-  focus = new THREE.Vector2(1.45, 3.4);
+  focus = new THREE.Vector2(2.2, 8);
 
   constructor(private r: THREE.WebGLRenderer) {
     const half = { type: THREE.HalfFloatType, depthBuffer: false } as const;
@@ -70,7 +70,7 @@ export class Post {
     for (const t of [this.ao, this.aoB, this.blur]) t.setSize(hw, hh);
     for (const m of [this.mAo, this.mAoB]) (m.uniforms.px!.value as THREE.Vector2).set(1 / hw, 1 / hh);
     (this.mDof.uniforms.px!.value as THREE.Vector2).set(1 / w, 1 / h);
-    this.mDof.uniforms.rad!.value = h * 0.0125;
+    this.mDof.uniforms.rad!.value = h * 0.0045;
   }
 
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, still: boolean) {

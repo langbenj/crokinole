@@ -3,7 +3,7 @@ import type { GameState, Pose, Ruling, Seat, Shot } from './types.ts';
 
 /** JSON over WebSocket at path /ws. */
 export const PROTOCOL_VERSION = 1;
-export const SKIN_IDS = ['maple', 'walnut', 'pond', 'quilt', 'neon', 'terrazzo'] as const;
+export const SKIN_IDS = ['maple', 'walnut', 'pond', 'quilt', 'neon', 'terrazzo', 'glass'] as const;
 export type SkinId = (typeof SKIN_IDS)[number];
 export const REACTIONS = ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as const;
 export type Reaction = (typeof REACTIONS)[number];
