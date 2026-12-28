@@ -21,7 +21,15 @@ export type SimEventKind = 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail';
 export interface SimEvent { t: number; kind: SimEventKind; a: number; b?: number; speed: number; x: number; z: number }
 
 /** Keyframes for playback. discs: id -> flat [x, z, spinAngle] per frame. Frame i is at i / fps seconds. */
-export interface Trajectory { fps: number; frames: number; discs: Record<number, number[]> }
+export interface Trajectory {
+  fps: number; frames: number; discs: Record<number, number[]>;
+  /**
+   * Optional 3D detail for discs that tip or drop (hole, board edge): id -> flat [y, slopeX, slopeZ] per frame, same indexing as `discs`.
+   * y = height of the centre of the disc's underside above the playing surface (negative = sunk). slopeX = dy/dx and slopeZ = dy/dz of the
+   * underside, so the disc's up vector is normalize(-slopeX, 1, -slopeZ). Discs that stay flat on the surface have no entry.
+   */
+  lift?: Record<number, number[]>;
+}
 
 export interface SimResult {
   /** Discs at rest on the surface, before the rules remove anything. */
