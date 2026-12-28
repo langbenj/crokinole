@@ -35,7 +35,7 @@ q = w['q']; lt = w['Lt'][w['ok']]; pr = proj(q, lt); fix = RBFInterpolator(pr, l
 pv = proj(q, V); pv = pv + fix(np.clip(pv, lp.min(0), lp.max(0))); vd = w['cam'] - P2; vd /= np.linalg.norm(vd, axis=2, keepdims=True) + 1e-9; fc = (vd * N2).sum(2); del vd
 ids, _z, bc = uvras(S); del _z; m = ids >= 0; pt = interp(ids, bc, pv[F[ff]].astype(np.float32)); del bc; gc.collect()
 Cp = np.clip(cv2.remap(flat.astype(np.float32), pt[..., 0] - .5, pt[..., 1] - .5, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1); pt2 = cv2.resize(pt, (S2, S2), interpolation=cv2.INTER_NEAREST); del pt
-wp = np.clip((fc - .30) / .34, 0, 1) * cv2.remap(blur(cv2.erode(face, np.ones((15, 15))), 9), pt2[..., 0], pt2[..., 1], cv2.INTER_LINEAR); wp = wp * wp * (3 - 2 * wp); wp[~m2] = 0; wp = wp.astype(np.float32)
+wp = np.clip((fc - .30) / .34, 0, 1) * cv2.remap(blur(np.maximum(cv2.erode(face, np.ones((15, 15))), cv2.dilate(face, np.ones((9, 9)), iterations=14) * (np.mgrid[0:2048, 0:2048][0] < 820) * (cv2.dilate((lab[..., 0] < 56).astype(np.uint8), np.ones((3, 3))) > 0)), 9), pt2[..., 0], pt2[..., 1], cv2.INTER_LINEAR); wp = wp * wp * (3 - 2 * wp); wp[~m2] = 0; wp = wp.astype(np.float32)
 # --- the scan for sides, ears, neck and scalp
 s = np.load(D + 'head_src.npz'); sv, sf, su = s['v'], s['f'], s['uv']; himg = srgb(D + 'hhead_Image_0.png'); sN = normals(sv, sf); p2, n2 = P2[m2], N2[m2]
 dd, kk = cKDTree(sv[sf].mean(1)).query(p2, 6, workers=2); fn = np.cross(sv[sf[:, 1]] - sv[sf[:, 0]], sv[sf[:, 2]] - sv[sf[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12
@@ -46,6 +46,7 @@ Cs = np.zeros((S2, S2, 3), np.float32); Cs[m2] = tex(himg, mixu(su[t])); hn = np
 Cs = fill(Cs, m2); hn = fill(hn, m2); hn /= np.linalg.norm(hn, axis=2, keepdims=True) + 1e-9
 ls = cv2.cvtColor(np.clip(Cs, 0, 1), cv2.COLOR_RGB2LAB); lpc = cv2.cvtColor(cv2.resize(Cp, (S2, S2), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2LAB); isskin = (ls[..., 1] > 11) & (ls[..., 0] > 42); ov = m2 & (wp > .25) & (wp < .8) & isskin
 mu1, mu2 = ls[ov].mean(0), lpc[ov].mean(0); print('match', mu1, mu2); ls = ls + (mu2 - mu1) * blur(isskin.astype(np.float32), 10)[..., None]
+hz = blur((~isskin & m2).astype(np.float32), 5) * (P2[..., 2] > 1.52); hz = np.clip(hz * 1.6 - .3, 0, 1)[..., None]; hb = np.stack([blur(ls[..., i] * (~isskin & m2), 22) / (blur((~isskin & m2).astype(np.float32), 22) + 1e-3) for i in range(3)], 2); hb[..., 0] += 5 + blur(np.random.default_rng(1).normal(size=(S2, S2)).astype(np.float32), 1.6) * 22; hb[..., 1:] = hb[..., 1:] * .6 + np.array([9., 17]) * .4; ls = ls * (1 - hz) + hb * hz # scalp under the strands: plain hair tone, not a mosaic of strand sides
 Csm = up(np.clip(cv2.cvtColor(ls.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1)); W4 = np.clip(up(wp), 0, 1)[..., None]; C = np.clip(Csm * (1 - W4) + Cp * W4, 0, 1); del Csm, Cp, W4, ls, lpc, Cs; gc.collect(); C = fill(C, m)
 cv2.imwrite(D + 'head_color.png', cv2.convertScaleAbs(C[..., ::-1], alpha=255))
 # --- normals: scan form beyond the mesh, wrinkles and pores from the photo's fine luminance

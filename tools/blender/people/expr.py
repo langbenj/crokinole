@@ -35,6 +35,14 @@ def poly(L, ix, grow=0): m = np.zeros((N, N), np.uint8); cv2.fillPoly(m, [L[ix].
 eyeR, eyeL = [33, *UP_R[::-1], 133, *LO_R], [263, *UP_L[::-1], 362, *LO_L]
 mouth_in = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
 holes = cv2.GaussianBlur(np.maximum(poly(P0, eyeR, 3), poly(P0, eyeL, 3)), (0, 0), 1.2).astype(np.float32) / 255
+UPL = [185, 40, 39, 37, 0, 267, 269, 270, 409, 191, 80, 81, 82, 13, 312, 311, 310, 415, 74, 42, 41, 38, 12, 268, 271, 272, 407, 184, 73, 72, 11, 302, 303, 304, 408]
+LOL = [146, 91, 181, 84, 17, 314, 405, 321, 375, 95, 88, 178, 87, 14, 317, 402, 318, 324, 96, 89, 179, 86, 15, 316, 403, 319, 325, 77, 90, 180, 85, 16, 315, 404, 320, 307]
+import scipy.sparse as sp; from scipy.sparse.csgraph import dijkstra
+# lips touch in the neutral photo, so a vertex learns which lip it belongs to by walking over the skin, which cannot cross the opening
+line = P0[mouth_in[:11]]; o = np.argsort(line[:, 0]); lx, ly = line[o, 0], line[o, 1]; dy = uvp[:, 1] - np.interp(uvp[:, 0], lx, ly)
+of = hf[w['comp']]; ed = np.r_[of[:, [0, 1]], of[:, [1, 2]], of[:, [2, 0]]]; gr = sp.coo_matrix((np.linalg.norm(V[ed[:, 0]] - V[ed[:, 1]], axis=1), (ed[:, 0], ed[:, 1])), (len(V), len(V))).tocsr()
+sv_ = np.unique(of); seed = lambda ix: sv_[cKDTree(uvp[sv_]).query(P0[ix])[1]]; dU = dijkstra(gr, directed=False, indices=seed([185, 40, 39, 37, 0, 267, 269, 270, 409]), min_only=True); dL = dijkstra(gr, directed=False, indices=seed([146, 91, 181, 84, 17, 314, 405, 321, 375]), min_only=True); islow = np.where(np.isfinite(dU) & np.isfinite(dL), dL < dU, dy > 0)
+dl = np.hypot(np.maximum(0, np.abs(uvp[:, 0] - (lx[0] + lx[-1]) / 2) - (lx[-1] - lx[0]) / 2), dy); lipw = np.clip((44 - dl) / 24, 0, 1); lipw = (lipw * lipw * (3 - 2 * lipw))[:, None]; allp = np.arange(468); setU, setL = np.setdiff1d(allp, LOL), np.setdiff1d(allp, UPL); np.save(D + 'islow.npy', islow)
 Dv = np.zeros((12, len(V), 3)); lum = lambda a: cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)
 def norm8(a): b = lum(a); s = cv2.GaussianBlur(b, (0, 0), 25); return np.uint8(np.clip((b - s) * 2.6 + .5, 0, 1) * 255)
 dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); sheet = []
@@ -58,6 +66,7 @@ for i in range(1, 12):
     ms = cv2.GaussianBlur(ml, (0, 0), 2)[..., None]; delta = delta * (1 - ms) + fil * ms
     np.save(D + f'delta_{i}.npy', delta.astype(np.float16))
     tot = fld + fl; s = np.stack([cv2.remap(tot[..., c], uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() for c in (0, 1)], 1)
+    near_l = np.nonzero(lipw[:, 0] > 0)[0]; fu, fl_ = (RBFInterpolator(P0[k], d[k], smoothing=1.5, kernel='thin_plate_spline', neighbors=50) for k in (setU, setL)); sl = np.where(islow[near_l, None], fl_(uvp[near_l]), fu(uvp[near_l])); s[near_l] = s[near_l] * (1 - lipw[near_l]) + sl * lipw[near_l]
     fade = np.clip(cv2.remap(cv2.GaussianBlur(hull, (0, 0), 20).astype(np.float32) / 255, uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() * 1.6 - .3, 0, 1)
     s *= fade[:, None]
     # image plane -> body axes, then depth from the anatomical mix

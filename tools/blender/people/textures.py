@@ -34,4 +34,4 @@ def hands():
     a = rd(MD + 'skins/textures/middleage_lightskinned_male_diffuse.png'); h = a.shape[0]; crop = a[int(h * .74):, :]; print('hand source', crop.shape)
     b = L(a); sk = b[(int(h * .88)), int(h * .47):int(h * .52)].mean(0); face = np.array([63.5, 16.0, 18.5]); b += (face - sk) * np.array([.9, .7, .7]); save('hands_color', UL(b), 2048, 1024, 90)
 if __name__ == '__main__':
-    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye', 'hands']): globals()[f]()
+    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye']): globals()[f]()

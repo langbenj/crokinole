@@ -79,7 +79,6 @@ Q, inn = hs['Q'], hs['inner']; tri = lambda q: np.r_[q[:, [0, 1, 2]], q[:, [0, 2
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
 fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
 for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] - .0065) # sockets behind the balls are never seen
-deep |= (fc[:, 1] > -.055) # nor is the throat
 for nm, sel in (('skin', ~fi), ('mouth', fi & ~deep)):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith('blink')}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
@@ -142,70 +141,39 @@ hv = settle(s['hair_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); l
 # --- clothes
 for nm, it in (('cloth', 14), ('legs', 10)):
     P, F = s[nm + '_V'], s[nm + '_F']; add(nm, P, F, s[nm + '_U'], tomain(transfer(P, F, it), bn, P))
-# --- forearms and hands (their own UVs from hm08)
-from mh import load_base
-_, T, Fq, FT, G = load_base(); hf = []; hu = []
-af = {k for k in bn if k.split('_')[0] in ('lowerarm', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb')}; wa = W[:, [bi[k] for k in af]].sum(1); tt = np.zeros(len(X))
-for sd in 'lr': ax = J['hand_' + sd] - J['lowerarm_' + sd]; q = ((X - J['lowerarm_' + sd]) @ ax) / (ax @ ax); on = np.sign(X[:, 0]) == (1 if sd == 'l' else -1); tt[on] = q[on]
-for i, g in enumerate(G):
-    if g == 'body' and wa[Fq[i]].min() > .5 and tt[Fq[i]].min() > .22: q, u = Fq[i], T[FT[i]]; hf += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]; hu += [[u[0], u[1], u[2]], [u[0], u[2], u[3]]]
-hf, hu = np.array(hf), np.array(hu); u = np.unique(hf); mm = -np.ones(len(X), int); mm[u] = np.arange(len(u)); add('hands', X[u], mm[hf], hu, tomain(W[u], bn, X[u])); np.savez(D + 'hands.npz', V=X[u], F=mm[hf], U=hu, W=tomain(W[u], bn, X[u]), names=np.array(names), J=np.array([J[k] for k in names]))
+# --- forearms and hands: hm08 topology carrying the detailed hand's form; the left is the right, mirrored onto the left arm's joints
+def basis(a, b): a = a / np.linalg.norm(a); b = b - a * (a @ b); b /= np.linalg.norm(b); return np.stack([a, b, np.cross(a, b)], 1)
+def frames(j, m):
+    fwd = (j('index_01') + j('middle_01') + j('ring_01')) / 3 - j('hand'); rad = j('index_01') - j('pinky_01'); q = basis(fwd, rad); back = np.cross(q[:, 0], q[:, 1]) * m; out = {}
+    for n in ('lowerarm', 'hand') + tuple(f'{d_}_0{i}' for d_ in ('thumb', 'index', 'middle', 'ring', 'pinky') for i in (1, 2, 3)):
+        nx = 'hand' if n == 'lowerarm' else 'middle_01' if n == 'hand' else n[:-1] + str(int(n[-1]) + 1); a = j(nx) - j(n); out[n] = (j(n), basis(a, back if not n.startswith('thumb') else back + .9 * rad / np.linalg.norm(rad)), np.linalg.norm(a))
+    return out
+hf_ = np.load(D + 'handfit.npz'); JH = {n[:-2]: p for n, p in zip(hf_['bones'], hf_['JH'])}; JH.update({f'{d}_04': hf_['tips'][i] for i, d in enumerate(('thumb', 'index', 'middle', 'ring', 'pinky'))}); hw0 = np.load(D + 'hands_w.npz')['W']; hn = [n for n in hf_['bones']]
+for sd, mx in (('r', 1), ('l', -1)):
+    fl = np.array([mx, 1, 1.]); A_ = frames(lambda n: np.array(JH[n]) * fl, mx); B_ = frames(lambda n: np.array(J[f'{n}_{sd}']), mx); M_, t_ = [], []
+    for n in hn:
+        k = 'lowerarm' if n.startswith('lowerarm') else n[:-2]; c0, b0_, l0 = A_[k]; c1, b1, l1 = B_[k]; m_ = b1 @ np.diag([l1 / l0, 1, 1]) @ b0_.T; M_.append(m_); t_.append(c1 - m_ @ c0)
+    Z_ = hf_['Z'] * fl; Pn = np.einsum('ij,jkl,il->ik', hw0, np.stack(M_), Z_) + hw0 @ np.stack(t_); F_ = hf_['F'] if mx > 0 else hf_['F'][:, ::-1]; Uh = np.load(D + 'hands_uv.npy'); Uh = Uh if mx > 0 else Uh[:, ::-1]
+    ax = J['hand_' + sd] - J['lowerarm_' + sd]; tt = ((Pn - J['lowerarm_' + sd]) @ ax) / (ax @ ax); sel = tt[F_].min(1) > .24; WW_ = np.zeros((len(Pn), len(names)))
+    for i, n in enumerate(hn): WW_[:, ni[n[:-1] + sd]] += hw0[:, i]
+    add('hands', Pn, F_[sel], Uh[sel], WW_)
 # --- teeth and tongue: undistorted hm08 assets at true size, set 6 mm behind the lips; the lower row rides on the jaw
 from mh import Proxy
 V0 = np.load(D + 'mhface.npz')['V']; mh0 = np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10; WR = np.load(D + 'wrap.npz'); used = WR['used']; PV = pr['V']; near_chin = used[np.argsort(np.linalg.norm(PV[used] - [.003, -.125, 1.545], axis=1))[:40]]
-tp = Proxy('teeth/teeth_base', 'teeth_base').fit(mh0); tp = np.stack([tp[:, 0], -tp[:, 2], tp[:, 1]], 1) * .1; kT = .057 / np.ptp(tp[:, 0]); midz = None
+tp = Proxy('teeth/teeth_base', 'teeth_base').fit(mh0); tp = np.stack([tp[:, 0], -tp[:, 2], tp[:, 1]], 1) * .1; kT = .061 / np.ptp(tp[:, 0]); midz = None
 for nm, px_ in (('teeth', ('teeth/teeth_base', 'teeth_base')), ('tongue', ('tongue/tongue01', 'tongue01'))):
     p = Proxy(*px_); q = p.fit(mh0); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; F = tri(p.f); U = p.uv[tri(p.fuv)]
     if nm == 'teeth':
         from scipy.sparse.csgraph import connected_components
         cc = connected_components(sp.coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(P), len(P))), directed=False)[1]; zc = np.array([P[cc == c, 2].mean() for c in range(cc.max() + 1)]); midz = (P[:, 2].min() + P[:, 2].max()) / 2; low = zc[cc] < midz; edge = np.percentile(P[~low, 2], 1); org = np.array([0, P[:, 1].min(), edge])
-    P = (P - org) * kT + [.0035, -.1190, 1.5722]; Dl = {}
+    P = (P - org) * kT + [.0035, -.1172, 1.5722]; Dl = {}
     for k in NAMES[1:]:
         jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low if nm == 'teeth' else slice(None)] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; Dl[k + '_L'] = mv
     if nm == 'teeth': # only the outer faces near the front are ever seen
-        n = normals(P, F); c = P[F].mean(1); fn = n[F].mean(1); axis = np.array([.0035, -.09, 0]); radial = (c - axis) * [1, 1, 0]; radial /= np.linalg.norm(radial, axis=1, keepdims=True); vis = ((fn * radial).sum(1) > -.1) & (c[:, 1] < -.078) & (np.abs(c[:, 2] - 1.5722) < .0135); F, U = F[vis], U[vis]
+        n = normals(P, F); c = P[F].mean(1); fn = n[F].mean(1); axis = np.array([.0035, -.09, 0]); radial = (c - axis) * [1, 1, 0]; radial /= np.linalg.norm(radial, axis=1, keepdims=True); vis = ((fn * radial).sum(1) > -.1) & (c[:, 1] < -.068) & (np.abs(c[:, 2] - 1.5722) < .0135); F, U = F[vis], U[vis]
     add(nm, P, F, U, one(len(P), 'head'), Dl); print('   box', P[np.unique(F)].min(0).round(4), P[np.unique(F)].max(0).round(4))
 c = np.load(D + 'cards.npz'); add('haircard', settle(c['V']), c['F'], c['U'][c['F']], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
-# ---------------------------------------------------------------- GLB
-def glb(path, parts):
-    B = bytearray(); acc = []; views = []; meshes = []; nodes = []
-    def put(a, ct, ty, norm=False, target=None, mm_=False):
-        while len(B) % 4: B.append(0)
-        o = len(B); raw = a.tobytes(); B.extend(raw); st = a.dtype.itemsize * (a.shape[1] if a.ndim > 1 else 1); v = dict(buffer=0, byteOffset=o, byteLength=len(raw)); 
-        if target: v['target'] = target
-        if a.ndim > 1 and st % 4: raise ValueError('stride')
-        views.append(v); x = dict(bufferView=len(views) - 1, componentType=ct, count=len(a), type=ty)
-        if norm: x['normalized'] = True
-        if mm_: x['min'], x['max'] = a.min(0).tolist(), a.max(0).tolist()
-        acc.append(x); return len(acc) - 1
-    y = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1).astype(np.float32) # blender -> glTF
-    q8 = lambda N: np.hstack([np.round(np.clip(y(N), -1, 1) * 127), np.zeros((len(N), 1))]).astype(np.int8)
-    for p in parts:
-        W_ = p['W'].copy(); ix = np.argsort(-W_, 1)[:, :4]; w4 = np.take_along_axis(W_, ix, 1); w4 /= w4.sum(1, keepdims=True); w8 = np.floor(w4 * 255 + .5); w8[:, 0] += 255 - w8.sum(1)
-        at = dict(POSITION=put(y(p['P']), 5126, 'VEC3', mm_=True, target=34962), NORMAL=put(q8(p['N']), 5120, 'VEC3', True, 34962), TEXCOORD_0=put(np.stack([p['U'][:, 0], 1 - p['U'][:, 1]], 1).astype(np.float32), 5126, 'VEC2', target=34962), JOINTS_0=put(ix.astype(np.uint8), 5121, 'VEC4', target=34962), WEIGHTS_0=put(w8.clip(0, 255).astype(np.uint8), 5121, 'VEC4', True, 34962))
-        views[acc[at['NORMAL']]['bufferView']]['byteStride'] = 4
-        if p['uv1'] is not None: at['TEXCOORD_1'] = put(p['uv1'].astype(np.float32), 5126, 'VEC2', target=34962)
-        if p['col'] is not None: at['_SHADE'] = put(p['col'].astype(np.float32).reshape(-1), 5126, 'SCALAR')
-        tg = []
-        for k in p['M']:
-            d = y(p['M'][k]); d[np.abs(d) < 2e-5] = 0; dn = np.hstack([np.round(np.clip(y(p['MN'][k]), -1, 1) * 127), np.zeros((len(d), 1))]).astype(np.int8); dn[:, :3][np.abs(d).sum(1) == 0] *= 1
-            tg.append(dict(POSITION=put(d, 5126, 'VEC3', mm_=True), NORMAL=put(dn, 5120, 'VEC3', True))); views[-1]['byteStride'] = 4
-        prim = dict(attributes=at, indices=put(p['F'].astype(np.uint32).reshape(-1), 5125, 'SCALAR', target=34963), material=len(meshes))
-        if tg: prim['targets'] = tg
-        me = dict(name=p['name'], primitives=[prim])
-        if tg: me['extras'] = dict(targetNames=list(p['M'])); me['weights'] = [0] * len(tg)
-        meshes.append(me)
-    jn = {}; jy = {k: y(np.array([J[k]]))[0] for k in names}
-    for k in names: jn[k] = len(nodes); nodes.append(dict(name=k, translation=(jy[k] - (jy[par[k]] if par[k] else 0)).tolist()))
-    for k in names:
-        if par[k]: nodes[jn[par[k]]].setdefault('children', []).append(jn[k])
-    ibm = np.tile(np.eye(4, dtype=np.float32), (len(names), 1, 1)); 
-    for i, k in enumerate(names): ibm[i, 3, :3] = -jy[k]
-    ib = put(ibm.reshape(len(names), 16), 5126, 'MAT4'); root = len(nodes); nodes.append(dict(name='man', children=[jn['pelvis']]))
-    for i, m in enumerate(meshes): nodes[root]['children'].append(len(nodes)); nodes.append(dict(name=m['name'], mesh=i, skin=0))
-    js = dict(asset=dict(version='2.0', generator='crokinole people'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], scene=0, scenes=[dict(nodes=[root])], nodes=nodes, meshes=meshes, materials=[dict(name=m['name']) for m in meshes], skins=[dict(joints=[jn[k] for k in names], inverseBindMatrices=ib)], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(B))])
-    j = json.dumps(js, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); B.extend(b'\0' * (-len(B) % 4)); js_len = len(j)
-    with open(path, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 28 + js_len + len(B))); f.write(struct.pack('<II', js_len, 0x4E4F534A)); f.write(j); f.write(struct.pack('<II', len(B), 0x004E4942)); f.write(B)
-    print(path, os.path.getsize(path) / 1e6, 'MB', sum(len(p['F']) for p in parts), 'tris')
+hh = [p for p in parts if p['name'] == 'hands']; parts = [p for p in parts if p['name'] != 'hands']; o_ = len(hh[0]['P']); parts.append(dict(name='hands', P=np.r_[hh[0]['P'], hh[1]['P']], F=np.r_[hh[0]['F'], hh[1]['F'] + o_], U=np.r_[hh[0]['U'], hh[1]['U']], N=np.r_[hh[0]['N'], hh[1]['N']], W=np.r_[hh[0]['W'], hh[1]['W']], M={}, MN={}, uv1=None, col=None))
 J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] for k in names}; J.update(J1); print('shoulder joints', J['upperarm_l'][0] - J['upperarm_r'][0])
-glb(OUT + 'man_high.glb', parts)
+from glb import glb
+glb(OUT + 'man_high.glb', parts, names, par, J)
