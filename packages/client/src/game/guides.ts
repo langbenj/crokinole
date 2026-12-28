@@ -7,7 +7,7 @@ const WARM = new THREE.Color(1.0, 0.72, 0.36);
 const Y = 0.0007;
 
 /** About two discs long, tapering to nothing. It says "this way", never "it will end here". */
-const POINTER = { from: DISC.r * 1.25, len: DISC.r * 4, width: DISC.r * 0.62 };
+const POINTER = { from: DISC.r * 1.25, len: DISC.r * 4, width: DISC.r * 0.85 };
 
 export class Guides {
   root = new THREE.Group();
@@ -35,8 +35,11 @@ export class Guides {
         float ends=smoothstep(${half.toFixed(5)},${(half - 0.05).toFixed(5)},abs(th));
         float free=1.; for(int i=0;i<12;i++){ if(i>=n) break; free*=smoothstep(blocks[i].y-.012,blocks[i].y+.012,abs(th-blocks[i].x)); }
         float near=exp(-pow((th-place)/.2,2.));
-        float k=(line*.75+glow*(.2+.3*near+.14*hot))*ends*mix(.1,1.,free)*(.9+.1*sin(t*2.2));
-        gl_FragColor=vec4(col*1.35,k*a);
+        float on=ends*mix(.1,1.,free)*(.92+.08*sin(t*2.2));
+        // A lit line with a dark bed under it, so it reads on pale maple and on black neon alike.
+        float bed=exp(-d*d/(2.*.0085*.0085))*(.34+.16*near), k=max(line, glow*(.42+.4*near+.18*hot));
+        vec3 c=mix(col*vec3(1.5,.62,.22),vec3(1.7,1.35,.9),line);
+        float al=max(k,bed); gl_FragColor=vec4(mix(vec3(.05,.02,.0),c,k/max(al,1e-4)),al*on*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 }, t: { value: 0 }, place: { value: 0 }, hot: { value: 0 }, col: { value: WARM }, n: { value: 0 }, blocks: { value: Array.from({ length: 12 }, () => new THREE.Vector2(9, 0)) } }));
@@ -44,12 +47,12 @@ export class Guides {
     this.pointer = new THREE.Mesh(quad, mat(`
       uniform float a,p; uniform vec3 col;
       void main(){ float x=abs(vUv.x-.5)*2., y=vUv.y;
-        float head=.60, w = y<head ? .17 : (1.-(y-head)/(1.-head))*.86;
+        float head=.60, w = y<head ? .2 : (1.-(y-head)/(1.-head))*.74;
         float aa=fwidth(x)*1.2+.01, body=smoothstep(w+aa,w-aa,x);
         float fade=smoothstep(0.,.22,y);
-        float shade=smoothstep(w+aa+.16,w-aa,x)*fade*.35;
-        vec3 c=mix(vec3(1.,.93,.8),col*1.25,p);
-        gl_FragColor=vec4(mix(vec3(.05,.03,.01),c,body),max(body*fade*.92,shade)*a);
+        float shade=smoothstep(w+aa+.24,w,x)*fade*.6;
+        vec3 c=mix(vec3(1.5,1.32,1.),vec3(1.7,.55,.12),p);
+        gl_FragColor=vec4(mix(vec3(.04,.02,.01),c,body),max(body*fade*.96,shade)*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 }, p: { value: 0 }, col: { value: WARM } }));

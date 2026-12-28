@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { BOARD, DISC, clampPose, placePosition, type AimPreview, type Disc, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type SimResult, type SkinId } from './core.ts';
+import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Guides } from './guides.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
-import { Playback, type DiscPose } from './playback.ts';
+import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { Post } from './post.ts';
 import { View } from './view.ts';
 
@@ -13,6 +13,8 @@ import { View } from './view.ts';
 export interface GameScene extends SceneApi {
   /** Sunk discs in each player's tray, and discs still to be shot. */
   setTally(twenties: [number, number], left: [number, number]): void;
+  /** The end of a game: the room may join in. */
+  celebrate(): void;
   /** Resolves when the board, room and people are in place. */
   readonly ready: Promise<void>;
   /** Test hooks. */
@@ -27,7 +29,7 @@ const smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * 
 interface Piece { id: number; owner: Seat; mesh: THREE.Object3D }
 /** A disc being carried by hand from one place to another. */
 interface Carry { mesh: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; t: number; delay: number; dur: number; lift: number; done?: () => void }
-interface Run { play: Playback; ids: number[]; t: number; ev: number; slide: number; ruling: Ruling; seat: Seat; shooter: number; sim: SimResult; done: () => void; finish: () => void; settled: boolean }
+interface Run { play: Playback; ids: number[]; t: number; ev: number; slide: number; ruling: Ruling; seat: Seat; shooter: number; sim: SimResult; done: () => void; finish: () => void; settled: boolean; grade: ShotGrade; told: number; moving: Map<number, { v: number; d: number }> }
 
 export async function createScene(canvas: HTMLCanvasElement, opts: Partial<SceneOptions> = {}): Promise<GameScene> {
   const o: SceneOptions = { ...DEFAULTS, ...opts };
@@ -62,7 +64,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
 
   /** Tray to the player's right, spare discs to the left, both turned to face the player. */
   const spot = (s: Seat, x: number, z: number, y: number) => new THREE.Vector3(x * turn(s), y, z * turn(s));
-  const A = 0.72; // the tray follows the rim of the board
+  const A = 0.86; // the tray follows the rim of the board
   const along = (i: number, side: 1 | -1, row = 0) => { const d = 0.0345, r = 0.455 + row * d, a = side * (A + (i - 1.5) * (d / r)); return [Math.sin(a) * r, Math.cos(a) * r] as const; };
   const traySpot = (s: Seat, i: number) => { const [x, z] = along(3 - (i % 4), 1, Math.floor(i / 4) % 2); return spot(s, x, z, TABLE + 0.0065 + TOP + Math.floor(i / 8) * DISC.h); };
   const spareSpot = (s: Seat, i: number) => { const [x, z] = along(1 + (i >> 2), -1); return spot(s, x, z, TABLE + TOP + (i % 4) * DISC.h); };
@@ -130,21 +132,43 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
 
   // --- playback ------------------------------------------------------------------------------------------------------------
-  const dp: DiscPose = { x: 0, y: 0, z: 0, spin: 0, tilt: 0, axisX: 1, axisZ: 0, gone: false }, qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const dp: DiscPose = { x: 0, y: 0, z: 0, spin: 0, sx: 0, sz: 0 }, qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  /** When the outcome is plain: a disc dropping in the hole says it at once, anything else has to come to rest first. */
+  const tellAt = (sim: SimResult, ruling: Ruling) => { if (!ruling.valid || !(ruling.twenties[0] + ruling.twenties[1])) return Infinity; const h = sim.events.filter((e) => e.kind === 'hole').pop(); return h ? h.t + 0.22 : Infinity; };
+  function tell(r: Run) {
+    if (r.told === -1) return; r.told = -1;
+    safely('person.reactToShot', () => person?.reactToShot?.(r.grade, r.seat !== seat));
+    if (r.grade.twenty) safely('room.cue', () => room?.cue('twenty')); else if (r.grade.label === 'blunder' || r.grade.nearMiss) safely('room.cue', () => room?.cue('miss'));
+  }
+  /** 0..1: a slow disc creeping at the hole, or one about to stop across a line. */
+  let tension = 0;
+  function suspense(r: Run | null, dt: number) {
+    let want = 0;
+    if (r) for (const id of r.ids) {
+      const p = pieces.get(id); if (!p || p.mesh.position.y < TOP - 0.001) continue; const d = Math.hypot(p.mesh.position.x, p.mesh.position.z), was = r.moving.get(id);
+      const v = was && dt > 0 ? Math.hypot(p.mesh.position.x - was.v, p.mesh.position.z - was.d) / dt : 0; r.moving.set(id, { v: p.mesh.position.x, d: p.mesh.position.z }); if (v < 0.004) continue;
+      const before = was ? Math.hypot(was.v, was.d) : d, near = Math.exp(-((d / 0.075) ** 2)), slow = 1 - smooth((v - 0.12) / 0.75);
+      if (d < before) want = Math.max(want, near * (0.35 + 0.65 * slow));
+      const line = Math.min(...[BOARD.line15R, BOARD.line10R, BOARD.outerLineR].map((l) => Math.abs(d + DISC.r - l))); want = Math.max(want, 0.7 * (1 - smooth(line / 0.012)) * (1 - smooth((v - 0.03) / 0.22)));
+    }
+    tension += (want - tension) * (1 - Math.exp(-dt * (want > tension ? 12 : 3))); if (tension < 0.003 && !want) tension = 0;
+    safely('person.anticipate', () => person?.anticipate?.(tension));
+  }
   function pump(r: Run, dt: number) {
     r.t += dt; const t = Math.min(r.t, r.play.length); let top = 0, tx = 0;
     for (const id of r.ids) {
       const p = pieces.get(id); if (!p || !r.play.pose(id, t, dp)) continue;
       const v = Math.hypot(dp.x - p.mesh.position.x, dp.z - p.mesh.position.z) / Math.max(dt, 1e-3); if (v > top && v < 8) { top = v; tx = dp.x; }
-      p.mesh.position.set(dp.x, dp.y, dp.z); qa.setFromAxisAngle(ax.set(dp.axisX, 0, dp.axisZ), dp.tilt); qb.setFromAxisAngle(UP, spinOf(id) + dp.spin); p.mesh.quaternion.multiplyQuaternions(qa, qb);
+      ax.set(-dp.sx, 1, -dp.sz).normalize(); p.mesh.position.set(dp.x, dp.y, dp.z).addScaledVector(ax, TOP); qa.setFromUnitVectors(UP, ax); qb.setFromAxisAngle(UP, spinOf(id) + dp.spin); p.mesh.quaternion.multiplyQuaternions(qa, qb);
     }
     const pan = (x: number) => Math.max(-1, Math.min(1, (x * turn(seat)) / BOARD.surfaceR));
     for (const e = r.sim.events; r.ev < e.length && e[r.ev]!.t <= t; r.ev++) { const q = e[r.ev]!; emit('sound', { kind: q.kind, speed: q.speed, pan: pan(q.x) }); if (q.speed > 0.35) view.impact(q.kind === 'hole' ? 1.2 : q.speed); }
     r.slide += dt; if (r.slide > 0.05) { r.slide = 0; emit('sound', { kind: 'slide', speed: t < r.play.length - 0.2 && top > 0.02 ? top : 0, pan: pan(tx) }); }
+    suspense(r, dt); if (r.told !== -1 && r.t >= r.told) tell(r);
     if (r.t >= r.play.length) settle(r, true);
   }
   function settle(r: Run, animate: boolean) {
-    if (r.settled) return; r.settled = true; run = null;
+    if (r.settled) return; r.settled = true; run = null; if (animate) tell(r);
     emit('sound', { kind: 'slide', speed: 0, pan: 0 });
     const keep = new Set(r.ruling.board.map((d) => d.id)); let wait = 0; const credit: [number, number] = [...r.ruling.twenties];
     for (const id of r.ids) {
@@ -152,7 +176,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       if (!animate) { drop(p.mesh); continue; }
       const pos = p.mesh.position, ang = Math.atan2(pos.x, pos.z);
       if (r.sim.sunk.includes(id) && credit[p.owner] > 0) { credit[p.owner]--; const i = tray[p.owner].length; tray[p.owner].push(p.mesh); carry(p.mesh, traySpot(p.owner, i), 0.35 + wait, 0.8, 0.09); tally[p.owner] = Math.max(tally[p.owner], i + 1); wait += 0.15; }
-      else if (Math.hypot(pos.x, pos.z) > BOARD.surfaceR) toDitch(p.mesh, ang, 'edge');
+      else if (inDitch(pos.x, pos.z)) toDitch(p.mesh, ang, 'edge');
       else { toDitch(p.mesh, ang, 'hand', 0.15 + wait); wait += 0.12; }
     }
     layOut(r.ruling.board); boardNow = r.ruling.board; guides.setBlocks(boardNow, seat);
@@ -192,7 +216,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     guides.show(show && !controls.aiming, show, controls.hover === 'arc' || controls.placing);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.update(dt);
-    if (run) pump(run, dt);
+    if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
       c.t += dt; const u = smooth((c.t - c.delay) / c.dur); if (c.t < c.delay) continue;
       c.mesh.position.lerpVectors(c.from, c.to, u); c.mesh.position.y += Math.sin(u * Math.PI) * c.lift; c.mesh.quaternion.copy(c.q0).slerp(qa.setFromAxisAngle(UP, new THREE.Euler().setFromQuaternion(c.q0, 'YXZ').y), u);
@@ -252,7 +276,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
-        run = { play: new Playback(sim, ids), ids, t: 0, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false };
+        run = { play: new Playback(sim, ids), ids, t: 0, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
       });
     },
@@ -263,6 +287,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined && person) person.root.visible = x.present;
     },
     async showScoring() { if (view.kind !== 'match') return; view.overTo = 1; await new Promise((r) => setTimeout(r, o.reducedMotion ? 2200 : 3600)); view.overTo = 0; await new Promise((r) => setTimeout(r, o.reducedMotion ? 60 : 1100)); },
+    celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },

@@ -68,5 +68,6 @@ try {
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.4 }); await Promise.all([scene.ready, dress(s.skin, s.env)]); ui.show('loading', { progress: 1 });
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) actions.joinRoom(c); else home();
+  if (import.meta.env.DEV) (window as unknown as { __crok: Record<string, unknown> }).__crok.booted = true;
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }
 void safely;

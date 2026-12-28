@@ -3,8 +3,15 @@ import * as THREE from 'three';
 import { BOARD, HEAD_REST, clampPose, headTransform, type Pose, type Seat } from './core.ts';
 
 const D = Math.PI / 180;
-/** Vertical field of view on a landscape screen. */
-const FOV = 54 * D;
+/**
+ * Vertical field of view on a landscape screen. From the seated eye the near shooting line is 52 degrees below level and
+ * the opponent's hairline about 4 above it; both have to be in the picture while aiming, with room under the disc to pull back.
+ */
+const FOV = 66 * D;
+/** Gaze while watching: the opponent's whole head, the room behind him, most of the board. */
+const WATCH = 14 * D, WATCH_TALL = 20 * D;
+/** Gaze while placing and aiming: at least this far down, and never so far that his hairline leaves the top. */
+const AIM_MIN = 24 * D, HAIRLINE = 4.2 * D;
 /** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
 const HALF_W = 0.6;
 
@@ -29,12 +36,13 @@ export class View {
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */
   head(pose: Pose): Head {
     const p = headTransform(clampPose(pose)), half = Math.tan(this.fov / 2);
-    // Up: the opponent's face near the top. Down: just enough that a full pull back fits under the disc.
-    const rest = Math.atan2(HEAD_REST.y, HEAD_REST.z + 0.27), wide = this.fov > FOV * 1.15;
-    const spot = HEAD_REST.z - HEAD_REST.y / Math.tan(rest), up = Math.atan2(p.y, Math.max(0.05, p.z - spot));
-    const room = Math.min(190, Math.max(130, this.h * 0.2)), disc = Math.atan2(p.y, Math.max(0.02, p.z - BOARD.outerLineR * 0.985));
-    const down = Math.max(up, disc - Math.atan(Math.max(0.15, 1 - (2 * room) / this.h) * half));
-    const f = wide ? Math.max(this.focus, 0) : this.focus;
+    const tall = Math.min(1, Math.max(0, (this.fov - FOV) / (30 * D))), restDisc = Math.atan2(HEAD_REST.y, HEAD_REST.z - BOARD.outerLineR);
+    const room = Math.min(210, Math.max(130, this.h * 0.2)), low = Math.max(0.2, 1 - (2 * room) / this.h);
+    const watch = WATCH + (WATCH_TALL - WATCH) * tall, aim = Math.max(AIM_MIN, Math.min(this.fov / 2 - HAIRLINE, restDisc - Math.atan(low * half)));
+    // Leaning keeps the eyes on the same spot, so the gaze turns with the body.
+    const track = (rest: number) => { const spot = HEAD_REST.z - HEAD_REST.y / Math.tan(rest); return Math.atan2(p.y, Math.max(0.05, p.z - spot)); };
+    const disc = Math.atan2(p.y, Math.max(0.02, p.z - BOARD.outerLineR)), up = track(watch), down = Math.max(track(aim), disc - Math.atan(0.82 * half));
+    const f = this.focus;
     return { x: p.x, y: p.y, z: p.z, pitch: up + (down - up) * f, yaw: p.yaw };
   }
 
@@ -42,7 +50,7 @@ export class View {
 
   update(dt: number, pose: Pose) {
     this.t += dt;
-    const w = 6.5, e = Math.exp(-w * dt), x = this.focus - this.focusTo, c = this.focusV + w * x;
+    const w = 9.5, e = Math.exp(-w * dt), x = this.focus - this.focusTo, c = this.focusV + w * x;
     this.focus = this.focusTo + (x + c * dt) * e; this.focusV = (this.focusV - w * c * dt) * e;
     const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
     this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);

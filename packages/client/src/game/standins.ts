@@ -12,7 +12,7 @@ export function boardStandIn(): BoardView {
   const root = new THREE.Group(), wood = std(0xc98f4e, 0.35), dark = std(0x5a3218, 0.45), ink = std(0x20140c, 0.8), peg = std(0x2a1a10, 0.5);
   const R = BOARD.surfaceR, W = R + BOARD.ditchWidth, O = W + BOARD.railWidth;
   const pts = [[BOARD.holeR, -BOARD.holeDepth], [BOARD.holeR, 0], [R, 0], [R, -BOARD.ditchDepth], [W, -BOARD.ditchDepth], [W, BOARD.railHeight], [O, BOARD.railHeight], [O, -0.052]].map(([x, y]) => new THREE.Vector2(x, y));
-  add(root, new THREE.LatheGeometry(pts.slice(1, 4), 128), wood); add(root, new THREE.LatheGeometry(pts.slice(3), 128), dark);
+  add(root, new THREE.LatheGeometry(pts.slice(1, 4).reverse(), 128), wood); add(root, new THREE.LatheGeometry(pts.slice(3).reverse(), 128), dark);
   add(root, new THREE.CylinderGeometry(BOARD.holeR, BOARD.holeR, 0.001, 48), dark, 0, -BOARD.holeDepth);
   add(root, new THREE.CylinderGeometry(BOARD.holeR, BOARD.holeR, BOARD.holeDepth, 48, 1, true), Object.assign(dark.clone(), { side: THREE.BackSide }), 0, -BOARD.holeDepth / 2);
   for (const r of [BOARD.outerLineR, BOARD.line10R, BOARD.line15R]) add(root, new THREE.RingGeometry(r - BOARD.lineWidth / 2, r + BOARD.lineWidth / 2, 128).rotateX(-Math.PI / 2), ink, 0, 0.0003).castShadow = false;
@@ -41,6 +41,6 @@ export function personStandIn(): PersonView {
   const b = add(body, new THREE.CapsuleGeometry(0.15, 0.3, 8, 24), shirt, 0, 0.3); b.scale.set(1.3, 1, 0.75); const head = add(body, new THREE.SphereGeometry(0.095, 32, 24), skin, 0, 0.8); head.scale.y = 1.25; add(body, new THREE.CylinderGeometry(0.05, 0.06, 0.1, 20), skin, 0, 0.64);
   for (const s of [1, -1]) { const a = add(body, new THREE.CapsuleGeometry(0.04, 0.3, 6, 16), shirt, s * 0.22, 0.32, -0.16); a.rotation.x = 1.1; }
   let lean = { side: 0, forward: 0 };
-  return { root, setPose: (p) => { lean = p; }, setAim() {}, flick() {}, setMood() {}, react() {}, lookAt() {}, update() { body.rotation.set(-lean.forward * 0.25, 0, -lean.side * 0.35); }, dispose: () => free(root) };
+  return { root, setPose: (p) => { lean = p; }, setAim() {}, flick() {}, setMood() {}, react() {}, reactToShot() {}, anticipate() {}, lookAt() {}, update() { body.rotation.set(-lean.forward * 0.25, 0, -lean.side * 0.35); }, dispose: () => free(root) };
 }
 export const handStandIn = (): HandView => ({ root: new THREE.Group(), setAim() {}, flick() {}, setIdle() {}, update() {}, dispose() {} });

@@ -62,11 +62,10 @@ export class Table {
   }
   private watch(seat: Seat, sim: SimResult, ruling: Ruling) { this.scene.setOpponent({ aim: null, mood: 'watching' }); void seat; void sim; void ruling; }
   private verdict(seat: Seat, r: Ruling) {
-    const t = r.twenties[0] + r.twenties[1], opp = seat !== this.me;
+    const t = r.twenties[0] + r.twenties[1]; void seat;
     if (!r.valid && r.reason) this.say(REASON[r.reason]); else if (t) this.say('Twenty!'); else this.say(null);
-    if (t || !r.valid) this.scene.setOpponent({ mood: opp === !!t ? 'happy' : 'gutted' });
   }
-  finish() { const st = this.state!; this.ui.gameEnd(this.hud(), this.rematch[0] || this.rematch[1]); this.scene.setOpponent({ mood: st.winner === this.me ? 'gutted' : 'happy' }); }
+  finish() { const st = this.state!; this.scene.celebrate(); this.ui.gameEnd(this.hud(), this.rematch[0] || this.rematch[1]); this.scene.setOpponent({ mood: st.winner === this.me ? 'gutted' : 'happy' }); }
 
   /** My release. The disc leaves at once; the server's answer is checked against it when it comes. */
   shoot(shot: Shot) {

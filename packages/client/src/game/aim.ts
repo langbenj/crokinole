@@ -33,20 +33,21 @@ interface Sample { t: number; aim: number; len: number }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
-/** One Euro filter (Casiez 2012): heavy only when the pointer is nearly still, so it removes shake and adds no drag to a real move. */
-export class OneEuro {
-  private x: number | null = null; private dx = 0; private t = 0;
+/**
+ * One Euro filter (Casiez 2012) on a point: heavy only when the pointer is nearly still, so it removes shake and adds no drag to a real move.
+ * Both axes share one strength, taken from the speed of the point, so a straight pull stays exactly straight.
+ */
+export class PointFilter {
+  private x = 0; private y = 0; private dx = 0; private dy = 0; private t = 0;
   constructor(private minCut: number, private beta: number, private dCut = 4) {}
-  static alpha(cut: number, dt: number) { const tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); }
-  reset() { this.x = null; this.dx = 0; }
-  next(x: number, tMs: number): number {
-    if (this.x === null) { this.x = x; this.t = tMs; return x; }
-    const dt = Math.max(0.0005, (tMs - this.t) / 1000); this.t = tMs;
-    const d = (x - this.x) / dt;
-    this.dx += OneEuro.alpha(this.dCut, dt) * (d - this.dx);
-    this.x += OneEuro.alpha(this.minCut + this.beta * Math.abs(this.dx), dt) * (x - this.x);
-    return this.x;
+  static alpha(cut: number, dt: number) { return 1 / (1 + 1 / (2 * Math.PI * cut * dt)); }
+  reset(x: number, y: number, tMs: number) { this.x = x; this.y = y; this.dx = this.dy = 0; this.t = tMs; }
+  next(x: number, y: number, tMs: number): void {
+    const dt = Math.max(0.0005, (tMs - this.t) / 1000); this.t = tMs; const d = PointFilter.alpha(this.dCut, dt);
+    this.dx += d * ((x - this.x) / dt - this.dx); this.dy += d * ((y - this.y) / dt - this.dy);
+    const k = PointFilter.alpha(this.minCut + this.beta * Math.hypot(this.dx, this.dy), dt); this.x += k * (x - this.x); this.y += k * (y - this.y);
   }
+  get u() { return this.x; } get v() { return this.y; }
 }
 
 export interface AimState { place: number; aim: number; power: number | null }
@@ -59,7 +60,7 @@ export class PullAim {
   private dead = 12; private full = 200;
   private out = 0; private raw = 0; private fine = 0;
   private lastT = 0; private hist: Sample[] = [];
-  private fu = new OneEuro(9, 0.12); private fv = new OneEuro(9, 0.12);
+  private f = new PointFilter(6, 0.12);
   private u = 0; private v = 0; private steered = false; private place = 0;
 
   begin(place: number, touch: boolean, fullPx: number, t: number, restAim = 0): void {
@@ -68,7 +69,7 @@ export class PullAim {
     this.full = Math.max(this.dead + 40, fullPx);
     this.aim = this.out = this.raw = restAim; this.fine = 0; this.power = null;
     this.u = this.v = 0; this.steered = false; this.lastT = t;
-    this.fu.reset(); this.fv.reset(); this.fu.next(0, t); this.fv.next(0, t);
+    this.f.reset(0, 0, t);
     this.hist = [{ t, aim: this.aim, len: 0 }];
   }
 
@@ -78,7 +79,7 @@ export class PullAim {
     t = Math.max(t, this.lastT);
     const dt = Math.max(0.001, (t - this.lastT) / 1000); this.lastT = t;
     const pu = this.u, pv = this.v;
-    this.u = this.fu.next(p.u, t); this.v = this.fv.next(p.v, t);
+    this.f.next(p.u, p.v, t); this.u = this.f.u; this.v = this.f.v;
     const len = Math.hypot(this.u, this.v);
     if (len >= this.dead) {
       // The shot goes opposite the pull. Heading 0 is straight across the table; aim is measured from "at the centre hole".
