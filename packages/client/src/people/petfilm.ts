@@ -9,7 +9,7 @@ import { filmMaterials, type FilmUniforms } from '../rooms/film.shader.ts';
 
 /** The lens the picture for the takes was made with, and how far off the film hangs: behind the edge of the table, before the floor. */
 export const LENS = 38.65, FAR = 1.15, SHAPE = 16 / 9;
-const TAKES = ['dog/pet1.mp4', 'dog/pet2.mp4'], IN = 0.22, OUT = 0.22, GO = 0.86, PATIENCE = 1600;
+const TAKES = ['dog/pet1.mp4', 'dog/pet2.mp4'], IN = 0.26, OUT = 0.3, PATIENCE = 1600;
 /** The takes were lit evenly; each room has its own light. */
 const LIGHT: Record<EnvironmentId, { exposure: number; tint: [number, number, number] }> = { bar: { exposure: 0.8, tint: [1, 0.8, 0.58] }, kitchen: { exposure: 1.15, tint: [1, 0.97, 0.9] }, cottage: { exposure: 0.95, tint: [1, 0.86, 0.66] }, hall: { exposure: 0.95, tint: [1, 0.98, 0.92] }, cafe: { exposure: 0.95, tint: [1, 0.97, 0.94] } };
 
@@ -26,6 +26,8 @@ export class PetFilm {
       const tex = new THREE.VideoTexture(el); tex.colorSpace = THREE.NoColorSpace; const r = { el, tex, seen: false, bad: false, run: 0, held: false }; el.addEventListener('error', () => { r.bad = true; }); el.src = `${base}films/${t}`; this.reels.push(r);
     }
   }
+  /** The light the film is shown in: the 3D dog is drawn in the same one. */
+  get tone(): Pick<FilmUniforms, 'tint' | 'expo' | 'grade'> { return { tint: this.u.tint, expo: this.u.expo, grade: this.u.grade }; }
   /** One of the takes has arrived far enough to be played through. */
   get able(): boolean { return this.reels.some((r) => !r.bad && r.el.readyState >= 3); }
   get active(): boolean { return this.asked > 0; }
@@ -36,8 +38,9 @@ export class PetFilm {
   start(): void { if (this.asked) { this.more = true; this.leaving = false; } else { this.asked = performance.now(); this.more = this.leaving = false; this.take(); } }
   private take(): void {
     const good = this.reels.map((r, i) => ({ r, i })).filter(({ r }) => !r.bad && r.el.readyState >= 2), next = good.find(({ i }) => i !== this.last) ?? good[0]; if (!next) { this.on = -1; return; }
-    const r = next.r, me = ++r.run; this.on = this.last = next.i; r.seen = false; r.el.currentTime = 0; const v = r.el;
-    if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(() => { if (me === r.run) r.seen = true; }); else (v as HTMLVideoElement).addEventListener('timeupdate', () => { if (me === r.run) r.seen = true; }, { once: true });
+    const r = next.r, me = ++r.run, v = r.el, chained = this.show.value > 0.9; this.on = this.last = next.i; r.seen = false; r.held = !chained; v.currentTime = 0;
+    const there = () => { if (me !== r.run || r.seen) return; r.seen = true; r.tex.needsUpdate = true; if (r.held) { v.pause(); v.currentTime = 0; } }; // his first picture stands still until the eyes are there
+    if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(there); else (v as HTMLVideoElement).addEventListener('timeupdate', there, { once: true });
     this.play(r);
   }
   /** Is there hand or dog at this spot of the screen (-1..1 each way)? Read from the matte of the picture on show. */
@@ -57,17 +60,17 @@ export class PetFilm {
   update(dt: number, cam: THREE.PerspectiveCamera, mirrored: boolean, anchor: THREE.Matrix4 = cam.matrixWorld, eyes = 0): 'on' | 'done' | 'failed' {
     if (this.leaving && this.show.value === 0) { this.end(); return 'done'; }
     const r = this.reels[this.on]; if (!r || r.bad || (!r.seen && performance.now() - this.asked > PATIENCE && this.show.value === 0)) { this.end(); return 'failed'; }
-    if (r.held) { r.held = false; r.el.currentTime = 0; this.play(r); }
+    if (r.held && r.seen && this.show.value >= 1 && eyes > 0.995) { r.held = false; this.play(r); }
     if (r.seen) { this.u.a.value = this.u.b.value = r.tex; const row = 2 / Math.max(2, r.el.videoHeight); (this.u.rows.value as THREE.Vector2).set(row, row); }
-    const left = r.el.ended ? 0 : r.el.duration - r.el.currentTime;
+    const left = r.held ? 9 : r.el.ended ? 0 : r.el.duration - r.el.currentTime;
     if (this.more && left < 0.09) { this.more = false; this.take(); } // both takes begin and end in one and the same picture
     if (!this.more && r.seen && left < 0.12) this.leaving = true; // he sits as he sat at the start: the eyes may go home
-    this.show.value = this.leaving ? (eyes < GO ? Math.max(0, this.show.value - dt / OUT) : this.show.value) : r.seen ? Math.min(1, this.show.value + dt / IN) : this.show.value;
+    this.show.value = this.leaving ? Math.max(0, this.show.value - dt / OUT) : r.seen && r.el.readyState >= 2 && !r.el.seeking ? Math.min(1, this.show.value + dt / IN) : this.show.value;
     cam.updateMatrixWorld(); this.root.matrix.copy(anchor).multiply(M.makeTranslation(0, 0, -FAR)); if (mirrored) this.root.matrix.multiply(M.makeScale(-1, 1, 1)); this.root.matrixWorldNeedsUpdate = true; this.root.visible = this.show.value > 0.002;
     return 'on';
   }
   /** The eyes are still on their way to him: the take begins when they are there. */
-  wait(): void { const r = this.reels[this.on]; this.asked = performance.now(); if (r && !r.el.paused && this.show.value === 0) { r.el.pause(); r.held = true; } }
+  wait(): void { this.asked = performance.now(); }
   end(): void { this.asked = 0; this.leaving = false; this.more = false; this.show.value = 0; this.root.visible = false; for (const r of this.reels) r.el.pause(); this.on = -1; }
   dispose(): void { this.end(); for (const r of this.reels) { r.el.removeAttribute('src'); r.el.load(); r.el.remove(); r.tex.dispose(); } this.geo.dispose(); for (const m of this.mats) m.dispose(); this.root.removeFromParent(); }
 }

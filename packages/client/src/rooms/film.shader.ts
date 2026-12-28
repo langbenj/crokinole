@@ -26,14 +26,17 @@ vec4 both() { vec2 d = fwidth(vUv) / 3.; vec4 c = fade < 1. ? look(a, still.x, r
   if (vUv.y < 0. && legN > .5) { float on = 0., s = fwidth(vUv.x); for (int i = 0; i < 8; i++) { vec3 l = legs[i]; on = max(on, smoothstep(l.x - s, l.x + s, vUv.x) * smoothstep(l.y + s, l.y - s, vUv.x) * step(-vUv.y / max(below, .001), l.z)); } c *= on; }
   return c * show; }
 `;
-const COLOUR = `${PICK}
-uniform vec3 tint; uniform float expo; uniform vec2 grade;
+/** A picture's own colours, taken back through the tone curve: for the clips, and for the dog, who wears the coat he has on film (people/dog.ts). */
+export const FILMED = `uniform vec3 tint; uniform float expo; uniform vec2 grade;
 vec3 unfit(vec3 y) { y = clamp(y, 0., .95); vec3 A = 1. - .983729 * y, B = .0245786 - .432951 * y, C = -.000090537 - .238081 * y; return (-B + sqrt(B * B - 4. * A * C)) / (2. * A); }
 const mat3 OUT_ = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602), IN_ = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777);
+vec3 filmed(vec3 c) { c = clamp(c, 0., 1.); c = max(c - grade.x, 0.) / (1. - grade.x); c = clamp(mix(vec3(dot(c, vec3(.3, .6, .1))), c, grade.y), 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
+  return max(vec3(0.), inverse(IN_) * unfit(inverse(OUT_) * c)) * .6 / max(expo, .01) * tint; }`;
+const COLOUR = `${PICK}
+${FILMED}
 void main() {
   vec4 p = both(); if (p.a < .004) discard;
-  vec3 c = clamp(p.rgb / p.a, 0., 1.); c = max(c - grade.x, 0.) / (1. - grade.x); c = clamp(mix(vec3(dot(c, vec3(.3, .6, .1))), c, grade.y), 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
-  c = max(vec3(0.), inverse(IN_) * unfit(inverse(OUT_) * c)) * .6 / max(expo, .01) * tint;
+  vec3 c = filmed(p.rgb / p.a);
   if (vUv.y < 0.) c *= mix(1., .45, clamp(-vUv.y / max(below, .001), 0., 1.)); // legs that were not filmed
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>

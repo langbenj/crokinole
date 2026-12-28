@@ -39,7 +39,7 @@ export class View {
   /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
   close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0; private den = 1; private zoom = ZOOM;
   /** Turning to the dog beside the chair: 0..1, and where his head is, seat frame. */
-  pet = 0; petTo = 0; petAt = { x: 0.5, y: -0.05, z: 0.75 };
+  pet = 0; petTo = 0; petAt = { x: 0.5, y: -0.05, z: 0.75 }; /** He sits this much further out: a wide table. */ petOut = 0;
 
   /** 1 = sitting back while the other player shoots: far enough for the dog beside the chair to be in the picture. */
   back = 0; backTo = 0;
@@ -105,14 +105,14 @@ export class View {
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
     }
-    if (this.pet > 0) { const p = ss(this.pet), t = this.petAt, sx = Math.sign(t.x); x += (sx * 0.36 - x) * p; y += (0.55 - y) * p; z += (0.60 - z) * p; const dx = t.x - x, dz = z - t.z; yaw += (Math.atan2(dx, dz) - yaw) * p; pitch += (Math.atan2(y - t.y, Math.hypot(dx, dz)) - pitch) * p; }
+    if (this.pet > 0) { const p = ss(this.pet), t = this.petAt, sx = Math.sign(t.x); x += (sx * (0.36 + this.petOut) - x) * p; y += (0.55 - y) * p; z += (0.60 - z) * p; const dx = t.x - x, dz = z - t.z; yaw += (Math.atan2(dx, dz) - yaw) * p; pitch += (Math.atan2(y - t.y, Math.hypot(dx, dz)) - pitch) * p; }
     cam.position.set(x * s, y, z * s);
     cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, roll, 'YXZ');
     cam.updateMatrixWorld();
   }
   /** Where the eyes will be once they are on the dog: the filmed dog hangs there from the start, so it does not swim while they turn. */
   petPose(out: THREE.Matrix4): THREE.Matrix4 {
-    const s = this.seat === 0 ? 1 : -1, t = this.petAt, x = Math.sign(t.x) * 0.36, y = 0.55, z = 0.60, dx = t.x - x, dz = z - t.z; EU.set(-Math.atan2(y - t.y, Math.hypot(dx, dz)), (this.seat === 0 ? 0 : Math.PI) - Math.atan2(dx, dz), 0, 'YXZ');
+    const s = this.seat === 0 ? 1 : -1, t = this.petAt, x = Math.sign(t.x) * (0.36 + this.petOut), y = 0.55, z = 0.60, dx = t.x - x, dz = z - t.z; EU.set(-Math.atan2(y - t.y, Math.hypot(dx, dz)), (this.seat === 0 ? 0 : Math.PI) - Math.atan2(dx, dz), 0, 'YXZ');
     return out.makeRotationFromEuler(EU).setPosition(x * s, y, z * s);
   }
   /** How far from the middle of the screen (0..1) the end of the shooting line lies while nobody leans. */

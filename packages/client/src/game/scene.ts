@@ -395,7 +395,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const ask = ++roomAsk; let r: RoomView | null = null;
     const k = prepare(env, true); r = await k.made;
     if (ask !== roomAsk || disposed) return; // still kept, for when it is wanted
-    k.used = performance.now(); useRoom(r); roomEnv = env; lightPeople(); roomIn(); trim();
+    k.used = performance.now(); useRoom(r); roomEnv = env; film?.light(env); lightPeople(); roomIn(); trim();
   }
   /**
    * Shaders are built ahead of time, one material per turn of the event loop, for the same target they will be drawn to: a tap or a click never waits
@@ -452,20 +452,22 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- the dog -------------------------------------------------------------------------------------------------------------
   let dog: Dog | null = null, petWas = false, petWish = false; let film: PetFilm | null = null; const pets = new Petting(), petNose = new THREE.Vector3();
   type PetView = { setPet?(p: PetHand | null): void };
-  async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); try { film = new PetFilm(import.meta.env.BASE_URL); scene.add(film.root); await warm(film.root); } catch (e) { console.warn('[game] pet film', e); } if (disposed) film?.dispose(); }
+  async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); try { film = new PetFilm(import.meta.env.BASE_URL); film.light(roomEnv ?? 'bar'); d.wear(film.tone); scene.add(film.root); await warm(film.root); } catch (e) { console.warn('[game] pet film', e); } if (disposed) film?.dispose(); }
   function aimEyes(dt: number, m: number) { if (!dog) return; // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
-      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w };
+      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petOut = roomEnv === 'cottage' ? 0.08 : 0; if (film?.active) { view.petAt = { x: (PET_AIM.x + view.petOut) * m, y: PET_AIM.y, z: PET_AIM.z }; return; } /* the film was made from exactly here */ view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w };
   }
   /** How far the eyes have turned when the filmed dog takes the place of the other: in the middle of the turn nobody sees the change. */
-  const PET_IN = 0.6, petAnchor = new THREE.Matrix4();
+  const PET_IN = 0.9, petAnchor = new THREE.Matrix4();
+  /** Where the eyes rest while the film runs: one point, whatever he does with his head. */
+  const PET_AIM = { x: 0.85, y: -0.0874, z: 0.4587 };
   function petting(dt: number) {
     if (!dog) return; const m = o.leftHanded ? -1 : 1, d = dog; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m; dog.gap(roomEnv === 'cottage' ? 0.08 : 0);
     if (petWish && !powder.job) { petWish = false; if (pets.active) pets.start(); else if (film && (film.active || (film.able && !o.reducedMotion))) { film.light(roomEnv ?? 'bar'); film.start(); } else pets.start(); } /* the hand is busy: first the powder, then the dog */ if (view.kind === 'boards') { pets.stop(); film?.end(); }
     if (film?.active) { // the filmed hand and dog take over once the eyes are on him
-      view.petTo = film.closing ? 0 : 1; dog.notice(true); if (petWas !== true) { petWas = true; document.documentElement.classList.add('petting'); } if (hand && view.pet > 0.35) hand.root.visible = false;
+      view.petTo = film.closing && film.mix < 0.3 ? 0 : 1; dog.notice(true); if (petWas !== true) { petWas = true; document.documentElement.classList.add('petting'); } if (hand && view.pet > 0.35) hand.root.visible = false;
       if (view.pet > PET_IN || film.closing) { const r = film.update(dt, view.cam, o.leftHanded, view.petPose(petAnchor), view.pet); if (r === 'failed') pets.start(); } else film.wait();
-      dog.body.visible = film.mix < 0.995; dog.touch(0); aimEyes(dt, m); dog.look(null); dog.update(dt); if (film.active || pets.active) return;
-    } else dog.body.visible = true;
+      dog.body.visible = film.mix < 0.995; dog.touch(0); dog.settle(true); aimEyes(dt, m); dog.look(null); dog.update(dt); if (film.active || pets.active) return;
+    } else dog.body.visible = true; dog.settle(false);
     const on = pets.active, near = on && view.pet > 0.45; view.petTo = on ? 1 : 0; dog.notice(on); if (petWas !== on) { petWas = on; document.documentElement.classList.toggle('petting', on); }
     if (near) pets.update(dt, (u, at, along, up) => d.stroke(u, at, along, up), dog.nose(petNose), o.reducedMotion);
     const H = pets.hand; if (H.k > 0 && hand) hand.root.visible = true; dog.touch(pets.felt.press); dog.feel(pets.felt);

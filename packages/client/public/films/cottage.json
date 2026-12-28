@@ -1,5 +1,7 @@
 {
  "actors": [
-  {"id": "neighbours", "pos": [-1.3, -0.9, -3.72], "size": [1.383, 2.045], "px": [752, 1112], "floorRow": 1075, "column": 0.487, "turn": 0, "yaw": 0, "idle": "cottage/neighbours-idle.mp4", "poster": "cottage/neighbours-idle.webp", "light": {"exposure": 1.35, "tint": [1, 0.88, 0.7], "shadow": 0.4, "shadowSize": [1.3, 0.5]}, "replaces": ["actor-otis", "actor-paula"], "hides": []}
+  {"id": "neighbours", "pos": [-1.3, -0.9, -3.72], "size": [1.383, 2.045], "px": [752, 1112], "floorRow": 1075, "column": 0.487, "turn": 0, "yaw": 0, "idle": "cottage/neighbours-idle.mp4", "poster": "cottage/neighbours-idle.webp", "light": {"exposure": 1.35, "tint": [1, 0.88, 0.7], "shadow": 0.4, "shadowSize": [1.3, 0.5]}, "replaces": ["actor-otis", "actor-paula"], "hides": []},
+  {"id": "raccoon", "pos": [1.12, -1.82], "size": [1.572, 0.884], "px": [1280, 720], "floorRow": 600, "column": 0.379, "turn": 0.2, "idle": [], "poster": "cottage/raccoon.webp", "gags": [{"id": "raccoon-cooler", "src": "cottage/raccoon.mp4", "weight": 4, "cues": ["miss", "twenty"], "stay": true}], "light": {"exposure": 1.15, "tint": [1, 0.9, 0.76], "shadow": 0.5, "shadowSize": [1.0, 0.6]}, "replaces": [], "hides": ["cooler-set"], "mutes": ["raccoon-cooler", "procession"]},
+  {"id": "firewood", "pos": [2.0500000000000003, -1.4000000000000001], "size": [0.854, 0.714], "px": [1856, 1552], "floorRow": 1440, "column": 0.5, "turn": 0.2, "order": 0.01, "idle": [], "poster": "cottage/wood.webp", "light": {"exposure": 1.0, "tint": [1, 0.88, 0.72], "shadow": 0.55, "shadowSize": [1.0, 0.6]}, "replaces": [], "hides": []}
  ]
 }

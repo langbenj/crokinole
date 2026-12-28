@@ -27,7 +27,7 @@ export async function cottageGags(ctx: RoomCtx, probe: Probe): Promise<Gag[]> {
 
   // ------------------------------------------------ cooler, always in the room
   const CX = 1.12, CZ = -1.82;
-  const cooler = new THREE.Group(); cooler.position.set(CX, FLOOR, CZ); cooler.rotation.y = -0.22;
+  const cooler = new THREE.Group(); cooler.name = 'cooler-set'; cooler.position.set(CX, FLOOR, CZ); cooler.rotation.y = -0.22;
   const lid = get('lid'); lid.position.set(0, 0.36, -0.18);
   cooler.add(get('cooler'), lid, contact(kit, 0.95, 0.7)); root.add(cooler);
   const lidHome = lid.position.clone();

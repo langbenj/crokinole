@@ -101,14 +101,14 @@ export class Film {
   /** Asked for a performance: he goes before those who only idle. */
   get wanted(): boolean { return this.asked !== null; }
   /** Has anything still to play. */
-  get lives(): boolean { return !this.kept && this.spec.idle.length > 0; }
+  get lives(): boolean { return !this.kept && (this.spec.idle.length > 0 || this.asked !== null || this.clip !== 'idle' || this.next !== null); } // a still that has a performance in it needs no decoder until then
   get able(): boolean { return this.has; }
   get gag(): boolean { return this.clip !== 'idle' || (this.next !== null && this.coming !== 'idle'); }
   get plays(): boolean { return this.reels.some((r) => r.plays); }
   get running(): number { return this.reels.filter((r) => r.plays).length; }
 
   // ---- gags
-  ready(g: FilmGag): boolean { return !this.kept && this.root.visible && this.allowed && !this.blocked && !this.asked && !this.gag && (this.on >= 0 || !!this.poster) && this.urls.has(g.src) && this.unseen < 0.5; }
+  ready(g: FilmGag): boolean { return !this.kept && this.root.visible && (this.allowed || !this.spec.idle.length) && !this.blocked && !this.asked && !this.gag && (this.on >= 0 || !!this.poster) && this.urls.has(g.src) && this.unseen < 0.5; }
   ask(g: FilmGag): void { this.asked = { gag: g, at: now() }; const spare = this.reels[this.on === 0 ? 1 : 0]!; if (this.next === null) spare.load(this.urls.get(g.src)!); }
   busyWith(g: FilmGag): boolean { return !this.kept && (this.asked?.gag === g || this.clip === g || (this.next !== null && this.coming === g)); }
   /** Back to the idle clip, whatever he was doing. */
@@ -118,7 +118,7 @@ export class Film {
   private kept = false;
   update(dt: number, calm: boolean, still: boolean, crowded: boolean, eye: THREE.Vector3): void {
     this.root.rotation.y = facing(this.spec, eye); this.unseen += dt; const T = now();
-    if (!this.has || this.kept || !this.spec.idle.length) return;
+    if (!this.has || !this.lives) return;
     if (this.asked && T - this.asked.at > 16) this.asked = null; // it never got its turn
     const may = this.allowed && !still && !this.blocked;
     if (!may) { // hold the picture; a still stands there from the start
@@ -128,7 +128,7 @@ export class Film {
     }
     if (this.next === null) {
       const r = this.on >= 0 ? this.reels[this.on]! : null; let what: 'idle' | FilmGag | null = null;
-      if (!r || !r.url) { if (this.asked && !calm) { what = this.asked.gag; this.asked = null; } else if (T > this.retry) what = 'idle'; } // from the still, or awake again: every clip begins as the still
+      if (!r || !r.url) { if (this.asked && !calm) { what = this.asked.gag; this.asked = null; } else if (T > this.retry && this.spec.idle.length) what = 'idle'; } // from the still, or awake again: every clip begins as the still
       else if (r.broken) { this.fail(T); return; }
       else if (this.clip !== 'idle' && this.clip.stay) { if (r.left > 0.05) r.resume(); else { r.pause(); this.kept = true; } return; }
       else { const over = r.left <= FADE + LEAD, g = this.asked; if (g && !calm && this.clip === 'idle' && (over || g.gag.anywhere)) { what = g.gag; this.asked = null; } else if (!over) r.resume(); else if (T > this.retry) what = 'idle'; }
@@ -140,7 +140,7 @@ export class Film {
       this.k = Math.min(1, this.k + Math.min(dt, 0.05) / FADE); this.u.fade.value = this.k * this.k * (3 - 2 * this.k);
       if (this.k >= 1) {
         const old = this.on >= 0 ? this.reels[this.on]! : null; this.show(this.next); this.next = null; this.clip = this.coming; this.misses = 0;
-        const then = this.asked ? this.urls.get(this.asked.gag.src)! : this.urls.get(this.idle())!; if (old) { old.pause(); old.load(then); } // the other reel winds on to what comes next
+        const then = this.asked ? this.urls.get(this.asked.gag.src) : this.spec.idle.length ? this.urls.get(this.idle()) : undefined; if (old) { old.pause(); if (then) old.load(then); } // the other reel winds on to what comes next
       }
     }
   }
