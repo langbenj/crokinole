@@ -1,11 +1,13 @@
 import type { Stage } from './controls.ts';
 
 type Step = Stage | 'pull';
-const TEXT: Record<Step, [mouse: string, touch: string]> = {
-  float: ['Move the mouse to choose a spot. Click to set your disc down.', 'Slide your disc along the line. Let go to set it down.'],
-  set: ['Move the mouse to look around. Click the disc to aim, or right-click to pick it up.', 'Tap the disc to aim. Hold it to pick it up again.'],
-  armed: ['Pull back from the disc, then let go to shoot.', 'Pull back from the disc, then let go to shoot.'],
-  pull: ['Farther back is harder. Return to the disc to cancel.', 'Farther back is harder. Return to the disc to cancel.'],
+export type By = 'mouse' | 'touch' | 'keys';
+const DRAG = 'Let go to shoot. Return to the disc to cancel.';
+const TEXT: Record<Step, Record<By, string>> = {
+  float: { mouse: 'Move the mouse to choose a spot. Click to set your disc down.', touch: 'Slide your disc along the line. Let go to set it down.', keys: 'A and D move your disc. Enter sets it down.' },
+  set: { mouse: 'Click the disc to put your hand on it. Right-click picks it up again.', touch: 'Pull back from the disc to aim. Hold it to pick it up again.', keys: 'Enter puts your hand on the disc. Escape picks it up again.' },
+  armed: { mouse: 'Move the mouse back to build power. Click to shoot.', touch: 'Pull back from the disc, then let go to shoot.', keys: 'Down arrow builds power, left and right aim. Enter shoots.' },
+  pull: { mouse: 'Click to shoot. Right-click takes your hand off.', touch: DRAG, keys: 'Enter shoots. Escape takes your hand off.' },
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */
 export class Hint {
@@ -17,10 +19,12 @@ export class Hint {
     // On an upright phone the score and seat cards fill the foot of the screen, so the line sits above them.
     this.fit(); this.tall.addEventListener('change', this.fit); parent.appendChild(this.el);
   }
-  show(step: Step | null, touch: boolean) {
+  show(step: Step | null, by: By) {
     if (step !== this.now) { if (this.now && step) this.seen[this.now]++; this.now = step; }
-    const on = step !== null && this.seen[step] < 3, key = on ? `${step}${touch}` : ''; if (key === this.key) return; this.key = key;
-    if (on) this.el.textContent = TEXT[step!][touch ? 1 : 0]; this.el.style.opacity = on ? '1' : '0';
+    const on = step !== null && this.seen[step] < 3, key = on ? `${step}${by}` : ''; if (key === this.key) return; this.key = key;
+    if (on) this.el.textContent = TEXT[step!][by]; this.el.style.opacity = on ? '1' : '0';
   }
+  /** A click with no power behind it: say again what is missing. */
+  bump() { if (this.now) { this.seen[this.now] = 0; this.key = ''; } if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.el.animate?.([{ marginBottom: '0' }, { marginBottom: '9px' }, { marginBottom: '0' }], { duration: 260, easing: 'ease-out' }); }
   dispose() { this.tall.removeEventListener('change', this.fit); this.el.remove(); }
 }

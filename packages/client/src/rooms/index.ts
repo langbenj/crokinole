@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { EnvironmentId } from '@crok/shared';
 import type { Quality, RoomView } from '../contracts.ts';
 import { createKit, type Kit } from './kit.ts';
-import { GagScheduler, type Gag } from './gags.ts';
+import { GagScheduler, type Busy, type Cue, type Gag } from './gags.ts';
 
 export interface RoomCtx {
   env: EnvironmentId;
@@ -24,8 +24,17 @@ export interface BuiltRoom {
   background: THREE.Color | THREE.Texture;
   exposure: number;
   gags: Gag[];
-  /** Ambient life: rain, flicker, breathing. t = seconds since the room was made. */
-  update?(dt: number, t: number): void;
+  /** Who is taken by a gag or by ambient life. Give it when the room's own life moves the same people the gags move. */
+  busy?: Busy;
+  /** Ambient life: rain, flicker, breathing. t = seconds since the room was made. calm = the player is aiming: damp, do not freeze. */
+  update?(dt: number, t: number, calm: boolean): void;
+  /** A moment in the game, for bystanders. The scheduler hears it too. */
+  cue?(kind: Cue): void;
+  /**
+   * Heavy extras, loaded after the room is on screen. Returns more gags. `alive()` is false once the room is gone:
+   * check it after every await before adding anything.
+   */
+  later?(alive: () => boolean): Promise<Gag[]>;
   dispose?(): void;
 }
 
@@ -41,6 +50,8 @@ const LOADERS: Record<EnvironmentId, () => Promise<Module>> = {
 /** RoomView plus hooks the dev page uses. Safe to treat as a plain RoomView. */
 export interface RoomViewDev extends RoomView {
   scheduler: GagScheduler;
+  /** The extras are in. */
+  ready(): boolean;
 }
 
 export async function createRoom(env: EnvironmentId, quality: Quality): Promise<RoomViewDev> {
@@ -49,7 +60,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   root.name = `room-${env}`;
   const kit = createKit(quality);
   const built = await mod.build({ env, quality, root, kit });
-  const scheduler = new GagScheduler(built.gags);
+  const scheduler = new GagScheduler(built.gags, Math.random, built.busy);
 
   // Learn which chair the viewer is in, so the gag that plays is one they can see.
   const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -63,21 +74,29 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
   root.add(probe);
 
   let t = 0;
-  let disposed = false;
+  let disposed = false, begun = !built.later, done = begun;
+  /** Starts with the first frame, so nothing is fetched before the room is seen. */
+  const more = async () => {
+    begun = true;
+    try { const g = await built.later!(() => !disposed); if (!disposed) scheduler.add(...g); } catch (e) { console.warn(`rooms/${env}: extras`, e); }
+    done = true;
+  };
   return {
     root,
     environment: built.environment,
     background: built.background,
     exposure: built.exposure,
     scheduler,
+    ready: () => done,
     update(dt, c) {
       if (disposed) return;
+      if (!begun) void more();
       const d = Math.min(dt, 0.1);
       t += d;
-      built.update?.(d, t);
+      built.update?.(d, t, c.calm);
       scheduler.update(d, c);
     },
-    cue(kind) { scheduler.cue(kind); },
+    cue(kind) { built.cue?.(kind); scheduler.cue(kind); },
     dispose() {
       if (disposed) return;
       disposed = true;

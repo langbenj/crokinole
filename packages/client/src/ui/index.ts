@@ -81,7 +81,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     name.addEventListener('change', keep); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
     const then = (f: () => void) => () => { keep(); f(); };
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, wordmark()),
-      menu([['Quick match', then(() => actions.practice('medium'))], ['Play online', then(online)], ['Practice', then(practice)], ['Boards and places', then(boards)]], 'Play', true),
+      menu([['Quick match', then(() => actions.practice('easy'))], ['Play online', then(online)], ['Practice', then(practice)], ['Boards and places', then(boards)]], 'Play', true),
       el('div', { class: 'foot' }, el('div', { class: 'field' }, el('label', { for: 'name', text: 'Playing as' }), name),
         el('div', { class: 'links' }, button('How to play', 'link', () => howTo.open()), button('Settings', 'link', () => settings.open()))));
   }
@@ -120,7 +120,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   function queue(): void {
     const line = el('p', { class: 'lead', text: 'Looking for someone to play.' }), time = el('p', { class: 'wait', role: 'timer', 'aria-live': 'off' }), offer = el('div', { class: 'offer', hidden: true });
     const t0 = Date.now(), mine = serial + 1;
-    offer.append(el('p', { text: 'Nobody has sat down yet. Play the computer instead?' }), button('Play the computer', 'main', () => { actions.cancelQuick(); actions.practice('medium'); }));
+    offer.append(el('p', { text: 'Nobody has sat down yet. Play the computer instead?' }), button('Play the computer', 'main', () => { actions.cancelQuick(); actions.practice('easy'); }));
     put('queue', true, heading('Find an opponent'), line, time, offer, el('div', { class: 'foot' }, button('Stop looking', 'plain', () => { actions.cancelQuick(); home(true); })));
     const step = () => {
       if (serial !== mine) return; const ms = Date.now() - t0, sec = Math.floor(ms / 1000);
