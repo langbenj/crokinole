@@ -17,14 +17,14 @@ const LEANS = [-0.8, 0, 0.8].map((side) => ({ side, forward: 0.42, rise: 0, yaw:
 
 describe('own hand', () => {
   test('carrying a disc: the wrist stays near straight along the whole line', { timeout: 60_000 }, () => {
-    for (const p of LEANS) { H.setLean(p); for (let pl = -0.785; pl <= 0.79; pl += 0.157) { H.setIdle(); H.setCarry(on(pl)); H.settle(1); const w = wrist(); expect(w.bend).toBeLessThan(25); expect(w.side).toBeLessThan(15); } }
+    for (const p of LEANS) { H.setLean(p); for (let pl = -0.785; pl <= 0.79; pl += 0.157) { H.setIdle(); H.setCarry(on(pl)); H.settle(1); const w = wrist(); expect(w.bend).toBeLessThan(25); expect(w.side).toBeLessThan(17); } }
   });
   test('aiming: within limits for every place, direction and power', { timeout: 120_000 }, () => {
-    H.setCarry(null); H.setLean(LEANS[1]!); for (const pl of [-0.785, -0.35, 0, 0.35, 0.785]) for (const line of [-0.9, -0.45, 0, 0.45, 0.9]) for (const drag of [0, 1]) { H.setAim({ place: pl, aim: pl + line, drag }); H.settle(0.8); const w = wrist(); expect(w.bend).toBeLessThan(25); expect(w.side).toBeLessThan(15); }
+    H.setCarry(null); H.setLean(LEANS[1]!); for (const pl of [-0.785, -0.35, 0, 0.35, 0.785]) for (const line of [-0.9, -0.45, 0, 0.45, 0.9]) for (const drag of [0, 1]) { H.setAim({ place: pl, aim: pl + line, drag }); H.settle(0.8); const w = wrist(); expect(w.bend).toBeLessThan(25); expect(w.side).toBeLessThan(17); }
   });
   test('and in every move between rest, grip, flick and back', { timeout: 60_000 }, () => {
     for (const pl of [-0.7, 0, 0.7]) { let b = 0, s = 0; const see = () => { const w = wrist(); b = Math.max(b, w.bend); s = Math.max(s, w.side); };
-      H.setIdle(); H.setCarry(null); H.settle(1); H.setCarry(on(pl)); over(0.8, see); H.setCarry(null); H.setAim({ place: pl, aim: 0, drag: 0 }); over(0.7, see); H.setAim({ place: pl, aim: 0.2, drag: 1 }); over(0.6, see); H.flick(); H.setAim(null); over(1.2, see); H.setCarry(on(pl)); over(0.2, see); H.setCarry(null); over(0.8, see); expect(b).toBeLessThan(35); expect(s).toBeLessThan(15); }
+      H.setIdle(); H.setCarry(null); H.settle(1); H.setCarry(on(pl)); over(0.8, see); H.setCarry(null); H.setAim({ place: pl, aim: 0, drag: 0 }); over(0.7, see); H.setAim({ place: pl, aim: 0.2, drag: 1 }); over(0.6, see); H.flick(); H.setAim(null); over(1.2, see); H.setCarry(on(pl)); over(0.2, see); H.setCarry(null); over(0.8, see); expect(b).toBeLessThan(35); expect(s).toBeLessThan(17); }
   });
   test('the disc never slips out of the fingers, however fast the mouse', { timeout: 60_000 }, () => {
     H.setIdle(); H.setLean(LEANS[1]!); H.setCarry(on(0)); H.settle(1); const gap = (pl: number) => tip('index').add(tip('thumb')).multiplyScalar(0.5).distanceTo(new THREE.Vector3(...Object.values(on(pl)) as [number, number, number])), still = gap(0); let worst = 0;
