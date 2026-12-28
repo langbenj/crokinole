@@ -31,7 +31,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
     return walkCube.map((v, i) => [0, 1, 2].map((c) => (v[c]! * 2.3 + (i === 4 ? [0.95, 0.97, 1][c]! * day : i === 2 ? [0.42, 0.34, 0.24][c]! + pool * [1.1, 0.9, 0.6][c]! : i < 2 ? day * 0.35 : 0)) * up)) as unknown as AmbientCube;
   };
   const k = floorKit(ctx, { light }), P = '../../cafe/', offs: (() => void)[] = [];
-  const cast = Promise.all([k.person(`${P}mira`, { ...MIRA }, 31, 1), k.person(`${P}kofi`, { ...KOFI }, 37, 1.25), k.person(`${P}sol`, { x: -3.60, z: -2.98, yaw: PI / 2 - 0.30 }, 41, 1), k.person(`${P}emil`, { x: -2.24, z: -2.80, yaw: -PI / 2 + 0.34 }, 43, 1), k.person(`${P}greta`, { x: 2.45, z: 0.15, yaw: PI }, 47, 1), k.person(`${P}hugo`, { x: 7, z: 4.45, yaw: -PI / 2 }, 53, 1)]);
+  const cast = Promise.all([k.person(`${P}mira`, { ...MIRA }, 31, 1), k.person(`${P}kofi`, { ...KOFI }, 37, 1.25), k.person(`${P}sol`, { x: -3.60, z: -2.98, yaw: PI / 2 - 0.30 }, 41, 1), k.person(`${P}emil`, { x: -2.24, z: -2.80, yaw: -PI / 2 + 0.34 }, 43, 1), k.person(`${P}greta`, { x: 2.35, z: -4.55, yaw: PI }, 47, 1), k.person(`${P}hugo`, { x: 7, z: 4.45, yaw: -PI / 2 }, 53, 1)]);
   const cats = k.beast('models/rooms/kitchen/cat', ['pawL', 'pawR', 'shinL', 'shinR'], 0, -5, 2.3, { hips: 'root', thighL: 'legL', thighR: 'legR' }), chairSrc = await kit.glb('models/rooms/bar/chair.glb'), props = await kit.glb(`models/rooms/cafe/props${kit.high ? '' : '-low'}.glb`);
   const [mira, kofi, sol, emil, greta, hugo] = (await cast) as [Person, Person, Person, Person, Person, Person], cat = await cats;
   k.furniture([MIRA, KOFI], [{ ...TOWER, r: 0.33 }], chairSrc.scene);
@@ -197,7 +197,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   const setDie = (t: number) => { if (dieFree) { dieFree(t); return; } die.visible = inHair && greta.actor.root.visible; const h = greta.actor.bones['head']!; h.updateWorldMatrix(true, false); die.position.set(...HAIR).applyMatrix4(h.matrixWorld); h.getWorldQuaternion(HQ); die.quaternion.copy(HQ).multiply(QQ.setFromEuler(EE.set(0.5, 0.6, 0.35))); };
   const HUB = { l: [-0.95, -1.48], r: [1.15, -1.50], c: [-0.12, -2.55] } as const satisfies Record<string, readonly [number, number]>;
   const way = (a: Place, b: Place): [number, number][] => { const front = (p: Place) => p.z > -1.75, h = (p: Place): [number, number] => [...(p.x < 0 ? HUB.l : HUB.r)] as [number, number]; if (front(a) && front(b)) return a.x * b.x < 0 ? [h(a), h(b)] : []; if (front(a)) return [h(a), [...HUB.c]]; if (front(b)) return [[...HUB.c], h(b)]; return Math.abs(a.x - b.x) > 1.4 && (a.x > 1.2 || b.x > 1.2) ? [[0.5, -3.7]] : []; };
-  const SPOTS: Record<string, Place> = { offL: { x: -2.1, z: 0.15, yaw: 0 }, offR: { x: 2.45, z: 0.15, yaw: 0 }, rule: { x: 1.62, z: -1.78, yaw: PI }, shelfA: { x: 0.45, z: -4.62, yaw: PI }, shelfB: { x: 2.35, z: -4.55, yaw: PI }, floor: { x: -0.05, z: -3.3, yaw: 0.5 }, tower: { x: -0.35, z: -3.15, yaw: -2.2 } };
+  const SPOTS: Record<string, Place> = { rule: { x: 1.62, z: -1.78, yaw: PI }, shelfA: { x: 0.45, z: -4.62, yaw: PI }, shelfB: { x: 2.35, z: -4.55, yaw: PI }, shelfC: { x: -1.95, z: -4.62, yaw: PI }, corner: { x: 2.95, z: -3.55, yaw: -0.6 }, floor: { x: -0.05, z: -3.3, yaw: 0.5 }, tower: { x: -0.35, z: -3.15, yaw: -2.2 } };
   /** Bends down and looks about on the floor. */
   const stoop = (me: Person, d: number, u: number, t: number): ActorPose => { const b = standing(me, t), h = b.hips![1]; return { ...b, hips: [0, h - 0.30 * d, -0.20 * d], lean: 1.0 * d, bend: 0.05 + 0.40 * d, look: [0.55 * Math.sin(u * 1.7) * d, 0.1 - 0.30 * d, 0], leftHand: mixV(b.leftHand!, [0.17, h - 0.46, 0.20], d), rightHand: mixV(b.rightHand!, [-0.17, h - 0.46, 0.20], d), leftPalm: [0, -0.4, -1], rightPalm: [0, -0.4, -1], leftKnee: [0.3, 0, 1], rightKnee: [-0.3, 0, 1] }; };
   const seek = (me: Person) => { me.perform(4.6, (u, t) => ({ ...me.place, pose: stoop(me, during(u, 0.2, 4.4, 0.9), u, t), face: { sad: 0.4 } })); me.wait(1.6, (u, t) => { const b = standing(me, t); return { ...b, rightHand: mixV(b.rightHand!, [-0.13, me.hip + 0.70, 0.05], during(u, 0, 1.6, 0.4)), rightPoint: [0.6, 0.7, -0.1], rightPalm: [0.4, -0.3, -0.6], rightElbow: [-1, -0.1, 0.1] }; }, { sad: 0.5 }); };
@@ -205,9 +205,9 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   let boxDown = false;
   greta.idle = () => {
     if (quiet > 0.5 || !busy.free(['lane'], 'greta')) { greta.loiter(1.5); return; } busy.claim('greta', ['lane']);
-    const names = boxDown ? ['fix'] : ['offL', 'offR', 'rule', 'shelfA', 'shelfB', 'floor', 'tower'].filter((q) => Math.hypot(SPOTS[q]!.x - greta.place.x, SPOTS[q]!.z - greta.place.z) > 0.8), s = names[Math.floor(greta.rnd() * names.length)]!, to = s === 'fix' ? FIX : SPOTS[s]!;
+    const names = boxDown ? ['fix'] : ['rule', 'shelfA', 'shelfB', 'shelfC', 'corner', 'floor', 'tower'].filter((q) => Math.hypot(SPOTS[q]!.x - greta.place.x, SPOTS[q]!.z - greta.place.z) > 0.8), s = names[Math.floor(greta.rnd() * names.length)]!, to = s === 'fix' ? FIX : SPOTS[s]!;
     greta.walk({ via: way(greta.place, to), to, speed: 0.85 }); greta.next(() => busy.release('greta'));
-    if (s === 'fix') tidy(); else if (/^off/.test(s)) greta.loiter(3 + 6 * greta.rnd()); else if (/^shelf/.test(s)) rummage(greta); else if (inHair) seek(greta); else greta.loiter(6);
+    if (s === 'fix') tidy(); else if (/^shelf/.test(s)) rummage(greta); else if (inHair) seek(greta); else greta.loiter(6);
   };
   let hunts = 0;
   const hunt: Gag = scene({
@@ -221,7 +221,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
       } else { // gives up. Shakes her head.
         const no: Place = { x: 1.72, z: -1.80, yaw: -0.45 }; T += planWalk({ from: at, to: no, speed: 0.7 }).duration; greta.walk({ to: no, speed: 0.7 }); const T0 = T;
         greta.perform(9.4, (u, t) => { const b = standing(greta, t), shake = Math.sin(u * 9) * 0.42 * during(u, 1.2, 3.0, 0.3), see = ease((u - 3.4) / 0.4), joy = during(u, 6.2, 9.2, 0.3), h = greta.hip; const p: ActorPose = { ...b, look: [mix(shake, 0.25, see), 0.12 + 0.45 * see * (1 - joy), 0.05], bend: 0.05 + 0.18 * see * (1 - joy) }; return { ...no, pose: blend(p, { ...p, leftHand: [0.28, h + (0.84 + 0.03 * Math.sin(u * 12)) * greta.size, 0.10], rightHand: [-0.28, h + (0.84 - 0.03 * Math.sin(u * 12)) * greta.size, 0.10], leftPoint: [0.1, 1, 0], rightPoint: [-0.1, 1, 0], leftGrip: 0.85, rightGrip: 0.85, leftElbow: [1, -0.3, 0.1], rightElbow: [-1, -0.3, 0.1] }, joy), face: { sad: 0.8 * (1 - see), oh: see * (1 - joy), laugh: joy } }; });
-        const DIE = new THREE.Vector3(1.40, H(0.017), -1.36);
+        const DIE = new THREE.Vector3(1.52, H(0.017), -1.46);
         after(T0 + 2.5, () => { const t1 = now, from = die.position.clone(), F = Math.sqrt((2 * (from.y - H(0.015))) / 9.81); inHair = false; dieFree = (t) => { const u = t - t1; die.visible = true; if (u < F) { die.position.lerpVectors(from, V.set(mix(from.x, DIE.x, 0.35), from.y, mix(from.z, DIE.z, 0.35)), u / F); die.position.y = from.y + ballistic(u, 0); die.rotation.set(u * 7, u * 5, 0); } else { const v = u - F, q = 1 - Math.exp(-v * 2.2), x0 = mix(from.x, DIE.x, 0.35), z0 = mix(from.z, DIE.z, 0.35), hop = Math.abs(Math.sin(v * 7)) * 0.11 * Math.exp(-v * 2.6), sp = Math.max(0, 1 - v / 1.7); die.position.set(mix(x0, DIE.x, q), DIE.y + hop, mix(z0, DIE.z, q)); die.rotation.set(sp * sp * 9, 0.6 + sp * 3, 0); } }; });
         after(T0 + 6.2, () => { for (const p of [emil, sol, mira, kofi]) if (p.free) p.react('twenty', 0.2 + 0.4 * p.rnd()); }); T += 9.4;
         greta.perform(3.0, (u, t) => { const d = track(u, [[0.1, 0], [1.1, 1], [1.5, 1], [2.6, 0]]), p = stoop(greta, d, 0, t); if (u > 1.3) { dieFree = null; } return { ...no, pose: { ...p, look: [0.1, 0.1 - 0.2 * d, 0], rightHand: mixV(p.rightHand!, greta.own(DIE.x, H(0.05), DIE.z, no), d), rightPoint: [0, -0.8 * d, 1] }, face: { smile: 1 } }; }); T += 3.0;
@@ -293,11 +293,11 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
   });
 
   // ================================================================ once in a long while the whole cafe stops and looks at you
-  let pace = 1; const EYE = new THREE.Vector3(0, 0.46, 0.66), all = [mira, kofi, sol, emil, greta];
+  let pace = 1, staring = false; const EYE = new THREE.Vector3(0, 0.46, 0.66), all = [mira, kofi, sol, emil, greta];
   const stop: Gag = { id: 'everybody-stops', duration: 7, side: -1, rare: true, uses: ['mira', 'kofi', 'sol', 'emil', 'greta', 'theo', 'nadia', 'cat', 'waiter', 'lane'], ready: () => all.every((p) => p.free) && fallAt < 0,
     play(t) {
-      if (t < 0.05) all.forEach((p, i) => after(0.1 + i * 0.05, () => { p.look(EYE); gaze.delete(p); })); show.stare(ease((t - 0.1) / 0.45) * (1 - ease((t - 5.2) / 0.5))); pace = t > 1.1 && t < 5.1 ? 0 : 1; catLook = [0.35, (Math.sin(catTurn) < 0 ? 1.2 : -1.2) * ease(t / 0.5) * (1 - ease((t - 5.2) / 0.6)), 0]; catWho.walk = 0;
-    }, reset() { pace = 1; show.stare(0); for (const p of all) p.look(null); } };
+      staring = t < 5.3; if (t < 0.05) all.forEach((p, i) => after(0.1 + i * 0.05, () => { p.look(EYE); gaze.delete(p); })); show.stare(ease((t - 0.1) / 0.45) * (1 - ease((t - 5.2) / 0.5))); pace = t > 1.1 && t < 5.1 ? 0 : 1; catLook = [0.35, (Math.sin(catTurn) < 0 ? 1.2 : -1.2) * ease(t / 0.5) * (1 - ease((t - 5.2) / 0.6)), 0]; catWho.walk = 0;
+    }, reset() { pace = 1; staring = false; show.stare(0); for (const p of all) p.look(null); } };
 
   // ================================================================ every frame
   const everybody = [mira, kofi, sol, emil, greta, hugo], shadows = everybody.map(() => k.shadow()); let begun = false, nextLook = 5;
@@ -307,7 +307,7 @@ export async function build(ctx: RoomCtx, probe: (k: string) => AmbientCube, bus
     for (let i = later.length - 1; i >= 0; i--) if (later[i]!.at <= t) later.splice(i, 1)[0]!.fn();
     for (const [p, until] of gaze) if (t > until) { p.look(null); gaze.delete(p); }
     if (t > nextLook) { nextLook = t + 5 + 7 * emil.rnd(); const who = all[Math.floor(emil.rnd() * 5)]!; if (who.free && Math.abs(who.place.x) < 5) attend(who, who === emil && emil.rnd() < 0.5 ? head(sol) : BOARD, 1.6 + 2 * emil.rnd()); }
-    for (const p of [mira, kofi]) if (!gaze.has(p) && fallAt < 0 && pace) p.look(topAt); else if (fallAt >= 0 && !gaze.has(p)) p.look(null);
+    if (!staring) for (const p of [mira, kofi]) if (!gaze.has(p) && fallAt < 0 && pace) p.look(topAt); else if (fallAt >= 0 && !gaze.has(p)) p.look(null);
     everybody.forEach((p, i) => { p.update(dt, t); const r = p.actor.root.position; p.actor.root.visible = !(Math.abs(r.x) > 1.95 && Math.abs(r.z) < 0.6); shadows[i]!(r.x, r.z, p === hugo ? 0 : p.seat ? 0.7 : 0.62, p.seat ? 0.8 : 0.5, p.actor.root.rotation.y, 0.008 + i * 0.0006); });
     setBlocks(t); setCat(dt, t); setBox(t); const h = gameBox.userData['held'] as V3 | null | undefined; if (h) { gameBox.position.set(...h); gameBox.rotation.set(0, 0.12, 0); }
     emilCup.update(dt, emil.free); emilCup.place(); foam.visible = foamed > 0.004; if (foam.visible) { const l = foamed > 0.2 ? 0.05 * foamed * Math.sin(t * 2.6) : 0; foam.position.set(cup.position.x, cup.position.y + 0.048, cup.position.z); foam.rotation.set(l, 0, l * 0.8); foam.scale.set(0.043 + 0.018 * Math.min(1, foamed * 2), foamed, 0.043 + 0.018 * Math.min(1, foamed * 2)); }
