@@ -81,7 +81,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   let mugBack = 0, toastBack = 0, sheetBack = 0;
   const restMug = () => { mug.visible = now >= mugBack; mug.position.copy(MUG); mug.rotation.set(0, -0.7, 0); };
 
-  const SLOT = TOP + 0.195 - 0.056 + 0.016, TX = 0.98, TZ = -2.60, PLATE = new THREE.Vector3(1.27, TOP + 0.022, -2.52);
+  const SLOT = TOP + 0.195 - 0.056 + 0.026, TX = 0.98, TZ = -2.60, PLATE = new THREE.Vector3(1.27, TOP + 0.022, -2.52);
   const restToast = () => {
     if (now >= toastBack) { toastA.position.set(TX, SLOT, TZ + 0.035); toastA.rotation.set(0, 0, 0); } else { toastA.position.copy(PLATE); toastA.rotation.set(-Math.PI / 2, 0, 0.4); }
     toastB.position.set(TX, SLOT - 0.004, TZ - 0.035); toastB.rotation.set(0, 0, 0);
@@ -107,7 +107,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   };
   const FORK_DOWN = () => new THREE.Vector3(-0.8, -0.35, 0.35);
   const restGrandma = () => { grandma.pose(idleGrandma()); dress(FORK_DOWN(), false); };
-  const SHEET = new THREE.Vector3(2.10, H(1.46), 2.95 - 0.68 - 0.049);
+  const SHEET = new THREE.Vector3(2.24, H(1.46), 2.95 - 0.68 - 0.049);
   const restSheet = () => { sheet.visible = now >= sheetBack; sheet.position.copy(SHEET); sheet.rotation.set(0, Math.PI, 0.04); };
   const rest = () => { poseCat(idleCat()); restMug(); restToast(); restGrandma(); restSheet(); };
 
@@ -210,7 +210,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
         sheet.position.set(SHEET.x - 0.20 * Math.sin(k * 3.6), y, SHEET.z - 0.10 - 0.16 * k); sheet.rotation.set(land ? Math.PI / 2 : -0.9 - 0.55 * Math.cos(k * 3.6), Math.PI, 0.95 + 0.4 * Math.sin(k * 3.6));
       }
       const base = idleGrandma(), k = track(t, [[4.8, 0], [5.6, 1], [9.8, 1], [10.8, 0]]);
-      grandma.pose(blend(base, { ...base, twist: 0.45, look: [track(t, [[5, 0.6], [6.0, 0.85], [9, 0.85]]), track(t, [[5.4, -0.05], [6.9, -0.05], [8.4, 0.55], [9.2, 0.55]]), 0.1], shrug: track(t, [[9.0, 0], [9.25, 0.8, easeOut], [9.8, 0]]) }, k));
+      grandma.pose(blend(base, { ...base, twist: -0.75, look: [track(t, [[5, -0.6], [6.0, -1.15], [9, -1.15]]), track(t, [[5.4, -0.05], [6.9, -0.05], [8.4, 0.55], [9.2, 0.55]]), 0.1], shrug: track(t, [[9.0, 0], [9.25, 0.8, easeOut], [9.8, 0]]) }, k));
       dress(FORK_DOWN(), false);
     },
     reset() { sheetBack = now + 15; rest(); },

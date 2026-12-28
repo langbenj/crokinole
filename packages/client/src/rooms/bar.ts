@@ -17,7 +17,8 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx, low = kit.high ? '' : '-low';
   const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
   const person = async (n: string, x: number, z: number, yaw: number) => {
-    const a = await loadActor(kit, n, cubes[n]);
+    // half a stop over the measured light, so the jokes read from across the room
+    const a = await loadActor(kit, n, cubes[n]!.map((c) => c.map((v) => v * 1.6)) as AmbientCube);
     a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a;
   };
   const prop = async (path: string, cube?: AmbientCube) => { const o = (await kit.glb(path)).scene; if (cube) kit.ambient(o, cube, 1); return o; };
@@ -95,8 +96,8 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     darter.world('finger2-2_R', DARTPOS); const tip = darter.world('finger1-3_R', new THREE.Vector3()); DARTPOS.lerp(tip, 0.5).add(new THREE.Vector3(0.05, 0.01, 0));
     setDart(DARTPOS, new THREE.Vector3(1, 0.12 + spin, 0.02));
   };
-  const setPicture = (a: number, y = 0) => { // hangs from its left nail once the right one lets go
-    const c = Math.cos(a), s = Math.sin(a), px = -0.17, py = 0.16; // nail relative to the centre, as seen from the room
+  const setPicture = (a: number, y = 0) => { // hangs from one nail once the other lets go
+    const c = Math.cos(a), s = Math.sin(a), px = 0.17, py = 0.16; // nail relative to the centre, as seen from the room
     const cx = px - (px * c - py * s), cy = py - (px * s + py * c);
     picture.position.set(1.90 - cx, H(1.68) + cy + y, 4.235); picture.rotation.set(0, Math.PI, a);
   };
@@ -212,7 +213,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     play(t) {
       const big = t < 6.4 ? 0 : 1.22 * (1 - Math.exp(-(t - 6.4) * 1.5) * Math.cos((t - 6.4) * 7.2)) * (t < 9.9 ? 1 : 0);
       const a = track(t, [[0.4, 0], [0.55, 0.07, easeOut], [2.0, 0.07], [2.15, 0.16, easeOut], [3.2, 0.16], [3.5, 0, easeBack]]) * (t < 6.4 ? 1 : 0) + (t < 9.9 ? big : 1.22 * (1 - easeBack((t - 9.9) / 0.35)));
-      setPicture(-a);
+      setPicture(a);
       const lookK = track(t, [[2.3, 0], [3.0, 1], [5.2, 1], [5.9, 0], [7.4, 0], [8.0, 1], [9.0, 1], [9.5, 0], [10.2, 0]]);
       const base = idleDarter(now);
       darter.pose(blend(base, { ...base, turn: 0.1, twist: -0.35, look: [-0.75, -0.10, track(t, [[3.8, 0], [4.4, 0.22], [5.2, 0.22], [5.8, 0], [8.2, 0], [8.6, -0.18]])], rightHand: [-0.19, 1.15, 0.28], shrug: track(t, [[8.3, 0], [8.5, 0.5], [9.2, 0]]) }, lookK)); dartInHand();
