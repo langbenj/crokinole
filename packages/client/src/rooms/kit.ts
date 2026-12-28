@@ -222,7 +222,9 @@ vec3 crokAmbient(vec3 viewN) {
      * panoramas rendered from the two seated eyes (tools/blender/rooms-a/panolib.py) and thrown back onto it.
      * Unlit: every light, shadow and reflection is already in the picture. Returns one mesh per half and layer.
      */
-    async projected(root: THREE.Object3D, glbPath: string, dir: string, o: { lon?: [number, number]; lat?: [number, number] } = {}): Promise<Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>> {
+    async projected(root: THREE.Object3D, glbPath: string, dir: string, o: { lon?: [number, number]; lat?: [number, number]; glare?: { near: { value: THREE.Color }; far: { value: THREE.Color } } } = {}): Promise<Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>> {
+      // glare: soft light round the neon (<half>-glare.webp), added to every layer behind it and scaled by a colour the room can flicker
+      const glow = o.glare ? { near: await kit.texture(`${dir}/near-glare.webp`), far: await kit.texture(`${dir}/far-glare.webp`) } : null;
       const out = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>();
       const file = await gltf.loadAsync(url(glbPath));
       const meshes: THREE.Mesh[] = [];
@@ -235,19 +237,25 @@ vec3 crokAmbient(vec3 viewN) {
         map.generateMipmaps = true; map.anisotropy = quality === 'high' ? 4 : 1;
         const mat = kit.keep(new THREE.ShaderMaterial({
           name: `projected-${name}`, side: THREE.DoubleSide,
+          defines: glow && !name.endsWith('neon') ? { GLARE: '' } : {},
           uniforms: {
+            glare: { value: glow ? (near ? glow.near : glow.far) : null }, glow: (near ? o.glare?.near : o.glare?.far) ?? { value: new THREE.Color(0) },
             map: { value: map }, gain: { value: new THREE.Color(1, 1, 1) },
             eye: { value: new THREE.Vector3(0, HEAD_REST.y, near ? HEAD_REST.z : -HEAD_REST.z) },
             dir: { value: near ? 1 : -1 },
             range: { value: new THREE.Vector4(lon[0] * rad, lon[1] * rad, lat[0] * rad, lat[1] * rad) },
           },
           vertexShader: 'varying vec3 vW;\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-          fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform vec3 eye, gain; uniform float dir; uniform vec4 range;
+          fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform sampler2D glare; uniform vec3 eye, gain, glow; uniform float dir; uniform vec4 range;
 void main(){
   vec3 d = (vW - eye) * vec3(dir, 1., dir);
   vec2 a = vec2(atan(d.x, -d.z), atan(d.y, length(d.xz)));
-  vec3 e = texture2D(map, vec2((a.x - range.x) / (range.y - range.x), (range.w - a.y) / (range.w - range.z))).rgb;
+  vec2 uv = vec2((a.x - range.x) / (range.y - range.x), (range.w - a.y) / (range.w - range.z));
+  vec3 e = texture2D(map, uv).rgb;
   gl_FragColor = vec4(e / max(1. - e, .02) * gain, 1.);
+  #ifdef GLARE
+  vec3 g = texture2D(glare, uv).rgb; gl_FragColor.rgb += g / max(1. - g, .02) * glow;
+  #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

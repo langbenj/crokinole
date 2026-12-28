@@ -6,18 +6,18 @@ import { PANO, type Kit } from './kit.ts';
 export interface RainWindow { mesh: THREE.Mesh; tick(t: number): void }
 
 /** corners: lower-left and upper-right as the viewer sees them; the pane is upright in the x/y plane at `z`. */
-export async function rainWindow(kit: Kit, o: { x0: number; x1: number; y0: number; y1: number; z: number; image: string; offset?: number; gain?: number; glare?: string }): Promise<RainWindow> {
+export async function rainWindow(kit: Kit, o: { x0: number; x1: number; y0: number; y1: number; z: number; image: string; offset?: number; gain?: number; glare?: string; glow?: { value: THREE.Color } }): Promise<RainWindow> {
   const map = await kit.texture(o.image, { flipY: true });
   const near = o.z < 0, r = Math.PI / 180, glare = o.glare ? await kit.texture(o.glare) : null;
   map.wrapS = THREE.MirroredRepeatWrapping;
   const w = Math.abs(o.x1 - o.x0), h = o.y1 - o.y0;
   const mat = kit.keep(new THREE.ShaderMaterial({
     uniforms: { map: { value: map }, t: { value: 0 }, size: { value: new THREE.Vector2(w, h) }, gain: { value: o.gain ?? 0.55 }, off: { value: o.offset ?? 0 },
-      glare: { value: glare }, glow: { value: glare ? 1 : 0 }, eye: { value: new THREE.Vector3(0, HEAD_REST.y, near ? HEAD_REST.z : -HEAD_REST.z) }, side: { value: near ? 1 : -1 },
+      glare: { value: glare }, glow: o.glow ?? { value: new THREE.Color(glare ? 1 : 0, glare ? 1 : 0, glare ? 1 : 0) }, eye: { value: new THREE.Vector3(0, HEAD_REST.y, near ? HEAD_REST.z : -HEAD_REST.z) }, side: { value: near ? 1 : -1 },
       range: { value: new THREE.Vector4(PANO.lon[0] * r, PANO.lon[1] * r, PANO.lat[0] * r, PANO.lat[1] * r) } },
     vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `varying vec2 vUv; varying vec3 vW; uniform sampler2D map; uniform float t, gain, off; uniform vec2 size;
-uniform sampler2D glare; uniform float glow, side; uniform vec3 eye; uniform vec4 range;
+uniform sampler2D glare; uniform float side; uniform vec3 eye, glow; uniform vec4 range;
 float h1(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 h2(vec2 p){ return vec2(h1(p), h1(p + 41.7)); }
 // a layer of drops: returns lens offset (xy) and coverage (z)

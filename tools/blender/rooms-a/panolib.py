@@ -284,12 +284,12 @@ def glare(a):
         out += k * b
     y = np.clip((np.arange(c.shape[0]) + .5) / 4 - .5, 0, h // 4 - 1); x = np.clip((np.arange(c.shape[1]) + .5) / 4 - .5, 0, w // 4 - 1); y0, x0 = np.minimum(y.astype(int), h // 4 - 2), np.minimum(x.astype(int), w // 4 - 2); fy, fx = (y - y0)[:, None, None], (x - x0)[None, :, None]
     t = out[y0] * (1 - fy) + out[y0 + 1] * fy; return (t[:, x0] * (1 - fx) + t[:, x0 + 1] * fx).astype(np.float32)
-def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, quality=90, post=False):
+def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, quality=96, post=False):
     """Writes out/<near|far>-<layer>.webp plus a half size -low version."""
     from PIL import Image
     name = 'near' if side < 0 else 'far'; bpy.context.view_layer.update()
     eye = (EYE[0], EYE[1], EYE[2] * -side); _camera(eye, side); h = round(width * (LAT[1] - LAT[0]) / (LON[1] - LON[0]))
-    path = lambda ly: f'/tmp/crok-rooms-a/exr/{os.path.basename(out)}-{name}-{ly}.exr'; os.makedirs('/tmp/crok-rooms-a/exr', exist_ok=True); halo = 0
+    path = lambda ly: f'/tmp/crok-rooms-a/exr/{os.path.basename(out)}-{name}-{ly}.exr'; os.makedirs('/tmp/crok-rooms-a/exr', exist_ok=True); 
     for ly in sorted(layers, key=lambda q: q != 'neon'):
         p = path(ly)
         if not (only and ly not in only) and not post and not (os.environ.get('CROK_RESUME') and os.path.exists(p)):
@@ -298,10 +298,10 @@ def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, qua
             _strips(p, width, h, spp, bounces, n) if n > 1 else _render(p, width, h, spp, bounces)
         if not os.path.exists(p): continue
         a = read(p)
-        if ly == 'neon':  # light spreading in the eye and the air: painted onto everything behind the tubes
-            halo = glare(a); Image.fromarray(encode(halo)).resize((512, 264), Image.LANCZOS).save(f'{out}/{name}-glare.webp', quality=90)
-        im = Image.fromarray(encode(fill(a) + (halo if ly != 'neon' else 0))); im.save(f'{out}/{name}-{ly}.webp', quality=quality, method=5)
-        im.resize((width // 2, h // 2), Image.LANCZOS).save(f'{out}/{name}-{ly}-low.webp', quality=82, method=5)
+        if ly == 'neon':  # light spreading in the eye and the air: the browser adds it to everything behind, so it can flicker
+            Image.fromarray(encode(glare(a))).resize((512, 264), Image.LANCZOS).save(f'{out}/{name}-glare.webp', quality=90)
+        im = Image.fromarray(encode(fill(a))); im.save(f'{out}/{name}-{ly}.webp', quality=quality, method=5)
+        im.resize((width // 2, h // 2), Image.LANCZOS).save(f'{out}/{name}-{ly}-low.webp', quality=90, method=5)
 
 def capture(out, at=(0, .12, 0), w=512, spp=64):
     """Reflection map from the board, as .hdr"""

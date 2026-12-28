@@ -224,6 +224,6 @@ if __name__ == '__main__':
     elif cmd == 'render':
         os.makedirs(OUT, exist_ok=True); w = a[1] if len(a) > 1 else 'both'; ly = None if len(a) < 3 or a[2] == 'all' else a[2].split(',')
         for n, sd in (('near', -1), ('far', 1)):
-            if w in (n, 'both'): render_half(OUT, sd, LAYERS, int(a[3]) if len(a) > 3 else 2048, int(a[4]) if len(a) > 4 else 28, only=ly)
+            if w in (n, 'both'): render_half(OUT, sd, LAYERS, int(a[3]) if len(a) > 3 else 2048, int(a[4]) if len(a) > 4 else 28, only=ly, post=len(a) > 5)
     elif cmd == 'probes':
         capture(OUT); json.dump({k: ambient_cube((x, H(1.15), z)) for k, (x, z) in dict(grandma=(1.35, 2.0), cat=(-1.45, -2.25), toast=(1.0, -2.2), table=(0, 1.0)).items()}, open(OUT + '/probes.json', 'w'))

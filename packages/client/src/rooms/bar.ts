@@ -20,15 +20,16 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     // half a stop over the measured light, so the jokes read from across the room
     // half a stop over the measured light, so the jokes read from across the room; the customer sits in his own
     // shadow under the wall lamp, so he also gets a warm lift on the sides that face the room
-    const lift = n === 'customer' ? [0.20, 0.17, 0.04, 0, 0.26, 0] : [0, 0, 0, 0, 0, 0];
+    const lift = n === 'customer' ? [0.20, 0.28, 0.06, 0, 0.30, 0] : [0, 0, 0, 0, 0, 0];
     const cube = cubes[n]!.map((c, i) => [c[0] * 1.6 + lift[i]!, c[1] * 1.6 + lift[i]! * 0.72, c[2] * 1.6 + lift[i]! * 0.46]) as AmbientCube;
     const a = await loadActor(kit, n, cube);
     a.root.position.set(x, FLOOR, z); a.root.rotation.y = yaw; root.add(a.root); return a;
   };
   const prop = async (path: string, cube?: AmbientCube) => { const o = (await kit.glb(path)).scene; if (cube) kit.ambient(o, cube, 1); return o; };
 
+  const nearGlow = { value: new THREE.Color(1, 1, 1) }, farGlow = { value: new THREE.Color(1, 1, 1) };
   const [scene, environment, table, lamp, bartender, customer, sleeper, darter, pint, dart, picture, w0, w1] = await Promise.all([
-    kit.projected(root, `${DIR}/room${low}.glb`, DIR),
+    kit.projected(root, `${DIR}/room${low}.glb`, DIR, { glare: { near: nearGlow, far: farGlow } }),
     kit.environment(`${DIR}/env.hdr`),
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
     prop(`${COMMON}/pendant.glb`),
@@ -39,16 +40,16 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     prop(`${COMMON}/pint.glb`, cubes['bartender']),
     prop(`${COMMON}/dart.glb`, cubes['darter']),
     prop(`${DIR}/framed-boat.glb`, cubes['darter']),
-    rainWindow(kit, { x0: 0.42, x1: 2.92, y0: H(0.98), y1: H(2.32), z: -4.21, image: `${DIR}/street.webp`, offset: 0.45, glare: `${DIR}/near-glare.webp` }),
-    rainWindow(kit, { x0: -0.75, x1: -2.75, y0: H(0.98), y1: H(2.32), z: 4.21, image: `${DIR}/street.webp`, offset: 0.8, glare: `${DIR}/far-glare.webp` }),
+    rainWindow(kit, { x0: 0.42, x1: 2.92, y0: H(0.98), y1: H(2.32), z: -4.21, image: `${DIR}/street.webp`, offset: 0.45, glare: `${DIR}/near-glare.webp`, glow: nearGlow }),
+    rainWindow(kit, { x0: -0.75, x1: -2.75, y0: H(0.98), y1: H(2.32), z: 4.21, image: `${DIR}/street.webp`, offset: 0.8, glare: `${DIR}/far-glare.webp`, glow: farGlow }),
   ]);
   dart.scale.setScalar(1.5); // a touch over life size, or it vanishes at this distance
   root.add(table, w0.mesh, w1.mesh, pint, dart, picture);
   const key = kit.keyLight({ color: 0xffc48c, candela: 6.2, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
   root.add(key);
   lamp.position.y = 1.0; lamp.traverse((o) => { o.castShadow = false; }); root.add(lamp);
-  const nearNeon = scene.get('near-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined;
-  const farNeon = scene.get('far-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined;
+  const nearNeon = { setScalar(v: number) { (scene.get('near-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined)?.setScalar(0.03 + v); nearGlow.value.setScalar(v); } };
+  const farNeon = { setScalar(v: number) { (scene.get('far-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined)?.setScalar(v); farGlow.value.setScalar(v); } };
 
   // ---------------------------------------------------------------- idle life: pure functions of time
   let now = 0;
@@ -169,7 +170,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       const n = (x: number) => { const s = Math.sin(x * 91.7) * 43758.5; return s - Math.floor(s); };
       const flick = n(Math.floor(t * 14)) > 0.45 ? 1 : 0.12;
       const g = t < 3.55 ? (t < 0.2 ? 1 : flick) : t < 5.9 ? 1.25 : t < 6.02 ? 0.4 : t < 8.6 ? 0.02 : t < 8.8 ? flick : 1;
-      nearNeon?.setScalar(g);
+      nearNeon.setScalar(g);
       const turn = track(t, [[1.6, 0], [2.6, Math.PI * 0.86], [4.2, Math.PI * 0.86], [5.2, 0]]), reachK = track(t, [[2.4, 0], [3.1, 0.75], [3.35, 0.55], [3.52, 1, easeIn], [3.75, 0.9], [4.4, 0]]);
       const base = idleBartender(now);
       const hands: ActorPose = { leftHand: [0.22, 1.0, 0.18], leftPoint: [0, -1, 0.3], leftPalm: [-1, 0, 0], rightHand: [-0.22 - 0.02 * reachK, 1.0 + 0.72 * reachK, 0.16 + 0.32 * reachK], rightPoint: [0, 1, 0.5], rightPalm: [0, 0, 1], rightGrip: 0.1 };
@@ -181,7 +182,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       const k = track(t, [[0.4, 0], [1.4, 1], [9.2, 1], [10, 0]]);
       bartender.pose(blend(base, p, k)); bartender.root.rotation.y = turn;
     },
-    reset() { nearNeon?.setScalar(1); bartender.root.rotation.y = 0; rest('bar'); },
+    reset() { nearNeon.setScalar(1); bartender.root.rotation.y = 0; rest('bar'); },
   };
 
   /** Three careful aims, one throw, straight up. */
@@ -226,13 +227,14 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   };
 
   rest();
+  nearNeon.setScalar(1); farNeon.setScalar(1);
   return {
     environment, background: new THREE.Color(0x050302), exposure: 1,
     gags: [slide, doze, sign, darts, crooked],
     update(_dt, t) {
       now = t; w0.tick(t); w1.tick(t);
       rest();
-      const hum = 1 + 0.02 * Math.sin(t * 13.1) + 0.015 * Math.sin(t * 31.7); nearNeon?.setScalar(hum); farNeon?.setScalar(2 - hum);
+      const hum = 1 + 0.02 * Math.sin(t * 13.1) + 0.015 * Math.sin(t * 31.7); nearNeon.setScalar(hum); farNeon.setScalar(2 - hum);
     },
   };
 }
