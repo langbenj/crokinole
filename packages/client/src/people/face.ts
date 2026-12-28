@@ -14,7 +14,7 @@ import type * as THREE from 'three';
  * regret has to come from here: a smile taken away pulls the corners of the mouth down, a laugh without its smile just parts the lips.
  */
 const BLENDS = {
-  parted: { laugh: 0.45, smile: -0.58 }, frown: { pout: 0.5, smile: -0.4 }, sag: { smile: -0.5, down: 0.15 }, wince: { grin: 0.5, smile: -0.75, pout: 0.15 }, worry: { concentrate: 0.5, brow: 0.45 },
+  parted: { laugh: 0.38, smile: -0.62, pout: 0.12 }, frown: { pout: 0.5, smile: -0.4 }, sag: { smile: -0.5, down: 0.15 }, wince: { grin: 0.5, smile: -0.75, pout: 0.15 }, worry: { concentrate: 0.5, brow: 0.45 },
 } satisfies Record<string, Partial<Record<Expr, number>>>;
 type Mix = Partial<Record<Expr | keyof typeof BLENDS, number>>;
 /** Small body language that goes with a face. Radians and metres; pitch + = down, shrug + = shoulders up, slump + = sinks. */
@@ -118,6 +118,8 @@ const SCRIPTS: Record<string, Script[]> = {
     () => [{ at: 0, u: { pout: 0.4, smile: 0.2 }, l: { pout: 0.6 }, gaze: 'you' }, { at: 0.25, u: { pout: 0.3, smile: 0.3 }, l: { pout: 0.6 }, body: { pitch: 0.15 } }, { at: 0.85, body: { pitch: -0.01 }, u: { smile: 0.75 }, l: { smile: 0.9 } }],
   ],
 };
+/** The photographed closed eye was not quite closed: these reach past it, more the further the lids come down, until they really meet. */
+const close = (x: number) => x * (1 + 0.5 * x ** 4);
 /** Resting looks. Small on purpose: a neutral photo face is already alive. */
 const MOODS: Record<Mood, { u: Mix; l: Mix; body?: Partial<Body> }> = {
   waiting: { u: { smile: 0.12 }, l: { smile: 0.16 } }, aiming: { u: { concentrate: 0.6, down: 0.2 }, l: { down: 0.3, sag: 0.2 }, body: { breath: 0.6 } }, watching: { u: { concentrate: 0.18, brow: 0.12 }, l: { smile: 0.05 } },
@@ -197,7 +199,7 @@ export class Face {
     // blinks: uneven intervals, sometimes double, rarer when tense, always with a big gaze shift
     if (this.blinkT < 0 && this.time > this.blinkAt) { this.blinkT = 0; this.blinkLen = 0.13 + this.r() * 0.06; }
     let bl = 0;
-    if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.38 ? smooth(this.blinkT / 0.38) : smooth((1.35 - this.blinkT) / 0.97); if (this.blinkT > 1.35) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
+    if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.34 ? smooth(this.blinkT / 0.34) : this.blinkT < 0.52 ? 1 : smooth((1.45 - this.blinkT) / 0.93); if (this.blinkT > 1.45) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
     // lids ride low by nature, follow the gaze down, and narrow when he is amused
     const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - 0.6 * clamp(wide * 1.2)));
     this.lid[0]!.step(shut, dt, 16); this.lid[1]!.step(shut, dt, 15);
@@ -218,7 +220,7 @@ export class Face {
       // shapes that open or narrow the eye give way as the lids close, so shut lids always meet
       const eyes = 1 - Math.max(this.lids[0], this.lids[1]);
       for (let i = 0; i < EXPR.length; i++) { const e = EXPR[i]!; if (i !== s) { const opens = e === 'breath' || e === 'pout' || e === 'brow' || e === 'down'; set(`${e}_U`, x.wU.value[i]! * (opens ? 0.25 + 0.75 * eyes : 0.45 + 0.55 * eyes)); set(`${e}_L`, x.wL.value[i]!); } }
-      set('shut_U', x.wU.value[s]!); set('shut_L', x.wL.value[s]!); set('blink_l', this.lids[0]); set('blink_r', this.lids[1]);
+      set('shut_U', Math.min(1, x.wU.value[s]! + 0.6 * (1 - eyes) ** 2)); set('shut_L', x.wL.value[s]!); set('blink_l', close(this.lids[0])); set('blink_r', close(this.lids[1]));
     }
   }
 }
