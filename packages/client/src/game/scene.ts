@@ -275,6 +275,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     hint.show(peer.fallen ? null : show ? (controls.power !== null || controls.swipe.active ? 'pull' : controls.stage) : null, controls.by);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
+    const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
       c.t += dt; const u = smooth((c.t - c.delay) / c.dur); if (c.t < c.delay) continue;
@@ -287,7 +288,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const carried = shooter && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setCarry(mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine && fallT < 0 ? carried : null); });
     safely('hand.update', () => {
       if (!hand) return; if (view.apart !== away) { away = view.apart; hand.root.visible = !away; } const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
-      const h = hand as HandView & { setLean?(p: Pose): void }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.update(dt); });
+      const h = hand as HandView & { setLean?(p: Pose): void; setFall?(f: number, side: number): void }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.setFall?.(view.fall, peer.side * m); h.update(beat); });
     safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run && fallT < 0 && !carried && oppAim ? oppShown : null); person.lookAt(run ? movingSpot() : shooter && !mine ? look.copy(shooter.mesh.position) : null); person.update(dt); topple(dt); });
     safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags }));
     if (view.kind === 'match') sendPose();
@@ -442,7 +443,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
-        run = { play: new Playback(sim, ids), ids, t: -0.045 /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
+        run = { play: new Playback(sim, ids), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
       });
     },

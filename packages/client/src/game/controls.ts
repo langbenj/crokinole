@@ -42,6 +42,8 @@ interface Grab { a: number; b: number; c: number; d: number; m: number; ox: numb
 const TYPING = 'input,textarea,select,[contenteditable=""],[contenteditable=true]';
 /** Lean per screen: a drag across this share of the screen reaches the end of the free part and starts to feel heavy. */
 const LEAN_SPAN = 0.55;
+/** On my turn a finger that looks around needs about three quarters of the screen to go off the chair. */
+const TOUCH_LOOK = 0.55;
 
 export class Controls {
   place = 0; aim = 0;
@@ -226,7 +228,7 @@ export class Controls {
     if (d.kind === 'place') { this.finger = p.x; const w = Math.max(1, this.h.canvas.clientWidth); this.peer.to(((p.x / w) * 2 - 1) * 0.5, 0); return; }
     if (d.kind === 'lean') {
       const c = this.h.canvas, s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1)), dx = (p.x - d.x) / (c.clientWidth * LEAN_SPAN) * s, dy = (p.y - d.y) / (c.clientHeight * LEAN_SPAN) * s; d.x = p.x; d.y = p.y;
-      if (this.close) { this.peer.to(this.peer.x - dx, this.peer.y - dy); return; }
+      if (this.close) { this.peer.to(this.peer.x - dx * TOUCH_LOOK, this.peer.y - dy); return; }
       this.leanBy(-dx, dy, d.look); return;
     }
     if (d.kind === 'aim') this.follow(e);

@@ -6,7 +6,7 @@ import { Arm, SHAPES, mix, type HandShape } from './arm.ts';
 import { between, carryPose, discAt, FLICK, flickPose, type FlickPose } from './aimpose.ts';
 import { loadPerson } from './load.ts';
 import { handMaterials, type FaceLight } from './materials.ts';
-import { clamp, drift, smooth, solidAt, Spring, TABLE_TOP } from './motion.ts';
+import { clamp, drift, lerp, smooth, solidAt, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
 import { Rig } from './rig.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -17,14 +17,14 @@ const REST = -0.42, CARRY = -0.38, FROM_RIGHT = -1.05, FROM_LEFT = 0.7;
 /** How far the hand turns with a shot to his right: past the shot itself, because from there it lies beside the disc and the eyes see both disc and arrow. The nail stays behind the disc. */
 const FOLLOW = 1.5;
 /** HandView plus: setLean keeps the shoulder under the player's moving head, light is the arm's own fill light. */
-export interface PlayerHand extends HandView { readonly light: FaceLight; readonly rig: Rig; readonly arm: Arm; setLean(p: Pose): void; settle(seconds?: number): void }
+export interface PlayerHand extends HandView { readonly light: FaceLight; readonly rig: Rig; readonly arm: Arm; setLean(p: Pose): void; /** 0 in the chair, 1 on the floor; side: which way, -1 left, 1 right */ setFall(f: number, side: number): void; settle(seconds?: number): void; /** seconds from flick() until the nail meets the disc: a soft shot is a slower finger */ strikeAt(): number }
 
 export async function createHand(quality: Quality): Promise<PlayerHand> {
   const look = await handMaterials(quality), { model, meshes } = await loadPerson(`hand_${quality}`, look.byName, look.light);
   const root = new THREE.Group(); root.name = 'player-hand'; root.add(model);
   const rig = new Rig(root, model), arm = new Arm(rig, 'r', v(0, 0, -1)); // bind pose: arm straight up, palm to -z
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
-  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, tremble = 0;
+  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let down = 0, side = 1; const HANG: HandShape = { ...SHAPES.drape, index: [34, 30, 16, 3], middle: [38, 32, 16, 0], ring: [40, 34, 17, 2], pinky: [42, 34, 18, 5] }; let carrying = false, snap = 1;
   let aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, flickT = -1, clearAim = false, time = 0, lean = headTransform({ side: 0, forward: 0, rise: 0, yaw: 0 });
   /** Relaxed on the table, right of the board and clear of the rail. */
   const rest = { pos: v(0.318, TABLE_TOP + 0.034, 0.478), fwd: v(-0.45, -0.05, -0.89).normalize(), back: v(0.04, 0.99, -0.08).normalize(), shape: SHAPES.drape };
@@ -49,7 +49,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
 
   function update(dt: number): void {
     dt = clamp(dt, 0, 0.1); time += dt;
-    if (flickT >= 0) { flickT += dt; if (flickT > FLICK.back) { flickT = -1; if (clearAim) { aim = null; clearAim = false; } } }
+    if (flickT >= 0) { flickT += dt * snap; if (flickT > FLICK.back) { flickT = -1; if (clearAim) { aim = null; clearAim = false; } } }
     if (aim) last = aim;
     const act = !!aim || carrying || flickT >= 0; if (carrying) last = { place: Math.atan2(held.x, held.z), aim: 0, drag: 0 };
     if (!act && on.x < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
@@ -71,6 +71,11 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     const place = (dip: number) => { l.copy(line(way.x, -dip)); holdTo(Q.copy(Q0), l); if (f) { w.copy(r0).lerp(f.at(Q), k); w.x += Math.sin(time * 83) * tr; w.y += Math.sin(time * 71) * tr + 0.05 * Math.sin(Math.PI * k) * (1 - 0.6 * gr); } };
     up = Math.min(0.09, up); for (let i = 0; i < 24; i++, up += 0.03) { place(up); if (free(w, l)) break; }
     place(fresh ? (fresh = false, tilt.snap(up), up) : tilt.step(up, dt)); if (k < 0.995) w.y += arm.clearance(shape, Q, w, k > 0.9 ? ['index', 'thumb'] : []);
+    if (down > 0.001) { // off the chair: the arm goes down with the body, and the hand hangs on to the edge of the table
+      const g = smooth(down * 2.2), b = smooth(down), S = rig.part('upperarm_r').pos, x = side * 0.48 * b + lean.x; S.set(lerp(0.185 + lean.x * 0.8, x + 0.17, b), lerp(0.205, -0.4, b), lerp(0.725, 0.84, b));
+      const W = w.clone().lerp(P.set(clamp(x + 0.1, -0.48, 0.48), TABLE_TOP + 0.012, TABLE_HALF + 0.03), g); W.y += 0.09 * Math.sin(Math.PI * g); const q = arm.orient(fw.lerp(v(-0.12 * side, 0.3, -0.95), g).normalize(), bk.lerp(v(0, 0.95, 0.3), g).normalize());
+      holdTo(q, W.clone().sub(S).normalize()); arm.solve(W, q, mix(shape, HANG, g), dt, null, 0.05, v(0.7, -0.6, 0.35)); rig.commit(); for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = 0; } return;
+    }
     // Elbow behind the wrist on that line, shoulder as near its place under the eyes as the upper arm lets it be.
     const E = w.clone().addScaledVector(l, -arm.L2), S = rig.part('upperarm_r').pos, S0 = v(0.185 + lean.x * 0.8, 0.205 + (lean.y - 0.46) * 0.8 + Math.sin(time * 1.4) * 0.0012, 0.725 + (lean.z - 0.66) * 0.8); S.copy(E).add(S0.sub(E).setLength(arm.L1));
     const n = w.clone().sub(S).normalize(), out = E.clone().sub(S); out.addScaledVector(n, -out.dot(n)).add(v(0.0016, -0.0015, 0.0004)); arm.solve(w, Q, shape, dt, null, 0.05, out); rig.commit();
@@ -79,10 +84,10 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const view: PlayerHand = {
     root, light: look.light, rig, arm,
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
-    flick() { flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
+    flick() { flickT = 0; snap = 0.55 + 0.45 * Math.sqrt(clamp(as.drag.x)); if (!aim) { aim = { ...last }; clearAim = true; } },
     /** The disc in his fingers, seat frame, or null when it is out of them. */
     setCarry(p) { carrying = !!p; if (p) { held.set(p.x, p.y, p.z); } },
-    setIdle() { aim = null; flickT = -1; clearAim = false; }, setLean(p) { lean = headTransform(p); }, update,
+    setIdle() { aim = null; flickT = -1; clearAim = false; }, setLean(p) { lean = headTransform(p); }, setFall(f, s) { down = clamp(f); side = s; }, update, strikeAt: () => (0.017 + 0.013 * clamp(as.drag.x)) / snap,
     settle(seconds = 1.5) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
     dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); } for (const m of Object.values(look.byName)) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
   };
