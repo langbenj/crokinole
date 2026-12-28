@@ -238,11 +238,23 @@ def _render(path, w, h, spp, bounces, exr=True, transparent=True):
     c.max_bounces = bounces; c.diffuse_bounces = min(4, bounces); c.glossy_bounces = 4; c.transmission_bounces = 8; c.transparent_max_bounces = 16; c.sample_clamp_indirect = 4; c.sample_clamp_direct = 40; c.caustics_reflective = False; c.caustics_refractive = False; c.blur_glossy = .5
     s.render.film_transparent = transparent; s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.image_settings.color_mode = 'RGBA'; s.render.filepath = path
     t = time.time(); bpy.ops.render.render(write_still=True); print(f'  rendered {os.path.basename(path)} {w}x{h} spp{spp} {time.time() - t:.0f}s', flush=True)
+def _strips(path, w, h, spp, bounces, n):
+    """The same picture in n upright strips with a soft overlap, so no single render hogs the machine."""
+    r = bpy.context.scene.render; out = np.zeros((h, w, 4), np.float32); wt = np.zeros((1, w, 1), np.float32); ov = 20
+    for i in range(n):
+        a, b = max(0, round(w * i / n) - ov), min(w, round(w * (i + 1) / n) + ov); q = f'{path[:-4]}-{i}.exr'
+        r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = a / w, b / w, 0, 1
+        _render(q, w, h, spp, bounces); p = read(q); os.remove(q); b = a + p.shape[1]; k = np.ones(p.shape[1], np.float32); f = np.linspace(.5 / (2 * ov), 1 - .5 / (2 * ov), 2 * ov)
+        if i: k[:2 * ov] = f
+        if i < n - 1: k[-2 * ov:] = f[::-1]
+        out[:, a:b] += p * k[None, :, None]; wt[:, a:b] += k[None, :, None]; time.sleep(1)
+    r.use_border = r.use_crop_to_border = False; out /= np.maximum(wt, 1e-6)
+    im = bpy.data.images.new('s', w, h, alpha=True, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(out[::-1].ravel()); im.filepath_raw = path; im.file_format = 'OPEN_EXR'; im.save(); bpy.data.images.remove(im)
 def read(path):
     im = bpy.data.images.load(path, check_existing=False); im.colorspace_settings.name = 'Non-Color'; w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(h, w, 4)[::-1]
 def fill(a):
-    """spread colours into the empty parts by pushing averages down and pulling them back up"""
-    pyr = [a[..., :3] * a[..., 3:], ]; al = [a[..., 3:]]
+    """(premultiplied in) spread colours into the empty parts by pushing averages down and pulling them back up"""
+    pyr = [a[..., :3]]; al = [a[..., 3:]]
     while min(pyr[-1].shape[:2]) > 2:
         c, w = pyr[-1], al[-1]; H, W = c.shape[0] // 2 * 2, c.shape[1] // 2 * 2
         d = lambda q: (q[:H:2, :W:2] + q[1:H:2, :W:2] + q[:H:2, 1:W:2] + q[1:H:2, 1:W:2]) / 4
@@ -263,16 +275,29 @@ def side_of(o):
     if 'side' in o: return o['side']
     c = sum((o.matrix_world @ Vector(v) for v in o.bound_box), Vector()) / 8; return -1 if -c.y < 0 else 1
 
-def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, quality=90):
+def glare(a):
+    from PIL import Image, ImageFilter
+    c = np.minimum(a[..., :3], 12); h, w = c.shape[:2]; out = np.zeros_like(c)
+    for sig, k in ((.0035, .55), (.012, .55), (.04, .5)):
+        for i in range(3): out[..., i] += k * np.asarray(Image.fromarray(c[..., i]).resize((w // 4, h // 4), Image.BOX).filter(ImageFilter.GaussianBlur(sig * w / 4)).resize((w, h), Image.BICUBIC))
+    return np.maximum(out, 0)
+def render_half(out, side, layers, width=2048, spp=28, bounces=5, only=None, quality=90, post=False):
     """Writes out/<near|far>-<layer>.webp plus a half size -low version."""
     from PIL import Image
     name = 'near' if side < 0 else 'far'; bpy.context.view_layer.update()
     eye = (EYE[0], EYE[1], EYE[2] * -side); _camera(eye, side); h = round(width * (LAT[1] - LAT[0]) / (LON[1] - LON[0]))
-    for ly in layers:
-        if only and ly not in only: continue
-        for o in objects(): o.visible_camera = o.get('layer') == ly
-        p = f'/tmp/crok-rooms-a/exr/{os.path.basename(out)}-{name}-{ly}.exr'; os.makedirs(os.path.dirname(p), exist_ok=True)
-        _render(p, width, h, spp, bounces); im = Image.fromarray(encode(fill(read(p)))); im.save(f'{out}/{name}-{ly}.webp', quality=quality, method=5)
+    path = lambda ly: f'/tmp/crok-rooms-a/exr/{os.path.basename(out)}-{name}-{ly}.exr'; os.makedirs('/tmp/crok-rooms-a/exr', exist_ok=True); halo = 0
+    for ly in sorted(layers, key=lambda q: q != 'neon'):
+        p = path(ly)
+        if not (only and ly not in only) and not post:
+            for o in objects(): o.visible_camera = o.get('layer') == ly
+            n = max(1, round(width * spp / 1024 / 10 * width / 1024 * (1.5 if ly == 'shell' else .5)))
+            _strips(p, width, h, spp, bounces, n) if n > 1 else _render(p, width, h, spp, bounces)
+        if not os.path.exists(p): continue
+        a = read(p)
+        if ly == 'neon':  # light spreading in the eye and the air: painted onto everything behind the tubes
+            halo = glare(a); Image.fromarray(encode(halo)).resize((512, 264), Image.LANCZOS).save(f'{out}/{name}-glare.webp', quality=90)
+        im = Image.fromarray(encode(fill(a) + (halo if ly != 'neon' else 0))); im.save(f'{out}/{name}-{ly}.webp', quality=quality, method=5)
         im.resize((width // 2, h // 2), Image.LANCZOS).save(f'{out}/{name}-{ly}-low.webp', quality=82, method=5)
 
 def capture(out, at=(0, .12, 0), w=512, spp=64):
@@ -286,7 +311,7 @@ def capture(out, at=(0, .12, 0), w=512, spp=64):
 
 def ambient_cube(at, spp=48):
     """Six linear colours (+x -x +y -y +z -z): light falling on a white ball at a board-space point, divided by pi."""
-    for o in objects(): o.visible_camera = True
+    for o in objects(): o.visible_camera = True; o.hide_render = o.get('layer') == 'people'  # the probe stands inside them
     _camera(at, -1, True); p = '/tmp/crok-rooms-a/exr/amb.exr'; _render(p, 64, 32, spp, 5, transparent=False); a = read(p)[..., :3]; h, w = a.shape[:2]
     a = np.minimum(a, 30)
     lat = (.5 - (np.arange(h) + .5) / h) * math.pi; lon = ((np.arange(w) + .5) / w - .5) * math.tau; la, lo = np.meshgrid(lat, lon, indexing='ij')
@@ -325,3 +350,10 @@ def preview(path, side, w=1280, spp=24, pitch=-11, fov=54, eye=None, hide=()):
 def aces(x, exposure=1.0):
     x = np.maximum(x, 0) * exposure / .6; A = np.array([[.59719, .35458, .04823], [.076, .90834, .01566], [.0284, .13383, .83777]]); B = np.array([[1.60475, -.53108, -.07367], [-.10208, 1.10813, -.00605], [-.00327, -.07276, 1.07602]])
     v = x @ A.T; v = (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .4329510) + .238081); v = np.clip(v @ B.T, 0, 1); v = np.where(v <= .0031308, v * 12.92, 1.055 * np.maximum(v, 1e-6) ** (1 / 2.4) - .055); return (v * 255 + .5).astype(np.uint8)
+
+def crowd(room):
+    """Posed background people, dumped from the browser (dev page: dev.people()), so they cast real shadows. Never seen by the camera."""
+    p = f'/tmp/crok-rooms-a/crowd-{room}.json'
+    if not os.path.exists(p): return
+    for n, c in json.load(open(p)).items():
+        v = np.array(c['p'], float).reshape(-1, 3); f = np.array(c['i'], int).reshape(-1, 3); me = bpy.data.meshes.new(n); me.from_pydata([(x, -z, y) for x, y, z in v], [], f.tolist()); _add(me, plain('m' + n, c['c'], .85), n, 'people')

@@ -62,6 +62,18 @@ look();
 
 const api = {
   renderer, scene, camera, room, look, THREE, TABLE_TOP,
+  /** Skinned people as plain triangles, for the shadow stand-ins in the Blender scenes. */
+  people() {
+    const out: Record<string, { p: number[]; i: number[] }> = {}, v = new THREE.Vector3();
+    room.root.updateMatrixWorld(true);
+    room.root.traverse((o) => {
+      const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return;
+      const pos = m.geometry.getAttribute('position'), p: number[] = [];
+      for (let i = 0; i < pos.count; i++) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); p.push(+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)); }
+      out[m.name] = { p, i: Array.from(m.geometry.index!.array) };
+    });
+    return out;
+  },
   gags: () => room.scheduler.gags.map((g) => ({ id: g.id, duration: g.duration, side: g.side })),
   /** Steps ambient life, poses a gag at time t, draws one frame. */
   shot(o: { view?: string; x?: number; pitch?: number; gag?: string; t?: number; step?: number; fov?: number; pos?: number[]; at?: number[] } = {}) {

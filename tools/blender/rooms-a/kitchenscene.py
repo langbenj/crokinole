@@ -58,7 +58,7 @@ def mats():
     g['enamel'] = plain('enamel', (.86, .85, .80), .16, grime=.08, coat=.6); g['mint'] = plain('mint', (.42, .66, .56), .16, grime=.08, coat=.7); g['chrome'] = plain('chrome', (.80, .80, .79), .10, 1, .15); g['iron'] = plain('iron', (.03, .03, .03), .55, .6, .4); g['brass'] = plain('brass', (.62, .42, .17), .28, 1, .4); g['black'] = plain('black', (.02, .02, .02), .35)
     g['ceram'] = plain('ceram', (.80, .76, .66), .2, grime=.12, coat=.5); g['blue'] = plain('blue', (.10, .20, .38), .22, coat=.5); g['red'] = plain('red', (.55, .05, .035), .25, coat=.5); g['terra'] = plain('terra', (.50, .20, .10), .8, grime=.5); g['wood'] = wood('spoon', (.30, .16, .07), (.58, .37, .19), 'y', (.5, .7), 0)
     g['clear'] = glass('clear', (.97, .98, .97)); g['crust'] = plain('crust', (.62, .33, .11), .6, grime=.6); m = g['crust']; m.bump(m.noise(60, 4, .6), .6, .004); g['cherry'] = plain('cherry', (.28, .012, .015), .12, coat=.8); g['flour'] = plain('flour', (.85, .80, .70), .9); g['pasta'] = plain('pasta', (.80, .58, .25), .7); g['green'] = plain('green', (.10, .30, .06), .6); g['orange'] = plain('orange', (.80, .30, .03), .45); g['yellow'] = plain('yellow', (.85, .62, .08), .4); g['apple'] = plain('apple', (.55, .05, .04), .3, coat=.4)
-    g['garden'] = picture('garden', '/tmp/crok-rooms-a/garden_blur.png', emit=4.2); g['boat'] = picture('boat', TEX + '/pic_boat.png', .25, 1); g['dog'] = picture('dog', TEX + '/pic_dog.png', .25, 1); g['paper'] = plain('paper', (.80, .76, .66), .9)
+    g['garden'] = picture('garden', '/tmp/crok-rooms-a/garden_blur.png', emit=2.7); g['boat'] = picture('boat', TEX + '/pic_boat.png', .25, 1); g['dog'] = picture('dog', TEX + '/pic_dog.png', .25, 1); g['paper'] = plain('paper', (.80, .76, .66), .9)
     g['draw1'] = picture('draw1', A + '/draw1.png', .8); g['draw2'] = picture('draw2', A + '/draw2.png', .8)
     return g
 
@@ -101,7 +101,7 @@ def window(g, w, z, face):
     for a in (y0, y1): span(x0 - .06, x1 + .06, a - t / 2, a + t / 2, *q(-.12, .07 if a == y0 else .028), g['trim'], .006)
     m = (y0 + y1) / 2; span(x0, x1, m - .02, m + .02, *q(-.06, -.02), g['trim'], .004); c = (x0 + x1) / 2; span(c - .011, c + .011, m, y1, *q(-.055, -.03), g['trim'], .003)
     gz = z - face * 1.4; k = 2.6; o = quad(((x0 - k, y0 - 1.5, gz), (x1 + k, y0 - 1.5, gz), (x1 + k, y1 + 1.0, gz), (x0 - k, y1 + 1.0, gz)) if face > 0 else ((x1 + k, y0 - 1.5, gz), (x0 - k, y0 - 1.5, gz), (x0 - k, y1 + 1.0, gz), (x1 + k, y1 + 1.0, gz)), g['garden']); o['side'] = -1 if z < 0 else 1; o.visible_shadow = False
-    area((c, m, z - face * .10), (c, m - .5, 0), (x1 - x0, y1 - y0), (.82, .90, 1), 26)
+    area((c, m, z - face * .10), (c, m - .5, 0), (x1 - x0, y1 - y0), (.82, .90, 1), 24)
     # cafe rod, two panels and a valance
     tube([(x0 - .10, y1 + .06, z + face * .06), (x1 + .10, y1 + .06, z + face * .06)], .008, g['brass'], smooth=False); pw = (x1 - x0) * .34
     curtain(g, x0 - .09, x0 - .09 + pw, y0 - .10, y1 + .07, z + face * .02, face, pull=.42, seed=1); curtain(g, x1 + .09, x1 + .09 - pw, y0 - .10, y1 + .07, z + face * .02, face, pull=.42, seed=2); curtain(g, x0 - .08, x1 + .08, y1 - .16, y1 + .085, z + face * .045, face, seed=3)
@@ -195,6 +195,7 @@ def build():
     lathe([(0, 0), (.165, 0), (.172, .012), (.168, .035), (.150, .038), (.146, .020), (0, .020)], (cx, cy, D - .001), g['red'], 56, rot=(-math.pi / 2, 0, 0)); lathe([(0, .0205), (.146, .0205)], (cx, cy, D - .001), g['paper'], 56, rot=(-math.pi / 2, 0, 0))
     for i in range(12): t = i * math.tau / 12; box((.005 if i % 3 else .010, .022 if i % 3 else .030, .002), (cx + .125 * math.sin(t), cy + .125 * math.cos(t), D - .023), g['black'], 0, rot=(0, 0, -t))
     for t, l, w_ in ((4.35, .075, .009), (1.05, .115, .006)): box((w_, l, .002), (cx - math.sin(t) * -l / 2, cy + math.cos(t) * l / 2, D - .026), g['black'], .0005, rot=(0, 0, -t))
+    lathe([(0, 0), (.125, 0), (.135, .02), (.150, .34), (.155, .35), (.150, .36), (.13, .40), (.05, .425), (0, .428)], (-.05, F, D - .22), g['enamel'], 44); lathe([(.1525, .30), (.1535, .315), (.1535, .33), (.1525, .34)], (-.05, F, D - .22), g['red'], 44); tube([(-.09, H(.425), D - .22), (-.08, H(.455), D - .22), (-.02, H(.455), D - .22), (-.01, H(.425), D - .22)], .006, g['black'])
     # fridge front: drawings and magnets (one drawing is live: see kitchen.ts)
     zf = fz - .0465
     quad(((2.42, H(.76), zf - .001), (2.20, H(.78), zf - .001), (2.215, H(1.05), zf - .001), (2.435, H(1.03), zf - .001)), g['draw2'])
@@ -209,6 +210,7 @@ def build():
     for x in (-.48, .48):
         for zz in (-.48, .48): span(x - .035, x + .035, F, -.092, zz - .035, zz + .035, g['trim'], .004)
     for q in (-1, 1): span(-.21, .21, H(.42), H(.45), q * .85 - .2, q * .85 + .2, g['oakx']); span(-.21, .21, H(.45), H(.93), q * 1.06 - .012, q * 1.06 + .012, g['oaky'])
+    crowd('kitchen')
     sun((1.15, -1.05, 2.95), (1, .80, .55), 9.5, .03)
     area((0, H(C - .04), 0), (0, F, 0), (2.4, 2.4), (1, .93, .82), 26)
     return g

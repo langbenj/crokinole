@@ -27,18 +27,19 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     kit.environment(`${DIR}/env.hdr`),
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
     prop(`${COMMON}/pendant.glb`),
-    person('bartender', -1.95, -3.34, 0),
-    person('customer', -1.30, -1.88, Math.PI - 0.12),
+    person('bartender', -2.42, -3.34, 0),
+    person('customer', -1.04, -1.92, Math.PI + 1.65),
     person('sleeper', 1.75, -3.0, 0),
     person('darter', 0.98, 3.38, Math.PI / 2),
     prop(`${COMMON}/pint.glb`, cubes['bartender']),
     prop(`${COMMON}/dart.glb`, cubes['darter']),
     prop(`${DIR}/framed-boat.glb`, cubes['darter']),
-    rainWindow(kit, { x0: 0.42, x1: 2.92, y0: H(0.98), y1: H(2.32), z: -4.21, image: `${DIR}/street.webp`, offset: 0.45 }),
-    rainWindow(kit, { x0: -0.75, x1: -2.75, y0: H(0.98), y1: H(2.32), z: 4.21, image: `${DIR}/street.webp`, offset: 0.8 }),
+    rainWindow(kit, { x0: 0.42, x1: 2.92, y0: H(0.98), y1: H(2.32), z: -4.21, image: `${DIR}/street.webp`, offset: 0.45, glare: `${DIR}/near-glare.webp` }),
+    rainWindow(kit, { x0: -0.75, x1: -2.75, y0: H(0.98), y1: H(2.32), z: 4.21, image: `${DIR}/street.webp`, offset: 0.8, glare: `${DIR}/far-glare.webp` }),
   ]);
+  dart.scale.setScalar(1.5); // a touch over life size, or it vanishes at this distance
   root.add(table, w0.mesh, w1.mesh, pint, dart, picture);
-  const key = kit.keyLight({ color: 0xffb874, candela: 7.5, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
+  const key = kit.keyLight({ color: 0xffc48c, candela: 5.2, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
   root.add(key);
   lamp.position.y = 1.0; lamp.traverse((o) => { o.castShadow = false; }); root.add(lamp);
   const nearNeon = scene.get('near-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined;
@@ -47,7 +48,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   // ---------------------------------------------------------------- idle life: pure functions of time
   let now = 0;
   const breathe = (t: number, rate = 0.25, d = 0) => Math.sin((t + d) * Math.PI * 2 * rate);
-  const PINT0: [number, number, number] = [-1.72, BAR, -2.56];
+  const PINT0: [number, number, number] = [-2.16, BAR, -2.56];
   const DARTPOS = new THREE.Vector3(), Q = new THREE.Quaternion(), FWD = new THREE.Vector3(0, 0, -1), TMP = new THREE.Vector3();
 
   const idleBartender = (t: number): ActorPose => {
@@ -61,13 +62,16 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       leftFoot: [0.13, 0, 0.02], rightFoot: [-0.14, 0, -0.05],
     };
   };
+  // he sits half turned toward the bartender, so his face shows; hands are given where they rest on the bar
+  customer.root.updateMatrixWorld(true);
+  const onBar = (x: number, z: number, h = 0.045) => customer.local(x, BAR + h, z);
   const seatedBar: ActorPose = {
-    hips: [0, 0.835, 0], lean: 0.12, bend: 0.34, look: [0, 0.18, 0],
-    leftHand: [0.13, 1.115, 0.55], rightHand: [-0.16, 1.115, 0.50], leftPoint: [-0.8, 0, 0.6], rightPoint: [0.8, 0, 0.6], leftPalm: [0, -1, 0], rightPalm: [0, -1, 0], leftGrip: 0.4, rightGrip: 0.45,
-    leftElbow: [0.9, -0.5, 0], rightElbow: [-0.9, -0.5, 0],
-    leftFoot: [0.15, 0.30, 0.24], rightFoot: [-0.15, 0.30, 0.22], leftKnee: [0.35, 0.2, 1], rightKnee: [-0.35, 0.2, 1],
+    hips: [0, 0.835, 0], lean: 0.03, bend: 0.20, look: [0, 0.18, 0],
+    leftHand: [0.17, 0.93, 0.36], rightHand: onBar(-1.30, -2.34), leftPoint: [-0.35, -0.35, 1], rightPoint: [-0.1, 0, 1], leftPalm: [0, -1, 0], rightPalm: [0, -1, 0], leftGrip: 0.4, rightGrip: 0.45,
+    leftElbow: [0.9, -0.5, 0], rightElbow: [-0.9, -0.35, -0.5],
+    leftFoot: [0.15, 0.28, 0.27], rightFoot: [-0.15, 0.28, 0.25], leftKnee: [0.35, 0.2, 1], rightKnee: [-0.35, 0.2, 1],
   };
-  const idleCustomer = (t: number): ActorPose => ({ ...seatedBar, bend: 0.34 + 0.010 * breathe(t, 0.23, 1), look: [0.30 * smooth(Math.sin(t * 0.13) * 2) + 0.06 * Math.sin(t * 0.7), 0.16 + 0.04 * Math.sin(t * 0.41), 0.04] });
+  const idleCustomer = (t: number): ActorPose => ({ ...seatedBar, bend: 0.20 + 0.010 * breathe(t, 0.23, 1), look: [-0.35 - 0.5 * smooth(Math.sin(t * 0.13) * 2) + 0.06 * Math.sin(t * 0.7), 0.14 + 0.04 * Math.sin(t * 0.41), 0.04] });
   /** tip: + = toward his left (screen right). wake: 0 asleep .. 1 upright and startled. */
   const sleep = (t: number, tip = 0, wake = 0, nod = 0): ActorPose => ({
     hips: [0, 0.545, 0.02], lean: -0.05 + 0.02 * breathe(t, 0.2), tip: tip * 0.55, bend: 0.20 + 0.02 * breathe(t, 0.2) - wake * 0.22, sway: tip * 0.6,
@@ -110,8 +114,8 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     id: 'pint-slide', duration: 10.4, side: -1, cues: ['miss', 'twenty'],
     play(t) {
       const inHand = track(t, [[0, 0], [0.7, 1], [2.0, 1], [2.35, 0]]);
-      const run = Math.max(0, t - 1.62), v0 = 1.42, a = 0.30, x = PINT0[0] + track(t, [[0.8, 0], [1.4, -0.13], [1.62, 0, easeIn]]) + v0 * run - 0.5 * a * run * run;
-      const edge = -0.78, tEdge = 1.62 + (v0 - Math.sqrt(v0 * v0 - 2 * a * (edge - PINT0[0]))) / a, off = t - tEdge;
+      const run = Math.max(0, t - 1.62), v0 = 1.62, a = 0.32, x = PINT0[0] + track(t, [[0.8, 0], [1.4, -0.13], [1.62, 0, easeIn]]) + v0 * run - 0.5 * a * run * run;
+      const edge = -0.585, tEdge = 1.62 + (v0 - Math.sqrt(v0 * v0 - 2 * a * (edge - PINT0[0]))) / a, off = t - tEdge;
       const fresh = t > 7.0;
       if (fresh) {
         const up = track(t, [[7.2, -0.30], [8.0, 0.06, easeOut], [8.5, 0]]);
@@ -132,11 +136,11 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
       // customer: hand comes out a beat late, closes on air, stays there; then the slow head turn
       const reachK = track(t, [[2.30, 0], [2.62, 1, easeOut], [6.4, 1], [7.3, 0]]);
       const c: ActorPose = {
-        ...idleCustomer(now), leftHand: [0.10, 1.135, 0.70], leftPoint: [-0.2, 0, 1], leftPalm: [-1, 0, 0], leftGrip: track(t, [[2.55, 0.1], [2.72, 0.75, easeOut]]),
-        look: [track(t, [[1.3, 0.55], [2.3, 0.2], [2.9, -0.35], [3.9, -0.35], [4.3, 0], [4.8, 0], [5.8, 0.62], [7.2, 0.62], [7.8, 0.2]]), track(t, [[1.3, 0.05], [2.6, 0.3], [3.2, 0.35], [4.3, 0.42], [4.9, 0.42], [5.8, 0.02], [8, 0.2]]), track(t, [[5.8, 0], [6.3, 0.16], [7.2, 0.16], [7.8, 0]])],
+        ...idleCustomer(now), twist: track(t, [[2.3, 0], [2.8, -0.6, easeOut], [3.9, -0.6], [4.6, -0.25], [5.8, 0]]), rightHand: onBar(-1.02, -2.50, 0.07), rightPoint: [-1, 0, 0.25], rightPalm: [0.2, 0, 1], rightGrip: track(t, [[2.55, 0.1], [2.72, 0.75, easeOut]]),
+        look: [track(t, [[1.3, -0.95], [1.9, -0.95], [2.75, -1.25, easeOut], [3.9, -1.25], [4.4, -1.0], [4.9, -1.0], [5.8, -0.72], [7.2, -0.72], [7.8, -0.4]]), track(t, [[1.3, 0.05], [2.6, 0.3], [3.2, 0.35], [4.3, 0.42], [4.9, 0.42], [5.8, 0.02], [8, 0.2]]), track(t, [[5.8, 0], [6.3, 0.16], [7.2, 0.16], [7.8, 0]])],
       };
       const ck = track(t, [[0.6, 0], [1.3, 1], [8.0, 1], [9.4, 0]]);
-      customer.pose(blend(idleCustomer(now), { ...c, ...(reachK < 1 ? blend({ leftHand: seatedBar.leftHand!, leftPoint: seatedBar.leftPoint!, leftPalm: seatedBar.leftPalm! }, { leftHand: c.leftHand!, leftPoint: c.leftPoint!, leftPalm: c.leftPalm! }, reachK) : {}) }, ck));
+      customer.pose(blend(idleCustomer(now), { ...c, ...(reachK < 1 ? blend({ rightHand: seatedBar.rightHand!, rightPoint: seatedBar.rightPoint!, rightPalm: seatedBar.rightPalm! }, { rightHand: c.rightHand!, rightPoint: c.rightPoint!, rightPalm: c.rightPalm! }, reachK) : {}) }, ck));
     },
     reset() { rest('bar'); },
   };
@@ -145,7 +149,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const doze: Gag = {
     id: 'sleeper', duration: 10.5, side: -1, cues: ['miss'],
     play(t) {
-      const tip = track(t, [[0, 0], [1.4, 0.22], [1.9, 0.20], [4.0, 0.92], [4.9, 1.0], [5.05, 1.06], [5.38, -0.24, easeOut], [5.8, 0.10], [6.2, -0.03], [6.6, 0], [7.6, 0], [9.2, 0.12], [10.5, 0]]);
+      const tip = track(t, [[0, 0], [1.4, 0.22], [1.9, 0.20], [4.0, 0.60], [4.9, 0.66], [5.05, 0.72], [5.38, -0.24, easeOut], [5.8, 0.10], [6.2, -0.03], [6.6, 0], [7.6, 0], [9.2, 0.12], [10.5, 0]]);
       const wake = track(t, [[5.0, 0], [5.28, 1, easeOut], [6.3, 0.95], [7.5, 0]]);
       const nod = track(t, [[7.3, 0], [7.6, 0.18, easeIn], [8.0, 0]]);
       sleeper.pose(sleep(now, tip, wake, nod));

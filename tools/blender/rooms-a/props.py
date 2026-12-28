@@ -68,7 +68,11 @@ def oak(N=2048, seed=4, rings=True, gain=1.0, name='oak'):
     nor = normal(np.clip(.5 + hi * 1.0 - scr * .12, 0, 1), 3.2 * N / 2048)
     return save(col, name + '_c'), save(nor, name + '_n'), save(np.stack([np.ones_like(rough), rough, np.zeros_like(rough)], -1), name + '_r')
 
-def bar_oak(): c, n, r = oak(gain=1.25); return mat('oak', c, nor=n, orm=r, nk=.8)
+def grain(name, tint, src='wall.walnut'):
+    """clean straight-grained timber from a Poly Haven veneer (CC0), stained"""
+    im = Image.open(f'{FIT}/{src}.0.col.webp').convert('RGB').rotate(90).resize((1024, 1024), Image.LANCZOS); a = np.asarray(im).astype(np.float32) / 255; g = a.mean(-1, keepdims=True); k = np.clip((g - g.mean()) * 1.9 + 1, .35, 1.6); fine = np.random.default_rng(3).normal(0, 1, (1024, 1024)); fine = np.asarray(Image.fromarray((np.clip(fine * .12 + .5, 0, 1) * 255).astype(np.uint8)).resize((1024, 1024)).filter(ImageFilter.BoxBlur(0)).resize((64, 1024)).resize((1024, 1024), Image.BICUBIC)).astype(np.float32)[..., None] / 255 - .5
+    c = np.clip(np.array(tint) * k * (1 + fine * .8), 0, 1); h = c.mean(-1); return mat(name, save(c, name + '_c'), nor=save(normal(h / h.max(), 1.5), name + '_n'), rough=.38, nk=.5, coat=.2)
+def bar_oak(): c, n, r = oak(gain=.95); return mat('oak', c, nor=n, orm=r, nk=.8)
 def table_bar():
     reset(); o = bar_oak(); s = .55; t = .036
     for i in range(6):  # planks with real gaps
@@ -87,10 +91,10 @@ def chair_parts(m, tall=.92, seat=None):
         bar([(sx * .175, H(.43), -.155), (sx * .19, H(.2), -.18), (sx * .195, F, -.19)], .0175); bar([(sx * .185, F, .24), (sx * .178, H(.42), .185), (sx * .175, H(.62), .19), (sx * .168, H(tall - .02), .262)], .0175)
         bar([(sx * .186, H(.19), -.178), (sx * .182, H(.19), .213)], .0095, False)
     bar([(-.186, H(.25), -.176), (.186, H(.25), -.176)], .0095, False)
-    e = extrude([(-.21, H(tall - .125)), (.21, H(tall - .125)), (.215, H(tall - .02)), (.12, H(tall + .025)), (-.12, H(tall + .025)), (-.215, H(tall - .02))], .024, (0, 0, .247), m, 'z', .007); uvbox(e, .7, 'x', (.3, .1))
+    e = extrude([(-.205, H(tall - .125)), (.205, H(tall - .125))] + [(.216 * math.cos(t) ** (.35 if math.cos(t) > 0 else 1) if math.cos(t) >= 0 else -.216 * (-math.cos(t)) ** .35, H(tall - .045) + .068 * math.sin(t)) for t in [i * math.pi / 18 for i in range(19)]], .024, (0, 0, .247), m, 'z', .006); uvbox(e, .7, 'x', (.3, .1))
     for i in range(5): uvbox(box((.036, tall - .56, .012), ((i - 2) * .068, H((.45 + tall - .12) / 2), .212), m, .004, rot=(.10, 0, 0)), .6, 'y', (.2 * i, .1 * i))
 def chair_bar():
-    reset(); c, n, r = oak(1024, rings=False, gain=.85, name='chairw'); chair_parts(mat('chairwood', c, nor=n, orm=r, nk=.5)); write('chair-bar')
+    reset(); chair_parts(grain('chairwood', (.30, .165, .095))); write('chair-bar')
 def pendant():
     reset(); g = mat('enamel', color=(.02, .055, .038), rough=.28, coat=.6); w = mat('inside', color=(.85, .80, .70), rough=.5, emit=((1, .62, .3), .5)); b = mat('bulb', color=(1, .8, .5), emit=((1, .66, .32), 14)); k = mat('cord', color=(.015, .015, .015), rough=.6)
     lathe([(.022, .115), (.03, .105), (.075, .085), (.15, .03), (.162, 0)], (0, 0, 0), g, 56); lathe([(.1612, .0005), (.149, .028), (.074, .083), (.02, .10)], (0, 0, 0), w, 56); lathe([(0, .0), (.028, .02), (.030, .04), (.014, .075), (0, .08)], (0, .012, 0), b, 24); lathe([(0, .112), (.024, .112), (.022, .15), (.008, .16), (0, .16)], (0, 0, 0), k, 24); tube([(0, .15, 0), (0, 1.7, 0)], .0032, k, smooth=False); write('pendant')
@@ -110,7 +114,7 @@ def framed():
     for s in (-1, 1): box((.028, .376, .022), (s * .224, 0, .011), w, .004); box((.42, .028, .022), (0, s * .174, .011), w, .004)
     box((.42, .32, .004), (0, 0, .004), m, 0); quad(((-.175, -.125, .008), (.175, -.125, .008), (.175, .125, .008), (-.175, .125, .008)), p); write('framed-boat')
 def table_kitchen():
-    reset(); c, n, r = oak(gain=1.0, seed=9, name='pine'); a = np.asarray(Image.open(c)).astype(np.float32) / 255; g = a.mean(-1, keepdims=True); a = np.clip((g + (a - g) * .9) * np.array([2.35, 1.95, 1.55]), 0, 1) ** .92; o = mat('pine', save(a, 'pine_c2'), nor=n, orm=r, nk=.7); w = mat('paint', color=(.72, .70, .62), rough=.45); s = .55; t = .034
+    reset(); c, n, r = oak(gain=1.0, seed=9, name='pine'); a = np.asarray(Image.open(c)).astype(np.float32) / 255; g = a.mean(-1, keepdims=True); a = np.clip((g + (a - g) * .9) * np.array([1.62, 1.50, 1.32]), 0, 1); o = mat('pine', save(a, 'pine_c2'), nor=n, orm=r, nk=.7); w = mat('paint', color=(.72, .70, .62), rough=.45); s = .55; t = .034
     for i in range(5):
         d = 2 * s / 5; z = -s + (i + .5) * d; uvbox(span(-s - .03, s + .03, T - t, T, z - d / 2 + .0005, z + d / 2 - .0005, o, .003, seg=2), 1.2, 'x', (.5, .5))
     for q in (-1, 1): span(-s + .07, s - .07, T - t - .095, T - t, q * (s - .06) - .011, q * (s - .06) + .011, w, .003); span(q * (s - .06) - .011, q * (s - .06) + .011, T - t - .095, T - t, -s + .07, s - .07, w, .003)
@@ -132,15 +136,15 @@ def table_kitchen():
             for l, (_, t_) in zip(f.loops, q): l[uv].uv = t_
     L._finish(bm, m, 'runner', smooth=True); write('table-kitchen')
 def chair_kitchen():
-    reset(); c, n, r = oak(1024, rings=False, name='chairk'); a = np.asarray(Image.open(c)).astype(np.float32) / 255; a = np.clip(a * np.array([2.3, 1.75, 1.25]), 0, 1); m = mat('honey', save(a, 'chairk_c2'), nor=n, orm=r, nk=.4); Image.open(TEX + '/curtain.png').convert('RGB').resize((512, 512), Image.LANCZOS).save(TMP + '/rose2.png'); chair_parts(m, .94, mat('cushion', TMP + '/rose2.png', color=(1, 1, 1), rough=.95)); write('chair-kitchen')
+    reset(); m = grain('honey', (.44, .285, .165)); Image.open(TEX + '/curtain.png').convert('RGB').resize((512, 512), Image.LANCZOS).save(TMP + '/rose2.png'); chair_parts(m, .94, mat('cushion', TMP + '/rose2.png', color=(1, 1, 1), rough=.95)); write('chair-kitchen')
 def mug():
     """handle toward +x, foot at the origin"""
     reset(); c = mat('glaze', color=(.72, .66, .54), rough=.22, coat=.5); b = mat('band', color=(.16, .27, .42), rough=.25, coat=.5); k = mat('coffee', color=(.03, .012, .005), rough=.06)
     lathe([(0, .001), (.036, 0), (.041, .005), (.0425, .095), (.041, .099), (.0385, .095), (.037, .012), (0, .010)], (0, 0, 0), c, 36); lathe([(.0424, .060), (.0429, .060), (.0431, .074), (.0426, .074)], (0, 0, 0), b, 36); lathe([(0, .078), (.0383, .078)], (0, 0, 0), k, 28); tube([(.040, .082, 0), (.064, .084, 0), (.078, .058, 0), (.066, .026, 0), (.040, .022, 0)], .0058, c); write('mug')
 def toast():
     """upright slice, centre at the origin, faces along z"""
-    reset(); n = 256; r = np.random.default_rng(5); y, x = np.mgrid[0:n, 0:n] / n - .5; f = blur_noise(r, n); d = np.sqrt((x * 1.05) ** 2 + (y * .95) ** 2); k = np.clip(1.25 - d * 1.7 + (f - .5) * .9, 0, 1)[..., None]; c = np.array([.80, .56, .27]) * (1 - k) + np.array([.52, .24, .07]) * k; sp = (r.random((n, n)) > .985)[..., None]; c = c * (1 - .35 * sp)
-    m = mat('crumb', save(c, 'toast'), rough=.9); q = mat('crust', color=(.30, .12, .035), rough=.8); w, h = .054, .056
+    reset(); n = 256; r = np.random.default_rng(5); y, x = np.mgrid[0:n, 0:n] / n - .5; f = blur_noise(r, n); d = np.sqrt((x * 1.05) ** 2 + (y * .95) ** 2); k = np.clip(1.25 - d * 1.7 + (f - .5) * .9, 0, 1)[..., None]; c = np.array([.88, .74, .52]) * (1 - k) + np.array([.66, .42, .20]) * k; sp = (r.random((n, n)) > .985)[..., None]; c = c * (1 - .35 * sp)
+    m = mat('crumb', save(c, 'toast'), rough=.9); q = mat('crust', color=(.36, .19, .08), rough=.8); w, h = .054, .056
     o = [(-w * .92, -h), (w * .92, -h), (w * .96, h * .25), (w * 1.12, h * .5), (w * 1.02, h * .85), (w * .6, h), (-w * .6, h), (-w * 1.02, h * .85), (-w * 1.12, h * .5), (-w * .96, h * .25)]
     a = extrude(o, .0135, (0, 0, 0), q, 'z', .003); b = extrude([(u * .93, v * .93) for u, v in o], .0145, (0, 0, 0), m, 'z', .002); uvbox(b, .13, 'x', (.5, .5)); write('toast')
 def blur_noise(r, n):

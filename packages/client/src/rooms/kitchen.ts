@@ -42,7 +42,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   root.add(table, grandma.root, cat, mug, toastA, toastB, fork, plate, sheet);
 
   // the sun: one shadow-casting spot standing in for it, 4.6 m up the beam
-  const sun = kit.keyLight({ color: 0xffd3a0, candela: 190, position: [-1.58, 1.40, -4.06], target: [0, -0.05, 0], angle: 0.27, penumbra: 0.25, radius: 4, far: 7 });
+  const sun = kit.keyLight({ color: 0xffdcb4, candela: 175, position: [-1.58, 1.40, -4.06], target: [0, -0.05, 0], angle: 0.27, penumbra: 0.25, radius: 4, far: 7 });
   const lamp = sun.getObjectByName('key') as THREE.SpotLight;
   lamp.shadow.camera.near = 2.4; lamp.map = kit.keep(sunSlide());
   root.add(sun);
@@ -50,7 +50,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   // dust in the beam
   const N = kit.high ? 90 : 40, dustPos = new Float32Array(N * 3), seed = Array.from({ length: N }, (_, i) => { const f = (k: number) => { const v = Math.sin(i * 12.9898 * k + k * 78.233) * 43758.5453; return v - Math.floor(v); }; return [f(1), f(2), f(3), f(4)] as const; });
   const dustGeo = kit.keep(new THREE.BufferGeometry()); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dust = new THREE.Points(dustGeo, kit.keep(new THREE.PointsMaterial({ color: 0xffe2b0, size: 0.0035, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const dust = new THREE.Points(dustGeo, kit.keep(new THREE.PointsMaterial({ color: 0xffe2b0, size: 0.0022, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
   dust.frustumCulled = false; root.add(dust);
 
   // ---------------------------------------------------------------- idle
@@ -58,7 +58,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const br = (r: number, d = 0) => Math.sin((now + d) * Math.PI * 2 * r);
   const bone: Record<string, THREE.Object3D> = {}, home: Record<string, THREE.Vector3> = {};
   cat.traverse((o) => { if ((o as THREE.Bone).isBone) { bone[o.name] = o; home[o.name] = o.position.clone(); } });
-  const YAW = 0.95, CAT = new THREE.Vector3(-1.56, TOP, -2.64), DIRX = Math.sin(YAW), DIRZ = Math.cos(YAW);
+  const YAW = 0.95, CAT = new THREE.Vector3(-1.52, TOP, -2.555), DIRX = Math.sin(YAW), DIRZ = Math.cos(YAW);
   cat.position.copy(CAT); cat.rotation.y = YAW;
   const set = (n: string, x: number, y = 0, z = 0) => bone[n]?.rotation.set(x, y, z);
   interface CatPose { headYaw: number; headPitch: number; tilt: number; paw: number; reach: number; crouch: number; tail: number; lean: number }
@@ -69,14 +69,14 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     set('neck', p.headPitch * 0.45, p.headYaw * 0.4); set('head', p.headPitch * 0.55, p.headYaw * 0.6, p.tilt);
     const lift = -(p.crouch * 0.32 + p.lean * 0.28);
     set('armL', lift * 0.6 + p.crouch * 0.5); set('foreL', -p.crouch * 0.75); set('pawL', p.crouch * 0.3);
-    set('armR', lift - 0.75 * p.paw - 0.55 * p.reach, 0, 0.02); set('foreR', p.paw * (0.95 - 1.15 * p.reach)); set('pawR', p.paw * (0.5 - 0.2 * p.reach));
+    set('armR', lift - 0.50 * p.paw - 0.42 * p.reach, 0, 0.02); set('foreR', p.paw * (0.80 - 0.72 * p.reach)); set('pawR', p.paw * (0.45 - 0.35 * p.reach));
     set('thighL', -p.crouch * 0.5 - p.lean * 0.1); set('shinL', p.crouch * 0.8); set('thighR', -p.crouch * 0.5 - p.lean * 0.1); set('shinR', p.crouch * 0.8);
     ['tail1', 'tail2', 'tail3', 'tail4'].forEach((n, i) => set(n, 0.10 * Math.sin(now * 0.9 - i * 0.7), (0.16 + 0.25 * p.tail) * Math.sin(now * (1.1 + 2 * p.tail) - i * 0.9)));
   };
   const idleCat = (): CatPose => ({ headYaw: 0.35 * smooth(Math.sin(now * 0.31) * 2) - 0.25 * smooth(Math.sin(now * 0.19 + 2) * 2), headPitch: 0.10 + 0.05 * br(0.05), tilt: 0, paw: 0, reach: 0, crouch: 0.04, tail: 0.2 * smooth(Math.sin(now * 0.4)), lean: 0 });
   const mixCat = (a: CatPose, b: CatPose, k: number): CatPose => Object.fromEntries(Object.entries(a).map(([n, v]) => [n, v + ((b as unknown as Record<string, number>)[n]! - v) * k])) as unknown as CatPose;
 
-  const MUG = new THREE.Vector3(CAT.x + DIRX * 0.385 + 0.02, TOP, CAT.z + DIRZ * 0.385);
+  const MUG = new THREE.Vector3(CAT.x + DIRX * 0.30 - 0.03, TOP, CAT.z + DIRZ * 0.30 + 0.02);
   const EDGE = -2.325; // front edge of the counter
   let mugBack = 0, toastBack = 0, sheetBack = 0;
   const restMug = () => { mug.visible = now >= mugBack; mug.position.copy(MUG); mug.rotation.set(0, -0.7, 0); };
@@ -169,7 +169,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     play(t) {
       const stuck = t > 6.95 && t < 9.3; // even her breathing stops
       const base = idleGrandma();
-      const mouth: [number, number, number] = [0.085, 1.255, 0.27], dip: [number, number, number] = [0.40, 1.085, 0.30], mid: [number, number, number] = [0.17, 1.17, 0.30], up: [number, number, number] = [0.20, 1.04, 0.30];
+      const mouth: [number, number, number] = [0.075, 1.29, 0.25], dip: [number, number, number] = [0.40, 1.085, 0.30], mid: [number, number, number] = [0.17, 1.17, 0.30], up: [number, number, number] = [0.20, 1.04, 0.30];
       const path = (k: [number, [number, number, number]][]) => [0, 1, 2].map((i) => track(t, k.map(([a, p]) => [a, p[i]!]))) as [number, number, number];
       const hand = path([[1.6, up], [2.4, dip], [2.9, dip], [3.7, mouth], [4.05, mouth], [4.7, up], [5.0, up], [5.55, dip], [5.95, dip], [6.75, mid], [9.6, mid], [10.7, [0.24, 0.93, 0.02]], [12.6, [0.24, 0.93, 0.02]], [13.6, up]]);
       const jaw = track(t, [[3.4, 0], [3.75, 0.24], [4.02, 0.24], [4.12, 0.02], [6.55, 0], [6.8, 0.17], [9.3, 0.17], [9.6, 0]]) + (t > 4.3 && t < 6.4 ? 0.05 + 0.05 * Math.sin(t * 13) : 0);

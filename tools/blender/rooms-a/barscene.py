@@ -15,8 +15,8 @@ def mats():
     g['wain'] = wood('wain', dk, lt, 'y', (.28, .5), .35); g['wainx'] = wood('wainx', dk, lt, 'x', (.28, .5), .35); g['wainz'] = wood('wainz', dk, lt, 'z', (.28, .5), .35)
     g['bar'] = wood('bartop', (.06, .022, .009), (.20, .083, .032), 'x', (.12, .32), .8)
     g['stool'] = wood('stool', (.07, .028, .012), (.22, .098, .042), 'y', (.3, .5), .3)
-    g['floor'] = pbr('floor', 'floor.walnut', 1.9, (0, 0, math.pi / 2), tint=(.72, .52, .40), rough=(.18, .62), bump=.6, jitter=False)
-    g['plaster'] = pbr('plaster', 'wall.plaster-clay', 1.7, tint=(.95, .74, .50), gain=.95, rough=(.7, .95), bump=.5, jitter=False)
+    g['floor'] = pbr('floor', 'floor.walnut', 2.3, (0, 0, math.pi / 2), tint=(1.0, .74, .56), gain=1.35, rough=(.12, .5), bump=.9, dist=.006, jitter=False)
+    g['plaster'] = pbr('plaster', 'wall.plaster-clay', 1.7, tint=(.98, .84, .66), gain=1.0, rough=(.7, .95), bump=.5, jitter=False)
     m = g['plaster']; v = m.pos(jitter=False); n = m.noise(1.3, 6, .7, v); m.set(color=m.mix(m.ramp(n, (.42, 0.), (.68, .7)), m.col, (.05, .032, .018)))
     g['ceil'] = plain('ceil', (.10, .075, .052), .9, grime=.7)
     g['black'] = plain('black', (.012, .011, .010), .42, grime=.2); g['steel'] = plain('steel', (.62, .61, .58), .22, 1, .3); g['brass'] = plain('brass', (.70, .46, .16), .24, 1, .45); g['iron'] = plain('iron', (.05, .048, .045), .5, .8, .4)
@@ -96,11 +96,11 @@ def chair(g, x, z, turn=0, mat='stool'):
         extrude([(-.215, H(.80)), (.215, H(.80)), (.205, H(.92)), (.10, H(.945)), (-.10, H(.945)), (-.205, H(.92))], .024, (0, 0, .235), m, 'z', .006)
         for i in range(5): box((.034, .36, .012), ((i - 2) * .068, H(.63), .205), m, .004, rot=(.10, 0, 0))
     return group(mk, x, 0, z, turn)
-def neon(g, pts, col, s=9, r=.0055, cyclic=False):
-    o = tube(pts, r, glow('neon', col, s), 'neon', cyclic=cyclic, layer='neon'); o.data.resolution_u = 10; return o
+def neon(g, pts, col, s=9, r=.0075, cyclic=False):
+    o = tube(pts, r, glow('neon', col, s * .55), 'neon', cyclic=cyclic, layer='neon'); o.data.resolution_u = 10; return o
 def round_table(g, x, z, r=.36, h=.74):
     lathe([(0, 0), (r - .02, 0), (r, .010), (r, .026), (r - .012, .034), (0, .034)], (x, H(h - .034), z), g['bar'], 56, 'rt'); lathe([(0, 0), (.21, 0), (.215, .018), (.06, .05), (.035, .09), (.030, h - .10), (.075, h - .05), (.09, h - .034), (0, h - .034)], (x, F, z), g['iron'], 32, 'rtb')
-def pendant(g, x, y, z, r=.15, watts=75, col=(1, .62, .30)):
+def pendant(g, x, y, z, r=.15, watts=75, col=(1, .68, .38)):
     lathe([(.022, .115), (.03, .105), (.075, .085), (r * .93, .03), (r, 0), (r - .003, 0), (r * .92, .026), (.07, .078), (.02, .10)], (x, y, z), g['shade'], 40, 'shade'); lathe([(0, 0), (.028, .02), (.030, .04), (.014, .075), (0, .08)], (x, y + .012, z), g['bulb'], 16, 'bulb')
     tube([(x, y + .11, z), (x, H(C), z)], .0035, g['black'], smooth=False); point((x, y - .015, z), col, watts, .035)
 
@@ -130,7 +130,7 @@ def build():
 
     # ================================================= near half: the bar
     Scene.layer = 'big'
-    bx0, bx1, zf, zb = -W, -.80, -2.42, -2.98; top = 1.07
+    bx0, bx1, zf, zb = -W, -.60, -2.42, -2.98; top = 1.07
     span(bx0, bx1 - .05, F, H(top - .05), zf - .03, zb + .03, g['wain'], .004); panels(bx0, bx1 - .05, zf - .03, 1, g, h=.985, cols=5)
     span(bx1 - .052, bx1 - .02, F, H(top - .05), zf - .02, zb + .02, g['wain'], .006)
     t = [(zf + .16, H(top)), (zf + .185, H(top - .010)), (zf + .195, H(top - .028)), (zf + .185, H(top - .046)), (zf + .165, H(top - .055)), (zb - .02, H(top - .055)), (zb - .03, H(top - .045)), (zb - .03, H(top - .008)), (zb - .02, H(top))]
@@ -138,7 +138,7 @@ def build():
     tube([(bx0, H(.2), zf + .14), (bx1 - .1, H(.2), zf + .14)], .021, g['brass'], smooth=False)
     for x in (-2.9, -2.0, -1.05): tube([(x, H(.2), zf + .14), (x, H(.2), zf - .02)], .012, g['brass'], smooth=False); lathe([(0, 0), (.03, 0), (.03, .012), (0, .012)], (x, H(.2), zf - .005), g['brass'], 20, rot=(math.pi / 2, 0, 0))
     # back bar
-    z = -D; q0, q1 = -W, -.62
+    z = -D; q0, q1 = -W, -.55
     span(q0, q1, F, H(.93), z, z + .46, g['wain'], .004); panels(q0, q1, z + .46, 1, g, h=.88, cols=5); span(q0, q1 + .02, H(.93), H(.975), z, z + .50, g['bar'], .01)
     for x in (q0 + .07, -1.94, q1 - .07):
         span(x - .065, x + .065, H(.975), H(2.22), z, z + .30, g['wain'], .008)
@@ -158,20 +158,20 @@ def build():
                 if hh < 1 and dep > .25 and R.random() < .55: x += .09; continue
                 bottle(g, x, H(hh), z + dep + R.uniform(-.018, .018)); x += R.uniform(.078, .104)
     # tap tower
-    tx, tz = -2.62, -2.78
+    tx, tz = -3.0, -2.78
     lathe([(0, 0), (.06, 0), (.062, .012), (.034, .03), (.032, .26), (.03, .27), (0, .27)], (tx, H(top), tz), g['brass'], 28); tube([(tx - .17, H(top + .285), tz), (tx + .17, H(top + .285), tz)], .034, g['brass'], smooth=False)
     for i, c in enumerate(('cream', 'l2', 'black')):
         x = tx + (i - 1) * .11; tube([(x, H(top + .285), tz - .03), (x, H(top + .285), tz - .075), (x, H(top + .255), tz - .085), (x, H(top + .21), tz - .085)], .008, g['steel']); lathe([(0, 0), (.008, 0), (.010, .03), (.019, .06), (.021, .13), (.013, .155), (0, .16)], (x, H(top + .315), tz - .02), g[c], 18, rot=(.12, 0, 0))
     box((.36, .012, .15), (tx, H(top + .006), tz - .09), g['steel'], .004)
-    for i in range(6): tumbler(g, -2.28 + (i % 3) * .078, H(top) + (i // 3) * .0, -2.90 + (i // 3) * .078, .10, .034)
-    box((.52, .007, .22), (-1.62, H(top + .0035), -2.86), g['rubber'], .003)
+    for i in range(6): tumbler(g, -1.78 + (i % 3) * .078, H(top) + (i // 3) * .0, -2.90 + (i // 3) * .078, .10, .034)
+    box((.52, .007, .22), (-1.35, H(top + .0035), -2.88), g['rubber'], .003)
     lathe([(0, 0), (.05, 0), (.052, .12), (.047, .13), (0, .13)], (-1.05, H(top), -2.86), g['clear'], 24); lathe([(0, .005), (.046, .005), (.046, .10), (0, .10)], (-1.05, H(top), -2.86), g['gg'], 20)
     box((.12, .10, .12), (-.95, H(top + .05), -2.70), g['steel'], .006); box((.105, .02, .105), (-.95, H(top + .11), -2.70), g['cream'], .004)
-    for x, zz in ((-1.42, -2.42), (-2.1, -2.40), (-2.95, -2.45)): lathe([(0, 0), (.047, 0), (.047, .004), (0, .004)], (x, H(top), zz), g['paper'], 28)
-    pint(g, -2.95, H(top + .004), -2.45, .45)
+    for x, zz in ((-1.28, -2.40), (-2.16, -2.56), (-2.75, -2.45)): lathe([(0, 0), (.047, 0), (.047, .004), (0, .004)], (x, H(top), zz), g['paper'], 28)
+    pint(g, -2.75, H(top + .004), -2.45, .45)
     # till
     box((.30, .22, .26), (-2.35, H(.975 + .11), z + .34), g['black'], .015); box((.24, .15, .012), (-2.35, H(1.30), z + .36), g['black'], .006, rot=(-.35, 0, 0)); box((.21, .125, .002), (-2.35, H(1.302), z + .3685), glow('scr', (.25, .55, .5), .6), 0, rot=(-.35, 0, 0))
-    stool(g, -2.55, -1.98, .3); stool(g, -1.32, -1.93, .1)
+    stool(g, -2.55, -1.98, .3); stool(g, -1.04, -1.93, .1)
     # neon on the bar mirror and in the window
     zz = z + .33
     neon(g, [(-1.80, H(1.94), zz), (-1.68, H(2.05), zz), (-1.55, H(1.93), zz), (-1.42, H(2.05), zz), (-1.29, H(1.93), zz), (-1.17, H(2.03), zz)], (1, .07, .035), 8)
@@ -197,7 +197,7 @@ def build():
     for (c, y, w, h, m) in ((-1.35, 1.62, .34, .26, 'boat'), (-2.02, 1.66, .26, .34, 'dog'), (-3.15, 1.62, .38, .28, 'boat')): frame(g, c, H(y), w, h, m, x=W - .003, face=-1)
     for (c, y, w, h, m) in ((-1.15, 1.70, .28, .36, 'dog'), (-1.75, 1.66, .36, .27, 'boat')): frame(g, c, H(y), w, h, m, x=-W + .003, face=1)
     Scene.layer = 'small'
-    pendant(g, -2.45, H(1.86), -2.66); pendant(g, -1.30, H(1.86), -2.66); pendant(g, 1.75, H(1.92), -2.50, watts=60)
+    pendant(g, -2.45, H(1.86), -2.66); pendant(g, -1.22, H(1.86), -2.66); pendant(g, 1.75, H(1.92), -2.50, watts=60)
 
     # ================================================= far half: darts, second window, jukebox
     Scene.layer = 'big'
@@ -253,7 +253,17 @@ def build():
     span(2.15, 2.75, H(1.72), H(1.80), D - .02, D, g['wainx'], .006)
     for i, c in enumerate(((.03, .035, .05), (.10, .055, .03))):
         x = 2.28 + i * .32; tube([(x, H(1.76), D - .02), (x, H(1.75), D - .08), (x, H(1.79), D - .10)], .006, g['brass']); m = plain('coat%d' % i, c, .95, sheen=.4)
-        o = lathe([(.02, 1.0), (.06, .97), (.13, .90), (.155, .7), (.17, .4), (.185, .08), (.17, .06)], (x, H(.72), D - .13), m, 28); o.scale = (1, .5, 1); tex = bpy.data.textures.new('w', 'CLOUDS'); tex.noise_scale = .11; d = o.modifiers.new('d', 'DISPLACE'); d.texture = tex; d.strength = .06; q = o.modifiers.new('s', 'SUBSURF'); q.levels = q.render_levels = 1; o.modifiers.move(1, 0)
+        rr = random.Random(i); bm = bmesh.new(); rows = []; prof = [(1.02, .035), (.99, .07), (.955, .135), (.90, .165), (.75, .150), (.55, .155), (.30, .175), (.05, .195), (.0, .19)]
+        for h_, rad in prof:
+            row = []
+            for k in range(56):
+                t = k * math.tau / 56; f_ = 1 + (1 - h_) * (.16 * math.sin(t * 7 + i) + .10 * math.sin(t * 11 + 2 * i)); row.append(bm.verts.new(P(x + rad * f_ * math.cos(t), H(.72 + h_ - (.02 * math.sin(t * 3) if h_ < .1 else 0)), D - .11 + rad * .45 * f_ * math.sin(t))))
+            rows.append(row)
+        for a_, b_ in zip(rows, rows[1:]):
+            for k in range(56): bm.faces.new((a_[k - 1], a_[k], b_[k], b_[k - 1]))
+        L._finish(bm, m, 'coat', smooth=True, sub=1)
+        for q in (-1, 1): tube([(x + q * .12, H(1.63), D - .13), (x + q * .185, H(1.52), D - .16), (x + q * .195, H(1.32), D - .17), (x + q * .18, H(1.12), D - .16), (x + q * .185, H(1.02), D - .155)], .050 - .004 * i, m)
+        tube([(x - .06, H(1.70), D - .15), (x, H(1.66), D - .20), (x + .06, H(1.70), D - .15)], .022, m); tube([(x, H(1.66), D - .19), (x + .01, H(1.3), D - .195), (x, H(.76), D - .20)], .006, m)
     zz = D - .10
     neon(g, [(-2.30, H(1.55), zz), (-2.16, H(1.72), zz), (-2.02, H(1.55), zz), (-1.88, H(1.72), zz), (-1.74, H(1.55), zz)], (.10, .9, .35), 5); neon(g, [(-1.45 + .10 * math.cos(t), H(1.62) + .10 * math.sin(t), zz) for t in [i * math.tau / 10 for i in range(10)]], (1, .10, .30), 7, cyclic=True)
     point((-1.8, H(1.6), zz - .12), (.6, .3, .3), 1.4, .1); pendant(g, -1.75, H(1.80), 3.10, watts=60); pendant(g, .6, H(1.95), 2.9, watts=70)
@@ -263,7 +273,7 @@ def build():
     for sx in (-1, 1):
         for zz_ in ((-2.52, 2.05) if sx > 0 else (-1.45, 1.75)):
             x = sx * W; lathe([(0, 0), (.045, 0), (.04, .015), (0, .018)], (x, H(1.62), zz_), g['brass'], 24, rot=(0, 0, sx * math.pi / 2)); tube([(x, H(1.62), zz_), (x - sx * .09, H(1.60), zz_), (x - sx * .11, H(1.66), zz_)], .007, g['brass'])
-            lathe([(.038, 0), (.052, .03), (.062, .09), (.0605, .09), (.050, .03), (.036, 0)], (x - sx * .11, H(1.67), zz_), glow('scn', (1, .52, .22), 3.2), 28); point((x - sx * .16, H(1.80), zz_), (1, .58, .27), 34, .05)
+            lathe([(.038, 0), (.052, .03), (.062, .09), (.0605, .09), (.050, .03), (.036, 0)], (x - sx * .11, H(1.67), zz_), glow('scn', (1, .52, .22), 3.2), 28); point((x - sx * .16, H(1.80), zz_), (1, .66, .36), 30, .05)
     area(((bx0 + bx1) / 2, H(.995), zf + .10), ((bx0 + bx1) / 2, F, zf + .04), (2.3, .03), (1, .60, .28), 16); area((.95, H(1.99), 3.18), (1.2, F, 3.3), (.9, .1), (1, .68, .38), 14)
 
     # ================================================= centre: stand-ins for what the browser draws live
@@ -273,8 +283,9 @@ def build():
         for zz in (-.48, .48): span(x - .035, x + .035, F, -.092, zz - .035, zz + .035, g['wain'], .004)
     chair(g, 0, .85); chair(g, 0, -.85, math.pi)
     spot((0, 1.02, 0), (0, -.05, 0), (1, .70, .42), 85, 118, .5, .05); point((0, 1.15, 0), (1, .62, .30), 5, .1)
+    crowd('bar')
     # two soft fills so the corners never go to pure black
-    area((0, H(C - .05), -2.2), (0, F, -2.2), (4.4, 2.8), (1, .64, .38), 85); area((0, H(C - .05), 2.2), (0, F, 2.2), (4.4, 2.8), (1, .64, .38), 85)
+    area((0, H(C - .05), -2.2), (0, F, -2.2), (4.4, 2.8), (1, .75, .52), 62); area((0, H(C - .05), 2.2), (0, F, 2.2), (4.4, 2.8), (1, .75, .52), 62)
     return g
 
 LAYERS = ('shell', 'big', 'small', 'neon')
@@ -287,6 +298,6 @@ if __name__ == '__main__':
     elif cmd == 'render':  # render [near|far|both] [layers|all] [width] [spp]
         os.makedirs(OUT, exist_ok=True); w = a[1] if len(a) > 1 else 'both'; ly = None if len(a) < 3 or a[2] == 'all' else a[2].split(',')
         for n, sd in (('near', -1), ('far', 1)):
-            if w in (n, 'both'): render_half(OUT, sd, LAYERS, int(a[3]) if len(a) > 3 else 2048, int(a[4]) if len(a) > 4 else 28, only=ly)
+            if w in (n, 'both'): render_half(OUT, sd, LAYERS, int(a[3]) if len(a) > 3 else 2048, int(a[4]) if len(a) > 4 else 28, only=ly, post=len(a) > 5)
     elif cmd == 'probes':
-        capture(OUT); json.dump({k: ambient_cube((x, H(1.2), z)) for k, (x, z) in dict(bartender=(-1.9, -3.4), customer=(-1.32, -1.93), sleeper=(1.75, -2.8), darter=(1.0, 3.2), table=(0, 1.0)).items()}, open(OUT + '/probes.json', 'w'))
+        capture(OUT); json.dump({k: ambient_cube((x, H(1.2), z)) for k, (x, z) in dict(bartender=(-2.4, -3.4), customer=(-1.04, -1.93), sleeper=(1.75, -2.8), darter=(1.0, 3.2), table=(0, 1.0)).items()}, open(OUT + '/probes.json', 'w'))
