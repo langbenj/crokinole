@@ -73,7 +73,7 @@ export class View {
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
     this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); this.back = go(this.back, this.kind === 'match' ? this.backTo : 0, this.reduced ? 0.01 : 1.15); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const dn = this.denU(), f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - this.zoom * this.close * (1 - this.pet)) * (1 - 0.34 * this.pet) * (1 - dn) + this.startTan() * dn)) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const dn = this.denU(), f = (2 * Math.atan(Math.tan(this.fov / 2) * (1 - this.zoom * this.close * (1 - this.pet)) * (1 - 0.34 * this.pet) * (1 - 0.18 * Math.min(1, Math.max(0, (1.5 - this.cam.aspect) / 0.8)) * this.back * (1 - this.close) * (1 - this.pet)) * (1 - dn) + this.startTan() * dn)) / D; if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     const m = this.kind === 'match', k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
@@ -99,7 +99,7 @@ export class View {
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
     }
     const bk = ss(this.back) * (1 - this.close); if (bk > 0) {
-      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); x += (x * 0.5 + 0.05 + 0.09 * tall - x) * bk; y += (0.64 + 0.12 * tall - y) * bk; z += (1.10 + 0.17 * tall - z) * bk; yaw += (yaw * 0.5 + 0.05 + 0.10 * tall - yaw) * bk; pitch += (0.33 + 0.12 * tall - pitch) * bk;
+      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); x += (x * 0.5 + 0.05 + 0.13 * tall - x) * bk; y += (0.64 + 0.51 * tall - y) * bk; z += (1.10 - 0.15 * tall - z) * bk; yaw += (yaw * 0.5 + 0.05 + 0.025 * tall - yaw) * bk; pitch += (0.33 + 0.225 * tall - pitch) * bk; // an upright phone looks from higher up, so that the table and not the floor fills the foot of the picture
     }
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
