@@ -1,0 +1,17 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+**/node_modules
+**/dist
+**/test
+**/test-results
+**/shots
+**/*.blend
+**/*.blend1
+**/.DS_Store
+**/.env*
+/assets
+/docs
+/tools
+*.md
