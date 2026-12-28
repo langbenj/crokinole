@@ -23,9 +23,9 @@ export const FEEL = {
   /** One notch of the wheel or one arrow key press. */
   notch: (0.1 * Math.PI) / 180,
   maxAim: (80 * Math.PI) / 180,
-  /** Real flick: swipe speed for no power and full power, board metres per second. */
-  swipeMin: 0.12,
-  swipeMax: 2.2,
+  /** Real flick: swipe speed for no power and full power, screen pixels per second, so a thumb on a phone and a mouse on a desk feel alike. */
+  swipeMin: 150,
+  swipeMax: 2600,
 } as const;
 
 export type Vec2 = { u: number; v: number };
@@ -140,8 +140,8 @@ export class SwipeAim {
   private pts: Array<Vec2 & { t: number }> = []; private place = 0; private armed = false; private fine = 0;
   begin(place: number, p: Vec2, t: number, aim: number) { this.active = true; this.place = place; this.pts = [{ ...p, t }]; this.armed = false; this.aim = aim; this.power = null; this.fine = 0; }
   nudge(rad: number) { this.fine += rad; this.aim = clamp(this.aim + rad, -FEEL.maxAim, FEEL.maxAim); }
-  /** Returns the shot the moment the finger goes through the disc. */
-  move(p: Vec2, t: number, scale = 1): Shot | null {
+  /** Returns the shot the moment the finger goes through the disc. pxPerM: screen pixels to a metre at the disc. */
+  move(p: Vec2, t: number, pxPerM: number): Shot | null {
     if (!this.active || !Number.isFinite(p.u) || !Number.isFinite(p.v)) return null;
     this.pts.push({ ...p, t });
     while (this.pts.length > 2 && this.pts[0]!.t < t - 90) this.pts.shift();
@@ -155,12 +155,12 @@ export class SwipeAim {
     let mt = 0, mu = 0, mv = 0; for (const q of w) { mt += q.t; mu += q.u; mv += q.v; } mt /= w.length; mu /= w.length; mv /= w.length;
     let tt = 0, tu = 0, tv = 0; for (const q of w) { tt += (q.t - mt) ** 2; tu += (q.t - mt) * (q.u - mu); tv += (q.t - mt) * (q.v - mv); }
     if (tt <= 0) return null;
-    const vu = (tu / tt) * 1000, vv = (tv / tt) * 1000, sp = Math.hypot(vu, vv);
-    if (p.v > 0.002 || vv > -FEEL.swipeMin) return null;
+    const vu = (tu / tt) * 1000, vv = (tv / tt) * 1000, sp = Math.hypot(vu, vv) * pxPerM;
+    if (p.v > 0.002 || vv * pxPerM > -FEEL.swipeMin) return null;
     if (Math.abs(p.u) > 0.03) { this.armed = false; return null; } // went past beside the disc
     this.active = false;
     const heading = Math.atan2(vu, -vv);
-    return { place: this.place, aim: clamp(wrap(heading + this.place) + this.fine, -FEEL.maxAim, FEEL.maxAim), power: clamp((sp * scale - FEEL.swipeMin) / (FEEL.swipeMax - FEEL.swipeMin), 0, 1) };
+    return { place: this.place, aim: clamp(wrap(heading + this.place) + this.fine, -FEEL.maxAim, FEEL.maxAim), power: clamp((sp - FEEL.swipeMin) / (FEEL.swipeMax - FEEL.swipeMin), 0, 1) };
   }
   cancel() { this.active = false; this.power = null; }
 }

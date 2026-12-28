@@ -13,6 +13,8 @@ import { View } from './view.ts';
 export interface GameScene extends SceneApi {
   /** Sunk discs in each player's tray, and discs still to be shot. */
   setTally(twenties: [number, number], left: [number, number]): void;
+  /** How much of the screen a menu covers, so the board can move clear of it. */
+  setCovered(left: number, bottom: number): void;
   /** The end of a game: the room may join in. */
   celebrate(): void;
   /** Resolves when the board, room and people are in place. */
@@ -295,6 +297,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined && person) person.root.visible = x.present;
     },
     async showScoring() { if (view.kind !== 'match') return; view.overTo = 1; await new Promise((r) => setTimeout(r, o.reducedMotion ? 2200 : 3600)); view.overTo = 0; await new Promise((r) => setTimeout(r, o.reducedMotion ? 60 : 1100)); },
+    setCovered(left, bottom) { view.covered = { left, bottom }; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; setQuality(); } },

@@ -22,7 +22,7 @@ describe('pull back and let go', () => {
   test('nonsense input is harmless', () => { const a = pull([[NaN, 5, 5], [Infinity, 3, 6], [50, 90, 7], [50, 90, 3], [1e9, -1e9, 8]]); const s = a.release(-5); if (s) { expect(Number.isFinite(s.aim)).toBe(true); expect(s.power).toBeLessThanOrEqual(1); } });
 });
 test('real flick: speed is power, line is direction', () => {
-  const go = (v: number, slant: number) => { const a = new SwipeAim(); a.begin(0, { u: slant * 0.05, v: 0.05 }, 0, 0); let s = null; for (let t = 8; t < 900 && !s; t += 8) { const d = 0.05 - (v * t) / 1000; s = a.move({ u: slant * d, v: d }, t); } return s!; };
+  const go = (v: number, slant: number) => { const a = new SwipeAim(); a.begin(0, { u: slant * 0.05, v: 0.05 }, 0, 0); let s = null; for (let t = 8; t < 900 && !s; t += 8) { const d = 0.05 - (v * t) / 1000; s = a.move({ u: slant * d, v: d }, t, 1000); } return s!; };
   expect(go(0.4, 0).power).toBeLessThan(go(1.2, 0).power); expect(Math.abs(go(1, 0).aim)).toBeLessThan(0.01); expect(go(1, 0.3).aim).toBeCloseTo(-Math.atan(0.3), 1);
 });
 

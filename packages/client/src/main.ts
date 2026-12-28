@@ -8,10 +8,13 @@ import { Net, type Session } from './net.ts';
 import { Practice, type Level } from './practice.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, uiRoot = document.querySelector<HTMLElement>('#ui')!;
-const uiMods = import.meta.glob('./ui/index.ts') as Record<string, () => Promise<{ createUi(root: HTMLElement, a: UiActions): UiApi }>>;
+const uiMods = import.meta.glob('./ui/index.ts') as Record<string, () => Promise<{ createUi(root: HTMLElement, a: UiActions): UiApi; playAmbience?(env: EnvironmentId | null): void }>>;
+let ambience: (env: EnvironmentId | null) => void = () => {};
+addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 
 /** Extras the real interface offers on top of the contract. */
 type RealUi = UiApi & { seat(effort: number, side?: number): void; setSkin?(skin: SkinId): void };
+let joining = false;
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'maple', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
 const url = (p: string) => { if (location.pathname !== p) history.replaceState(null, '', p + location.search); };
@@ -20,7 +23,7 @@ const actions: UiActions = {
   quick() { ui.show('queue'); net.start({ t: 'quick' }); },
   cancelQuick() { net.cancelQuick(); net.leave(); home(); },
   createRoom() { ui.show('loading', { message: 'Setting the table' }); net.start({ t: 'create' }); },
-  joinRoom(c) { ui.show('loading', { message: 'Finding the table' }); net.start({ t: 'join', code: c.trim().toUpperCase() }); },
+  joinRoom(c) { joining = true; ui.show('loading', { message: 'Finding the table' }); net.start({ t: 'join', code: c.trim().toUpperCase() }); },
   practice(level: Level) { endTable(); const s = ui.settings(); practice = new Practice(level, (m) => got(m, practice!), s); practice.start(); },
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
@@ -31,10 +34,10 @@ const actions: UiActions = {
 function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
 async function makeUi(): Promise<UiApi> {
-  try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const u = (await get()).createUi(uiRoot, actions); partStatus['ui.createUi'] = 'real'; return u; }
+  try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const mod = await get(), u = mod.createUi(uiRoot, actions); if (mod.playAmbience) ambience = mod.playAmbience; partStatus['ui.createUi'] = 'real'; return u; }
   catch (e) { console.warn('[game] plain interface:', e); partStatus['ui.createUi'] = 'stand-in'; return plainUi(uiRoot, actions); }
 }
-async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) a.push(scene.setRoom(env)); if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); await Promise.all(a); }
+async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) { a.push(scene.setRoom(env)); safely('ambience', () => ambience(env)); } if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); await Promise.all(a); }
 
 function endTable() { table?.close(); table = null; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
 function home(message?: string) { url('/'); scene?.setSeat(0); scene?.setView('home'); scene?.setOpponent({ present: true, aim: null, mood: 'waiting' }); const s = ui.settings(); void dress(s.skin, s.env); if (message) ui.show('error', { message }); else ui.show('home'); }
@@ -44,6 +47,7 @@ function got(m: ServerMsg, from: Session) {
   switch (m.t) {
     case 'queued': ui.show('queue'); break;
     case 'room': {
+      joining = false;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
       scene.setSeat(m.seat); void dress(m.skin, m.env); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
@@ -56,7 +60,7 @@ function got(m: ServerMsg, from: Session) {
     case 'rematch_wanted': if (table?.state) { table.rematch[m.seat] = true; if (table.state.phase === 'game_end') ui.gameEnd(table.hud(), true); } break;
     case 'closed': if (table?.over && m.reason === 'peer_left') { table.peer(false); break; }
       endTable(); home({ peer_left: 'The other player has left.', idle: 'The table was closed after a long quiet spell.', server_shutdown: 'The server is restarting. Try again in a minute.' }[m.reason]); break;
-    case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (m.code === 'rate' && table) break; else { endTable(); home(m.msg); } break;
+    case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (m.code === 'rate' && table) break; else if (!table && (m.code === 'no_room' || m.code === 'room_full') && joining) { joining = false; url('/'); scene.setView('home'); ui.show('lobby', { message: m.msg }); } else { endTable(); home(m.msg); } break;
   }
 }
 const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env }; },
@@ -64,12 +68,16 @@ const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.setti
 
 const ui = await makeUi();
 ui.show('loading', { progress: 0.1 });
+{ // keep the board clear of whatever panel is open
+  const panel = uiRoot.querySelector<HTMLElement>('.panel'); const fit = () => { const r = panel!.hidden ? null : panel!.getBoundingClientRect(); if (!r?.width) scene?.setCovered(0, 0); else if (r.width < innerWidth * 0.7) scene?.setCovered(r.right, 0); else scene?.setCovered(0, innerHeight - r.top); };
+  if (panel) { new ResizeObserver(fit).observe(panel); addEventListener('resize', fit); setTimeout(fit, 1500); }
+}
 try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); scene.setView('home');
   scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => (ui as RealUi).seat(e, scene!.debug.lean.pose.side)); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.4 }); await Promise.all([scene.ready, dress(s.skin, s.env)]); ui.show('loading', { progress: 1 });
-  const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) actions.joinRoom(c); else home();
+  const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { actions.joinRoom(c); } else home();
   if (import.meta.env.DEV) (window as unknown as { __crok: Record<string, unknown> }).__crok.booted = true;
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }
 void safely;

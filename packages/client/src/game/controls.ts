@@ -50,7 +50,7 @@ export class Controls {
     on(document, 'visibilitychange', () => { if (document.hidden) this.dropAll(); });
 
     const w = this.wheelEl = document.createElement('div'); w.setAttribute('role', 'slider'); w.setAttribute('aria-label', 'Fine aim'); w.className = 'crok-thumb';
-    w.style.cssText = 'position:absolute;bottom:max(26px,env(safe-area-inset-bottom));width:168px;height:54px;border-radius:27px;touch-action:none;opacity:0;pointer-events:none;transition:opacity .15s;z-index:5;'
+    w.style.cssText = 'position:absolute;width:168px;height:54px;border-radius:27px;touch-action:none;opacity:0;pointer-events:none;transition:opacity .15s;z-index:5;'
       + 'background:linear-gradient(90deg,rgba(0,0,0,.75),rgba(0,0,0,0) 28%,rgba(0,0,0,0) 72%,rgba(0,0,0,.75)),repeating-linear-gradient(90deg,#6b4a2c 0 2px,#c49a66 2px 5px,#8c6238 5px 9px);box-shadow:0 2px 10px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,220,170,.35)';
     (c.parentElement ?? document.body).appendChild(w);
     on(w, 'pointerdown', (e: PointerEvent) => { if (!this.aiming || !Number.isFinite(e.clientX)) return; e.preventDefault(); try { w.setPointerCapture(e.pointerId); } catch { /* synthetic */ } this.drags.set(e.pointerId, { id: e.pointerId, kind: 'thumb', x: e.clientX, y: e.clientY, touch: true, look: false }); });
@@ -138,7 +138,7 @@ export class Controls {
     const list = e.getCoalescedEvents?.() ?? []; const rect = this.h.canvas.getBoundingClientRect();
     for (const q of list.length ? list : [e]) {
       const pt = { x: q.clientX - rect.left, y: q.clientY - rect.top }, t = q.timeStamp || e.timeStamp;
-      if (this.swipe.active) { const shot = this.swipe.move(this.toPull(pt, 1), t); this.aim = this.swipe.aim; if (shot) { this.fire(shot); return; } }
+      if (this.swipe.active) { const shot = this.swipe.move(this.toPull(pt, 1), t, 1 / this.grab.m); this.aim = this.swipe.aim; if (shot) { this.fire(shot); return; } }
       else this.pull.move(this.toPull(pt, 1 / this.grab.m), t);
     }
     if (this.pull.active) this.aim = this.pull.aim;
@@ -208,7 +208,7 @@ export class Controls {
 
   private thumb(on: boolean, x = 0) {
     const w = this.wheelEl; w.style.opacity = on ? '1' : '0'; w.style.pointerEvents = on ? 'auto' : 'none';
-    if (on) { const left = x > this.h.canvas.clientWidth * 0.62 || (x > this.h.canvas.clientWidth * 0.38 && !this.h.options().leftHanded); w.style.left = left ? '14px' : 'auto'; w.style.right = left ? 'auto' : '14px'; }
+    if (on) { const left = x > this.h.canvas.clientWidth * 0.62 || (x > this.h.canvas.clientWidth * 0.38 && !this.h.options().leftHanded); w.style.left = left ? '14px' : 'auto'; w.style.right = left ? 'auto' : '14px'; w.style.bottom = left ? '132px' : '162px'; } // above the score card, or above the power card
   }
   dispose() { for (const f of this.off) f(); this.wheelEl.remove(); }
 }
