@@ -40,6 +40,8 @@ export class Busy {
   }
   release(who: string): void { for (const [n, w] of this.held) if (w === who) this.held.delete(n); }
   free(names: readonly string[], except?: string): boolean { return names.every((n) => !this.held.has(n) || this.held.get(n) === except); }
+  /** Names a gag is waiting for. Ambient life finishes what it does with them and starts nothing new. */
+  readonly wanted = new Set<string>();
   by(name: string): string | undefined { return this.held.get(name); }
 }
 
@@ -51,7 +53,10 @@ const SIDE_BY_SIDE: Record<Level, number> = { full: 2, less: 1 };
 const CUE_COOLDOWN: Record<Level, number> = { full: 4, less: 8 };
 /** Quiet after a gag before the next one, unless they overlap. */
 const BREATH = 2;
-const MEMORY = 3;
+/** Not one of the last three; rooms with many gags remember longer. */
+const MEMORY = 3, LONG = 6;
+/** The next gag is chosen a little early, so that the people it needs can put down what they hold. */
+const EARLY = 7, PATIENCE = 22;
 
 export class GagScheduler {
   /** 1 = viewer sits at +z (looks at the -z half), -1 = viewer sits at -z. Set from the camera. */
@@ -67,6 +72,8 @@ export class GagScheduler {
   private pending: Cue | null = null;
   private pendingAge = 0;
   private rnd: () => number;
+  private next: Gag | null = null;
+  private nextAge = 0;
   private level: Level = 'full';
 
   constructor(gags: Gag[], rnd: () => number = Math.random, busy = new Busy()) {
@@ -87,20 +94,23 @@ export class GagScheduler {
 
   private between([a, b]: [number, number]): number { return a + (b - a) * this.rnd(); }
   private visible(g: Gag): boolean { return g.side === 0 || g.side === -this.viewerSide; }
-  private fits(g: Gag): boolean {
+  /** May run beside what is running now. */
+  private goes(g: Gag): boolean {
     if (this.running.length >= SIDE_BY_SIDE[this.level]) return false;
     if (this.running.length && (!g.uses || this.running.some((r) => !r.gag.uses || r.gag.uses.some((u) => g.uses!.includes(u))))) return false;
-    return this.busy.free(g.uses ?? []) && (g.ready?.() ?? true);
+    return g.ready?.() ?? true;
   }
+  private fits(g: Gag): boolean { return this.goes(g) && this.busy.free(g.uses ?? []); }
 
-  private pick(cue: Cue | null, rare = false): Gag | null {
-    let pool = this.gags.filter((g) => this.visible(g) && !!g.rare === rare && this.fits(g));
+  private pick(cue: Cue | null, rare = false, now = true): Gag | null {
+    const seen = this.gags.filter((g) => this.visible(g) && !g.rare), memory = Math.max(MEMORY, Math.min(LONG, Math.floor(seen.length * 0.6)));
+    let pool = this.gags.filter((g) => this.visible(g) && !!g.rare === rare && (now ? this.fits(g) : g.ready?.() ?? true));
     if (cue) pool = pool.filter((g) => g.cues?.includes(cue));
-    // not one of the last three; if the room has too few, at least not the last one
-    const last = this.recent[this.recent.length - 1];
-    const fresh = pool.filter((g) => !this.recent.includes(g.id));
+    const last = this.recent[this.recent.length - 1], old = this.recent.slice(-memory);
+    const fresh = pool.filter((g) => !old.includes(g.id));
     if (fresh.length) pool = fresh;
     else {
+      if (seen.length > memory + 1) return null; // better a pause than the same joke again
       const others = pool.filter((g) => g.id !== last);
       if (others.length) { const age = (g: Gag) => this.recent.lastIndexOf(g.id); pool = [others.reduce((a, b) => (age(b) < age(a) ? b : a))]; }
       else if (cue || this.running.length) return null; // never the same one twice in a row
@@ -108,11 +118,14 @@ export class GagScheduler {
     return pool[Math.floor(this.rnd() * pool.length)] ?? null;
   }
 
+  private plan(g: Gag | null, patience = PATIENCE): void { this.next = g; this.nextAge = patience; this.busy.wanted.clear(); for (const u of g?.uses ?? []) this.busy.wanted.add(u); }
+
   private begin(g: Gag): void {
+    this.plan(null);
     this.busy.claim(`gag:${g.id}`, g.uses ?? []);
     this.running.push({ gag: g, time: 0 });
     this.recent.push(g.id);
-    if (this.recent.length > MEMORY) this.recent.shift();
+    if (this.recent.length > LONG) this.recent.shift();
     this.sinceStart = 0;
     this.wait = this.between(GAP[this.level]);
     g.play(0);
@@ -139,7 +152,7 @@ export class GagScheduler {
   stop(): void { for (const r of [...this.running]) this.end(r); }
 
   update(dt: number, ctx: { calm: boolean; gags: GagLevel }): void {
-    if (ctx.gags === 'off') { this.stop(); this.pending = null; return; }
+    if (ctx.gags === 'off') { this.stop(); this.plan(null); this.pending = null; return; }
     if (ctx.gags !== this.level) { this.level = ctx.gags; this.wait = Math.min(this.wait, this.between(GAP[this.level])); this.rareWait = Math.min(this.rareWait, this.between(RARE[this.level])); }
     // A gag that has begun is allowed to finish: stopping halfway draws more attention.
     for (const r of [...this.running]) {
@@ -161,10 +174,13 @@ export class GagScheduler {
       const rest = CUE_COOLDOWN[this.level], ok = this.running.length ? this.sinceStart > rest : this.sinceEnd > rest;
       if (this.level === 'less' && ok && this.rnd() >= 0.3) this.pending = null;
       else if (ok && (g = this.pick(this.pending))) this.pending = null;
+      else if (ok && !this.running.length) { const w = this.pick(this.pending, false, false); if (w) { this.plan(w, 8); this.wait = Math.min(this.wait, 0); this.pending = null; } }
     }
     const quiet = this.running.length > 0 || this.sinceEnd >= BREATH;
-    if (!g && this.rareWait <= 0 && quiet && (g = this.pick(null, true))) this.rareWait = this.between(RARE[this.level]);
-    if (!g && this.wait <= 0 && quiet) g = this.pick(null);
+    if (!g && this.next && (this.nextAge -= dt) < 0) { this.plan(null); this.wait = Math.max(this.wait, 1); }
+    if (!g && !this.next && this.wait <= EARLY) this.plan((this.rareWait <= 0 ? this.pick(null, true, false) : null) ?? this.pick(null, false, false));
+    if (!g && this.next && this.wait <= 0 && quiet && this.fits(this.next)) { g = this.next; if (g.rare) this.rareWait = this.between(RARE[this.level]); }
+    if (!g && this.wait < -4 && quiet) g = this.pick(null); // whoever it was is still busy: something else, then
     if (g) this.begin(g);
   }
 }

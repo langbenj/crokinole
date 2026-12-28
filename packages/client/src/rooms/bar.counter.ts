@@ -35,7 +35,8 @@ export class Shift {
     }
     if (!this.shared.busy.free([this.who])) { this.rest = Math.max(this.rest, 1.2); return false; }
     this.rest -= dt; if (this.rest > 0) return true;
-    const fits = (j: Job) => (j.can?.() ?? true) && this.shared.busy.free([this.who, ...(j.uses ?? [])]);
+    if (this.shared.busy.wanted.has(this.who)) return true; // somebody has plans with him
+    const fits = (j: Job) => (j.can?.() ?? true) && this.shared.busy.free([this.who, ...(j.uses ?? [])]) && !(j.uses ?? []).some((u) => this.shared.busy.wanted.has(u));
     let j = this.next && fits(this.next) ? this.next : null; if (j) this.next = null;
     if (!j) { const pool = this.jobs.filter((x) => x.weight > 0 && x.id !== this.last && fits(x)); let w = this.rnd() * pool.reduce((a, x) => a + x.weight, 0); j = pool.find((x) => (w -= x.weight) <= 0) ?? null; }
     if (!j) { this.rest = 0.5; return true; }
