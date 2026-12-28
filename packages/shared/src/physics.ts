@@ -179,56 +179,662 @@ export function firstContact(board: readonly Disc[], seat: Seat, place: number, 
   return out;
 }
 
-// First working version: plain stepping. Being replaced by the event-accurate simulation behind the same signature.
-export function simulate(board: readonly Disc[], seat: Seat, shot: Shot, discId: number): SimResult {
-  const s = resolveShot(board, seat, shot), p = placePosition(seat, s.place), v = shotVelocity(seat, s);
-  const B = [{ id: discId, owner: seat, x: p.x, z: p.z, vx: v.x, vz: v.z, y: 0, st: 0 }, ...board.map((d) => ({ ...d, vx: 0, vz: 0, y: 0, st: 0 }))];
-  const events: SimEvent[] = [], contacts: Array<[number, number]> = [], discs: Record<number, number[]> = {};
-  const g5 = (q: number) => grid(q, 1e5);
-  for (const b of B) discs[b.id] = [];
-  const frame = () => { for (const b of B) discs[b.id]!.push(g5(b.x), g5(b.z), 0); };
-  const log = (t: number, kind: SimEventKind, a: number, b: number | undefined, speed: number, x: number, z: number) => {
-    const e: SimEvent = { t: g5(t), kind, a, speed: g5(speed), x: g5(x), z: g5(z) }; if (b !== undefined) e.b = b; events.push(e);
-  };
-  const h = 1 / 3840;
-  let n = 0, frames = 1; frame();
-  for (; n < 12 * 3840; n++) {
-    let live = false;
-    const t = n * h;
-    for (const b of B) {
-      const sp = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
-      if (sp === 0 || b.st === 2) continue;
-      live = true;
-      const k = Math.max(0, sp - PHYS.mu * PHYS.g * h) / sp;
-      b.vx *= k; b.vz *= k; b.x += b.vx * h; b.z += b.vz * h;
-      const d = Math.sqrt(b.x * b.x + b.z * b.z);
-      if (b.st === 0 && d < 0.007 && sp < 0.9) { b.st = 2; b.x = 0; b.z = 0; b.vx = 0; b.vz = 0; log(t, 'hole', b.id, undefined, sp, 0, 0); }
-      if (b.st === 0 && d > BOARD.surfaceR) { b.st = 1; log(t, 'ditch', b.id, undefined, sp, b.x, b.z); }
-      if (b.st === 1 && d > BOARD.surfaceR + BOARD.ditchWidth - R) { b.vx = 0; b.vz = 0; log(t, 'rail', b.id, undefined, sp, b.x, b.z); }
-    }
-    for (let i = 0; i < B.length; i++) {
-      const a = B[i]!; if (a.st) continue;
-      const hit = (o: { x: number; z: number; vx: number; vz: number }, rad: number, e: number, two: boolean): number => {
-        const dx = o.x - a.x, dz = o.z - a.z, d = Math.sqrt(dx * dx + dz * dz); if (d >= rad || d < 1e-9) return 0;
-        const nx = dx / d, nz = dz / d, vn = (o.vx - a.vx) * nx + (o.vz - a.vz) * nz, ov = rad - d;
-        a.x -= nx * ov * (two ? 0.5 : 1); a.z -= nz * ov * (two ? 0.5 : 1); if (two) { o.x += nx * ov * 0.5; o.z += nz * ov * 0.5; }
-        if (vn >= 0) return 0;
-        const j = (-(1 + e) * vn) / (two ? 2 : 1); a.vx -= nx * j; a.vz -= nz * j; if (two) { o.vx += nx * j; o.vz += nz * j; }
-        return -vn;
-      };
-      for (let j = i + 1; j < B.length; j++) { const o = B[j]!; if (o.st) continue; const s = hit(o, D, 0.85, true); if (s > 0) { contacts.push([a.id, o.id]); log(t, 'disc', a.id, o.id, s, (a.x + o.x) / 2, (a.z + o.z) / 2); } }
-      PEGS.forEach((g, k) => { const s = hit({ x: g.x, z: g.z, vx: 0, vz: 0 }, PEG_D, 0.65, false); if (s > 0) log(t, 'peg', a.id, k, s, g.x, g.z); });
-    }
-    if (n % 64 === 63) { frame(); frames++; }
-    if (!live) break;
-  }
-  frame(); frames++;
-  const rest: Disc[] = [], sunk: number[] = [], ditched: number[] = [];
-  for (const b of B) {
-    if (b.st === 2) sunk.push(b.id);
-    else if (b.st === 1 || Math.sqrt(g5(b.x) ** 2 + g5(b.z) ** 2) + R >= BOARD.outerLineR) ditched.push(b.id);
-    else rest.push({ id: b.id, owner: b.owner, x: g5(b.x), z: g5(b.z) });
-  }
-  return { rest, sunk, ditched, contacts, events, trajectory: { fps: 60, frames, discs }, duration: g5((frames - 1) / 60) };
+// ---------------------------------------------------------------- simulation
+
+const SURFACE = 0, HOLE = 1, DITCH = 2;
+
+/** Moving body. The state is per unit mass; all discs weigh the same, so mass cancels everywhere. */
+export interface Body {
+  id: number; mode: number;
+  x: number; z: number; vx: number; vz: number;
+  /** Spin about +y, right-handed, and the angle turned. */
+  w: number; ang: number;
+  /** Deceleration along the path, spin deceleration and acceleration vector during the current interval. */
+  a: number; aw: number; ax: number; az: number;
+  /** Underside centre height, underside slopes and their rates. */
+  y: number; vy: number; tx: number; tz: number; tvx: number; tvz: number;
+  awake: boolean; landed: boolean; airborne: boolean; lastRim: number; lifted: boolean;
 }
-void lookup; void TABLE; void INV_I; void K2; void HOLE_TIP_R;
+
+interface Contact {
+  i: Body; j: Body | null; peg: number;
+  nx: number; nz: number;       // from i to j
+  vn0: number; e: number; mu: number; jn: number; jt: number;
+}
+
+export interface SimOptions {
+  /** Base step, seconds. 1/60 must be a whole multiple. */
+  dt?: number;
+  /** false: skip the trajectory (for search). */
+  record?: boolean;
+  /** Replaces the shot: every body with position, velocity and spin given directly. Used by tests and studies. */
+  bodies?: ReadonlyArray<{ id: number; x: number; z: number; vx?: number; vz?: number; w?: number }>;
+  /** Overrides for idealised experiments. A given discE is constant at every speed. */
+  ideal?: { discE?: number; discMu?: number; mu?: number; pegE?: number; pegMu?: number };
+  /** Called after every base step. */
+  probe?: (t: number, bodies: readonly Body[]) => void;
+}
+
+const TOUCH = 1e-7;
+const abs = (v: number): number => (v < 0 ? -v : v);
+
+/** First time in [0, h] at which two centres d apart, with relative velocity v and acceleration a, are `rad` apart while closing. -1 if never. */
+function timeOfImpact(dx: number, dz: number, vx: number, vz: number, ax: number, az: number, rad: number, h: number): number {
+  const b = dx * vx + dz * vz;
+  if (b >= 0) return -1;
+  const c = dx * dx + dz * dz - rad * rad;
+  if (c <= 2 * rad * TOUCH) return b < -PHYS.vRest * rad ? 0 : -1;
+  const a = vx * vx + vz * vz;
+  const q = b * b - a * c;
+  if (q < 0) return -1;
+  let t = c / (-b + Math.sqrt(q));
+  if (t > h * 1.05 + 1e-9) return -1;
+  for (let k = 0; k < 4; k++) {
+    const px = dx + t * (vx + 0.5 * ax * t), pz = dz + t * (vz + 0.5 * az * t);
+    const slope = 2 * (px * (vx + ax * t) + pz * (vz + az * t));
+    if (slope > -1e-9) break;
+    const step = (px * px + pz * pz - rad * rad) / slope;
+    t -= step;
+    if (abs(step) < 1e-15) break;
+  }
+  if (t < 0) t = 0;
+  return t <= h ? t : -1;
+}
+
+function contactKey(c: Contact): number {
+  const i = c.i.id, j = c.j ? c.j.id : 0;
+  return c.j ? (i < j ? i * 1e6 + j : j * 1e6 + i) : -(i * 100 + c.peg + 1);
+}
+
+class Sim {
+  bodies: Body[] = [];
+  time = 0;
+  dt: number;
+  events: SimEvent[] = [];
+  contacts: Array<[number, number]> = [];
+  /** Pairs currently touching, so that one lasting touch is one contact. */
+  private touching = new Set<number>();
+  private discE: number; private discMu: number; private mu: number; private pegE: number; private pegMu: number; private constE: boolean;
+
+  constructor(opt: SimOptions) {
+    const o = opt.ideal ?? {};
+    this.dt = opt.dt ?? PHYS.dt;
+    this.constE = o.discE !== undefined;
+    this.discE = o.discE ?? PHYS.discE; this.discMu = o.discMu ?? PHYS.discMu; this.mu = o.mu ?? PHYS.mu;
+    this.pegE = o.pegE ?? PHYS.pegE; this.pegMu = o.pegMu ?? PHYS.pegMu;
+  }
+
+  add(id: number, x: number, z: number, vx: number, vz: number, w: number): void {
+    const b: Body = {
+      id, mode: SURFACE, x, z, vx, vz, w, ang: 0, a: 0, aw: 0, ax: 0, az: 0, y: 0, vy: 0, tx: 0, tz: 0, tvx: 0, tvz: 0,
+      awake: false, landed: false, airborne: false, lastRim: -1, lifted: false,
+    };
+    const d = Math.sqrt(x * x + z * z);
+    if (d < HOLE_TIP_R - 2e-5) this.enterHole(b);
+    else if (d > BOARD.surfaceR) this.enterDitch(b);
+    this.bodies.push(b);
+  }
+
+  private log(kind: SimEventKind, a: number, b: number | undefined, speed: number, x: number, z: number): void {
+    const e: SimEvent = { t: grid(this.time, 1e5), kind, a, speed: grid(speed, 1e5), x: grid(x, 1e5), z: grid(z, 1e5) };
+    if (b !== undefined) e.b = b;
+    this.events.push(e);
+  }
+
+  // ---- friction on the surface: midpoint rule on the coupled slide/spin equations
+
+  private friction(b: Body, h: number): void {
+    const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+    if (b.mode !== SURFACE || (v === 0 && b.w === 0)) { b.a = 0; b.aw = 0; b.ax = 0; b.az = 0; return; }
+    const wa = abs(b.w), F = this.mu * PHYS.g, G = F * PHYS.ringOuter * INV_I;
+    let a: number, aw: number;
+    if (wa === 0) { a = F; aw = 0; } else {
+      const Ro = PHYS.ringOuter;
+      let s = v / (v + wa * Ro);
+      a = F * lookup(TABLE.f, s); aw = G * lookup(TABLE.g, s);
+      // Slide and spin end together; do not look past that moment.
+      const life = Math.max(a > 0 ? v / a : 0, aw > 0 ? wa / aw : 0);
+      const m = 0.5 * (h < life ? h : life);
+      const v2 = v - a * m, w2 = wa - aw * m;
+      if (v2 > 0 && w2 > 0) { s = v2 / (v2 + w2 * Ro); a = F * lookup(TABLE.f, s); aw = G * lookup(TABLE.g, s); }
+    }
+    b.a = a; b.aw = b.w < 0 ? -aw : aw;
+    if (v > 0) { b.ax = (-a * b.vx) / v; b.az = (-a * b.vz) / v; } else { b.a = 0; b.ax = 0; b.az = 0; }
+  }
+
+  private advance(h: number): void {
+    for (const b of this.bodies) {
+      if (b.mode === DITCH) continue;
+      if (b.vx !== 0 || b.vz !== 0) {
+        const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), v1 = v - b.a * h;
+        b.x += h * (b.vx + 0.5 * b.ax * h); b.z += h * (b.vz + 0.5 * b.az * h);
+        if (v1 <= 1e-9) { b.vx = 0; b.vz = 0; } else { const k = v1 / v; b.vx *= k; b.vz *= k; }
+      }
+      if (b.w !== 0) {
+        const w1 = b.w - b.aw * h;
+        if (w1 * b.w <= 0 || abs(w1) < 1e-7) { if (b.aw !== 0) b.ang += (b.w * b.w) / (2 * b.aw); b.w = 0; }
+        else { b.ang += 0.5 * (b.w + w1) * h; b.w = w1; }
+      }
+    }
+    this.time += h;
+  }
+
+  // ---- contacts
+
+  private gather(out: Contact[], reach: number): void {
+    out.length = 0;
+    const B = this.bodies, n = B.length, dd = D + reach, pp = PEG_D + reach;
+    for (let p = 0; p < n; p++) {
+      const i = B[p]!;
+      if (i.mode === DITCH) continue;
+      for (let q = p + 1; q < n; q++) {
+        const j = B[q]!;
+        if (j.mode === DITCH) continue;
+        const dx = j.x - i.x, dz = j.z - i.z;
+        if (dx > dd || dx < -dd) continue;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > dd * dd) continue;
+        const d = Math.sqrt(d2), ok = d > 1e-9;
+        out.push({ i, j, peg: -1, nx: ok ? dx / d : 0, nz: ok ? dz / d : 1, vn0: 0, e: 0, mu: this.discMu, jn: 0, jt: 0 });
+      }
+      const r2 = i.x * i.x + i.z * i.z;
+      if (r2 > (BOARD.line15R + pp) * (BOARD.line15R + pp) || r2 < (BOARD.line15R - pp) * (BOARD.line15R - pp)) continue;
+      for (let k = 0; k < PEGS.length; k++) {
+        const g = PEGS[k]!, dx = g.x - i.x, dz = g.z - i.z, d2 = dx * dx + dz * dz;
+        if (d2 > pp * pp) continue;
+        const d = Math.sqrt(d2), ok = d > 1e-9;
+        out.push({ i, j: null, peg: k, nx: ok ? dx / d : 0, nz: ok ? dz / d : 1, vn0: 0, e: 0, mu: this.pegMu, jn: 0, jt: 0 });
+      }
+    }
+  }
+
+  private static vn(c: Contact): number {
+    const i = c.i, j = c.j;
+    return j ? (j.vx - i.vx) * c.nx + (j.vz - i.vz) * c.nz : -(i.vx * c.nx + i.vz * c.nz);
+  }
+  /** Impulse jn along the normal and jt along the tangent (nz, -nx), on j; the opposite on i. */
+  private static push(c: Contact, jn: number, jt: number): void {
+    const i = c.i, j = c.j, px = c.nx * jn + c.nz * jt, pz = c.nz * jn - c.nx * jt, dw = R * jt * INV_I;
+    i.vx -= px; i.vz -= pz; i.w -= dw;
+    if (j) { j.vx += px; j.vz += pz; j.w -= dw; }
+  }
+  private restitution(c: Contact, v: number): number {
+    if (c.j && this.constE) return this.discE;
+    const soft = (v * v) / (v * v + PHYS.eSoft * PHYS.eSoft);
+    return (c.j ? this.discE - (PHYS.discEDrop * v) / (v + PHYS.eHalf) : this.pegE - (PHYS.pegEDrop * v) / (v + PHYS.eHalf)) * soft;
+  }
+
+  /** Resolve a set of contacts that act at the same instant. Newton restitution on each, Coulomb friction with stick or slip on each. */
+  private solveGroup(g: Contact[]): void {
+    for (const c of g) { c.jn = 0; c.jt = 0; }
+    const rounds = g.length === 1 ? 1 : 200;
+    for (let it = 0; it < rounds; it++) {
+      let worst = 0;
+      for (const c of g) {
+        let dj = (-c.e * c.vn0 - Sim.vn(c)) / (c.j ? 2 : 1);
+        if (c.jn + dj < 0) dj = -c.jn;
+        c.jn += dj;
+        if (dj !== 0) Sim.push(c, dj, 0);
+        worst = Math.max(worst, abs(dj));
+      }
+      for (const c of g) {
+        const i = c.i, j = c.j;
+        const slip = j ? (j.vx - i.vx) * c.nz - (j.vz - i.vz) * c.nx - R * (j.w + i.w) : -(i.vx * c.nz - i.vz * c.nx) - R * i.w;
+        const lim = c.mu * c.jn;
+        // Tangential inverse mass: translation plus spin, 1 + r^2 / k^2 = 3 per disc.
+        const want = clamp(c.jt - slip / (j ? 6 : 3), -lim, lim), dj = want - c.jt;
+        c.jt = want;
+        if (dj !== 0) Sim.push(c, 0, dj);
+        worst = Math.max(worst, abs(dj));
+      }
+      if (worst < 1e-13) break;
+    }
+  }
+
+  private energy(): number {
+    let e = 0;
+    for (const b of this.bodies) e += b.vx * b.vx + b.vz * b.vz + (b.w * b.w) / INV_I;
+    return e;
+  }
+
+  private note(c: Contact, speed: number): void {
+    const key = contactKey(c), fresh = !this.touching.has(key);
+    this.touching.add(key);
+    if (!fresh && speed < 0.02) return;
+    let a = c.i, b = c.j, nx = c.nx, nz = c.nz;
+    if (b) {
+      // The striker is the one moving faster along the line of centres.
+      const va = a.vx * nx + a.vz * nz, vb = -(b.vx * nx + b.vz * nz);
+      if (vb > va) { const t = a; a = b; b = t; nx = -nx; nz = -nz; }
+      this.contacts.push([a.id, b.id]);
+      this.log('disc', a.id, b.id, speed, a.x + nx * R, a.z + nz * R);
+    } else this.log('peg', a.id, c.peg, speed, a.x + nx * R, a.z + nz * R);
+  }
+
+  private list: Contact[] = [];
+  /**
+   * Collisions at this instant. The fastest-closing contact goes first and hands its momentum on, as a shock wave runs through touching wood
+   * (this is what makes a Newton's cradle work). Contacts closing equally fast are truly simultaneous and are solved together, so the answer
+   * does not depend on the order of the discs.
+   */
+  private collide(): void {
+    const L = this.list, g: Contact[] = [];
+    this.gather(L, TOUCH * 2);
+    for (let it = 0; it < 400; it++) {
+      let m = 0;
+      for (const c of L) { c.vn0 = Sim.vn(c); if (c.vn0 < m) m = c.vn0; }
+      if (m > -1e-9) return;
+      g.length = 0;
+      for (const c of L) if (c.vn0 <= m * (1 - 1e-7)) g.push(c);
+      for (const c of g) { this.note(c, -c.vn0); c.e = it < 200 ? this.restitution(c, -c.vn0) : 0; }
+      if (g.length === 1) { this.solveGroup(g); continue; }
+      // Restitution on several contacts with friction can, in rare layouts, create energy; then rebound less.
+      const before = this.energy(), save = this.bodies.map((b) => [b.vx, b.vz, b.w] as const);
+      for (let tries = 0; tries < 12; tries++) {
+        this.solveGroup(g);
+        if (this.energy() <= before * (1 + 1e-12)) break;
+        this.bodies.forEach((b, k) => { [b.vx, b.vz, b.w] = save[k]!; });
+        for (const c of g) c.e = tries === 10 ? 0 : c.e * 0.7;
+      }
+    }
+  }
+
+  /** Discs already touching and drifting together share their motion without rebound. */
+  private hold(): void {
+    const L = this.list;
+    this.gather(L, 1e-6);
+    if (L.length === 0) return;
+    const g: Contact[] = [];
+    for (let pass = 0; pass < 8; pass++) {
+      let again = false;
+      for (const c of L) {
+        c.vn0 = Sim.vn(c); c.e = 0;
+        if (c.vn0 < -1e-12 && c.vn0 >= -PHYS.vRest && !g.includes(c)) { this.note(c, -c.vn0); g.push(c); again = true; }
+      }
+      if (!again) break;
+      this.solveGroup(g);
+    }
+  }
+
+  /** Remove the micrometre overlaps left by held contacts. No velocity is added. */
+  private separate(all: boolean): void {
+    const L = this.list;
+    this.gather(L, 0);
+    if (L.length === 0) return;
+    const work = all ? L.slice() : L.filter((c) => c.i.vx !== 0 || c.i.vz !== 0 || (c.j !== null && (c.j.vx !== 0 || c.j.vz !== 0)));
+    for (let it = 0; it < 40 && work.length > 0; it++) {
+      let worst = 0;
+      for (const c of work) {
+        const i = c.i, j = c.j, o = j ?? PEGS[c.peg]!;
+        const dx = o.x - i.x, dz = o.z - i.z, d = Math.sqrt(dx * dx + dz * dz), over = (j ? D : PEG_D) - d;
+        if (over < 1e-9) continue;
+        if (over > worst) worst = over;
+        const nx = d > 1e-9 ? dx / d : 0, nz = d > 1e-9 ? dz / d : 1;
+        const fi = i.mode === HOLE && i.landed ? 0 : 1, fj = !j || (j.mode === HOLE && j.landed) ? 0 : 1;
+        const k = over / (fi + fj || 1);
+        i.x -= nx * k * fi; i.z -= nz * k * fi;
+        if (j) { j.x += nx * k * fj; j.z += nz * k * fj; }
+      }
+      if (worst < 1e-8) break;
+      if (all) { this.gather(L, 0); for (const c of L) if (!work.some((w) => w.i === c.i && w.j === c.j && w.peg === c.peg)) work.push(c); }
+    }
+  }
+  /** Final clean-up of everything lying still. */
+  settle(): void { this.separate(true); }
+
+  private untouch(): void {
+    if (this.touching.size === 0) return;
+    this.gather(this.list, 1e-5);
+    const now = new Set<number>();
+    for (const c of this.list) now.add(contactKey(c));
+    for (const k of this.touching) if (!now.has(k)) this.touching.delete(k);
+  }
+
+  // ---- one step with events inside it
+
+  private flow(h: number): void {
+    const B = this.bodies, n = B.length;
+    let left = h;
+    for (let guard = 0; guard < 500 && left > 0; guard++) {
+      let t = left, what = 0, who: Body | null = null;
+      for (const b of B) {
+        this.friction(b, left);
+        if (b.a > 0) { const stop = Math.sqrt(b.vx * b.vx + b.vz * b.vz) / b.a; if (stop < t) t = stop; }
+      }
+      for (let p = 0; p < n; p++) {
+        const i = B[p]!;
+        if (i.mode === DITCH) continue;
+        const iv = i.vx !== 0 || i.vz !== 0;
+        for (let q = p + 1; q < n; q++) {
+          const j = B[q]!;
+          if (j.mode === DITCH || (!iv && j.vx === 0 && j.vz === 0)) continue;
+          const k = timeOfImpact(j.x - i.x, j.z - i.z, j.vx - i.vx, j.vz - i.vz, j.ax - i.ax, j.az - i.az, D, t);
+          if (k >= 0) { t = k; what = 1; }
+        }
+        if (!iv) continue;
+        const d2 = i.x * i.x + i.z * i.z;
+        const far = Math.sqrt(d2), step = Math.sqrt(i.vx * i.vx + i.vz * i.vz) * t;
+        if (far - step < BOARD.line15R + PEG_D + TOUCH && far + step > BOARD.line15R - PEG_D - TOUCH) {
+          for (let k = 0; k < PEGS.length; k++) {
+            const g = PEGS[k]!, s = timeOfImpact(g.x - i.x, g.z - i.z, -i.vx, -i.vz, -i.ax, -i.az, PEG_D, t);
+            if (s >= 0) { t = s; what = 1; }
+          }
+        }
+        if (i.mode !== SURFACE) continue;
+        if (far - step <= HOLE_TIP_R) {
+          const inward = i.x * i.vx + i.z * i.vz < 0;
+          const s = !inward ? -1 : far <= HOLE_TIP_R + 2e-7 ? 0 : timeOfImpact(-i.x, -i.z, -i.vx, -i.vz, -i.ax, -i.az, HOLE_TIP_R, t);
+          if (s >= 0) { t = s; what = 2; who = i; }
+        }
+        if (far + step >= BOARD.surfaceR) {
+          const a = i.vx * i.vx + i.vz * i.vz, b = i.x * i.vx + i.z * i.vz, c = d2 - BOARD.surfaceR * BOARD.surfaceR;
+          const s = c >= 0 ? 0 : (-b + Math.sqrt(b * b - a * c)) / a;
+          if (s < t) { t = s; what = 3; who = i; }
+        }
+      }
+      this.advance(t);
+      left -= t;
+      if (what === 1) this.collide();
+      else if (what === 2) { this.enterHole(who!); this.flowHole(left); return; }
+      else if (what === 3) this.enterDitch(who!);
+      else if (left < 1e-15) break;
+    }
+  }
+
+  /** Speed of the fastest disc over the hole, -1 if none is moving there. */
+  private holeActive(): number {
+    let v = -1;
+    for (const b of this.bodies) {
+      if (b.mode !== HOLE) continue;
+      // A sunk disc that was struck wakes up.
+      if (!b.awake && (b.vx !== 0 || b.vz !== 0 || b.w !== 0)) b.awake = true;
+      if (b.awake) v = Math.max(v, Math.sqrt(b.vx * b.vx + b.vz * b.vz));
+    }
+    return v;
+  }
+
+  /** While a disc is over the hole everything runs in short substeps. */
+  private flowHole(h: number): void {
+    let left = h;
+    while (left > 1e-12) {
+      const v = this.holeActive();
+      if (v < 0) { this.flow(left); return; }
+      let k = Math.min(left, this.dt / PHYS.holeSubsteps);
+      const travel = PHYS.holeTravel * (this.dt / PHYS.dt);
+      if (v * k > travel) k = travel / v;
+      const list = this.bodies.filter((b) => b.mode === HOLE && b.awake);
+      for (const b of list) this.holeForces(b, k);
+      this.hold();
+      this.flow(k);
+      for (const b of list) this.holeMove(b, k);
+      left -= k;
+    }
+  }
+
+  step(): void {
+    this.hold();
+    if (this.holeActive() >= 0) this.flowHole(this.dt); else this.flow(this.dt);
+    this.separate(false);
+    this.untouch();
+    this.ditchStep(this.dt);
+  }
+
+  moving(): boolean {
+    for (const b of this.bodies) if (b.awake || (b.mode !== DITCH && (b.vx !== 0 || b.vz !== 0 || b.w !== 0))) return true;
+    return false;
+  }
+
+  // ---- the 20 hole
+
+  private enterHole(b: Body): void { b.mode = HOLE; b.awake = true; b.lifted = true; b.a = 0; b.aw = 0; b.ax = 0; b.az = 0; }
+
+  /**
+   * Contact rows of a disc over the hole: [hx, hz, ny, jx, jz, gap, kind]. The first three are the contact normal, jx/jz its lever on the two tilt
+   * rates, gap the distance still open (negative = overlap). kind 0: underside on flat wood; 1: rim on the rounded lip; 2: underside bridging the lip.
+   */
+  private holeRows(b: Body): number[][] {
+    const out: number[][] = [];
+    const d = Math.sqrt(b.x * b.x + b.z * b.z);
+    const ux = d > 1e-9 ? b.x / d : 0, uz = d > 1e-9 ? b.z / d : 1;
+    const ground = -BOARD.holeDepth, slope = b.tx * ux + b.tz * uz;
+    // Outermost rim point: the one that meets the lip.
+    const X = BOARD.holeR - R - d + ROUND;
+    if (X <= 0) out.push([0, 0, 1, ux * FLAT_R, uz * FLAT_R, b.y + slope * FLAT_R, 0]);
+    else {
+      const Y = ROUND + b.y + slope * R;
+      let nh = 1, ny = 0, gap = X - ROUND;
+      if (Y > 0) { const l = Math.sqrt(X * X + Y * Y); nh = X / l; ny = Y / l; gap = l - ROUND; }
+      const lever = ny * R - nh * Math.max(0, DISC.h / 2 + b.y) * PHYS.lipLever;
+      out.push([-ux * nh, -uz * nh, ny, ux * lever, uz * lever, gap, 1]);
+      out.push([0, 0, 1, ux * FLAT_R, uz * FLAT_R, b.y + slope * FLAT_R - ground, 0]);
+    }
+    // Bridging points where the underside crosses the lip.
+    if (d > LIP_R - FLAT_R && d < LIP_R + FLAT_R) {
+      const a = (d * d + LIP_R * LIP_R - FLAT_R * FLAT_R) / (2 * d), k = Math.sqrt(Math.max(0, LIP_R * LIP_R - a * a));
+      for (let s = -1; s <= 1; s += 2) {
+        const sx = ux * (a - d) + uz * k * s, sz = uz * (a - d) - ux * k * s;
+        out.push([-b.tx, -b.tz, 1, sx, sz, b.y + b.tx * sx + b.tz * sz, 2]);
+      }
+    }
+    // The three other quarter points of the underside, over wood or over the hole's floor.
+    for (let q = 0; q < 3; q++) {
+      const sx = (q === 0 ? -ux : q === 1 ? uz : -uz) * FLAT_R, sz = (q === 0 ? -uz : q === 1 ? -ux : ux) * FLAT_R;
+      const px = b.x + sx, pz = b.z + sz;
+      out.push([0, 0, 1, sx, sz, b.y + b.tx * sx + b.tz * sz - (px * px + pz * pz > LIP_R * LIP_R ? 0 : ground), 0]);
+    }
+    return out;
+  }
+
+  private holeForces(b: Body, h: number): void {
+    b.vy -= PHYS.g * h;
+    const rows = this.holeRows(b), n = rows.length;
+    const J: number[] = [], T: number[] = [], K: number[] = [];
+    for (const c of rows) {
+      const vn = c[0]! * b.vx + c[1]! * b.vz + c[2]! * b.vy + c[3]! * b.tvx + c[4]! * b.tvz;
+      const gap = c[5]!;
+      // A closed contact rebounds; an open one may close by no more than its gap.
+      let target = gap > 1e-6 ? -gap / h : 0;
+      if (vn < -0.05 && gap < -vn * h) {
+        target = -(c[6] === 1 ? PHYS.lipE : PHYS.floorE) * vn;
+        const nh = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]!);
+        if (c[6] === 1 && nh > 0.1 && this.time - b.lastRim > 0.004) { this.log('rim', b.id, undefined, -vn, b.x - (c[0]! / nh) * R, b.z - (c[1]! / nh) * R); b.lastRim = this.time; }
+        if (c[6] === 0 && !b.landed && b.y < -BOARD.holeDepth * 0.4) { b.landed = true; this.log('hole', b.id, undefined, -vn, b.x, b.z); }
+      }
+      T.push(target); J.push(0);
+      K.push(c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + (c[3]! * c[3]! + c[4]! * c[4]!) / K2);
+    }
+    for (let it = 0; it < 24; it++) {
+      let worst = 0;
+      for (let k = 0; k < n; k++) {
+        const c = rows[k]!;
+        const vn = c[0]! * b.vx + c[1]! * b.vz + c[2]! * b.vy + c[3]! * b.tvx + c[4]! * b.tvz;
+        let dj = (T[k]! - vn) / K[k]!;
+        if (J[k]! + dj < 0) dj = -J[k]!;
+        if (dj === 0) continue;
+        J[k]! += dj; worst = Math.max(worst, abs(dj));
+        b.vx += c[0]! * dj; b.vz += c[1]! * dj; b.vy += c[2]! * dj; b.tvx += (c[3]! * dj) / K2; b.tvz += (c[4]! * dj) / K2;
+      }
+      if (worst < 1e-12) break;
+    }
+    // Friction from the load actually carried, shared between slide and spin.
+    let grip = 0;
+    const tilted = b.tx * b.tx + b.tz * b.tz > 4e-4;
+    for (let k = 0; k < n; k++) {
+      const c = rows[k]!, j = J[k]!;
+      if (j <= 0) continue;
+      grip += j * c[2]! * (c[6] === 2 && tilted ? PHYS.lipMu : this.mu);
+      const nh = Math.sqrt(c[0]! * c[0]! + c[1]! * c[1]!);
+      if (c[6] !== 1 || nh < 1e-9) continue;
+      const ux = -c[0]! / nh, uz = -c[1]! / nh;
+      const slip = b.vx * uz - b.vz * ux + b.w * R, lim = PHYS.lipMu * j, f = clamp(-slip / 3, -lim, lim);
+      b.vx += uz * f; b.vz -= ux * f; b.w += R * INV_I * f;
+    }
+    const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz), wa = abs(b.w);
+    if (grip <= 0 || (v === 0 && wa === 0)) return;
+    const s = v / (v + wa * PHYS.ringOuter);
+    const v1 = Math.max(0, v - grip * lookup(TABLE.f, s)), w1 = Math.max(0, wa - grip * lookup(TABLE.g, s) * PHYS.ringOuter * INV_I);
+    if (v > 0) { b.vx *= v1 / v; b.vz *= v1 / v; }
+    b.w = b.w < 0 ? -w1 : w1;
+  }
+
+  private holeMove(b: Body, h: number): void {
+    if (b.mode !== HOLE) return;
+    b.y += b.vy * h; b.tx += b.tvx * h; b.tz += b.tvz * h;
+    const tilt = Math.sqrt(b.tx * b.tx + b.tz * b.tz);
+    if (tilt > 0.45) { const k = 0.45 / tilt; b.tx *= k; b.tz *= k; b.tvx *= 0.5; b.tvz *= 0.5; }
+    for (let it = 0; it < 6; it++) {
+      let deep: number[] | null = null, least = -1e-7;
+      for (const c of this.holeRows(b)) if (c[5]! < least) { least = c[5]!; deep = c; }
+      if (!deep) break;
+      const c = deep, j = -c[5]! / (c[0]! * c[0]! + c[1]! * c[1]! + c[2]! * c[2]! + (c[3]! * c[3]! + c[4]! * c[4]!) / K2);
+      b.x += c[0]! * j; b.z += c[1]! * j; b.y += c[2]! * j; b.tx += (c[3]! * j) / K2; b.tz += (c[4]! * j) / K2;
+    }
+    const d = Math.sqrt(b.x * b.x + b.z * b.z), v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+    const flat = Math.sqrt(b.tx * b.tx + b.tz * b.tz) * R, rock = Math.sqrt(b.tvx * b.tvx + b.tvz * b.tvz) * R, vy = abs(b.vy);
+    if (flat > 3e-5 || vy > 0.012 || rock > 0.012) return;
+    if (abs(b.y) < 3e-5 && d > HOLE_TIP_R) {
+      b.mode = SURFACE; b.awake = false; b.y = 0; b.vy = 0; b.tx = 0; b.tz = 0; b.tvx = 0; b.tvz = 0;
+    } else if (b.y < -BOARD.holeDepth + 3e-5 && v < 0.005 && abs(b.w) < 1) {
+      if (!b.landed) { b.landed = true; this.log('hole', b.id, undefined, vy, b.x, b.z); }
+      b.awake = false; b.y = -BOARD.holeDepth; b.vx = 0; b.vz = 0; b.w = 0; b.vy = 0; b.tx = 0; b.tz = 0; b.tvx = 0; b.tvz = 0;
+    }
+  }
+
+  // ---- ditch: for show only
+
+  private enterDitch(b: Body): void {
+    b.mode = DITCH; b.awake = true; b.lifted = true; b.landed = false; b.airborne = false;
+    b.tx = 0; b.tvx = 0; b.y = 0; b.vy = 0; b.ax = 0; b.az = 0; b.a = 0; b.aw = 0;
+  }
+
+  /** In the ditch tx is the outward-down slope and tvx its rate; the slope vector is written out when recording. */
+  private ditchStep(h: number): void {
+    const B = this.bodies, inner = BOARD.surfaceR + R, outer = BOARD.surfaceR + BOARD.ditchWidth - R, floor = -BOARD.ditchDepth;
+    for (const b of B) {
+      if (b.mode !== DITCH || !b.awake) continue;
+      let d = Math.sqrt(b.x * b.x + b.z * b.z);
+      let ux = b.x / d, uz = b.z / d;
+      let vr = b.vx * ux + b.vz * uz, vt = b.vx * uz - b.vz * ux;
+      if (!b.airborne) {
+        // Tipping over the board's edge.
+        const l = Math.max(d - BOARD.surfaceR, 0.0002);
+        b.tvx += ((PHYS.g * l) / (K2 + l * l)) * h; b.tx += b.tvx * h;
+        vr += ((PHYS.g * b.tx) / (1 + b.tx * b.tx)) * h;
+        const y = -l * b.tx; b.vy = (y - b.y) / h; b.y = y;
+        if (l > R * 0.8 || b.tx > 0.7) b.airborne = true;
+      } else {
+        b.vy -= PHYS.g * h; b.y += b.vy * h; b.tx += b.tvx * h;
+        if (b.tx > 0.9) { b.tx = 0.9; b.tvx = 0; }
+        if (b.y <= floor) {
+          b.y = floor;
+          if (!b.landed) { b.landed = true; this.log('ditch', b.id, undefined, Math.sqrt(b.vy * b.vy + vr * vr + vt * vt), b.x, b.z); }
+          b.vy = b.vy < -0.08 ? -PHYS.ditchE * b.vy : 0;
+          b.tvx = 0;
+          const v = Math.sqrt(vr * vr + vt * vt), k = v > 0 ? Math.max(0, v - PHYS.ditchMu * PHYS.g * h) / v : 0;
+          vr *= k; vt *= k;
+          const w1 = Math.max(0, abs(b.w) - PHYS.ditchMu * PHYS.g * PHYS.ringOuter * 0.75 * INV_I * h);
+          b.w = b.w < 0 ? -w1 : w1;
+          b.tx *= 1 - 30 * h; if (abs(b.tx) < 1e-3) b.tx = 0;
+        }
+      }
+      b.vx = ux * vr + uz * vt; b.vz = uz * vr - ux * vt;
+      b.x += b.vx * h; b.z += b.vz * h; b.ang += b.w * h;
+      d = Math.sqrt(b.x * b.x + b.z * b.z); ux = b.x / d; uz = b.z / d;
+      if (d > outer) {
+        vr = b.vx * ux + b.vz * uz;
+        if (vr > 0.02) this.log('rail', b.id, undefined, vr, ux * (outer + R), uz * (outer + R));
+        if (vr > 0) {
+          b.vx -= ux * vr * (1 + PHYS.railE); b.vz -= uz * vr * (1 + PHYS.railE);
+          const f = clamp(-(b.vx * uz - b.vz * ux + b.w * R) / 3, -0.3 * vr, 0.3 * vr);
+          b.vx += uz * f; b.vz -= ux * f; b.w += f * R * INV_I;
+        }
+        b.x = ux * outer; b.z = uz * outer; d = outer;
+      }
+      if (b.airborne) {
+        // Once below the surface the board's side keeps the disc out.
+        const least = BOARD.surfaceR + R * Math.min(1, -b.y / 0.008);
+        if (d < least) { b.x = ux * least; b.z = uz * least; vr = b.vx * ux + b.vz * uz; if (vr < 0) { b.vx -= ux * vr * 1.3; b.vz -= uz * vr * 1.3; } }
+      }
+      if (b.landed && b.y === floor && b.vy === 0 && b.tx === 0 && b.vx === 0 && b.vz === 0 && b.w === 0) b.awake = false;
+    }
+    // Discs that share the ditch lie side by side.
+    for (let p = 0; p < B.length; p++) for (let q = p + 1; q < B.length; q++) {
+      const i = B[p]!, j = B[q]!;
+      if (i.mode !== DITCH || j.mode !== DITCH || !(i.landed && j.landed)) continue;
+      const dx = j.x - i.x, dz = j.z - i.z, dd = Math.sqrt(dx * dx + dz * dz);
+      if (dd >= D - 1e-5 || dd < 1e-9) continue;
+      const nx = dx / dd, nz = dz / dd, over = (D - dd) * 0.5 * Math.min(1, 40 * h) + 1e-6, vn = (j.vx - i.vx) * nx + (j.vz - i.vz) * nz;
+      i.x -= nx * over; i.z -= nz * over; j.x += nx * over; j.z += nz * over;
+      if (vn < 0) { const k = vn * 0.6; i.vx += nx * k; i.vz += nz * k; j.vx -= nx * k; j.vz -= nz * k; }
+      i.awake = true; j.awake = true;
+      for (const b of [i, j]) { const d = Math.sqrt(b.x * b.x + b.z * b.z), c = clamp(d, inner, outer) / d; b.x *= c; b.z *= c; }
+    }
+  }
+}
+
+/** simulate() with options for tests, studies and search. */
+export function simulateWith(board: readonly Disc[], seat: Seat, shot: Shot, discId: number, opt: SimOptions = {}): SimResult {
+  const sim = new Sim(opt);
+  const owner = new Map<number, Seat>();
+  if (opt.bodies) for (const b of opt.bodies) sim.add(b.id, b.x, b.z, b.vx ?? 0, b.vz ?? 0, b.w ?? 0);
+  else {
+    const s = resolveShot(board, seat, shot), p = placePosition(seat, s.place), v = shotVelocity(seat, s);
+    sim.add(discId, p.x, p.z, v.x, v.z, 0);
+    // Order by distance from the shot disc: the result cannot depend on ids or on the order of `board`.
+    const others = board.filter((d) => d.id !== discId).map((d) => ({ d, x: finite(d.x), z: finite(d.z) }))
+      .map((o) => ({ ...o, q: (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) }))
+      .sort((a, b) => a.q - b.q || a.x - b.x || a.z - b.z || a.d.id - b.d.id);
+    for (const o of others) { sim.add(o.d.id, o.x, o.z, 0, 0, 0); owner.set(o.d.id, o.d.owner); }
+  }
+  owner.set(discId, seat);
+
+  const rec = opt.record !== false;
+  const discs: Record<number, number[]> = {}, lift: Record<number, number[]> = {};
+  let frames = 0;
+  if (rec) for (const b of sim.bodies) discs[b.id] = [];
+  const g5 = (v: number) => grid(v, 1e5);
+  const frame = () => {
+    frames++;
+    if (!rec) return;
+    for (const b of sim.bodies) {
+      discs[b.id]!.push(g5(b.x), g5(b.z), g5(b.ang));
+      if (!b.lifted) continue;
+      const a = (lift[b.id] ??= new Array<number>((frames - 1) * 3).fill(0));
+      if (b.mode === DITCH) { const d = Math.sqrt(b.x * b.x + b.z * b.z); a.push(g5(b.y), g5((-b.tx * b.x) / d), g5((-b.tx * b.z) / d)); }
+      else a.push(g5(b.y), g5(b.tx), g5(b.tz));
+    }
+  };
+
+  const per = Math.max(1, Math.round(1 / PHYS.fps / sim.dt)), cap = Math.round(PHYS.maxTime / sim.dt);
+  frame();
+  let n = 0;
+  while (n < cap && sim.moving()) {
+    sim.step(); n++;
+    opt.probe?.(n * sim.dt, sim.bodies);
+    if (n % per === 0 && n < cap && sim.moving()) frame();
+  }
+  sim.settle();
+  if (n > 0) frame();
+
+  const rest: Disc[] = [], sunk: number[] = [], ditched: number[] = [];
+  for (const b of sim.bodies) {
+    const x = g5(b.x), z = g5(b.z);
+    if (b.mode === DITCH) ditched.push(b.id);
+    else if (b.mode === HOLE && b.y < -BOARD.holeDepth / 4) sunk.push(b.id);
+    else if (Math.sqrt(x * x + z * z) + R >= BOARD.outerLineR) ditched.push(b.id);
+    else rest.push({ id: b.id, owner: owner.get(b.id) ?? 0, x, z });
+  }
+  const up = (a: number, b: number) => a - b;
+  rest.sort((a, b) => a.id - b.id); sunk.sort(up); ditched.sort(up);
+  const result: SimResult = {
+    rest, sunk, ditched, contacts: sim.contacts, events: sim.events,
+    trajectory: { fps: PHYS.fps, frames, discs }, duration: g5((frames - 1) / PHYS.fps),
+  };
+  if (rec && Object.keys(lift).length > 0) result.trajectory.lift = lift;
+  return result;
+}
+
+/** Play a shot. Pure, and identical bit for bit in every JavaScript engine. The shot is first passed through resolveShot(). */
+export function simulate(board: readonly Disc[], seat: Seat, shot: Shot, discId: number): SimResult {
+  return simulateWith(board, seat, shot, discId);
+}
