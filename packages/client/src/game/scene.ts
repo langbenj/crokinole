@@ -181,7 +181,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   function pump(r: Run, dt: number) {
     // The first picture after release follows whatever time the calculation took; the disc must not leap because of it.
-    r.t += r.t === 0 ? Math.min(dt, 1 / 60) : dt; const t = Math.min(r.t, r.play.length); let top = 0, tx = 0;
+    r.t += r.t <= 0 ? Math.min(dt, 1 / 60) : dt; const t = Math.min(r.t, r.play.length); let top = 0, tx = 0;
     for (const id of r.ids) {
       const p = pieces.get(id); if (!p || !r.play.pose(id, t, dp)) continue;
       const v = Math.hypot(dp.x - p.mesh.position.x, dp.z - p.mesh.position.z) / Math.max(dt, 1e-3); if (v > top && v < 8) { top = v; tx = dp.x; }
@@ -280,13 +280,20 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let roomIn = () => {}; const firstRoom = new Promise<void>((ok) => { roomIn = ok; });
   let roomAsk = 0, wantSkin: SkinId = 'maple';
   async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
+  /** The man and the player's hand carry their own soft light: match it to the room and to the side of the table they sit on. */
+  let roomEnv: EnvironmentId = 'bar';
+  function lightPeople(): void {
+    type Lit = { light?: { room?(env: string, far: boolean): void } };
+    safely('person.light', () => (person as Lit | null)?.light?.room?.(roomEnv, seat === 0));
+    safely('hand.light', () => (hand as Lit | null)?.light?.room?.(roomEnv, seat === 1));
+  }
   async function putRoom(env: EnvironmentId) {
     const ask = ++roomAsk; let r: RoomView | null = null;
     // On a slow line play can start in a plain room; the real one takes its place when it is here.
     const soon = room ? 0 : window.setTimeout(() => { if (!room && !disposed) useRoom(roomStandIn(renderer)); }, 5000);
     try { r = await loadRoom(env, o.quality, renderer); if (ask === roomAsk && !disposed) await warm(r.root); } finally { clearTimeout(soon); }
     if (ask !== roomAsk || disposed) { safely('room.dispose', () => r!.dispose()); return; }
-    useRoom(r); roomIn();
+    useRoom(r); roomEnv = env; lightPeople(); roomIn();
   }
   /**
    * Shaders are built ahead of time, one material per turn of the event loop, for the same target they will be drawn to: a tap or a click never waits
@@ -319,7 +326,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
-  function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; }
+  function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
 
   setQuality(); raf = requestAnimationFrame(tick);
 
@@ -342,7 +349,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
-        run = { play: new Playback(sim, ids), ids, t: 0, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
+        run = { play: new Playback(sim, ids), ids, t: -0.045 /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
       });
     },
