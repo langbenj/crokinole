@@ -47,13 +47,17 @@ export function jetty(kit: Kit, cube: AmbientCube): THREE.Group {
 
 /** Rings that spread where something touches the water. */
 export class Rings {
-  readonly group = new THREE.Group(); private readonly all: { m: THREE.Mesh; t0: number; r: number; k: number; life: number }[]; private i = 0; private now = 0;
-  constructor(kit: Kit, n = 18) {
-    const g = kit.keep(new THREE.RingGeometry(0.82, 1, 44).rotateX(-Math.PI / 2)); this.all = Array.from({ length: n }, () => { const m = new THREE.Mesh(g, kit.keep(new THREE.MeshBasicMaterial({ color: 0xffeccb, transparent: true, opacity: 0, depthWrite: false }))); m.visible = false; m.renderOrder = -6; this.group.add(m); return { m, t0: -99, r: 1, k: 0.4, life: 2 }; });
+  readonly group: THREE.InstancedMesh; private readonly all: { t0: number; r: number; k: number; life: number; x: number; z: number }[]; private i = 0; private now = 0; private readonly m = new THREE.Matrix4(); private readonly c = new THREE.Color();
+  constructor(kit: Kit, n = 24) {
+    this.group = new THREE.InstancedMesh(kit.keep(new THREE.RingGeometry(0.82, 1, 44).rotateX(-Math.PI / 2)), kit.keep(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), n); this.group.frustumCulled = false; this.group.renderOrder = -6;
+    this.all = Array.from({ length: n }, (_, i) => { this.group.setMatrixAt(i, this.m.makeScale(0, 0, 0)); this.group.setColorAt(i, this.c.setRGB(0, 0, 0)); return { t0: -99, r: 1, k: 0.4, life: 2, x: 0, z: 0 }; });
   }
-  drop(x: number, z: number, r = 0.8, k = 0.45, life = 2.2, delay = 0): void { const q = this.all[this.i++ % this.all.length]!; q.t0 = this.now + delay; q.r = r; q.k = k; q.life = life; q.m.position.set(x, WATER + 0.012, z); }
+  drop(x: number, z: number, r = 0.8, k = 0.45, life = 2.2, delay = 0): void { Object.assign(this.all[this.i++ % this.all.length]!, { t0: this.now + delay, r, k, life, x, z }); }
   splash(x: number, z: number, r = 1.8): void { for (let i = 0; i < 4; i++) this.drop(x, z, r * (0.7 + 0.25 * i), 0.7, 2.6, i * 0.28); }
-  tick(t: number): void { this.now = t; for (const q of this.all) { const u = (t - q.t0) / q.life; q.m.visible = u > 0 && u < 1; if (q.m.visible) { q.m.scale.setScalar(0.08 + q.r * Math.sqrt(u)); (q.m.material as THREE.MeshBasicMaterial).opacity = q.k * (1 - u) ** 1.5; } } }
+  tick(t: number): void {
+    this.now = t; this.all.forEach((q, i) => { const u = (t - q.t0) / q.life, on = u > 0 && u < 1, s = on ? 0.08 + q.r * Math.sqrt(u) : 0; this.group.setMatrixAt(i, this.m.makeScale(s, 1, s).setPosition(q.x, WATER + 0.012, q.z)); const b = on ? q.k * 0.55 * (1 - u) ** 1.5 : 0; this.group.setColorAt(i, this.c.setRGB(b, b * 0.88, b * 0.7)); });
+    this.group.instanceMatrix.needsUpdate = true; this.group.instanceColor!.needsUpdate = true;
+  }
 }
 
 /** Grey heron on long legs. neck: 0 folded into the shoulders .. 1 stretched up; strike: 0..1 thrown forward and down; gulp: a lump going down, 0..1. */
