@@ -20,7 +20,13 @@ export interface GameScene extends SceneApi {
   /** Test hooks. */
   readonly debug: SceneDebug;
 }
-export interface SceneDebug { view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
+export interface SceneDebug { view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; readonly post: Post | null; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
+
+/** Three takes five noisy taps for a soft shadow, which shows as grain in a wide penumbra. Take more where there is power for it. */
+function smoothShadows(taps: number) {
+  const k = 'shadowmap_pars_fragment', src = THREE.ShaderChunk[k], a = src.indexOf('shadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5'), end = ') * 0.2;', b = src.indexOf(end, a); if (a < 0 || b < 0) return;
+  (THREE.ShaderChunk as Record<string, string>)[k] = `${src.slice(0, a)}shadow = 0.0; for ( int i = 0; i < ${taps}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${taps}, phi ) * radius, shadowCoord.z ) ); shadow /= ${taps.toFixed(1)};${src.slice(b + end.length)}`;
+}
 
 const DEFAULTS: SceneOptions = { quality: 'high', pathLine: false, realFlick: false, gags: 'full', reducedMotion: false, sensitivity: 1, leftHanded: false };
 const TOP = DISC.h / 2, TABLE = -0.052, DITCH_Y = -BOARD.ditchDepth + DISC.h / 2, DITCH_R = BOARD.surfaceR + BOARD.ditchWidth / 2;
@@ -37,6 +43,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality === 'low', powerPreference: 'high-performance', stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
+  if (o.quality === 'high' && !small) smoothShadows(16);
   const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(); scene.add(guides.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
@@ -215,7 +222,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
     guides.show(show && !controls.aiming, show, controls.hover === 'arc' || controls.placing);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
-    guides.update(dt);
+    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
       c.t += dt; const u = smooth((c.t - c.delay) / c.dur); if (c.t < c.delay) continue;
@@ -292,7 +299,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); guides.dispose(); post?.dispose(); for (const p of [board, room, person, hand]) safely('dispose', () => p?.dispose()); renderer.dispose(); },
-    debug: { view, lean, controls, renderer, scene, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
+    debug: { view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
   const ready = Promise.all([putBoard(wantSkin), putPeople()]).then(() => {}); (api as { ready: Promise<void> }).ready = ready;

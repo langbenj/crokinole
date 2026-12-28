@@ -10,6 +10,8 @@ import { Practice, type Level } from './practice.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, uiRoot = document.querySelector<HTMLElement>('#ui')!;
 const uiMods = import.meta.glob('./ui/index.ts') as Record<string, () => Promise<{ createUi(root: HTMLElement, a: UiActions): UiApi }>>;
 
+/** Extras the real interface offers on top of the contract. */
+type RealUi = UiApi & { seat(effort: number, side?: number): void; setSkin?(skin: SkinId): void };
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'maple', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
 const url = (p: string) => { if (location.pathname !== p) history.replaceState(null, '', p + location.search); };
@@ -32,7 +34,7 @@ async function makeUi(): Promise<UiApi> {
   try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const u = (await get()).createUi(uiRoot, actions); partStatus['ui.createUi'] = 'real'; return u; }
   catch (e) { console.warn('[game] plain interface:', e); partStatus['ui.createUi'] = 'stand-in'; return plainUi(uiRoot, actions); }
 }
-async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) a.push(scene.setRoom(env)); if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; await Promise.all(a); }
+async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) a.push(scene.setRoom(env)); if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin); await Promise.all(a); }
 
 function endTable() { table?.close(); table = null; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
 function home(message?: string) { url('/'); scene?.setSeat(0); scene?.setView('home'); scene?.setOpponent({ present: true, aim: null, mood: 'waiting' }); const s = ui.settings(); void dress(s.skin, s.env); if (message) ui.show('error', { message }); else ui.show('home'); }
@@ -64,7 +66,7 @@ const ui = await makeUi();
 ui.show('loading', { progress: 0.1 });
 try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); scene.setView('home');
-  scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => ui.seat(e)); scene.on('sound', (e) => ui.sound(e));
+  scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => (ui as RealUi).seat(e, scene!.debug.lean.pose.side)); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
   ui.show('loading', { progress: 0.4 }); await Promise.all([scene.ready, dress(s.skin, s.env)]); ui.show('loading', { progress: 1 });
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) actions.joinRoom(c); else home();

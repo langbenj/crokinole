@@ -15,6 +15,8 @@ export class Guides {
   private pointer: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private path: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** Shared by the shaders: keeps the light the same strength whatever the room's exposure. */
+  gain = { value: 1 };
   private arcTo = 0; private ptrTo = 0; private pathOn = false; private t = 0;
 
   constructor() {
@@ -28,7 +30,7 @@ export class Guides {
     // Seat-0 frame: ring segment centred on +z.
     const ring = new THREE.RingGeometry(R - 0.024, R + 0.0245, 96, 1, Math.PI * 1.5 - half, half * 2); flat(ring);
     this.arc = new THREE.Mesh(ring, mat(`
-      uniform float a,t,place,hot; uniform vec3 col; uniform vec2 blocks[12]; uniform int n;
+      uniform float a,t,place,hot,gain; uniform vec3 col; uniform vec2 blocks[12]; uniform int n;
       void main(){ float r=length(vP.xz), th=atan(vP.x,vP.z);
         float d=abs(r-${R.toFixed(5)});
         float line=smoothstep(.0021,.0009,d), glow=exp(-d*d/(2.*.0062*.0062));
@@ -37,25 +39,25 @@ export class Guides {
         float near=exp(-pow((th-place)/.2,2.));
         float on=ends*mix(.1,1.,free)*(.92+.08*sin(t*2.2));
         // A lit line with a dark bed under it, so it reads on pale maple and on black neon alike.
-        float bed=exp(-d*d/(2.*.0085*.0085))*(.34+.16*near), k=max(line, glow*(.42+.4*near+.18*hot));
-        vec3 c=mix(col*vec3(1.5,.62,.22),vec3(1.7,1.35,.9),line);
+        float bed=exp(-d*d/(2.*.0085*.0085))*(.42+.2*near), k=max(line, glow*(.62+.3*near+.08*hot));
+        vec3 c=mix(vec3(.95,.2,.015),vec3(1.5,.47,.05),line)*gain;
         float al=max(k,bed); gl_FragColor=vec4(mix(vec3(.05,.02,.0),c,k/max(al,1e-4)),al*on*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`, { a: { value: 0 }, t: { value: 0 }, place: { value: 0 }, hot: { value: 0 }, col: { value: WARM }, n: { value: 0 }, blocks: { value: Array.from({ length: 12 }, () => new THREE.Vector2(9, 0)) } }));
+      }`, { a: { value: 0 }, t: { value: 0 }, place: { value: 0 }, hot: { value: 0 }, gain: this.gain, col: { value: WARM }, n: { value: 0 }, blocks: { value: Array.from({ length: 12 }, () => new THREE.Vector2(9, 0)) } }));
     const quad = flat(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)); // runs toward -z
     this.pointer = new THREE.Mesh(quad, mat(`
-      uniform float a,p; uniform vec3 col;
+      uniform float a,p,gain; uniform vec3 col;
       void main(){ float x=abs(vUv.x-.5)*2., y=vUv.y;
         float head=.60, w = y<head ? .2 : (1.-(y-head)/(1.-head))*.74;
         float aa=fwidth(x)*1.2+.01, body=smoothstep(w+aa,w-aa,x);
         float fade=smoothstep(0.,.22,y);
-        float shade=smoothstep(w+aa+.24,w,x)*fade*.6;
-        vec3 c=mix(vec3(1.5,1.32,1.),vec3(1.7,.55,.12),p);
+        float shade=smoothstep(w+aa+.26,w,x)*fade*.85;
+        vec3 c=mix(vec3(1.35,.42,.045),vec3(1.1,.09,.01),p)*gain;
         gl_FragColor=vec4(mix(vec3(.04,.02,.01),c,body),max(body*fade*.96,shade)*a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`, { a: { value: 0 }, p: { value: 0 }, col: { value: WARM } }));
+      }`, { a: { value: 0 }, p: { value: 0 }, gain: this.gain, col: { value: WARM } }));
     this.path = new THREE.Mesh(quad.clone(), mat(`
       uniform float a,len; 
       void main(){ float x=abs(vUv.x-.5)*2.; float dash=smoothstep(.42,.5,abs(fract(vUv.y*len/.014)-.5)*2.);
