@@ -269,7 +269,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
-    guides.show(show && !armed && !controls.aiming, show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(peer.fallen ? null : controls.close && !controls.aiming && controls.stage !== 'armed' ? 'close' : show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);

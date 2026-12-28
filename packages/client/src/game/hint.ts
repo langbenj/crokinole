@@ -3,7 +3,7 @@ import type { Stage } from './controls.ts';
 type Step = Stage | 'pull' | 'close';
 const TEXT: Record<Step, [mouse: string, touch: string]> = {
   float: ['Move the mouse to choose a spot. Click to set your disc down.', 'Slide your disc along the line. Let go to set it down.'],
-  set: ['Drag the disc to adjust it. Click it to aim.', 'Drag the disc to adjust it. Tap it to aim.'],
+  set: ['Click the disc to aim. Right-click to pick it up again.', 'Tap the disc to aim. Hold it to pick it up again.'],
   armed: ['Pull back from the disc, then let go to shoot.', 'Pull back from the disc, then let go to shoot.'],
   close: ['Move the mouse to look around. Scroll back out when you are done.', 'Drag to look around. Press the glass again to sit back.'],
   pull: ['Farther back is harder. Return to the disc to cancel.', 'Farther back is harder. Return to the disc to cancel.'],
