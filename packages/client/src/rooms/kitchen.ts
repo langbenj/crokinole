@@ -9,6 +9,9 @@ import { ballistic, easeIn, easeOut, smooth, track, type Gag } from './gags.ts';
 import { blend, loadActor, type ActorPose } from './people.ts';
 import { Busy } from './gags.ts';
 import { cook } from './kitchen.cook.ts';
+import { catLife } from './kitchen.cat.ts';
+import { garden, type Garden } from './kitchen.garden.ts';
+import { dance, stove } from './kitchen.far.ts';
 
 const DIR = 'models/rooms/kitchen';
 const H = (h: number) => FLOOR + h;
@@ -115,7 +118,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const SHEET = new THREE.Vector3(2.24, H(1.46), 2.95 - 0.68 - 0.049);
   const restSheet = () => { sheet.visible = now >= sheetBack; sheet.position.copy(SHEET); sheet.rotation.set(0, Math.PI, 0.04); };
   let side: 1 | -1 = 1;
-  const rest = () => { poseCat(idleCat()); restMug(); restToast(); if (side < 0) restGrandma(); restSheet(); };
+  const rest = () => { cat.position.copy(CAT); cat.rotation.set(0, YAW, 0); if (!puss.away()) poseCat(idleCat()); restMug(); restToast(); if (side < 0) restGrandma(); restSheet(); };
 
   // ---------------------------------------------------------------- the jokes
   /** Eye contact is maintained throughout. */
@@ -222,16 +225,21 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     reset() { sheetBack = now + 15; rest(); },
   };
   catMug.uses = ['cat', 'mug']; toast.uses = ['toast', 'cat']; pie.uses = ['grandma']; drawing.uses = ['grandma', 'drawing'];
-  const busy = new Busy(); let flinch = -9;
-  const bakery = cook(ctx, warm('toast', 1.3), busy, grandma, pipA, () => vB.set(CAT.x, CAT.y + 0.2, CAT.z), () => { flinch = now; });
+  const busy = new Busy(), sun1: AmbientCube = [[1.15, 1.05, 0.85], [0.75, 0.75, 0.70], [1.25, 1.2, 1.1], [0.42, 0.45, 0.30], [0.72, 0.72, 0.66], [0.9, 0.88, 0.8]];
+  const puss = catLife(kit, root, cat, busy, { home: CAT, yaw: YAW, top: TOP }, sun1); let yard: Garden | null = null;
+  const bakery = cook(ctx, warm('toast', 1.3), busy, grandma, pipA, () => puss.head(), () => puss.flinch());
+  const cooker = stove(kit, root, warm('grandma', 1.6), bakery.gran, idleGrandma, (on) => { fork.visible = plate.visible = on; });
   bakery.show(true); fork.visible = plate.visible = false; rest();
   return {
     busy, cue(k) { if (side > 0) bakery.cue(k); },
     environment, background: new THREE.Color(0xd9d2bf), exposure: 1,
-    gags: [catMug, toast, pie, drawing, ...bakery.gags],
+    gags: [catMug, toast, pie, drawing, ...bakery.gags, ...puss.gags, ...cooker.gags],
+    async later(alive) {
+      const opa = await loadActor(kit, 'opa'), light = kit.ambient(opa.root, sun1, 0.5), lampOpa = (c: AmbientCube) => c.forEach((v, i) => light[i]!.set(...v)); if (!alive()) return []; root.add(opa.root); yard = garden(kit, root, opa, busy, sun1, new THREE.Vector3(0, 0.5, 0.7)); const cubeIn = warm('toast', 1.8); return [...yard.gags, dance(bakery.gran, bakery.pip, yard, (k) => { lampOpa(k ? cubeIn : sun1); }, { rest: (t) => bakery.pip.stands(t) })];
+    },
     update(dt, t, calm, viewer) {
-      if (viewer !== side) { side = viewer; bakery.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }
-      now = t; rest(); if (side > 0) bakery.update(dt, t, calm);
+      if (viewer !== side) { side = viewer; bakery.show(side > 0); puss.show(side > 0); cooker.show(side < 0); yard?.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }
+      now = t; rest(); if (side > 0) { bakery.update(dt, t, calm); puss.update(dt, t, calm); yard?.update(dt, t); } else cooker.update(dt, t);
       for (let i = 0; i < N; i++) {
         const [a, b, c, d] = seed[i]!;
         dustPos[i * 3] = -1.3 + a * 1.9 + 0.06 * Math.sin(t * 0.13 + d * 9); dustPos[i * 3 + 1] = -0.02 + ((b + t * 0.004 * (0.4 + d)) % 1) * 1.0; dustPos[i * 3 + 2] = -2.4 + c * 2.3 + 0.05 * Math.sin(t * 0.17 + a * 9);

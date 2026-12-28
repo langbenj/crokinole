@@ -74,5 +74,5 @@ export function kitchenProps(kit: Kit, root: THREE.Object3D, cube: AmbientCube):
   const spoon = lit(mesh(new Parts().lathe([[0, 0.31], [0.0065, 0.308], [0.0055, 0.18], [0.0055, 0.06]], beech, undefined, 10).add(new THREE.SphereGeometry(1, 16, 10), dark, new THREE.Matrix4().makeTranslation(0, 0.035, 0).scale(new THREE.Vector3(0.024, 0.036, 0.007))), mat(0.6)));
   const st = new Parts().box(0.34, 0.026, 0.28, hex(0xb5473a), 0, STOOL.h - 0.013, 0); for (const a of [-1, 1]) st.box(0.024, STOOL.h - 0.026, 0.25, hex(0xb5473a), a * 0.13, (STOOL.h - 0.026) / 2, 0); st.box(0.25, 0.05, 0.02, hex(0x9a3a30), 0, 0.10, 0);
   const stool = lit(mesh(st, mat(0.5)), 0.5); stool.position.set(STOOL.x, FLOOR, STOOL.z); const s2 = contact(kit, 0.5, 0.44, 0.5); s2.position.set(0, 0.005, 0); stool.add(s2);
-  return { table, dough, pin, cutter, tray, cookies, bowl, spoon, stool, flour: new Puffs(kit, root, 46, 0xfff6e2), steam: new Puffs(kit, root, 16, 0xffffff), setCookie };
+  return { table, dough, pin, cutter, tray, cookies, bowl, spoon, stool, flour: new Puffs(kit, root, 46, 0xd8cfbb), steam: new Puffs(kit, root, 16, 0xffffff), setCookie };
 }

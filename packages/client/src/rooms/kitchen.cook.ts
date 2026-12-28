@@ -24,7 +24,7 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
   const tmp = new THREE.Vector3(); let now = 0, on = true;
   const sp = { x: STOOL.x, y: STOOL.h };
   /** Flour on somebody: the whole figure goes chalky. */
-  const chalk = (a: Actor) => { const ms: THREE.MeshStandardMaterial[] = []; a.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) ms.push(m.material as THREE.MeshStandardMaterial); }); return (k: number) => { for (const m of ms) { m.emissive.setRGB(0.34 * k, 0.325 * k, 0.295 * k); m.color.setScalar(1 - 0.35 * k); } }; };
+  const chalk = (a: Actor) => { const ms: THREE.MeshStandardMaterial[] = []; a.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) ms.push(m.material as THREE.MeshStandardMaterial); }); return (k: number) => { for (const m of ms) { m.emissive.setRGB(0.135 * k, 0.128 * k, 0.112 * k); m.color.setScalar(1 + 0.25 * k); } }; };
   const white = { gran: chalk(grandma), pip: chalk(pipActor) };
 
   // ------------------------------------------------ the things on the table
@@ -187,7 +187,7 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
       const jump = during(t, T, T + 0.9, 0.1); if (jump) { p.shrug = jump; p.lean = -0.10 * jump; p.look = [0.2, 0.05, 0]; pf = { oh: jump, blink: 1 }; if (t < T + 0.1) catFlinch(); }
       // the cloud, and what stands there when it has gone
       const c = t - T, wh = c > 0.15 ? 1 - smooth((t - 15.2) / 3.2) : 0; white.gran(wh * 0.95); white.pip(wh);
-      if (c > 0 && c < 5.2) { K.flour.show(true); for (let i = 0; i < 46; i++) { const a = i * 2.399, r = 0.25 + 0.75 * ((i * 0.618) % 1), e = 1 - Math.exp(-c * 3.2), rise = 0.10 * c * ((i % 5) / 4); K.flour.set(i, 1.16 + Math.cos(a) * r * 0.62 * e - 0.10 * e, TT + 0.18 + (0.55 * ((i * 0.37) % 1) - 0.08) * e + rise, -1.66 + Math.sin(a) * r * 0.24 * e + 0.12 * e, (0.18 + 0.55 * e) * (0.7 + 0.5 * ((i * 0.77) % 1)), 0.62 * Math.min(1, c * 14) * (1 - smooth((c - 0.7) / 3.6))); } }
+      if (c > 0 && c < 5.2) { K.flour.show(true); for (let i = 0; i < 46; i++) { const a = i * 2.399, r = 0.25 + 0.75 * ((i * 0.618) % 1), e = 1 - Math.exp(-c * 3.2), rise = 0.10 * c * ((i % 5) / 4); K.flour.set(i, 1.16 + Math.cos(a) * r * 0.62 * e - 0.10 * e, TT + 0.18 + (0.55 * ((i * 0.37) % 1) - 0.08) * e + rise, -1.66 + Math.sin(a) * r * 0.24 * e + 0.12 * e, (0.18 + 0.55 * e) * (0.7 + 0.5 * ((i * 0.77) % 1)), 0.5 * Math.min(1, c * 14) * (1 - smooth((c - 0.7) / 3.6))); } }
       else if (tap > 0.05) { K.flour.show(true); for (let i = 0; i < 46; i++) { const q = ((t * 0.55 + i / 46) % 1); K.flour.set(i, 1.40 - 0.42 * q + 0.03 * Math.sin(i * 5), TT + 0.17 + 0.12 * Math.sin(q * 3) + 0.03 * Math.cos(i * 3), -1.75 + 0.12 * q, 0.05 + 0.13 * q, i < 26 ? 0.22 * tap * (1 - q) : 0); } } else K.flour.show(false);
       const still = during(t, 11.0, 13.6, 0.4), fun = during(t, 13.4, 18.6, 0.6); if (c > 0.9) { g = onTable(work(now, { lean: 0.04, bend: 0.10 })); g.look = [track(t, [[11.8, 0], [12.4, -0.85], [18, -0.85], [18.8, 0]]), 0.12, 0]; p = rim(small(now, { lean: 0.04, bend: 0.08 })); p.look = [track(t, [[12.0, 0], [12.7, -0.35], [18, -0.35], [18.8, 0]]), track(t, [[11, 0.05], [12.7, -0.20], [18, -0.15], [18.8, 0.1]]), 0]; const bl = Math.max(during(t, 11.2, 11.45, 0.1), during(t, 11.65, 11.9, 0.1)); gf = { oh: 0.5 * still * (1 - fun), blink: bl, laugh: fun }; pf = { oh: 0.6 * still * (1 - fun), blink: during(t, 11.35, 11.6, 0.1), laugh: fun }; g = laughing(g, t, 4, fun * 0.9); p = laughing(p, t, 9, fun); }
       showG(g, gf); showP(p, pf);
@@ -196,7 +196,7 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
   };
 
   /** Eight cookies, one spoon, and a hand from below. Later in the match it is a different hand. */
-  let heists = 0; const FRONT: Place = { x: 1.56, z: -1.08, yaw: PI }, sneakIn = planWalk({ from: STEP, to: FRONT, via: [[0.9, -1.08]], speed: 0.62, width: 0.075, stride: 0.72 }), sneakOut = planWalk({ from: FRONT, to: { ...STEP, yaw: PI / 2 }, via: [[0.9, -1.08]], speed: 0.9, width: 0.075, stride: 0.75 });
+  let heists = 0; const FRONT: Place = { x: 1.26, z: -0.97, yaw: PI }, sneakIn = planWalk({ from: STEP, to: FRONT, via: [[0.85, -1.0]], speed: 0.45, width: 0.075, stride: 0.72 }), sneakOut = planWalk({ from: FRONT, to: { ...STEP, yaw: PI / 2 }, via: [[0.85, -1.0]], speed: 0.8, width: 0.075, stride: 0.75 });
   const step = (q: number): Frame => { const base = standing(pip, now); const x = mix(PIP.x, STEP.x, q), z = mix(PIP.z, STEP.z, q); return { x, z, yaw: PI / 2, y: FLOOR + sp.y * (1 - smooth((q - 0.25) / 0.6)) + 0.05 * Math.sin(PI * q), pose: { ...base, lean: 0.12 * Math.sin(PI * q) } }; };
   const heist: Gag = {
     id: 'cookie-heist', duration: 27, side: -1, cues: ['twenty', 'win'], uses: ['grandma', 'pip', 'lane', 'tray', 'bowl'], ready: () => stage === 4 && left() >= 4,
@@ -213,11 +213,11 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
       // Pip
       const outT = G0 + 5.0, low = during(t, 1.2, G0 + 2.4, 0.8); let f: Frame, pf: Face = {};
       if (t < 0.8) f = step(smooth(t / 0.75)); else if (t < inT) f = pip.gait(sneakIn.at(t - 0.8)); else if (t < outT) f = { ...FRONT, y: FLOOR, pose: standing(pip, now) }; else if (t < outT + sneakOut.duration) f = pip.gait(sneakOut.at(t - outT)); else f = step(1 - smooth((t - outT - sneakOut.duration) / 0.75));
-      f.y ??= FLOOR; let p = f.pose; const hip = p.hips!; p = { ...p, hips: [hip[0], hip[1] - 0.20 * low, hip[2] - 0.05 * low], lean: (p.lean ?? 0) + 0.45 * low, bend: (p.bend ?? 0) + 0.25 * low, look: [0, -0.45 * low, 0] };
+      f.y ??= FLOOR; let p = f.pose; const hip = p.hips!; p = { ...p, hips: [hip[0], hip[1] - 0.29 * low, hip[2] - 0.07 * low], lean: (p.lean ?? 0) + 0.32 * low, bend: (p.bend ?? 0) + 0.30 * low, look: [-0.35 * low, -0.45 * low, 0] };
       if (t >= inT && t < outT) { // eyes over the edge between tries; at the end he turns round to you with it
-        A.root.position.set(FRONT.x, FLOOR, FRONT.z); const round = track(t, [[G0 + 1.8, 0], [G0 + 2.6, PI], [outT - 0.5, PI], [outT, 0]]); f.yaw = FRONT.yaw + round; A.root.rotation.y = f.yaw; const peep = during(t, W + 2.3, W + 3.1, 0.25) + during(t, W + 5.9, W + 8.6, 0.4); p.hips = [p.hips![0], p.hips![1] + 0.07 * peep, p.hips![2]];
-        const reach = Math.max(try1, try2, got), ouch = Math.max(during(t, W + 1.7, W + 2.5, 0.12), during(t, W + 5.2, W + 6.0, 0.12)), at = lerp3([goal[0] + 0.02, TT - 0.12, TABLE.z + TABLE.d / 2 + 0.06], [goal[0], TT + 0.035, slot(i)[2] + 0.02], reach); at[1] += 0.05 * Math.sin(PI * Math.min(1, reach)) + 0.012 * Math.abs(Math.sin(t * 16)) * during(t, W + 4.2, W + 4.9, 0.15);
-        if (reach > 0 && got <= 0 || t < G0 + 1.6) p = over(p, grab(A, 'right', at, { point: [0.05, -0.15 - 0.3 * reach, 1], palm: [0, -1, 0], grip: 0.35, depth: 0.012, along: 0.09, elbow: [-0.8, -0.4, -0.2] }), Math.min(1, reach * 6)); p = over(p, { rightHand: [-0.05, 0.85, 0.20], rightPoint: [0.6, 0.6, 0.2], leftHand: [0.05, 0.86, 0.22], leftPoint: [-0.6, 0.6, 0.2], rightPalm: [0.5, 0, -0.8], leftPalm: [-0.5, 0, -0.8] }, ouch); pf = { oh: ouch };
+        A.root.position.set(FRONT.x, FLOOR, FRONT.z); const round = track(t, [[G0 + 1.8, 0], [G0 + 2.6, PI], [outT - 0.5, PI], [outT, 0]]); f.yaw = FRONT.yaw + round; A.root.rotation.y = f.yaw; const peep = during(t, W + 2.3, W + 3.1, 0.25) + during(t, W + 5.9, W + 8.6, 0.4); p.hips = [p.hips![0], p.hips![1] + 0.12 * peep, p.hips![2]];
+        const reach = Math.max(try1, try2, got), ouch = Math.max(during(t, W + 1.7, W + 2.5, 0.12), during(t, W + 5.2, W + 6.0, 0.12)), at = lerp3([goal[0] - 0.05, TT - 0.12, TABLE.z + TABLE.d / 2 + 0.07], [goal[0], TT + 0.035, slot(i)[2] + 0.02], reach); at[1] += 0.05 * Math.sin(PI * Math.min(1, reach)) + 0.012 * Math.abs(Math.sin(t * 16)) * during(t, W + 4.2, W + 4.9, 0.15);
+        if (reach > 0 && got <= 0 || t < G0 + 1.6) p = over(p, grab(A, 'right', at, { point: [-0.45, -0.1 - 0.3 * reach, 1], palm: [0, -1, 0], grip: 0.35, depth: 0.012, along: 0.09, elbow: [-1, -0.1, -0.2] }), Math.min(1, reach * 6)); p = over(p, { rightHand: [-0.05, 0.85, 0.20], rightPoint: [0.6, 0.6, 0.2], leftHand: [0.05, 0.86, 0.22], leftPoint: [-0.6, 0.6, 0.2], rightPalm: [0.5, 0, -0.8], leftPalm: [-0.5, 0, -0.8] }, ouch); pf = { oh: ouch };
         if (t > G0 + 1.7) { A.pose(p); const m = A.mouth(new THREE.Vector3()), bite = during(t, G0 + 2.8, outT - 0.2, 0.4); const dir = f.yaw; p = over(p, grab(A, 'right', [m.x + Math.sin(dir) * 0.03, m.y - 0.02 - 0.13 * (1 - bite), m.z + Math.cos(dir) * 0.03], { point: [0.6, 0.55, 0.1], palm: [0.4, 0, -0.9], grip: 0.5, depth: 0.0, along: 0.10, elbow: [-0.9, -0.8, 0.1] }), smooth((t - G0 - 1.7) / 0.6)); p.look = [0, -0.05, 0.10 * Math.sin(t * 3) * bite]; pf = { smile: 1, oh: 0.3 * bite * Math.abs(Math.sin(t * 8)) }; p.shrug = 0.3 * bite; }
       } else A.root.position.y = f.y;
       pip.show({ ...f, pose: p, face: pf }, now); showG(g, { smile: 0.5 * kind + 0.3, oh: 0.35 * during(t, 1.0, W + 6, 0.4) * (0.5 + 0.5 * Math.sin(t * 2.6)), laugh: 0.6 * during(t, G0 + 3.0, G0 + 5.5, 0.5) });
@@ -225,9 +225,9 @@ export function cook(ctx: RoomCtx, cube: AmbientCube, busy: Busy, grandma: Actor
       if (t > G0 + 0.85) { if (t < outT - 0.6) { const h = A.world('finger2-3_R', new THREE.Vector3()).lerp(A.world('finger1-3_R', tmp), 0.5); special.set(i, [h.x, h.y - 0.004, h.z]); } else where[i] = 'none'; }
       if (wise && t > outT) { const j = where.findIndex((w, q) => w === 'tray' && q !== i); if (j >= 0) { const u = t - outT, up = track(u, [[0.3, 0], [0.9, 1]]), m = G.mouth(new THREE.Vector3()), r = track(u, [[1.0, 0], [2.0, 1]]); const at = lerp3(slot(j), [m.x, m.y - 0.02, m.z + 0.03], r); g = over(g, grab(G, 'right', at, { point: [0.5, 0.4 * r - 0.3, 0.6], palm: [0.4, -0.6 * (1 - r), -0.7 * r], grip: 0.5, depth: 0, along: 0.10, elbow: [-1, -0.5, 0] }), up); g.look = [-0.4 * during(u, 0.2, 1.4, 0.3), 0.15, 0]; showG(g, { smile: 1 }); if (u > 0.9 && u < 4.2) { const h = G.world('finger2-3_R', new THREE.Vector3()).lerp(G.world('finger1-3_R', tmp), 0.5); special.set(j, [h.x, h.y, h.z]); } if (u >= 4.2) where[j] = 'none'; } }
     },
-    reset() { heists++; pick = (pick + 1) % 4 + 4; tray.z = TRAY[2]; if (where[pick] !== 'tray') pick = Math.max(0, where.lastIndexOf('tray')); clear(); give(); },
+    reset() { heists++; pick = 4 + ((pick + 1) % 4); tray.z = TRAY[2]; if (where[pick] !== 'tray') pick = Math.max(0, where.lastIndexOf('tray')); clear(); give(); },
   };
-  let pick = 5;
+  let pick = 6;
 
   root.userData['cook'] = { get stage() { return stage; }, get gran() { return granTask; }, get pip() { return pipTask; }, get left() { return left(); }, get plane() { return planeOn; }, get tray() { return !!trayIn; }, fresh() { stage = 4; baked = 1; for (let i = 0; i < COOKIES; i++) where[i] = 'tray'; steamAt = now; } };
   return {
