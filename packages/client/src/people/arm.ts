@@ -19,7 +19,7 @@ export const SHAPES: Record<'relaxed' | 'flat' | 'loaded' | 'released' | 'fist' 
   flat: { index: [3, 8, 5, 5], middle: [2, 7, 5, 0], ring: [3, 8, 5, 4], pinky: [4, 10, 6, 11], thumb: [[0.55, -0.12, 0.83], [0.72, -0.1, 0.69], [0.82, -0.08, 0.57]] },
   drape: { index: [14, 18, 10, 2], middle: [16, 20, 10, 0], ring: [18, 24, 12, 1], pinky: [20, 26, 14, 4], thumb: [[0.7, -0.22, 0.68], [0.86, -0.22, 0.46], [0.93, -0.2, 0.3]] },
   // index and thumb close a ring, the others stay loosely open and out of the way (the thumb is solved onto the nail at run time)
-  loaded: { index: [24, 74, 36, 0], middle: [-4, 20, 10, 0], ring: [-2, 24, 12, 2], pinky: [-6, 24, 12, 7], thumb: [[0.62, -0.62, 0.48], [0.8, -0.6, 0.05], [0.82, -0.5, -0.28]] },
+  loaded: { index: [56, 46, 22, 0], middle: [-4, 20, 10, 0], ring: [-6, 24, 12, 2], pinky: [-12, 24, 12, 7], thumb: [[0.62, -0.62, 0.48], [0.8, -0.6, 0.05], [0.82, -0.5, -0.28]] },
   released: { index: [2, 6, 4, 1], middle: [-2, 16, 8, 0], ring: [0, 20, 10, 2], pinky: [-4, 22, 11, 8], thumb: [[0.55, -0.42, 0.72], [0.74, -0.36, 0.56], [0.86, -0.26, 0.42]] },
   fist: { index: [78, 98, 60, 0], middle: [82, 100, 62, 0], ring: [84, 98, 60, 0], pinky: [84, 94, 56, 0], thumb: [[0.62, -0.5, 0.6], [0.6, -0.72, 0.34], [0.42, -0.55, -0.72]] },
 };

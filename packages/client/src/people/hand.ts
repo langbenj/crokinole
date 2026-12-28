@@ -1,6 +1,6 @@
 /** The player's own right arm, seen from his own eyes. Seat-0 frame. The scene mirrors the root for left-handers. */
 import * as THREE from 'three';
-import { headTransform, type AimPreview, type Pose } from '@crok/shared';
+import { BOARD, headTransform, type AimPreview, type Pose } from '@crok/shared';
 import type { HandView, Quality } from '../contracts.ts';
 import { Arm, SHAPES, mix, type HandShape } from './arm.ts';
 import { FLICK, flickPose } from './aimpose.ts';
@@ -30,16 +30,18 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     if (!act && on.x < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
     as.place.step(last.place, dt); as.aim.step(last.aim, dt); if (flickT < 0) as.drag.step(aim ? aim.drag : 0, dt);
     const k = smooth(on.step(act ? 1 : 0, dt, act ? 11 : 7));
-    // shoulder: a little under and behind the eyes, reaching forward when the shot is on the far side
-    const S = rig.part('upperarm_r').pos, x = as.place.x, far = k * clamp(-x * 0.16 + 0.03, 0, 0.13), g = [0.185 + (lean.x) * 0.8 - far * 0.5, 0.205 + (lean.y - 0.46) * 0.8 + Math.sin(time * 1.4) * 0.0012, 0.725 + (lean.z - 0.66) * 0.8 - far];
+    // shoulder: under and behind the eyes. For discs on his left the player swings his shoulder round behind the shot,
+    // so the forearm always comes in from below and never lies across the disc or the line
+    const S = rig.part('upperarm_r').pos, x = as.place.x, h = as.aim.x - x, behind = clamp(Math.sin(x) * BOARD.outerLineR - Math.sin(h) * 0.42 + 0.13, -0.24, 0.185), side = 0.185 + (behind - 0.185) * k, swing = clamp((0.185 - side) / 0.42);
+    const g = [side + lean.x * 0.8, 0.205 + (lean.y - 0.46) * 0.8 + Math.sin(time * 1.4) * 0.0012, 0.725 + (lean.z - 0.66) * 0.8 - 0.05 * swing];
     S.set(sh[0]!.v === 0 && sh[0]!.x === 0 ? (sh[0]!.snap(g[0]!), g[0]!) : sh[0]!.step(g[0]!, dt), sh[1]!.x === 0 ? (sh[1]!.snap(g[1]!), g[1]!) : sh[1]!.step(g[1]!, dt), sh[2]!.x === 0 ? (sh[2]!.snap(g[2]!), g[2]!) : sh[2]!.step(g[2]!, dt));
-    const w = rest.pos.clone().add(v(drift(time, 2) * 0.0015, 0, drift(time, 3) * 0.0015)), fw = rest.fwd.clone(), bk = rest.back.clone(); let shape: HandShape = rest.shape, load = 0;
+    const w = rest.pos.clone().add(v(drift(time, 2) * 0.0015, 0, drift(time, 3) * 0.0015)), fw = rest.fwd.clone(), bk = rest.back.clone(); let shape: HandShape = rest.shape, load = 0, over = 0;
     if (k > 0.001) {
       const f = flickPose(arm, { place: x, aim: as.aim.x, drag: as.drag.x }, flickT, S);
-      w.lerp(f.wrist, k); w.y += 0.07 * Math.sin(Math.PI * k); fw.lerp(f.fwd, k).normalize(); bk.lerp(f.back, k).normalize(); shape = mix(shape, f.shape, k); load = k * f.load;
+      w.lerp(f.wrist, k); w.y += 0.07 * Math.sin(Math.PI * k); fw.lerp(f.fwd, k).normalize(); bk.lerp(f.back, k).normalize(); shape = mix(shape, f.shape, k); load = k * f.load; over = k * f.over;
     }
     const Q = arm.orient(fw, bk); if (k < 0.995) w.y += arm.clearance(shape, Q, w, k > 0.9 ? ['index', 'thumb'] : []);
-    arm.solve(w, Q, shape, dt, null, 0.05, v(0.8, -0.75, 0.2)); rig.commit();
+    arm.solve(w, Q, shape, dt, null, 0.05, v(0.8, -0.75, 0.2).lerp(v(-1, 0.15, 0.1), over)); rig.commit();
     for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = clamp(load); }
   }
   const view: PlayerHand = {

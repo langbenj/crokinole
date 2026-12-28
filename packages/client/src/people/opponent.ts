@@ -25,9 +25,9 @@ const T = TABLE_TOP;
 /** Resting places for right hand and left hand. All clear of the rail (radius 0.401) and behind the table edge. */
 const HOLDS: Record<string, { r: Hold; l: Hold }> = {
   folded: { r: { pos: [0.085, T + 0.085, 0.502], fwd: [-0.97, -0.17, -0.1], back: [-0.14, 0.98, -0.1], shape: SHAPES.drape }, l: { pos: [-0.045, T + 0.034, 0.507], fwd: [0.99, -0.02, -0.03], back: [0.03, 0.96, -0.25], shape: SHAPES.relaxed } },
-  apart: { r: { pos: [0.245, T + 0.034, 0.497], fwd: [-0.62, -0.03, -0.78], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.235, T + 0.034, 0.502], fwd: [0.68, -0.03, -0.73], back: [-0.05, 0.99, -0.06], shape: SHAPES.relaxed } },
+  apart: { r: { pos: [0.275, T + 0.034, 0.502], fwd: [-0.92, -0.03, -0.36], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.265, T + 0.034, 0.507], fwd: [0.93, -0.03, -0.33], back: [-0.05, 0.99, -0.06], shape: SHAPES.relaxed } },
   chin: { r: { pos: [0.045, 0.205, 0.585], fwd: [-0.25, 0.93, -0.12], back: [0.25, 0.12, -0.96], shape: SHAPES.fist }, l: { pos: [0.03, T + 0.034, 0.495], fwd: [0.99, -0.02, -0.05], back: [0.03, 0.97, -0.2], shape: SHAPES.relaxed } },
-  brace: { r: { pos: [0.245, T + 0.034, 0.497], fwd: [-0.62, -0.03, -0.78], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.335, T + 0.036, 0.505], fwd: [-0.22, -0.05, -0.97], back: [-0.06, 0.99, -0.05], shape: SHAPES.flat } },
+  brace: { r: { pos: [0.275, T + 0.034, 0.502], fwd: [-0.92, -0.03, -0.36], back: [0.05, 0.99, -0.06], shape: SHAPES.drape }, l: { pos: [-0.335, T + 0.036, 0.505], fwd: [-0.22, -0.05, -0.97], back: [-0.06, 0.99, -0.05], shape: SHAPES.flat } },
   up: { r: { pos: [0.27, 0.13, 0.53], fwd: [-0.1, 0.95, -0.2], back: [0.35, 0.2, 0.9], shape: SHAPES.fist }, l: { pos: [-0.27, 0.13, 0.53], fwd: [0.1, 0.95, -0.2], back: [-0.35, 0.2, 0.9], shape: SHAPES.fist } },
   open: { r: { pos: [0.29, 0.02, 0.51], fwd: [0.18, 0.35, -0.9], back: [0.25, -0.86, -0.38], shape: SHAPES.relaxed }, l: { pos: [-0.29, 0.02, 0.51], fwd: [-0.18, 0.35, -0.9], back: [-0.25, -0.86, -0.38], shape: SHAPES.relaxed } },
 };

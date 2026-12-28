@@ -76,7 +76,8 @@ for _ in range(48):
 orm = fill(np.stack([T2(np.clip(acc_t / 8 * 1.6, 0, 1)[:, None])[..., 0], np.clip(ro, .25, .8), np.clip(.35 + .75 * T2((esc / 48)[:, None])[..., 0], 0, 1)], 2).astype(np.float32), m2); cv2.imwrite(D + 'head_orm.png', (orm[..., ::-1] * 255).round().clip(0, 255).astype(np.uint8))
 # --- expression colour changes, cropped to the face in the neutral tile's plane
 x0, y0, x1, y1 = 268, 300, 900, 932; meta = [x0 / 1168, y0 / 1168, x1 / 1168, y1 / 1168]; tiles = []
-for i in range(1, 12): d = np.load(D + f'delta_{i}.npy').astype(np.float32)[y0:y1, x0:x1]; tiles.append(np.clip(cv2.resize(d, (512, 512), interpolation=cv2.INTER_AREA) * 1.25 + .5, 0, 1))
+# broad soft shading is the job of the moving shape; creases and flushes stay
+for i in range(1, 12): d = np.load(D + f'delta_{i}.npy').astype(np.float32); d = (d - .62 * blur(d, 20))[y0:y1, x0:x1]; tiles.append(np.clip(cv2.resize(d, (512, 512), interpolation=cv2.INTER_AREA) * 1.25 + .5, 0, 1))
 tiles.append(np.full_like(tiles[0], .5)); sheet = np.vstack([np.hstack(tiles[a:a + 4]) for a in (0, 4, 8)]); cv2.imwrite(D + 'expr_delta.png', (sheet * 255).round().astype(np.uint8)); print('delta crop', meta)
 # look
 tri = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); tg0 = [0, -.05, 1.63]; Cd = cv2.resize(C, (2048, 2048), interpolation=cv2.INTER_AREA)

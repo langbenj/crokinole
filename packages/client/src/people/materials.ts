@@ -48,7 +48,7 @@ const BLEED = /* glsl */ `
 vec3 gSoft; float gThin = 0.0; uniform float uBleed;
 vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
   vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.7 ) ), l ), dot( normalize( mix( n, gSoft, 0.4 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
-  vec3 w = vec3( 0.24, 0.11, 0.07 ) * uBleed;
+  vec3 w = vec3( 0.20, 0.11, 0.075 ) * uBleed;
   vec3 wrap = clamp( ( d + w ) / ( ( 1.0 + w ) * ( 1.0 + w * 0.5 ) ), 0.0, 1.0 );
   float back = clamp( 0.35 - dot( gSoft, l ), 0.0, 1.0 );
   return ( wrap + vec3( 0.6, 0.16, 0.08 ) * gThin * back * uBleed ) * c;
@@ -125,9 +125,11 @@ vec3 expression() {
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
   patch(hands, light, { skin: true, uniforms: { uBleed: { value: 0.8 } }, normal: 'gSoft = nonPerturbedNormal;' });
-  const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x3a0d0b, roughness: 0.35 })); patch(mouth, light, { person: '' });
-  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xd8cbb4, roughness: 0.22, ior: 1.6 })); patch(teeth, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.45 )' });
-  const tongue = named('tongue', new THREE.MeshPhysicalMaterial({ color: 0x8a3a38, roughness: 0.4 })); patch(tongue, light, { person: '' });
+  const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x2a0a09, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
+  const gum = named('gum', new THREE.MeshPhysicalMaterial({ color: 0x8f4640, roughness: 0.42, envMapIntensity: 0.35 })); patch(gum, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.25 )' });
+  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xd9cdb8, roughness: 0.32, ior: 1.55, envMapIntensity: 0.45 }));
+  patch(teeth, light, { vertexHead: 'attribute float _shade;\nvarying float vShade;\n', vertexUv: 'vShade = _shade;', head: 'varying float vShade;', color: 'diffuseColor.rgb *= vShade * vShade;', person: 'PERSON_LIGHT( fCatDir, fCatCol * 0.3 * vShade )' });
+  const tongue = named('tongue', new THREE.MeshPhysicalMaterial({ color: 0x7a3230, roughness: 0.5, envMapIntensity: 0.3 })); patch(tongue, light, { person: '' });
   const ball = named('eye', new THREE.MeshPhysicalMaterial({ map: eye, roughness: 0.55, specularIntensity: 0.2 })); patch(ball, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.7 ) PERSON_LIGHT( fCatDir, fCatCol * 0.12 )' });
   // clear coat of the eye: only its reflections are added on top of what lies behind
   const film = (n: string, rough: number, person: string) => { const m = named(n, new THREE.MeshPhysicalMaterial({ color: 0, roughness: rough, ior: 1.38, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); patch(m, light, { person }); return m; };
@@ -142,7 +144,7 @@ vec3 expression() {
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: 0x9c7352, roughness: 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.42, 0.5), side: THREE.DoubleSide })); patch(cloth, light, {});
-  const byName: Record<string, THREE.Material> = { skin, hands, mouth, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
+  const byName: Record<string, THREE.Material> = { skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
 }
 

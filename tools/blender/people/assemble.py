@@ -84,7 +84,7 @@ for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep)):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith('blink')}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
 RE = float(pr['RE']); one = lambda n, k: np.eye(len(names))[[ni[k]] * n]
-def ringmesh(prof, seg=32 if HI else 18):
+def ringmesh(prof, seg=24 if HI else 16):
     P = [np.r_[0, -prof[0][1], 0]]; F = []
     for r, y in prof[1:]: a = np.arange(seg) / seg * 2 * np.pi; P += list(np.stack([np.cos(a) * r, np.full(seg, -y), np.sin(a) * r], 1))
     for i in range(seg): F.append([0, 1 + (i + 1) % seg, 1 + i][::-1] if False else [0, 1 + i, 1 + (i + 1) % seg])
@@ -166,21 +166,18 @@ for sd, mx in (('r', 1), ('l', -1)):
         for i, a, b in bd: Fs = np.vstack([Fs, [prev[b], prev[a], cur[a]], [prev[b], cur[a], cur[b]]]); ua, ub = eu[i]; Us = np.concatenate([Us, [[ub, ua, ua], [ub, ua, ub]]])
         prev = cur
     add('hands', Pn, Fs, Us, WW_)
-# --- teeth and tongue: undistorted hm08 assets at true size, set 6 mm behind the lips; the lower row rides on the jaw
+# --- teeth, gums and tongue sit 5 mm behind the lips; the lower row rides on the jaw
+import teeth as tt_
 from mh import Proxy
-V0 = np.load(D + 'mhface.npz')['V']; mh0 = np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10; WR = np.load(D + 'wrap.npz'); used = WR['used']; PV = pr['V']; near_chin = used[np.argsort(np.linalg.norm(PV[used] - [.003, -.125, 1.545], axis=1))[:40]]
-tp = Proxy('teeth/teeth_base', 'teeth_base').fit(mh0); tp = np.stack([tp[:, 0], -tp[:, 2], tp[:, 1]], 1) * .1; kT = .064 / np.ptp(tp[:, 0]); midz = None
-for nm, px_ in (('teeth', ('teeth/teeth_base', 'teeth_base')), ('tongue', ('tongue/tongue01', 'tongue01'))):
-    p = Proxy(*px_); q = p.fit(mh0); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; F = tri(p.f); U = p.uv[tri(p.fuv)]
-    if nm == 'teeth':
-        from scipy.sparse.csgraph import connected_components
-        cc = connected_components(sp.coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(P), len(P))), directed=False)[1]; zc = np.array([P[cc == c, 2].mean() for c in range(cc.max() + 1)]); midz = (P[:, 2].min() + P[:, 2].max()) / 2; low = zc[cc] < midz; edge = np.percentile(P[~low, 2], 1); org = np.array([0, P[:, 1].min(), edge])
-    P = (P - org) * kT + [.0035, -.1178, 1.5709]; Dl = {}
-    for k in NAMES[1:]:
-        jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low if nm == 'teeth' else slice(None)] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; Dl[k + '_L'] = mv
-    if nm == 'teeth': # only the outer faces near the front are ever seen
-        n = normals(P, F); c = P[F].mean(1); fn = n[F].mean(1); axis = np.array([.0035, -.09, 0]); radial = (c - axis) * [1, 1, 0]; radial /= np.linalg.norm(radial, axis=1, keepdims=True); vis = ((fn * radial).sum(1) > -.35) & (c[:, 1] < -.060) & (np.abs(c[:, 2] - 1.5722) < .0135); F, U = F[vis], U[vis]
-    add(nm, P, F, U, one(len(P), 'head'), Dl); print('   box', P[np.unique(F)].min(0).round(4), P[np.unique(F)].max(0).round(4))
+used = np.load(D + 'wrap.npz')['used']; near_chin = used[np.argsort(np.linalg.norm(pr['V'][used] - [.003, -.125, 1.545], axis=1))[:40]]; ytip = -.1158
+def jawd(P, low):
+    out = {}
+    for k in NAMES[1:]: jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; out[k + '_L'] = mv
+    return out
+at_ = lambda ry, back=0: np.array([.0035, ytip + back + ry, 0])
+(U1, UF, UC), (L1, LF2, LC) = tt_.row(*tt_.UPPER, .0285, .044, 1.5712, 1, HI, 3), tt_.row(*tt_.LOWER, .0262, .0405, 1.5722, -1, HI, 4); U1, L1 = U1 + at_(.044), L1 + at_(.0405, .0028); TP, TF, TC = np.r_[U1, L1], np.r_[UF, LF2 + len(U1)], np.r_[UC, LC]; add('teeth', TP, TF, z(TF), one(len(TP), 'head'), jawd(TP, np.arange(len(TP)) >= len(U1)), color=TC[:, None])
+(G1, GF), (G2, GF2) = tt_.gum(.0272, .0424, 1.5712 + .0128, 1), tt_.gum(.0250, .0390, 1.5722 - .0118, -1); G1, G2 = G1 + at_(.044), G2 + at_(.0405, .0028); GP, GFa = np.r_[G1, G2], np.r_[GF, GF2 + len(G1)]; add('gum', GP, GFa, z(GFa), one(len(GP), 'head'), jawd(GP, np.arange(len(GP)) >= len(G1)))
+V0 = np.load(D + 'mhface.npz')['V']; p = Proxy('tongue/tongue01', 'tongue01'); q = p.fit(np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; P = (P - [0, P[:, 1].min(), P[:, 2].max()]) * [.9, .9, .8] + [.0035, ytip + .010, 1.5650]; F = tri(p.f); add('tongue', P, F, p.uv[tri(p.fuv)], one(len(P), 'head'), jawd(P, np.ones(len(P), bool)))
 c = np.load(D + 'cards.npz'); cF = c['F'] if HI else c['F'][(np.arange(len(c['F'])) // 6) % 3 == 0]; add('haircard', settle(c['V']), cF, c['U'][cF], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
 hh = [p for p in parts if p['name'] == 'hands']; parts = [p for p in parts if p['name'] != 'hands']; o_ = len(hh[0]['P']); parts.append(dict(name='hands', P=np.r_[hh[0]['P'], hh[1]['P']], F=np.r_[hh[0]['F'], hh[1]['F'] + o_], U=np.r_[hh[0]['U'], hh[1]['U']], N=np.r_[hh[0]['N'], hh[1]['N']], W=np.r_[hh[0]['W'], hh[1]['W']], M={}, MN={}, uv1=None, col=None))
 J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] for k in names}; J.update(J1); print('shoulder joints', J['upperarm_l'][0] - J['upperarm_r'][0])
