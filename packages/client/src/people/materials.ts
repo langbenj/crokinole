@@ -9,6 +9,7 @@ export const EXPR = ['concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 
 export type Expr = (typeof EXPR)[number];
 const SHEET: Expr[] = [...EXPR]; // order of the tiles in expr_*.webp, four to a row
 
+type V3 = [number, number, number];
 /** Light that only the man receives. Directions are in world space, toward the light. */
 export class FaceLight {
   readonly key = { dir: new THREE.Vector3(0.15, 0.9, -0.55).normalize(), color: new THREE.Color(1, 0.86, 0.68), intensity: 0.9 };
@@ -18,6 +19,14 @@ export class FaceLight {
     fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
     fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 },
   };
+  /** Sets the lamp colours for a room: key like its main light, rim like what glows behind him. `far` = he sits in the far chair (seat 1). */
+  room(env: string, far = true): void {
+    const P: Record<string, [number, number, V3, number, number, V3]> = { // key colour, strength, direction; rim colour, strength, direction, all for the far chair looking to +z
+      bar: [0xffd2a6, 0.55, [0.1, 0.8, 0.75], 0x8fa8ff, 0.5, [-0.7, 0.35, -0.65]], kitchen: [0xfff0dc, 0.75, [-0.5, 0.6, 0.8], 0xdde8ff, 0.4, [0.7, 0.4, -0.6]],
+      cottage: [0xffdcb4, 0.42, [0.4, 0.6, 0.8], 0xffc890, 0.5, [-0.7, 0.35, -0.65]], hall: [0xf4f6ff, 0.32, [0, 0.8, 0.8], 0xe6f0ff, 0.3, [-0.7, 0.4, -0.6]], cafe: [0xffe8d0, 0.4, [-0.3, 0.7, 0.8], 0xffd2a0, 0.45, [0.7, 0.35, -0.65]],
+    }, p = P[env] ?? P['bar']!, s = far ? 1 : -1;
+    this.key.color.set(p[0]); this.key.intensity = p[1]; this.key.dir.set(p[2][0] * s, p[2][1], p[2][2] * s).normalize(); this.rim.color.set(p[3]); this.rim.intensity = p[4]; this.rim.dir.set(p[5][0] * s, p[5][1], p[5][2] * s).normalize(); this.catch.dir.set(0.2 * s, 0.42, s).normalize();
+  }
   /** Turns world directions into the view space the shaders work in. Called right before each draw. */
   sync(camera: THREE.Camera, exposure: number): void {
     this.uniforms.fExpo.value = exposure;
@@ -115,7 +124,7 @@ vec3 expression() {
   vec2 lid = vec2( 1.0 ) - smoothstep( vec2( 0.7 ), vec2( 1.35 ), sqrt( lx * lx + ly * ly ) );
   for ( int i = 0; i < 11; i ++ ) {
     float w = mix( wL[ i ], wU[ i ], up ); if ( i == 7 ) w = max( w, max( lid.x * wB.x, lid.y * wB.y ) * 0.8 );
-    if ( w > 0.004 ) d += tile( i ) * w;
+    if ( w > 0.004 ) d += tile( i ) * w * mix( 0.68, 1.0, up );
   }
   return d;
 }`,

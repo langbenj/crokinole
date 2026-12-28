@@ -27,6 +27,7 @@ const disc = (x: number, z: number, c: number) => add(new THREE.CylinderGeometry
 disc(0.08, -0.12, 0x201612); disc(-0.12, 0.05, 0xd8b98a);
 const shooter = disc(0, 0, 0x201612), mine = disc(0, 0, 0xd8b98a);
 
+const standIns = scene.children.slice();
 // ---- light: warm night, morning sun, golden hour, fluorescent
 interface Lamp { key: number; keyI: number; pos: [number, number, number]; sky: number; ground: number; amb: number; env: [number, number, number][]; face: { key: number; k: number; rim: number; r: number; dir: [number, number, number] }; exposure: number }
 const L: Record<string, Lamp> = {
@@ -55,6 +56,12 @@ const manSpot = new THREE.Group(); manSpot.rotation.y = Math.PI; scene.add(manSp
 if (!qs.has('noman')) { man = await createOpponent(quality); manSpot.add(man.root); }
 const hand = qs.has('hand') ? await createHand(quality) : null; if (hand) scene.add(hand.root);
 light(qs.get('light') ?? 'night');
+if (qs.has('room')) { // the real thing instead of the stand-ins
+  const { createRoom } = await import('../src/rooms/index.ts'), { createBoard } = await import('../src/board/index.ts');
+  for (const o of standIns) if (o !== shooter && o !== mine) o.visible = false; hemi.visible = key.visible = false;
+  const room = await createRoom(qs.get('room') as Parameters<typeof createRoom>[0], quality), board = await createBoard('maple', quality);
+  scene.add(room.root, board.root); scene.environment = room.environment; scene.environmentIntensity = 1; scene.background = room.background; renderer.toneMappingExposure = room.exposure; man?.light.room(qs.get('room')!); room.update(1 / 30, { calm: true, gags: 'off' });
+}
 
 const V: Record<string, [number[], number[], number]> = { // eye, target, fov
   seat: [[0, HEAD_REST.y, HEAD_REST.z], [0, 0.1, -0.35], 42], face: [[0.05, 0.47, -0.02], [0, 0.445, -0.66], 24], close: [[0.05, 0.47, -0.16], [0, 0.45, -0.66], 20], side: [[1.9, 0.5, -0.4], [0, 0.0, -0.6], 32], quarter: [[0.42, 0.52, -0.22], [0, 0.44, -0.66], 25], top: [[0, 1.9, -0.45], [0, 0, -0.45], 34], under: [[1.5, -0.2, -0.1], [0, -0.3, -0.7], 40], hands: [[0.0, 0.42, 0.1], [0, 0, -0.42], 26], profile: [[0.75, 0.46, -0.6], [0, 0.45, -0.6], 20], mine: [[0, HEAD_REST.y, HEAD_REST.z], [0.02, 0, 0.22], 42],

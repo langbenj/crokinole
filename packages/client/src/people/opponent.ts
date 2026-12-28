@@ -104,7 +104,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     if (!act && onDisc.x < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
     as.place.step(last.place, dt); as.aim.step(last.aim, dt); if (flickT < 0) as.drag.step(aim ? aim.drag : 0, dt);
     onDisc.step(act ? 1 : 0, dt, act ? 8.5 : 6);
-    face.mood = act && !face.busy ? 'aiming' : mood; face.update(dt, clamp(0.05 + eyePitch.x * 1.3, 0, 0.62));
+    face.mood = act && !face.busy ? 'aiming' : mood; face.update(dt, clamp(0.25 + Math.max(0, eyePitch.x) * 1.7, 0.1, 0.76));
     const B = face.body, breath = Math.sin(time * 1.55) * 0.5 + Math.sin(time * 3.1 - 0.6) * 0.12, laugh = face.shake * Math.sin(time * 27) * (0.6 + 0.4 * Math.sin(time * 5.3));
 
     // --- head place from the lean, plus the smallest signs of life
@@ -162,7 +162,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());
     eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -0.45, 0.55), dt);
-    const verge = clamp(0.034 / Math.max(0.35, loc.length()), 0, 0.09);
+    const verge = Math.atan(0.0335 / Math.max(0.3, loc.length())) + 0.03; // each eye turns in to meet the other on the target; the visual axis sits a little inside the pupil's
     for (const [n, m] of [['eye_l', 1], ['eye_r', -1]] as const) rig.set(n, q().copy(headQ).multiply(tq.setFromAxisAngle(AY, -eyeYaw.x - m * verge)).multiply(tq.setFromAxisAngle(AX, -eyePitch.x)));
     rig.commit(); face.apply(meshes, look.expr);
   }
@@ -179,6 +179,6 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     settle(seconds = 2) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
     dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); } for (const m of new Set(Object.values(look.byName))) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
   };
-  view.settle(0.5);
+  look.light.room('bar'); view.settle(0.5);
   return view;
 }
