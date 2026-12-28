@@ -41,7 +41,8 @@ export class Mixer {
     const low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 320;
     this.body = ctx.createGain(); this.body.gain.value = 0;
     this.slidePan = ctx.createStereoPanner();
-    grain.connect(this.hiss); this.hiss.connect(this.hissGain); this.hissGain.connect(this.slidePan);
+    const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 3600; soft.Q.value = 0.5;
+    grain.connect(this.hiss); this.hiss.connect(soft); soft.connect(this.hissGain); this.hissGain.connect(this.slidePan);
     grain.connect(low); low.connect(this.body); this.body.connect(this.slidePan);
     this.slidePan.connect(this.fx); grain.start();
   }
@@ -71,11 +72,11 @@ export class Mixer {
 
   /** Call as often as the disc moves; it fades by itself 0.12 s after the last call. */
   private slide(speed: number, pan: number, t: number): void {
-    const v = Math.max(0, Math.min(1, (Number.isFinite(speed) ? speed : 0) / 4)), a = v < 0.004 ? 0 : 0.2 * Math.pow(v, 0.8);
-    for (const [p, x] of [[this.hissGain.gain, a], [this.body.gain, a * 1.1]] as const) {
+    const v = Math.max(0, Math.min(1, (Number.isFinite(speed) ? speed : 0) / 4)), a = v < 0.004 ? 0 : 0.26 * Math.pow(v, 0.8);
+    for (const [p, x] of [[this.hissGain.gain, a], [this.body.gain, a * 1.5]] as const) {
       p.cancelScheduledValues(t); p.setTargetAtTime(x, t, 0.025); p.setTargetAtTime(0, t + 0.12, 0.05);
     }
-    this.hiss.frequency.cancelScheduledValues(t); this.hiss.frequency.setTargetAtTime(1100 + 4600 * Math.pow(v, 0.7), t, 0.03);
+    this.hiss.frequency.cancelScheduledValues(t); this.hiss.frequency.setTargetAtTime(700 + 2300 * Math.pow(v, 0.7), t, 0.03);
     this.slidePan.pan.cancelScheduledValues(t); this.slidePan.pan.setTargetAtTime(side(pan), t, 0.03);
   }
 

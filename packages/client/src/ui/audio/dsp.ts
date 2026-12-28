@@ -15,11 +15,11 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** Board under the disc: a big thin plate, heavily damped. */
 const BOARD_MODES: Mode[] = [[172, 0.05, 0.5], [287, 0.042, 0.6], [418, 0.034, 0.65], [655, 0.026, 0.7], [980, 0.019, 0.6]];
 const DISC_MODES: Mode[] = [[1340, 0.017, 0.9], [2070, 0.013, 1], [3180, 0.0095, 0.85], [4650, 0.0065, 0.7], [6900, 0.0045, 0.5], [9800, 0.003, 0.3]];
-const PEG_MODES: Mode[] = [[118, 0.055, 0.9], [196, 0.045, 1], [342, 0.03, 0.8], [560, 0.018, 0.45], [905, 0.01, 0.25]];
-const TROUGH_MODES: Mode[] = [[138, 0.07, 1], [226, 0.055, 0.9], [361, 0.04, 0.75], [540, 0.028, 0.5], [890, 0.016, 0.35], [1480, 0.009, 0.2]];
+const PEG_MODES: Mode[] = [[164, 0.04, 0.4], [272, 0.036, 0.8], [455, 0.027, 1], [720, 0.017, 0.8], [1150, 0.009, 0.5]];
+const TROUGH_MODES: Mode[] = [[158, 0.06, 0.6], [262, 0.05, 0.9], [410, 0.038, 1], [640, 0.026, 0.8], [1040, 0.015, 0.6], [1720, 0.009, 0.45]];
 const RAIL_MODES: Mode[] = [[204, 0.06, 0.8], [392, 0.048, 1], [705, 0.032, 0.85], [1180, 0.022, 0.7], [1890, 0.014, 0.5], [3100, 0.008, 0.35]];
 /** The cup of the 20: warmer and a little more tuned than anything else on the board (root, fifth, octave, tenth). */
-const CUP_MODES: Mode[] = [[196, 0.11, 0.75], [294, 0.13, 1], [441, 0.1, 0.8], [588, 0.085, 0.6], [741, 0.05, 0.4], [1176, 0.032, 0.35], [1960, 0.014, 0.25], [3300, 0.007, 0.18]];
+const CUP_MODES: Mode[] = [[196, 0.11, 0.75], [294, 0.13, 1], [441, 0.1, 0.8], [588, 0.085, 0.6], [741, 0.05, 0.4], [1176, 0.036, 0.6], [1960, 0.018, 0.5], [3300, 0.009, 0.4]];
 
 /** Magnitude of a unit half-sine pulse of length tau at frequency f. */
 function pulseGain(f: number, tau: number): number {
@@ -79,16 +79,16 @@ export function renderHit(kind: HitKind, speed: number, sr: number, rand: Rand =
   switch (kind) {
     case 'disc': {
       const o = buf(0.3), tau = contact(0.00021, v);
-      addContact(o, sr, 0, tau, g * 0.62, rand);
-      addModes(o, sr, 0, DISC_MODES, tau, g * 0.2, pitch, rand);
-      addModes(o, sr, 0.0002, BOARD_MODES, tau * 1.4, g * 0.125, pitch, rand);
+      addContact(o, sr, 0, tau * 0.55, g * 1.05, rand);
+      addModes(o, sr, 0, DISC_MODES, tau * 0.6, g * 0.27, pitch, rand);
+      addModes(o, sr, 0.0002, BOARD_MODES, tau * 1.4, g * 0.095, pitch, rand);
       // the struck disc chatters on the board: one or two faint echoes on hard hits
       if (v > 0.9) for (let i = 0, t = 0.006; i < 2; i++) { t += 0.004 + rand() * 0.009; addModes(o, sr, t, DISC_MODES, tau * 1.5, g * 0.05 * rand(), pitch * 1.04, rand); }
       return finish(o, sr);
     }
     case 'peg': {
-      const o = buf(0.4), tau = contact(0.00125, v);
-      addModes(o, sr, 0, PEG_MODES, tau, g * 0.36, pitch, rand);
+      const o = buf(0.4), tau = contact(0.00085, v);
+      addModes(o, sr, 0, PEG_MODES, tau, g * 0.27, pitch, rand);
       addContact(o, sr, 0, tau * 0.8, g * 0.3, rand);
       // the post behind the rubber only speaks when hit hard
       addModes(o, sr, 0.0006, BOARD_MODES, tau * 0.45, g * g * 0.15, pitch * 1.1, rand);
@@ -97,14 +97,14 @@ export function renderHit(kind: HitKind, speed: number, sr: number, rand: Rand =
     case 'flick': {
       // nail leaving the thumb and meeting the edge of the disc
       const o = buf(0.25), tau = contact(0.00042, v);
-      addContact(o, sr, 0, 0.0011, 0.05 + g * 0.12, rand);
+      addContact(o, sr, 0, 0.0008, 0.06 + g * 0.2, rand);
       addModes(o, sr, 0.004, [[148, 0.022, 0.8], [265, 0.016, 0.7], ...DISC_MODES.slice(0, 4)], tau, 0.03 + g * 0.17, pitch * 0.94, rand, 0.7);
-      addContact(o, sr, 0.004, tau, 0.04 + g * 0.3, rand);
+      addContact(o, sr, 0.004, tau * 0.6, 0.05 + g * 0.5, rand);
       return finish(o, sr);
     }
     case 'rim': {
       const o = buf(0.3), tau = contact(0.0003, v);
-      addModes(o, sr, 0, DISC_MODES, tau, g * 0.12, pitch * 0.9, rand);
+      addModes(o, sr, 0, DISC_MODES, tau * 0.7, g * 0.2, pitch * 0.9, rand);
       addModes(o, sr, 0, CUP_MODES, tau * 2, g * 0.12, pitch, rand, 0.4);
       addContact(o, sr, 0, tau, g * 0.25, rand);
       addModes(o, sr, 0.011 + 0.012 / (1 + v), DISC_MODES, tau, g * 0.08, pitch, rand);
@@ -115,28 +115,28 @@ export function renderHit(kind: HitKind, speed: number, sr: number, rand: Rand =
       const o = buf(1.1), s = clamp(v, 0.25, 1.6), h = 0.62 + (0.38 * loudness(s)) / loudness(1.6), p = 1 + (rand() - 0.5) * 0.018;
       addModes(o, sr, 0, DISC_MODES, 0.00024, 0.05 * h, 0.92, rand); addContact(o, sr, 0, 0.0003, 0.1 * h, rand);
       const t = 0.036;
-      addModes(o, sr, t, CUP_MODES, 0.00042, 0.3 * h, p, rand, 1.15);
-      addModes(o, sr, t, [[98, 0.075, 1]], 0.001, 0.16 * h, p, rand);
-      addContact(o, sr, t, 0.00036, 0.2 * h, rand);
+      addModes(o, sr, t, CUP_MODES, 0.00026, 0.21 * h, p, rand, 1.15);
+      addModes(o, sr, t, [[98, 0.075, 1]], 0.001, 0.1 * h, p, rand);
+      addContact(o, sr, t, 0.0002, 0.34 * h, rand);
       let at = t, gap = 0.074, a = 0.33 * h;
       for (let i = 0; i < 7; i++) {
         at += gap * (0.93 + rand() * 0.14);
-        addModes(o, sr, at, CUP_MODES, 0.0003, 0.3 * a, p * (1.02 + i * 0.012), rand, 0.42);
+        addModes(o, sr, at, CUP_MODES, 0.0002, 0.28 * a, p * (1.02 + i * 0.012), rand, 0.42);
         addContact(o, sr, at, 0.00024, 0.22 * a, rand);
         gap *= 0.7; a *= 0.64;
       }
       return finish(o, sr);
     }
     case 'ditch': {
-      const o = buf(0.75), tau = contact(0.0007, 0.7 + v * 0.3), k = 0.45 + 0.55 * g;
+      const o = buf(0.75), tau = contact(0.00048, 0.7 + v * 0.3), k = 0.45 + 0.55 * g;
       addModes(o, sr, 0, TROUGH_MODES, tau, 0.23 * k, pitch, rand); addContact(o, sr, 0, tau, 0.2 * k, rand);
       let at = 0, gap = 0.085 + rand() * 0.03, a = 0.45 * k;
       for (let i = 0; i < 4; i++) { at += gap; addModes(o, sr, at, TROUGH_MODES, tau * 0.8, 0.23 * a, pitch * (1.08 + rand() * 0.1), rand, 0.6); addContact(o, sr, at, tau * 0.7, 0.18 * a, rand); gap *= 0.62; a *= 0.55; }
       return finish(o, sr);
     }
     case 'rail': {
-      const o = buf(0.4), tau = contact(0.0004, v);
-      addModes(o, sr, 0, RAIL_MODES, tau, g * 0.25, pitch, rand); addContact(o, sr, 0, tau, g * 0.4, rand);
+      const o = buf(0.4), tau = contact(0.00028, v);
+      addModes(o, sr, 0, RAIL_MODES, tau, g * 0.24, pitch, rand); addContact(o, sr, 0, tau, g * 0.4, rand);
       return finish(o, sr);
     }
   }
