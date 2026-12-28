@@ -23,16 +23,16 @@ export function boardStandIn(): BoardView {
   return { root, setSkin: async () => {}, makeDisc: (o: Seat) => { const m = new THREE.Mesh(geo, mats[o]); m.castShadow = m.receiveShadow = true; return m; }, dispose: () => free(root) };
 }
 
-export function roomStandIn(r: THREE.WebGLRenderer): RoomView {
+/** Dim on purpose: it is what shows while the real room is on its way. */
+export function roomStandIn(r: THREE.WebGLRenderer): RoomView & { reflect: number } {
   const root = new THREE.Group(), top = -0.052, wood = std(0x4a2c18, 0.5);
   add(root, new THREE.BoxGeometry(1.3, 0.04, 1.02), wood, 0, top - 0.02);
-  const floor = top - HUMAN.tableHeight; add(root, new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), std(0x2a2019, 0.8), 0, floor);
-  add(root, new THREE.BoxGeometry(9, 3, 9), Object.assign(std(0x3a2a22, 0.9), { side: THREE.BackSide }), 0, floor + 1.5).castShadow = false;
+  const floor = top - HUMAN.tableHeight; add(root, new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), std(0x1c140f, 0.9), 0, floor);
+  add(root, new THREE.BoxGeometry(9, 3, 9), Object.assign(std(0x241812, 1), { side: THREE.BackSide }), 0, floor + 1.5).castShadow = false;
   for (const s of [1, -1]) { add(root, new THREE.BoxGeometry(0.44, 0.04, 0.42), wood, 0, floor + HUMAN.chairSeatHeight, s * 0.86); add(root, new THREE.BoxGeometry(0.44, 0.5, 0.03), wood, 0, floor + 0.72, s * 1.08); }
-  for (let i = 0; i < 9; i++) { const m = std(0, 1); m.emissive.setHSL((i * 0.13) % 1, 0.8, 0.5); m.emissiveIntensity = 3; for (const s of [1, -1]) add(root, new THREE.SphereGeometry(0.05, 12, 8), m, -3 + i * 0.8, 0.5 + (i % 3) * 0.35, s * 4.2).castShadow = false; }
-  const l = new THREE.SpotLight(0xffd9a8, 26, 6, 0.8, 0.7, 2); l.position.set(-0.35, 1.5, 0.15); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.camera.near = 0.6; l.shadow.camera.far = 3.5; l.shadow.bias = -0.0004; l.shadow.radius = 4; root.add(l, l.target, new THREE.HemisphereLight(0xffe8d0, 0x302018, 0.5));
+  const l = new THREE.SpotLight(0xffd9a8, 9, 6, 0.8, 0.7, 2); l.position.set(-0.35, 1.5, 0.15); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.camera.near = 0.6; l.shadow.camera.far = 3.5; l.shadow.bias = -0.0004; l.shadow.radius = 4; root.add(l, l.target, new THREE.HemisphereLight(0xffe8d0, 0x302018, 0.12));
   const g = new THREE.PMREMGenerator(r), environment = g.fromScene(new RoomEnvironment(), 0.04).texture; g.dispose();
-  return { root, environment, background: new THREE.Color(0x0a0807), exposure: 0.8, update() {}, cue() {}, dispose() { free(root); environment.dispose(); } };
+  return { root, environment, background: new THREE.Color(0x0a0807), exposure: 0.8, reflect: 0.3, update() {}, cue() {}, dispose() { free(root); environment.dispose(); } };
 }
 
 export function personStandIn(): PersonView {

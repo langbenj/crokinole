@@ -13,7 +13,7 @@ const DEPTH = `uniform sampler2D tDepth; uniform vec2 nf; uniform mat4 invP;
   vec3 viewPos(vec2 u){ float z=viewZ(u); vec4 h=invP*vec4(u*2.-1.,0.,1.); vec3 r=h.xyz/h.w; return r*(z/r.z); }`;
 
 export class Post {
-  private hdr: THREE.WebGLRenderTarget; private ao: THREE.WebGLRenderTarget; private aoB: THREE.WebGLRenderTarget; private blur: THREE.WebGLRenderTarget; private ldr: THREE.WebGLRenderTarget; private aa: THREE.WebGLRenderTarget;
+  readonly hdr: THREE.WebGLRenderTarget; private ao: THREE.WebGLRenderTarget; private aoB: THREE.WebGLRenderTarget; private blur: THREE.WebGLRenderTarget; private ldr: THREE.WebGLRenderTarget; private aa: THREE.WebGLRenderTarget;
   private q = new FullScreenQuad(); private smaa = new SMAAPass();
   private mAo: THREE.ShaderMaterial; private mAoB: THREE.ShaderMaterial; private mDof: THREE.ShaderMaterial; private mTone: THREE.ShaderMaterial; private mOut: THREE.ShaderMaterial;
   private frame = 0; private invP = new THREE.Matrix4(); private nf = new THREE.Vector2();
@@ -73,10 +73,6 @@ export class Post {
     this.mDof.uniforms.rad!.value = h * 0.0125;
   }
 
-  /** Build the shaders of something about to appear, for the same target it will be drawn to, so its first picture does not stall. */
-  warm(what: THREE.Object3D, cam: THREE.Camera, scene: THREE.Scene): Promise<unknown> {
-    const r = this.r, tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.hdr); try { return r.compileAsync(what, cam, scene); } finally { r.setRenderTarget(null); r.toneMapping = tm; }
-  }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, still: boolean) {
     const r = this.r; this.nf.set(cam.near, cam.far); this.invP.copy(cam.projectionMatrixInverse);
     const tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping;

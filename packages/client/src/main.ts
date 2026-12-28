@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
 import type { Settings, UiActions, UiApi } from './contracts.ts';
 import { safely, partStatus } from './game/parts.ts';
@@ -76,7 +77,8 @@ try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); scene.setView('home');
   scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('leanLimit', (e) => (ui as RealUi).seat(e, scene!.debug.lean.pose.side)); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions };
-  ui.show('loading', { progress: 0.4 }); await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); ui.show('loading', { progress: 0.7 }); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 6000))]); ui.show('loading', { progress: 1 });
+  ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n, all) => { const p = 0.2 + 0.75 * (n / Math.max(all, 12)); if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
+  await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 15000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 });
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { actions.joinRoom(c); } else home();
   if (import.meta.env.DEV) (window as unknown as { __crok: Record<string, unknown> }).__crok.booted = true;
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }

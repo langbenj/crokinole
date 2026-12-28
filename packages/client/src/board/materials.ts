@@ -129,7 +129,8 @@ vec3 dr = vec3(R - ${f(BOARD.line15R)}, R - ${f(BOARD.line10R)}, R - ${f(BOARD.o
 vec2 wuv = P / .36 + .13; float dust = texture2D(uDust, P * mat2(.94, .34, -.34, .94) / .55).r;
 float frayed = HW * (1. + uLine.w * .35 * (dust - .5));
 float span = clamp((R - ${f(BOARD.line10R)}) / fa + .5, 0., 1.) * clamp((${f(BOARD.outerLineR)} - R) / fa + .5, 0., 1.);
-vec4 lc = vec4(cover(dr.x, fr, frayed), cover(dr.y, fr, frayed), cover(dr.z, fr, frayed), cover(dd, fd, frayed) * span) * flat0;
+float seen = max(frayed, fr * .6);                               // never thinner than a pixel, so far or small lines stay readable
+vec4 lc = vec4(cover(dr.x, fr, seen), cover(dr.y, fr, seen), cover(dr.z, fr, seen), cover(dd, fd, max(frayed, fd * .6)) * span) * flat0;
 float line = max(max(lc.x, lc.y), max(lc.z, lc.w));
 vec3 lineCol = (uLineCol[0] * lc.x + uLineCol[1] * lc.y + uLineCol[2] * lc.z + uLineCol[3] * lc.w * (1. - max(lc.y, lc.z))) / max(lc.x + lc.y + lc.z + lc.w * (1. - max(lc.y, lc.z)), 1e-3);
 vec3 base = texture2D(uAlbedo, vT).rgb * uTint;
