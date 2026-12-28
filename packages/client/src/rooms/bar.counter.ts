@@ -191,7 +191,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   const chat: Job = {
     id: 'chat', dur: 17, weight: 2.6, uses: ['customer'],
     play(t) {
-      const x = X([0, HOME], [1.5, -1.92], [15.0, -1.92], [16.6, HOME]); const k = gate(t, 1.4, 15.0, 0.8);
+      const x = X([0, HOME], [1.5, -2.16], [15.0, -2.16], [16.6, HOME]); const k = gate(t, 1.4, 15.0, 0.8);
       let p = inAisle(bar, t, x, mix(0.955, 0.90, k), lean(), 0.35 * k);
       const talk = gate(t, 2.4, 9.6, 0.5), size = track(t, [[5.0, 0.08], [6.2, 0.16], [7.4, 0.34], [8.6, 0.46], [9.2, 0.46]]); // the fish grows as he tells it
       const elbow: ActorPose = { hips: [0, 0.90, -0.05], lean: 0.30, bend: 0.30, leftHand: [0.14, 1.12, 0.46], rightHand: [-0.14, 1.12, 0.46], leftPoint: [-1, 0.1, 0.5], rightPoint: [1, 0.1, 0.5], leftPalm: [0, -1, 0], rightPalm: [0, -1, 0], leftGrip: 0.35, rightGrip: 0.4, leftElbow: [1, -0.6, 0], rightElbow: [-1, -0.6, 0] };
@@ -216,8 +216,8 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
   };
 
   // ------------------------------------------------ the man on the stool
-  const nuts = P.nuts, nutHome = (i: number): V3 => { const a = i * 2.4, r = 0.044 * Math.sqrt((i % 13) / 13); return [P.bowl.position.x + r * Math.cos(a), BAR + 0.026 + (i > 12 ? 0.011 : 0) + 0.004 * Math.sin(i * 7), P.bowl.position.z + r * Math.sin(a)]; };
-  const setNut = (i: number, p: V3 | null, spin = 0) => { M4.compose(p ? tmp.set(...p) : tmp.set(0, -9, 0), tq.setFromEuler(new THREE.Euler(spin, i, spin * 0.7)), ONE); nuts.setMatrixAt(i, M4); nuts.instanceMatrix.needsUpdate = true; };
+  const BIG = new THREE.Vector3(1.6, 1.6, 1.6), nuts = P.nuts, nutHome = (i: number): V3 => { const a = i * 2.4, r = 0.044 * Math.sqrt((i % 13) / 13); return [P.bowl.position.x + r * Math.cos(a), BAR + 0.026 + (i > 12 ? 0.011 : 0) + 0.004 * Math.sin(i * 7), P.bowl.position.z + r * Math.sin(a)]; };
+  const setNut = (i: number, p: V3 | null, spin = 0) => { M4.compose(p ? tmp.set(...p) : tmp.set(0, -9, 0), tq.setFromEuler(new THREE.Euler(spin, i, spin * 0.7)), i === 25 ? BIG : ONE); nuts.setMatrixAt(i, M4); nuts.instanceMatrix.needsUpdate = true; };
   for (let i = 0; i < 26; i++) setNut(i, nutHome(i), i);
   /** Glass standing at its place on the bar unless somebody has it. */
   let glassHeld = false;
@@ -318,7 +318,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
     id: 'peanuts', duration: 19, side: -1, cues: ['miss'], uses: ['bartender', 'customer', 'nuts', 'pint-guest'],
     play(t) {
       const cyc = t < 5 ? t : t < 10 ? t - 5 : t < 15 ? t - 10 : 5, round = t < 5 ? 0 : t < 10 ? 1 : 2;
-      const x = X([0, HOME], [1.4, -2.14], [17.4, -2.14], [18.6, HOME]); let b = inAisle(bar, t, x, 0.955, lean(), 0.25 * gate(t, 1, 17.6, 0.6));
+      const x = X([0, HOME], [1.4, -2.50], [17.4, -2.50], [18.6, HOME]); let b = inAisle(bar, t, x, 0.955, lean(), 0.25 * gate(t, 1, 17.6, 0.6));
       // he throws one-handed over his own head; the arc is honest, his aim is not
       nutToss(cyc, 0, false); const hand = guest.world('finger2-3_R', new THREE.Vector3()), T0 = 1.5; b.look = [track(t, [[0, 0.1], [3, 0.1]]), 0.45, 0];
       const forehead = new THREE.Vector3(), mouth = new THREE.Vector3(); const hit = [3.0, 7.35, 12.5];
@@ -481,7 +481,7 @@ export function counter(ctx: RoomCtx, shared: BarShared, seated: (t: number) => 
         let q = polishing(m, clamp01((t + 1.2) / 4.2) * 4.0 + 0.0, MEL, 12.5, inAisle(m, t, x0, HIP, idle(), 0), one, 0.26, 0.045); const hit = gate(t, T1, T1 + 0.5, 0.12), free = track(t, [[10.4, 0], [11.4, 1]]); q.look = [0.05 + 0.10 * Math.sin(t * 1.4) * gate(t, 4.4, 9), 0.36 - 0.36 * gate(t, 3.2, 5.0, 0.2) - 0.1 * hit, 0.10 * Math.sin(t * 1.1) * gate(t, 5, 9)]; q.shrug = 0.7 * hit;
         const wob = Math.sin(t * 9) * gate(t, 5.2, 9.8, 0.4); one.visible = true; q.rightHand = [q.rightHand![0] + 0.0, q.rightHand![1] + 0.03 * wob, q.rightHand![2]];
         const off = gate(t, 10.2, 12.2, 0.5); q = over(q, { rightHand: [-0.10, mix(1.52, 1.20, free), 0.18 + 0.2 * free], rightPoint: [0.6, 0.6, 0.2], rightPalm: [0.4, 0, -0.9], rightGrip: 0.6, rightElbow: [-1, -0.3, 0.2] }, off); { const l = q.look!; q.look = [mix(l[0], -0.85, gate(t, 11.0, 13.4, 0.5)), l[1], l[2] ?? 0]; } m.pose(q);
-        const hand = bar.world('finger3-2_R', new THREE.Vector3()), head = m.world('head', new THREE.Vector3()).add(tmp.set(0, 0.105, 0.012)); towel.mesh.visible = true;
+        const hand = bar.world('finger3-2_R', new THREE.Vector3()), head = m.world('head', new THREE.Vector3()).add(tmp.set(0, 0.062, 0.018)); towel.mesh.visible = true;
         if (t < T0) { const pick = track(t, [[0.5, 0], [1.0, 1]]); towel.mesh.position.set(mix(sh.x - 0.02, hand.x, pick), mix(sh.y + 0.045, hand.y - 0.01, pick), mix(sh.z, hand.z, pick)); towel.mesh.quaternion.identity(); towel.shape(clothMix(clothHung(0.15, 0.52, 0.052, 0.52), clothHung(0.09, 0.42, 0.012, 0.65), pick)); hand0.copy(hand); }
         else if (t < T1) { const u = (t - T0) / (T1 - T0), T = T1 - T0, v = (head.y - hand0.y) / T + 0.5 * 9.81 * T; towel.mesh.position.set(mix(hand0.x, head.x, u), hand0.y + ballistic(u * T, v), mix(hand0.z, head.z, u)); towel.mesh.rotation.set(u * 2, u * 3, -u * 6.28); towel.shape(clothMix(clothHung(0.09, 0.42, 0.012, 0.65), clothOnHead(0.108), u * u)); }
         else if (t < 10.7) { towel.mesh.position.copy(head); towel.mesh.quaternion.copy(m.root.quaternion); towel.mesh.rotateZ(-(q.look![2] ?? 0)); towel.shape(clothOnHead(0.108 + 0.003 * Math.sin(t * 5))); }
