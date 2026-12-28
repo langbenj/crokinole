@@ -40,6 +40,8 @@ export class FaceLight {
 }
 
 const LIGHTS = /* glsl */ `
+// the photographs were lit warm and every room is warm again: a little less red and yellow keeps him from turning orange
+#define SKIN_TONE diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.74 ) * vec3( 0.98, 1.0, 1.06 );
 uniform vec3 fBncDir, fBncCol, fKeyDir, fKeyCol, fRimDir, fRimCol, fCatDir, fCatCol; uniform float fExpo; float gRoom = 0.0;
 // light already falling here, as the screen will show it: the person's own light only fills what the room leaves dark
 #define PERSON_FILL ( 1.0 / ( 1.0 + gRoom * gRoom * 0.32 ) )
@@ -128,17 +130,17 @@ vec3 expression() {
   vec2 lid = vec2( 1.0 ) - smoothstep( vec2( 0.7 ), vec2( 1.35 ), sqrt( lx * lx + ly * ly ) );
   for ( int i = 0; i < 11; i ++ ) {
     float w = mix( wL[ i ], wU[ i ], up ); if ( i == 7 ) w = max( w, max( lid.x * wB.x, lid.y * wB.y ) * 0.8 );
-    if ( w > 0.004 ) d += tile( i ) * w * mix( 0.68, 1.0, up );
+    if ( abs( w ) > 0.004 ) d += tile( i ) * w * mix( 0.68, 1.0, up );
   }
   return d;
 }`,
-    color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); }`,
+    color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); } SKIN_TONE`,
     normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r;',
     person: 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) PERSON_BOUNCE',
   });
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
-  patch(hands, light, { skin: true, uniforms: { uBleed: { value: 0.8 } }, normal: 'gSoft = nonPerturbedNormal;' });
+  patch(hands, light, { skin: true, color: 'SKIN_TONE', uniforms: { uBleed: { value: 0.8 } }, normal: 'gSoft = nonPerturbedNormal;' });
   const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x2a0a09, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
   const gum = named('gum', new THREE.MeshPhysicalMaterial({ color: 0x8f4640, roughness: 0.42, envMapIntensity: 0.35 })); patch(gum, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.25 )' });
   const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xf1ebe0, roughness: 0.3, ior: 1.55, envMapIntensity: 0.45 }));
