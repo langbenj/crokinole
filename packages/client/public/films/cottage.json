@@ -1,0 +1,5 @@
+{
+ "actors": [
+  {"id": "neighbours", "pos": [-1.46, -0.9, -4.09], "size": [1.468, 2.035], "px": [600, 832], "floorRow": 832, "column": 0.5, "turn": 0, "yaw": 0, "idle": "cottage/neighbours-idle.mp4", "poster": "cottage/neighbours-idle.webp", "light": {"exposure": 1.35, "tint": [1, 0.88, 0.7], "shadow": 0}, "replaces": ["actor-otis", "actor-paula"], "hides": []}
+ ]
+}
