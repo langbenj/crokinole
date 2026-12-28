@@ -10,3 +10,6 @@
 - CROKINOLE wordmark, all icons, rule drawings and the paper texture: drawn or generated in code for this project. The wooden disc marker: rendered here in Blender.
 - All sounds: synthesised. Impacts, ticks and phrases are computed in the browser (src/ui/audio/dsp.ts); the five ambience beds are rendered by src/ui/audio/tools/render_ambience.py from noise and oscillators. No recordings, no samples.
 - packages/client/dev/bg: two pictures from the project's concept folder, used only on the interface dev page.
+
+## Board
+All board, peg and disc geometry, shaders and textures were made for this project: textures are computed by `tools/blender/board/build_textures.py`, geometry by `packages/client/src/board/geometry.ts`. No outside images, models or scans.

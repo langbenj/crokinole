@@ -1,0 +1,105 @@
+import type { SkinId } from '@crok/shared';
+
+/** Colours are sRGB hex. Amounts are 0..1 unless noted. */
+export interface DiscLook {
+  light: number; dark: number;      // timber tone range
+  mark: number;                     // inlay at the centre
+  worn: number; wear: number;       // what shows through on the edges, and how much
+  rough: number; coat: number; metal?: number;
+  glow?: number; opacity?: number;  // lit acrylic
+}
+export interface Skin {
+  bounce: number;                   // average colour of the surface, for light it throws on pegs and discs
+  surface: { bump: number; coat: number; coatRough: number; rough: number; tint?: number; metalSpec?: number };
+  lines: { colors: [fifteen: number, ten: number, outer: number, divider: number]; rough: number; metal: number; glow: number; depth: number; wear: number; shade?: number };
+  wear: { scratch: number; dust: number; dustColor: number };
+  /** depth of the clear layer over the inner texture, metres */
+  inner?: { depth: number; amount: number };
+  rail: { bump: number; coat: number; coatRough: number; tint: number; strip?: { color: number; color2: number; glow: number; v: number; half: number } };
+  ditch: { tint: number; coat: number; dust: number; dustColor: number };
+  peg: { kind: 'sleeve' | 'post'; body: number; bodyRough: number; bodyMetal: number; pin: number; pinRough: number; pinMetal: number; glow?: [number, number] };
+  discs: [DiscLook, DiscLook];
+}
+
+const BLACK = 0x15120f;
+export const SKINS: Record<SkinId, Skin> = {
+  maple: {
+    bounce: 0xcb975a,
+    surface: { bump: 0.00006, coat: 0.75, coatRough: 0.2, rough: 1 },
+    lines: { colors: [BLACK, BLACK, BLACK, BLACK], rough: 0.5, metal: 0, glow: 0, depth: 0.00006, wear: 0.10 },
+    wear: { scratch: 1, dust: 0.10, dustColor: 0xfff4e2 },
+    rail: { bump: 0.00008, coat: 0.45, coatRough: 0.28, tint: 0xffffff },
+    ditch: { tint: 0xc8bdb4, coat: 0.12, dust: 0.05, dustColor: 0xfff4e2 },
+    peg: { kind: 'sleeve', body: 0x2a2724, bodyRough: 0.55, bodyMetal: 0, pin: 0xd9b46a, pinRough: 0.26, pinMetal: 1 },
+    discs: [
+      { light: 0xe9cfa6, dark: 0xc59a66, mark: 0x4a2c18, worn: 0xf0dcb8, wear: 0.15, rough: 0.5, coat: 0.25 },
+      { light: 0x2a2725, dark: 0x121110, mark: 0xd9b98a, worn: 0x6b4c30, wear: 0.30, rough: 0.5, coat: 0.35 },
+    ],
+  },
+  walnut: {
+    bounce: 0x4f3423,
+    surface: { bump: 0.00007, coat: 0.5, coatRough: 0.22, rough: 1 },
+    lines: { colors: [0xd9ab58, 0xd9ab58, 0xd9ab58, 0xd9ab58], rough: 0.34, metal: 0.85, glow: 0, depth: 0.00004, wear: 0.04 },
+    wear: { scratch: 1, dust: 0.05, dustColor: 0xf4e6d0 },
+    rail: { bump: 0.00008, coat: 0.5, coatRough: 0.25, tint: 0xffffff, strip: { color: 0xd9ab58, color2: 0xd9ab58, glow: 0, v: 0.0492, half: 0.0012 } },
+    ditch: { tint: 0x9c9088, coat: 0.12, dust: 0.03, dustColor: 0xf4e6d0 },
+    peg: { kind: 'post', body: 0xe0ba6c, bodyRough: 0.24, bodyMetal: 1, pin: 0x14110d, pinRough: 0.6, pinMetal: 0 },
+    discs: [
+      { light: 0xf1e8d2, dark: 0xd9c8a4, mark: 0xb98638, worn: 0xf6efdd, wear: 0.1, rough: 0.38, coat: 0.45 },
+      { light: 0x7d1f22, dark: 0x4c1013, mark: 0xd8a950, worn: 0x9a4a34, wear: 0.25, rough: 0.42, coat: 0.45 },
+    ],
+  },
+  pond: {
+    bounce: 0xbdd0da,
+    surface: { bump: 0.00016, coat: 0.6, coatRough: 0.14, rough: 1 },
+    lines: { colors: [0xb3222c, 0x123f85, 0x123f85, 0x123f85], rough: 0.4, metal: 0, glow: 0, depth: 0, wear: 0.18, shade: 0.10 },
+    wear: { scratch: 1.3, dust: 0.16, dustColor: 0xf4f8fc },
+    inner: { depth: 0.006, amount: 0.75 },
+    rail: { bump: 0.0011, coat: 0, coatRough: 0.6, tint: 0xf2ece4 },
+    ditch: { tint: 0xc9c2ba, coat: 0, dust: 0.95, dustColor: 0xe6edf4 },
+    peg: { kind: 'sleeve', body: 0x2e3238, bodyRough: 0.6, bodyMetal: 0, pin: 0xc4c8cc, pinRough: 0.32, pinMetal: 1 },
+    discs: [
+      { light: 0x73787c, dark: 0x4b5054, mark: 0xdfe5e8, worn: 0x9aa0a2, wear: 0.3, rough: 0.6, coat: 0.15 },
+      { light: 0xbe3431, dark: 0x8d1f20, mark: 0xf2ece2, worn: 0xd98a72, wear: 0.3, rough: 0.5, coat: 0.25 },
+    ],
+  },
+  quilt: {
+    bounce: 0xc9b48c,
+    surface: { bump: 0.00022, coat: 0.12, coatRough: 0.45, rough: 1 },
+    lines: { colors: [0x1c1714, 0x1c1714, 0x1c1714, 0x1c1714], rough: 0.6, metal: 0, glow: 0, depth: 0.00003, wear: 0.10 },
+    wear: { scratch: 1, dust: 0.08, dustColor: 0xf2ead8 },
+    rail: { bump: 0.0008, coat: 0, coatRough: 0.6, tint: 0xf4efe8 },
+    ditch: { tint: 0xa8a098, coat: 0, dust: 0.1, dustColor: 0xcfc4b0 },
+    peg: { kind: 'sleeve', body: 0x2a2723, bodyRough: 0.6, bodyMetal: 0, pin: 0xb0a99c, pinRough: 0.36, pinMetal: 1 },
+    discs: [
+      { light: 0xe9ddbe, dark: 0xcdbb92, mark: 0x9a2a28, worn: 0xa98a62, wear: 0.55, rough: 0.6, coat: 0.12 },
+      { light: 0xa42c2a, dark: 0x7a1c1c, mark: 0xeadfc2, worn: 0xb08a62, wear: 0.55, rough: 0.6, coat: 0.12 },
+    ],
+  },
+  neon: {
+    bounce: 0x0e0e12,
+    surface: { bump: 0, coat: 1, coatRough: 0.09, rough: 1 },
+    lines: { colors: [0x18c8ff, 0xff2fd0, 0x18c8ff, 0x18c8ff], rough: 0.3, metal: 0, glow: 2.6, depth: 0, wear: 0 },
+    wear: { scratch: 0.6, dust: 0.004, dustColor: 0x8fa0b8 },
+    rail: { bump: 0.00004, coat: 0.45, coatRough: 0.3, tint: 0xffffff, strip: { color: 0x18c8ff, color2: 0xff2fd0, glow: 2.2, v: 0.0200, half: 0.0014 } },
+    ditch: { tint: 0x9a9aa4, coat: 0.6, dust: 0, dustColor: 0x000000 },
+    peg: { kind: 'sleeve', body: 0x0a1418, bodyRough: 0.25, bodyMetal: 0, pin: 0xaab0b8, pinRough: 0.25, pinMetal: 1, glow: [0x18c8ff, 0xff2fd0] },
+    discs: [
+      { light: 0x0b7fb0, dark: 0x086a96, mark: 0xd8f8ff, worn: 0x0b7fb0, wear: 0, rough: 0.12, coat: 1, glow: 0.5, opacity: 0.8 },
+      { light: 0xb01488, dark: 0x930f72, mark: 0xffe0f8, worn: 0xb01488, wear: 0, rough: 0.12, coat: 1, glow: 0.5, opacity: 0.8 },
+    ],
+  },
+  terrazzo: {
+    bounce: 0xddd5c8,
+    surface: { bump: 0.00003, coat: 0.45, coatRough: 0.14, rough: 1 },
+    lines: { colors: [0x9f4d28, 0x9f4d28, 0x9f4d28, 0x9f4d28], rough: 0.4, metal: 0.4, glow: 0, depth: 0.00004, wear: 0.02, shade: 0.42 },
+    wear: { scratch: 0.8, dust: 0.05, dustColor: 0xffffff },
+    rail: { bump: 0.00014, coat: 0.25, coatRough: 0.35, tint: 0xffffff },
+    ditch: { tint: 0xe6ddd2, coat: 0.1, dust: 0.03, dustColor: 0xffffff },
+    peg: { kind: 'post', body: 0xd8946c, bodyRough: 0.24, bodyMetal: 1, pin: 0x1a1613, pinRough: 0.6, pinMetal: 0 },
+    discs: [
+      { light: 0x86a084, dark: 0x64805f, mark: 0xf0e8d8, worn: 0xc9b48e, wear: 0.25, rough: 0.55, coat: 0.15 },
+      { light: 0xc7653f, dark: 0xa14b2b, mark: 0xf0e8d8, worn: 0xd9ab80, wear: 0.25, rough: 0.55, coat: 0.15 },
+    ],
+  },
+};
