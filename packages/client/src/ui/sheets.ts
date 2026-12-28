@@ -28,7 +28,7 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
     }
     fs.append(row); if (note) fs.append(el('p', { class: 'note', text: note })); body.append(fs);
   };
-  const range = (key: 'volume' | 'sensitivity', label: string, min: number, max: number, show: (v: number) => string) => {
+  const range = (key: 'volume' | 'music' | 'sensitivity', label: string, min: number, max: number, show: (v: number) => string) => {
     const i = el('input', { type: 'range', id: `s-${key}`, min, max, step: 0.05 }), out = el('output', { for: `s-${key}` });
     const paint = () => { setText(out, show(+i.value)); i.setAttribute('aria-valuetext', show(+i.value)); };
     i.addEventListener('input', () => { set({ [key]: +i.value }); paint(); });
@@ -51,6 +51,7 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
     body.append(fs);
   }
   range('volume', 'Volume', 0, 1, (v) => `${Math.round(v * 100)}%`);
+  range('music', 'Music', 0, 1, (v) => `${Math.round(v * 100)}%`);
   check('muted', 'Mute all sound');
   radios('gags', 'Things happening in the room', [['full', 'Everything'], ['less', 'Less'], ['off', 'Off']], 'Never while you are lining up a shot.');
   radios('quality', 'Picture', [['high', 'Best looking'], ['low', 'Smoother']]);

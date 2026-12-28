@@ -29,9 +29,9 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const tick = (pitch?: number, gain?: number) => audio.tick(pitch, gain);
 
   const apply = (p: Partial<Saved>, tell = true) => {
-    s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); ui.classList.toggle('still', s.reducedMotion);
+    s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); audio.setMusic(s.music); ui.classList.toggle('still', s.reducedMotion);
     if (p.skin) hud.setSkin(p.skin);
-    const { muted: _m, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
+    const { muted: _m, music: _u, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
 
   const hud = new Hud({ react: (r) => actions.react(r), menu: () => { tick(); table.open(); }, tick, announce });
@@ -224,7 +224,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const api: Ui = {
     wire(t) { tableTop = t; hud.table = t; t.spots.menu = hud.menu; t.spots.react = hud.react; if (view === 'home') home(false); },
     show(screen: Screen, d = {}) {
-      const playing = screen === 'match'; hud.root.hidden = !playing; ui.dataset.screen = screen;
+      const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;
       if (!playing) { hud.reset(); if (screen !== 'result') hudNow = null; if (table.el.open) table.el.close(); }
       switch (screen) {
         case 'loading': loading(d.progress, d.message); break;
@@ -245,7 +245,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     power(p) { hud.power(p); },
     reaction(from, r) { hud.bubble(from, r); },
     sound(e) { audio.sound(e); },
-    settings() { const { muted: _m, ...rest } = s; return { ...rest, name: rest.name || 'Guest' }; },
+    settings() { const { muted: _m, music: _u, ...rest } = s; return { ...rest, name: rest.name || 'Guest' }; },
     setSkin(k) { hud.setSkin(k); },
   };
   return api;

@@ -84,6 +84,8 @@ export class Mixer {
   phrase(which: Phrase, when = this.ctx.currentTime): void { this.fire(renderPhrase(which, this.ctx.sampleRate), 0, when); }
 }
 
+/** The theme: sung once, then its instrumental goes round from the band's first hit to its last, 64 beats later. */
+const THEME = { file: 'theme.mp3', from: 43.377, to: 73.25619, home: 0.5, sung: 0.4 /* at the table, while they sing */, table: 0.26 };
 const FADE = 2.5; // seconds two copies of a bed overlap; also hides the encoder's padding
 
 class Engine {
@@ -92,11 +94,29 @@ class Engine {
   private beds = new Map<EnvironmentId, Promise<AudioBuffer | null>>();
   private bedGain: GainNode | null = null; private bedTimer = 0; private bedSerial = 0;
   private armed = false;
+  private music = 0.6; private atTable = false; private themeFile: Promise<ArrayBuffer | null> | null = null; private themeGain: GainNode | null = null; private themeOn = false; private singing = false;
+
+  private fetchTheme() { return (this.themeFile ??= fetch(`${import.meta.env.BASE_URL}audio/${THEME.file}`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)); }
+  private themeLevel() { return Math.pow(this.music, 1.6) * (!this.atTable ? THEME.home : this.singing ? THEME.sung : THEME.table) * 1.6; }
+  /** Starts with the first tap; whoever is at the table already gets the instrumental only. Never starts silent: the song would be over before it is heard. */
+  private startTheme(): void {
+    if (this.themeOn || !this.ctx || !this.mix || this.muted || this.music <= 0) return; this.themeOn = true; const ctx = this.ctx, mix = this.mix, sung = !this.atTable; // the first tap is often the one that starts a game
+    void this.fetchTheme().then((b) => (b ? ctx.decodeAudioData(b) : null)).then((buf) => {
+      if (!buf) { this.themeOn = false; this.themeFile = null; return; }
+      const s = ctx.createBufferSource(), g = this.themeGain = ctx.createGain(); s.buffer = buf; s.loop = true; s.loopStart = THEME.from; s.loopEnd = Math.min(THEME.to, buf.duration); s.connect(g); g.connect(mix.bed);
+      this.singing = sung; if (sung) window.setTimeout(() => { this.singing = false; this.themeTo(1.2); }, THEME.from * 1000);
+      g.gain.value = 0; g.gain.setTargetAtTime(this.themeLevel(), ctx.currentTime, sung ? 0.03 : 0.8); s.start(0, sung ? 0 : THEME.from);
+    }).catch(() => { this.themeOn = false; this.themeFile = null; });
+  }
+  setMusic(v: number): void { this.music = Math.max(0, Math.min(1, v)); this.themeTo(0.05); this.startTheme(); }
+  /** During a game the music steps back behind the discs. */
+  table(on: boolean): void { if (on === this.atTable) return; this.atTable = on; this.themeTo(0.9); }
+  private themeTo(time: number) { if (this.themeGain && this.ctx) this.themeGain.gain.setTargetAtTime(this.themeLevel(), this.ctx.currentTime, time); }
 
   /** Browsers only allow sound after a gesture. Safe to call more than once. */
   arm(): void {
     if (this.armed || typeof window === 'undefined') return;
-    this.armed = true;
+    this.armed = true; window.setTimeout(() => { if (!this.muted && this.music > 0) void this.fetchTheme(); }, 1200);
     const unlock = () => {
       if (!this.ctx) this.open();
       if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
@@ -114,6 +134,7 @@ class Engine {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.mix = new Mixer(this.ctx, this.level());
       if (this.env) { this.mix.setRoom(this.env); this.startBed(this.env); }
+      this.startTheme();
     } catch { this.ctx = null; this.mix = null; }
   }
 
@@ -123,7 +144,7 @@ class Engine {
 
   setVolume(v: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, v)); this.muted = muted;
-    if (this.mix && this.ctx) this.mix.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02);
+    if (this.mix && this.ctx) this.mix.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02); if (!muted) this.startTheme();
   }
   sound(e: SoundEvent): void { this.ready()?.sound(e); }
   tick(pitch?: number, gain?: number): void { this.ready()?.tick(pitch, gain); }

@@ -13,7 +13,7 @@ export const SKINS: Record<SkinId, { name: string; note: string; discs: [string,
 export const PLACES: Record<EnvironmentId, string> = { bar: 'Corner bar', kitchen: 'Kitchen', cottage: 'Cottage', hall: 'Community hall', cafe: 'Café' };
 
 const KEY = 'crokinole.settings.v1';
-export interface Saved extends Settings { muted: boolean }
+export interface Saved extends Settings { muted: boolean; music: number }
 const media = (q: string) => { try { return matchMedia(q).matches; } catch { return false; } };
 const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -26,7 +26,7 @@ export function load(): Saved {
   const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
   return {
     name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
-    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
+    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), quality: oneOf(s.quality, ['high', 'low'] as const, weak ? 'low' : 'high'),
     gags: oneOf(s.gags, ['full', 'less', 'off'] as const, 'full'), pathLine: bool(s.pathLine, false), realFlick: bool(s.realFlick, false), control: oneOf(s.control, ['lock', 'point', 'pull', 'meter'] as const, 'lock'),
     sensitivity: num(s.sensitivity, 0.5, 2, 1), leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
   };
