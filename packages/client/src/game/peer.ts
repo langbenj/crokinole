@@ -16,6 +16,8 @@ export class Peer {
   private spent = 0; private since = 0; private going = false; private was = 0; private speed = 0; private t = -1; private thud = false; private sat = false; side = 1;
   /** A new turn. A mouse that happens to be parked at the edge of the screen tips nobody over: it has to have been near the middle first. */
   begin() { this.x = this.y = this.was = this.speed = 0; this.steady(); this.sat = false; }
+  /** Sit back and count nothing until the mouse has been near the middle again. */
+  park() { this.settle(); this.steady(); this.sat = false; }
   private steady() { this.spent = this.since = 0; this.going = false; }
   get fallen() { return this.t >= 0; }
   get landed() { return this.t >= DOWN; }

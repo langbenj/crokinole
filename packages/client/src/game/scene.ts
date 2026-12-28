@@ -161,7 +161,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
 
   // --- controls ------------------------------------------------------------------------------------------------------------
   const hint = new Hint(canvas.parentElement ?? document.body);
-  const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o,
+  const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => mine && nextId !== null && !run && !!board && view.kind === 'match' && !view.scripted,
     shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
 
@@ -266,13 +266,13 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     view.focusTo = mine && nextId !== null && !run && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
     view.update(dt, p);
     const eff = lean.effort(), up = peer.fallen ? 2 : controls.close && !controls.aiming && !run && peer.warn ? 1 : 0; if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1) || up !== tipWas) { effortWas = eff; tipWas = up; emit('leanLimit', eff, up); }
-    if (controls.power !== powerWas) { powerWas = controls.power; emit('power', powerWas); }
+    const pw = controls.pull.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
     const armed = controls.stage === 'armed'; // the arrow belongs to shooting, the lit line to placing
     guides.show(show && controls.stage === 'float', show && (armed || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(peer.fallen ? null : show && !controls.aiming ? controls.stage : show ? 'pull' : null, controls.touch);
+    hint.show(peer.fallen ? null : show ? (controls.power !== null || controls.swipe.active ? 'pull' : controls.stage) : null, controls.by);
     if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);

@@ -44,7 +44,7 @@ export const seatDrawing = () => `<path d="M8 44h104v6H8zM16 50h7v8h-7zM97 50h7v
 
 const crop = '-13.5 1.2 27 15';
 export const STEPS: ReadonlyArray<{ title: string; text: string; art: () => SVGSVGElement }> = [
-  { title: 'Set your disc and flick', text: 'Move your disc along the outer line and click to set it down. Right-click picks it up again. Click the disc to aim, pull back, then let go. You take turns, eight discs each.',
+  { title: 'Set your disc and flick', text: 'Move your disc along the outer line and click to set it down. Click it to put your hand on it, move the mouse back to aim and build power, and click to shoot. On a touch screen, pull back from the disc and let go. Eight discs each.',
     art: () => svg(crop, `${board()}${arrow('M3 10.5L.6 2.6M.2 3.9l.4-1.3 1.1.7')}${disc(3.3, 11.54, true)}${arrow('M-1.5 14.2A14 14 0 0 1-8.2 11.6M-7 11.7l-1.2-.1.3 1.1', CREAM)}${arrow('M7 12.3A14 14 0 0 0 9.7 10.3M8.6 10.5l1.1-.2-.1 1.1', CREAM)}`) },
   { title: 'Hit one of theirs', text: 'If your opponent has a disc on the board, your shot must touch one, straight on or off another disc. If it does not, it comes off the board, along with any of your own discs it hit.',
     art: () => svg(crop, `${board()}${arrow('M-2 10.5L.4 7.1')}${disc(-2.6, 11.7, true)}${disc(.9, 6.4, true, .5)}${disc(1.8, 5.1, false)}${arrow('M2.5 4.3L4.7 1.9M4.5 3.1l.2-1.2-1.2.1')}${arrow('M-3 10.5L-6.5 5', INK)}${disc(-6.9, 4.4, true, .5)}${cross(-6.9, 4.4)}`) },

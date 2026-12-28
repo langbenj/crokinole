@@ -110,6 +110,13 @@ export class PullAim {
     this.aim = clamp(this.out + this.fine, -FEEL.maxAim, FEEL.maxAim);
   }
 
+  /** Keyboard: wind up or ease off by a share of full power. All the way back is no power, no shot. */
+  wind(share: number, t: number): void {
+    if (!this.active || !Number.isFinite(share)) return; this.lastT = Math.max(t, this.lastT);
+    const p = this.power ?? (share > 0 ? 0 : -1), q = Math.min(1, p + share); this.power = q < 0 ? null : q;
+    this.hist = [{ t: this.lastT, aim: this.out, len: this.power === null ? 0 : this.dead + this.power * (this.full - this.dead) }];
+  }
+
   private powerOf(len: number): number | null {
     return len < this.dead ? null : clamp((len - this.dead) / (this.full - this.dead), 0, 1);
   }
