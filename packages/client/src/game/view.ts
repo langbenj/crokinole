@@ -1,0 +1,76 @@
+/** Where the eyes are and where they look. The head comes from the seat rules alone; this file only chooses the gaze. */
+import * as THREE from 'three';
+import { BOARD, HEAD_REST, clampPose, headTransform, type Pose, type Seat } from './core.ts';
+
+const D = Math.PI / 180;
+/** Vertical field of view on a landscape screen. */
+const FOV = 54 * D;
+/** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
+const HALF_W = 0.6;
+
+export type ViewKind = 'match' | 'home' | 'boards';
+export interface Head { x: number; y: number; z: number; pitch: number; yaw: number }
+
+export class View {
+  readonly cam = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
+  private w = 1; private h = 1; private fov = FOV;
+  /** 0 = looking up at the table and the opponent, 1 = looking down at the disc. */
+  focus = 0; focusTo = 0; private focusV = 0;
+  private over = 0; overTo = 0; private boards = 0; kind: ViewKind = 'match';
+  private kick = 0; private kickT = 0; private t = 0;
+  reduced = false; seat: Seat = 0;
+
+  resize(w: number, h: number) {
+    this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
+    this.fov = 2 * Math.atan(Math.max(Math.tan(FOV / 2), HALF_W / aspect));
+    this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
+  }
+
+  /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */
+  head(pose: Pose): Head {
+    const p = headTransform(clampPose(pose)), half = Math.tan(this.fov / 2);
+    // Up: the opponent's face near the top. Down: just enough that a full pull back fits under the disc.
+    const rest = Math.atan2(HEAD_REST.y, HEAD_REST.z + 0.27), wide = this.fov > FOV * 1.15;
+    const spot = HEAD_REST.z - HEAD_REST.y / Math.tan(rest), up = Math.atan2(p.y, Math.max(0.05, p.z - spot));
+    const room = Math.min(190, Math.max(130, this.h * 0.2)), disc = Math.atan2(p.y, Math.max(0.02, p.z - BOARD.outerLineR * 0.985));
+    const down = Math.max(up, disc - Math.atan(Math.max(0.15, 1 - (2 * room) / this.h) * half));
+    const f = wide ? Math.max(this.focus, 0) : this.focus;
+    return { x: p.x, y: p.y, z: p.z, pitch: up + (down - up) * f, yaw: p.yaw };
+  }
+
+  impact(speed: number) { if (!this.reduced) { this.kick = Math.min(1, Math.max(this.kick, speed / 3)); this.kickT = 0; } }
+
+  update(dt: number, pose: Pose) {
+    this.t += dt;
+    const w = 6.5, e = Math.exp(-w * dt), x = this.focus - this.focusTo, c = this.focusV + w * x;
+    this.focus = this.focusTo + (x + c * dt) * e; this.focusV = (this.focusV - w * c * dt) * e;
+    const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
+    this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);
+    this.apply(pose);
+  }
+
+  apply(pose: Pose) {
+    const s = this.seat === 0 ? 1 : -1, h = this.head(pose), cam = this.cam, ss = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
+    this.kickT += 1 / 60; this.kick *= 0.86; if (this.kick < 0.002) this.kick = 0;
+    const k = this.kick * 0.0016; // a tenth of a degree: felt in the table, never moves the head itself
+    let { x, y, z, pitch, yaw } = h;
+    pitch += k * Math.sin(this.kickT * 95);
+    if (this.kind === 'home' && !this.reduced) { yaw += 0.012 * Math.sin(this.t * 0.21); pitch += 0.006 * Math.sin(this.t * 0.17); }
+    const far = Math.max(1, 0.47 / (Math.tan(this.fov / 2) * Math.min(1, cam.aspect)) );
+    const b = ss(this.boards), o = ss(this.over);
+    if (b > 0) { x *= 1 - b; yaw *= 1 - b; y += (0.68 * Math.max(1, far * 0.9) - y) * b; z += (0.46 - z) * b; pitch += (Math.atan2(y, z - 0.02) - pitch) * b; }
+    if (o > 0) { x *= 1 - o; yaw *= 1 - o; y += (far * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
+    cam.position.set(x * s, y, z * s);
+    cam.rotation.set(-pitch, (this.seat === 0 ? 0 : Math.PI) - yaw, 0, 'YXZ');
+    cam.updateMatrixWorld();
+  }
+  get scripted() { return this.over > 0 || this.boards > 0; }
+
+  /** Screen position (CSS pixels) of a board point. */
+  project(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }
+  /** Board point under a screen position, or null above the horizon. */
+  hit(px: number, py: number, y = 0): { x: number; z: number } | null {
+    const v = new THREE.Vector3((px / this.w) * 2 - 1, 1 - (py / this.h) * 2, 0.5).unproject(this.cam).sub(this.cam.position); if (v.y > -1e-4) return null;
+    const t = (y - this.cam.position.y) / v.y; return { x: this.cam.position.x + v.x * t, z: this.cam.position.z + v.z * t };
+  }
+}

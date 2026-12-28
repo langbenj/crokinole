@@ -1,0 +1,170 @@
+/**
+ * The flick, as pure logic: no DOM, no Three.js, so it can be tested number by number.
+ *
+ * Input arrives as "pull" points in pixels: u to the shooter's right, v back toward the shooter, both already
+ * unprojected on to the board, so a pull straight back in the room is a pull straight back here
+ * whatever the camera is doing.
+ */
+import { QUADRANT_HALF, type Shot } from './core.ts';
+
+export const FEEL = {
+  /** Back on the disc: a pull shorter than this is no shot. Pixels. */
+  deadMouse: 12,
+  deadTouch: 16,
+  /** Pull that gives full power. The scene picks a length between these that fits on the screen. */
+  fullMin: 120,
+  fullMax: 260,
+  /** Precise-when-slow aiming: slow pointer = this share of the turn, fast pointer = all of it. */
+  slowGain: 0.3,
+  slowPx: 45,     // px/s across the pull; at or under this the gain is slowGain
+  fastPx: 420,    // px/s; at or over this it follows one to one and any difference is taken back
+  /** Release looks back this far, which removes the jerk of the finger coming up. */
+  twitchMs: 40,
+  /** One notch of the wheel or one arrow key press. */
+  notch: (0.1 * Math.PI) / 180,
+  maxAim: (80 * Math.PI) / 180,
+  /** Real flick: swipe speed for no power and full power, board metres per second. */
+  swipeMin: 0.12,
+  swipeMax: 2.2,
+} as const;
+
+export type Vec2 = { u: number; v: number };
+interface Sample { t: number; aim: number; len: number }
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+
+/** One Euro filter (Casiez 2012): heavy only when the pointer is nearly still, so it removes shake and adds no drag to a real move. */
+export class OneEuro {
+  private x: number | null = null; private dx = 0; private t = 0;
+  constructor(private minCut: number, private beta: number, private dCut = 4) {}
+  static alpha(cut: number, dt: number) { const tau = 1 / (2 * Math.PI * cut); return 1 / (1 + tau / dt); }
+  reset() { this.x = null; this.dx = 0; }
+  next(x: number, tMs: number): number {
+    if (this.x === null) { this.x = x; this.t = tMs; return x; }
+    const dt = Math.max(0.0005, (tMs - this.t) / 1000); this.t = tMs;
+    const d = (x - this.x) / dt;
+    this.dx += OneEuro.alpha(this.dCut, dt) * (d - this.dx);
+    this.x += OneEuro.alpha(this.minCut + this.beta * Math.abs(this.dx), dt) * (x - this.x);
+    return this.x;
+  }
+}
+
+export interface AimState { place: number; aim: number; power: number | null }
+
+/** Pull back and let go. */
+export class PullAim {
+  active = false;
+  aim = 0;
+  power: number | null = null;
+  private dead = 12; private full = 200;
+  private out = 0; private raw = 0; private fine = 0;
+  private lastT = 0; private hist: Sample[] = [];
+  private fu = new OneEuro(9, 0.12); private fv = new OneEuro(9, 0.12);
+  private u = 0; private v = 0; private steered = false; private place = 0;
+
+  begin(place: number, touch: boolean, fullPx: number, t: number, restAim = 0): void {
+    this.active = true; this.place = place;
+    this.dead = touch ? FEEL.deadTouch : FEEL.deadMouse;
+    this.full = Math.max(this.dead + 40, fullPx);
+    this.aim = this.out = this.raw = restAim; this.fine = 0; this.power = null;
+    this.u = this.v = 0; this.steered = false; this.lastT = t;
+    this.fu.reset(); this.fv.reset(); this.fu.next(0, t); this.fv.next(0, t);
+    this.hist = [{ t, aim: this.aim, len: 0 }];
+  }
+
+  /** p is measured from where the disc was grabbed. */
+  move(p: Vec2, t: number): void {
+    if (!this.active || !Number.isFinite(p.u) || !Number.isFinite(p.v)) return;
+    t = Math.max(t, this.lastT);
+    const dt = Math.max(0.001, (t - this.lastT) / 1000); this.lastT = t;
+    const pu = this.u, pv = this.v;
+    this.u = this.fu.next(p.u, t); this.v = this.fv.next(p.v, t);
+    const len = Math.hypot(this.u, this.v);
+    if (len >= this.dead) {
+      // The shot goes opposite the pull. Heading 0 is straight across the table; aim is measured from "at the centre hole".
+      const target = clamp(wrap(Math.atan2(-this.u, this.v) + this.place), -FEEL.maxAim, FEEL.maxAim);
+      if (!this.steered) { this.steered = true; this.out = target; }
+      else {
+        const across = (Math.abs((this.u - pu) * this.v - (this.v - pv) * this.u) / len) / dt;
+        const k = clamp((across - FEEL.slowPx) / (FEEL.fastPx - FEEL.slowPx), 0, 1);
+        const gain = FEEL.slowGain + (1 - FEEL.slowGain) * k;
+        this.out += gain * (target - this.raw);
+        // A fast or a large move takes back whatever slow aiming left behind, so the disc never points far from the pull.
+        const off = target - this.out;
+        this.out += off * (1 - Math.exp(-dt * 14 * k)) ;
+        const slack = 0.10;
+        if (Math.abs(target - this.out) > slack) this.out = target - Math.sign(target - this.out) * slack;
+      }
+      this.raw = target;
+    } else this.steered = false;
+    this.set(len);
+    this.hist.push({ t, aim: this.out, len });
+    while (this.hist.length > 2 && this.hist[1]!.t < t - 250) this.hist.shift();
+  }
+
+  /** Wheel, arrow keys, thumb wheel. */
+  nudge(rad: number): void {
+    if (!this.active || !Number.isFinite(rad)) return;
+    this.fine = clamp(this.fine + rad, -0.6, 0.6);
+    this.aim = clamp(this.out + this.fine, -FEEL.maxAim, FEEL.maxAim);
+  }
+
+  private powerOf(len: number): number | null {
+    return len < this.dead ? null : clamp((len - this.dead) / (this.full - this.dead), 0, 1);
+  }
+  private set(len: number) {
+    this.power = this.powerOf(len);
+    this.aim = clamp(this.out + this.fine, -FEEL.maxAim, FEEL.maxAim);
+  }
+
+  release(t: number): Shot | null {
+    if (!this.active) return null;
+    this.active = false;
+    if (this.power === null) return null; // back on the disc
+    const cut = Math.max(t, this.lastT) - FEEL.twitchMs;
+    let s = this.hist[this.hist.length - 1]!;
+    for (let i = this.hist.length - 1; i >= 0; i--) { s = this.hist[i]!; if (s.t <= cut) break; }
+    const now = this.hist[this.hist.length - 1]!;
+    if (this.powerOf(s.len) === null) s = now; // a pull quicker than the look-back: take what there is
+    const shot = { place: this.place, aim: clamp(s.aim + this.fine, -FEEL.maxAim, FEEL.maxAim), power: this.powerOf(s.len)! };
+    this.power = null;
+    return shot;
+  }
+  cancel(): void { this.active = false; this.power = null; }
+}
+
+/** Swipe forward through the disc. Points in board metres from the disc centre, same axes. */
+export class SwipeAim {
+  active = false; aim = 0; power: number | null = null;
+  private pts: Array<Vec2 & { t: number }> = []; private place = 0; private armed = false; private fine = 0;
+  begin(place: number, p: Vec2, t: number, aim: number) { this.active = true; this.place = place; this.pts = [{ ...p, t }]; this.armed = false; this.aim = aim; this.power = null; this.fine = 0; }
+  nudge(rad: number) { this.fine += rad; this.aim = clamp(this.aim + rad, -FEEL.maxAim, FEEL.maxAim); }
+  /** Returns the shot the moment the finger goes through the disc. */
+  move(p: Vec2, t: number, scale = 1): Shot | null {
+    if (!this.active || !Number.isFinite(p.u) || !Number.isFinite(p.v)) return null;
+    this.pts.push({ ...p, t });
+    while (this.pts.length > 2 && this.pts[0]!.t < t - 90) this.pts.shift();
+    if (Math.hypot(p.u, p.v) > 0.012 && p.v > 0.006) {
+      this.armed = true;
+      this.aim = clamp(wrap(Math.atan2(-p.u, p.v) + this.place) + this.fine, -FEEL.maxAim, FEEL.maxAim);
+    }
+    if (!this.armed) return null;
+    // Least-squares velocity over the last 60 ms: steady against single bad samples.
+    const w = this.pts.filter((q) => q.t >= t - 60); if (w.length < 2) return null;
+    let mt = 0, mu = 0, mv = 0; for (const q of w) { mt += q.t; mu += q.u; mv += q.v; } mt /= w.length; mu /= w.length; mv /= w.length;
+    let tt = 0, tu = 0, tv = 0; for (const q of w) { tt += (q.t - mt) ** 2; tu += (q.t - mt) * (q.u - mu); tv += (q.t - mt) * (q.v - mv); }
+    if (tt <= 0) return null;
+    const vu = (tu / tt) * 1000, vv = (tv / tt) * 1000, sp = Math.hypot(vu, vv);
+    if (p.v > 0.002 || vv > -FEEL.swipeMin) return null;
+    if (Math.abs(p.u) > 0.03) { this.armed = false; return null; } // went past beside the disc
+    this.active = false;
+    const heading = Math.atan2(vu, -vv);
+    return { place: this.place, aim: clamp(wrap(heading + this.place) + this.fine, -FEEL.maxAim, FEEL.maxAim), power: clamp((sp * scale - FEEL.swipeMin) / (FEEL.swipeMax - FEEL.swipeMin), 0, 1) };
+  }
+  cancel() { this.active = false; this.power = null; }
+}
+
+/** Seat frame <-> board. Seat 1 is seat 0 turned half round the centre hole: the same table, the other chair. */
+export const flip = (seat: 0 | 1) => (seat === 0 ? 1 : -1);
+export function shotDir(seat: 0 | 1, place: number, aim: number) { const h = aim - place, s = flip(seat); return { x: Math.sin(h) * s, z: -Math.cos(h) * s }; }
+export { QUADRANT_HALF };

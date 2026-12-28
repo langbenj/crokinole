@@ -1,0 +1,276 @@
+import * as THREE from 'three';
+import { BOARD, DISC, clampPose, placePosition, type AimPreview, type Disc, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type SimResult, type SkinId } from './core.ts';
+import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
+import { Controls } from './controls.ts';
+import { Guides } from './guides.ts';
+import { Lean } from './lean.ts';
+import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
+import { Playback, type DiscPose } from './playback.ts';
+import { Post } from './post.ts';
+import { View } from './view.ts';
+
+/** SceneApi plus what main.ts needs for the tray and the spare discs. Additive to contracts.ts. */
+export interface GameScene extends SceneApi {
+  /** Sunk discs in each player's tray, and discs still to be shot. */
+  setTally(twenties: [number, number], left: [number, number]): void;
+  /** Resolves when the board, room and people are in place. */
+  readonly ready: Promise<void>;
+  /** Test hooks. */
+  readonly debug: SceneDebug;
+}
+export interface SceneDebug { view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
+
+const DEFAULTS: SceneOptions = { quality: 'high', pathLine: false, realFlick: false, gags: 'full', reducedMotion: false, sensitivity: 1, leftHanded: false };
+const TOP = DISC.h / 2, TABLE = -0.052, DITCH_Y = -BOARD.ditchDepth + DISC.h / 2, DITCH_R = BOARD.surfaceR + BOARD.ditchWidth / 2;
+const smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+interface Piece { id: number; owner: Seat; mesh: THREE.Object3D }
+/** A disc being carried by hand from one place to another. */
+interface Carry { mesh: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; t: number; delay: number; dur: number; lift: number; done?: () => void }
+interface Run { play: Playback; ids: number[]; t: number; ev: number; slide: number; ruling: Ruling; seat: Seat; shooter: number; sim: SimResult; done: () => void; finish: () => void; settled: boolean }
+
+export async function createScene(canvas: HTMLCanvasElement, opts: Partial<SceneOptions> = {}): Promise<GameScene> {
+  const o: SceneOptions = { ...DEFAULTS, ...opts };
+  const small = Math.min(screen.width || 9999, screen.height || 9999) < 600, coarse = matchMedia?.('(pointer: coarse)').matches ?? false;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality === 'low', powerPreference: 'high-performance', stencil: false });
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
+  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(); scene.add(guides.root);
+  view.reduced = o.reducedMotion;
+  let post: Post | null = null;
+  const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), leanLimit: new Set(), power: new Set(), sound: new Set() };
+  const emit = <K extends keyof SceneEvents>(k: K, ...a: Parameters<SceneEvents[K]>) => { for (const f of subs[k]) safely(`listener:${k}`, () => (f as (...x: unknown[]) => void)(...a)); };
+
+  let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, disposed = false, paused = false;
+  let board: BoardView | null = null, room: RoomView | null = null, person: PersonView | null = null, hand: HandView | null = null;
+  let oppAim: AimPreview | null = null, oppShown: AimPreview | null = null, tally: [number, number] = [0, 0], left: [number, number] = [8, 8], trayShown: [number, number] = [0, 0];
+  const pieces = new Map<number, Piece>(), carries: Carry[] = [], ditch: Array<{ mesh: THREE.Object3D; ang: number }> = [];
+  const tray: [THREE.Object3D[], THREE.Object3D[]] = [[], []], spare: [THREE.Object3D[], THREE.Object3D[]] = [[], []];
+  let shooter: { mesh: THREE.Object3D; owner: Seat } | null = null;
+  const discs = new THREE.Group(); scene.add(discs);
+  const turn = (s: Seat) => (s === 0 ? 1 : -1);
+
+  // --- discs ---------------------------------------------------------------------------------------------------------------
+  const make = (owner: Seat) => { const m = board!.makeDisc(owner); m.traverse((c) => { c.castShadow = true; c.receiveShadow = true; }); discs.add(m); return m; };
+  const drop = (m: THREE.Object3D) => { discs.remove(m); const i = carries.findIndex((c) => c.mesh === m); if (i >= 0) carries.splice(i, 1); };
+  const spinOf = (id: number) => (id * 2.399) % 6.283;
+  function carry(mesh: THREE.Object3D, to: THREE.Vector3, delay = 0, dur = 0.55, lift = 0.05, done?: () => void) {
+    const i = carries.findIndex((c) => c.mesh === mesh); if (i >= 0) carries.splice(i, 1);
+    if (o.reducedMotion) { mesh.position.copy(to); mesh.quaternion.identity(); done?.(); return; }
+    carries.push({ mesh, from: mesh.position.clone(), to, q0: mesh.quaternion.clone(), t: 0, delay, dur, lift, done });
+  }
+
+  /** Tray to the player's right, spare discs to the left, both turned to face the player. */
+  const spot = (s: Seat, x: number, z: number, y: number) => new THREE.Vector3(x * turn(s), y, z * turn(s));
+  const A = 0.72; // the tray follows the rim of the board
+  const along = (i: number, side: 1 | -1, row = 0) => { const d = 0.0345, r = 0.455 + row * d, a = side * (A + (i - 1.5) * (d / r)); return [Math.sin(a) * r, Math.cos(a) * r] as const; };
+  const traySpot = (s: Seat, i: number) => { const [x, z] = along(3 - (i % 4), 1, Math.floor(i / 4) % 2); return spot(s, x, z, TABLE + 0.0065 + TOP + Math.floor(i / 8) * DISC.h); };
+  const spareSpot = (s: Seat, i: number) => { const [x, z] = along(1 + (i >> 2), -1); return spot(s, x, z, TABLE + TOP + (i % 4) * DISC.h); };
+  const trays = new THREE.Group(); scene.add(trays);
+  function buildTrays() {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3b2112, roughness: 0.42 }), felt = new THREE.MeshStandardMaterial({ color: 0x1d2a22, roughness: 1 });
+    for (const s of [0, 1] as Seat[]) {
+      const shape = (r0: number, r1: number, a0: number, a1: number) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, a0, a1, false); sh.absarc(0, 0, r0, a1, a0, true); sh.closePath(); return sh; };
+      const mid = -Math.PI / 2 + A, w = 0.158, r0 = 0.434, r1 = 0.511, outer = shape(r0, r1, mid - w, mid + w), inset = 0.0045, inner = shape(r0 + inset, r1 - inset, mid - w + 0.009, mid + w - 0.009);
+      outer.holes.push(inner as unknown as THREE.Path);
+      const g = new THREE.Group(), wall = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.011, bevelEnabled: true, bevelSize: 0.0009, bevelThickness: 0.0009, bevelSegments: 2, curveSegments: 40 }).rotateX(-Math.PI / 2), mat), base = new THREE.Mesh(new THREE.ExtrudeGeometry(inner, { depth: 0.0062, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2), felt);
+      for (const m of [wall, base]) { m.castShadow = m.receiveShadow = true; g.add(m); }
+      g.position.y = TABLE; g.rotation.y = s === 0 ? 0 : Math.PI; trays.add(g);
+    }
+  }
+  function syncTally(animate = false) {
+    if (!board) return;
+    for (const s of [0, 1] as Seat[]) {
+      while (tray[s].length > tally[s]) drop(tray[s].pop()!);
+      while (tray[s].length < tally[s]) { const m = make(s); m.position.copy(traySpot(s, tray[s].length)); tray[s].push(m); }
+      const want = Math.max(0, left[s] - (shooter?.owner === s ? 1 : 0));
+      while (spare[s].length > want) drop(spare[s].pop()!);
+      while (spare[s].length < want) { const i = spare[s].length, m = make(s); m.position.copy(spareSpot(s, i)); m.rotation.y = i * 1.7 + s; spare[s].push(m); }
+    }
+    trayShown = [...tally]; void animate; void trayShown;
+  }
+  function clearPieces() { for (const p of pieces.values()) drop(p.mesh); pieces.clear(); }
+  function layOut(list: Disc[]) {
+    if (!board) return;
+    const keep = new Set(list.map((d) => d.id));
+    for (const p of [...pieces.values()]) if (!keep.has(p.id)) { drop(p.mesh); pieces.delete(p.id); }
+    for (const d of list) {
+      let p = pieces.get(d.id); if (!p) { p = { id: d.id, owner: d.owner, mesh: make(d.owner) }; p.mesh.rotation.set(0, spinOf(d.id), 0); pieces.set(d.id, p); }
+      p.mesh.position.set(d.x, TOP, d.z); const y = new THREE.Euler().setFromQuaternion(p.mesh.quaternion, 'YXZ').y; p.mesh.rotation.set(0, y, 0);
+    }
+  }
+  function setShooter() {
+    if (shooter) { drop(shooter.mesh); shooter = null; }
+    if (!board || nextId === null || run) { syncTally(); return; }
+    const owner: Seat = mine ? seat : seat === 0 ? 1 : 0; shooter = { mesh: make(owner), owner }; shooter.mesh.rotation.y = spinOf(nextId); syncTally(); placeShooter();
+  }
+  function placeShooter() {
+    if (!shooter) return;
+    const pl = mine ? controls.shownPlace : oppShown?.place ?? 0, p = placePosition(shooter.owner, pl); shooter.mesh.position.set(p.x, TOP, p.z);
+  }
+  /** Discs out of play lie in the ditch until the round is over, spaced so none overlap. */
+  function toDitch(mesh: THREE.Object3D, ang: number, from: 'edge' | 'hand', delay = 0) {
+    const gap = (2 * DISC.r + 0.002) / DITCH_R; let a = ang;
+    for (let i = 0; i < 80; i++) { const t = ang + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * gap * 0.5; if (ditch.every((d) => Math.abs(Math.atan2(Math.sin(d.ang - t), Math.cos(d.ang - t))) >= gap)) { a = t; break; } }
+    ditch.push({ mesh, ang: a }); const to = new THREE.Vector3(Math.sin(a) * DITCH_R, DITCH_Y, Math.cos(a) * DITCH_R);
+    if (from === 'hand') carry(mesh, to, delay, 0.6, 0.06); else carry(mesh, to, 0, 0.18, 0);
+  }
+
+  // --- controls ------------------------------------------------------------------------------------------------------------
+  const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o,
+    ready: () => mine && nextId !== null && !run && !!board && view.kind === 'match' && !view.scripted,
+    shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', s); } });
+
+  let poseAt = 0, poseKey = '', effortWas = -1, powerWas: number | null = null, handKey = '';
+  const myAim = (): AimPreview | null => (mine && nextId !== null && !run ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0 } : null);
+  function sendPose(force = false, a = myAim()) {
+    const now = performance.now(); if (!force && now - poseAt < 1000 / 15) return;
+    const p = lean.pose, key = [p.side, p.forward, p.rise, p.yaw, a?.place ?? 9, a?.aim ?? 9, a?.drag ?? 9].map((v) => v.toFixed(3)).join(); if (!force && key === poseKey) return;
+    poseKey = key; poseAt = now; emit('pose', { ...p }, a);
+  }
+
+  // --- playback ------------------------------------------------------------------------------------------------------------
+  const dp: DiscPose = { x: 0, y: 0, z: 0, spin: 0, tilt: 0, axisX: 1, axisZ: 0, gone: false }, qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ax = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  function pump(r: Run, dt: number) {
+    r.t += dt; const t = Math.min(r.t, r.play.length); let top = 0, tx = 0;
+    for (const id of r.ids) {
+      const p = pieces.get(id); if (!p || !r.play.pose(id, t, dp)) continue;
+      const v = Math.hypot(dp.x - p.mesh.position.x, dp.z - p.mesh.position.z) / Math.max(dt, 1e-3); if (v > top && v < 8) { top = v; tx = dp.x; }
+      p.mesh.position.set(dp.x, dp.y, dp.z); qa.setFromAxisAngle(ax.set(dp.axisX, 0, dp.axisZ), dp.tilt); qb.setFromAxisAngle(UP, spinOf(id) + dp.spin); p.mesh.quaternion.multiplyQuaternions(qa, qb);
+    }
+    const pan = (x: number) => Math.max(-1, Math.min(1, (x * turn(seat)) / BOARD.surfaceR));
+    for (const e = r.sim.events; r.ev < e.length && e[r.ev]!.t <= t; r.ev++) { const q = e[r.ev]!; emit('sound', { kind: q.kind, speed: q.speed, pan: pan(q.x) }); if (q.speed > 0.35) view.impact(q.kind === 'hole' ? 1.2 : q.speed); }
+    r.slide += dt; if (r.slide > 0.05) { r.slide = 0; emit('sound', { kind: 'slide', speed: t < r.play.length - 0.2 && top > 0.02 ? top : 0, pan: pan(tx) }); }
+    if (r.t >= r.play.length) settle(r, true);
+  }
+  function settle(r: Run, animate: boolean) {
+    if (r.settled) return; r.settled = true; run = null;
+    emit('sound', { kind: 'slide', speed: 0, pan: 0 });
+    const keep = new Set(r.ruling.board.map((d) => d.id)); let wait = 0; const credit: [number, number] = [...r.ruling.twenties];
+    for (const id of r.ids) {
+      const p = pieces.get(id); if (!p || keep.has(id)) continue; pieces.delete(id);
+      if (!animate) { drop(p.mesh); continue; }
+      const pos = p.mesh.position, ang = Math.atan2(pos.x, pos.z);
+      if (r.sim.sunk.includes(id) && credit[p.owner] > 0) { credit[p.owner]--; const i = tray[p.owner].length; tray[p.owner].push(p.mesh); carry(p.mesh, traySpot(p.owner, i), 0.35 + wait, 0.8, 0.09); tally[p.owner] = Math.max(tally[p.owner], i + 1); wait += 0.15; }
+      else if (Math.hypot(pos.x, pos.z) > BOARD.surfaceR) toDitch(p.mesh, ang, 'edge');
+      else { toDitch(p.mesh, ang, 'hand', 0.15 + wait); wait += 0.12; }
+    }
+    layOut(r.ruling.board); boardNow = r.ruling.board; guides.setBlocks(boardNow, seat);
+    const pause = animate && wait > 0 ? 620 : 0; if (pause) setTimeout(r.done, pause); else r.done();
+  }
+
+  // --- resize and resolution -----------------------------------------------------------------------------------------------
+  const target = small || coarse ? 1000 / 30 : 1000 / 60; let scale = 1, avg = target, slow = 0, quick = 0, tuned = 0, cw = 0, ch = 0;
+  function resize(force = false) {
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === cw && h === ch) return; cw = w; ch = h;
+    const cap = o.quality === 'low' ? 1.25 : small ? 2 : 1.75, pr = Math.max(0.5, Math.min(devicePixelRatio || 1, cap) * scale);
+    renderer.setPixelRatio(pr); renderer.setSize(w, h, false); view.resize(w, h); post?.setSize(Math.floor(w * pr), Math.floor(h * pr));
+  }
+  /** Steady frame rate first, sharpness second. Never changes while a disc is held, so a flick is never interrupted by it. */
+  function tune(ms: number) {
+    if (ms > 250 || document.hidden) return; avg += (ms - avg) * 0.05; tuned += ms;
+    if (controls.aiming || tuned < 900) return;
+    slow = avg > target * 1.22 ? slow + ms : 0; quick = avg < target * 1.04 ? quick + ms : 0;
+    if (slow > 500) { slow = 0; tuned = 0; avg = target;
+      if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); }
+      else if (post?.dofOn && post.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; }
+    } else if (quick > 6000 && scale < 1) { quick = 0; tuned = 0; scale = Math.min(1, scale * 1.08); resize(true); }
+  }
+  function setQuality() { if (o.quality === 'high' && !post) { post = new Post(renderer); } else if (o.quality === 'low' && post) { post.dispose(); post = null; } resize(true); }
+
+  // --- frame ---------------------------------------------------------------------------------------------------------------
+  const look = new THREE.Vector3(); let frames = 0, busy = 0;
+  function step(dt: number) {
+    controls.update(dt); const p = lean.update(dt);
+    view.focusTo = mine && nextId !== null && !run && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
+    view.update(dt, p);
+    const eff = lean.effort(); if (Math.abs(eff - effortWas) > 0.008 || (eff === 1 && effortWas !== 1)) { effortWas = eff; emit('leanLimit', eff); }
+    if (controls.power !== powerWas) { powerWas = controls.power; emit('power', powerWas); }
+    if (oppAim) { if (!oppShown) oppShown = { ...oppAim }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
+    placeShooter();
+    const my = mine && nextId !== null && !run && !!board, show = my && view.kind === 'match';
+    guides.show(show && !controls.aiming, show, controls.hover === 'arc' || controls.placing);
+    if (my) guides.aim(boardNow, seat, controls.shownPlace, controls.aim, controls.power, o.pathLine);
+    guides.update(dt);
+    if (run) pump(run, dt);
+    for (const c of [...carries]) {
+      c.t += dt; const u = smooth((c.t - c.delay) / c.dur); if (c.t < c.delay) continue;
+      c.mesh.position.lerpVectors(c.from, c.to, u); c.mesh.position.y += Math.sin(u * Math.PI) * c.lift; c.mesh.quaternion.copy(c.q0).slerp(qa.setFromAxisAngle(UP, new THREE.Euler().setFromQuaternion(c.q0, 'YXZ').y), u);
+      if (c.t >= c.delay + c.dur) { carries.splice(carries.indexOf(c), 1); c.done?.(); }
+    }
+    const a = my ? { place: controls.shownPlace, aim: controls.aim, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
+    if (hk !== handKey) { handKey = hk; safely('hand', () => (a ? hand?.setAim(a) : hand?.setIdle())); }
+    safely('hand.update', () => hand?.update(dt));
+    safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run ? oppShown : null); person.lookAt(run ? movingSpot() : shooter && !mine ? look.copy(shooter.mesh.position) : null); person.update(dt); });
+    safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags }));
+    if (view.kind === 'match') sendPose();
+  }
+  function movingSpot() { let best = -1; for (const id of run!.ids) { const p = pieces.get(id); if (p && id === run!.shooter) best = id; } const p = pieces.get(best); return p ? look.copy(p.mesh.position) : look.set(0, 0, 0); }
+  function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  let last = performance.now(), raf = 0;
+  function tick(now: number) {
+    if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
+    const ms = Math.max(0, now - last); last = now; const t0 = performance.now(); resize(); step(Math.min(0.1, ms / 1000)); if (!document.hidden) draw(); busy = performance.now() - t0; tune(ms);
+  }
+  // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
+  const idle = setInterval(() => { if (document.hidden && !paused && !disposed) { const now = performance.now(), dt = (now - last) / 1000; last = now; for (let left = Math.min(dt, 3); left > 0; left -= 0.1) step(Math.min(0.1, left)); } }, 400);
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+
+  // --- parts ---------------------------------------------------------------------------------------------------------------
+  let roomAsk = 0, wantSkin: SkinId = 'maple';
+  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
+  async function putRoom(env: EnvironmentId) {
+    const ask = ++roomAsk, r = await loadRoom(env, o.quality, renderer); if (ask !== roomAsk || disposed) { safely('room.dispose', () => r.dispose()); return; }
+    if (room) { const old = room; scene.remove(old.root); safely('room.dispose', () => old.dispose()); }
+    room = r; scene.add(r.root); scene.environment = r.environment; scene.background = r.background;
+  }
+  async function putPeople() {
+    const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
+    person = p; hand = h; scene.add(p.root, h.root); handKey = '?'; facing();
+  }
+  /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
+  function facing() { view.seat = seat; guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; }
+
+  setQuality(); raf = requestAnimationFrame(tick);
+
+  const api: GameScene = {
+    ready: Promise.resolve(),
+    setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
+    async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
+    async setRoom(env) { await putRoom(env); },
+    setBoard(d) {
+      if (run) { const r = run; settle(r, false); }
+      boardNow = d.map((x) => ({ ...x })); layOut(boardNow); guides.setBlocks(boardNow, seat);
+      if (!d.length) { for (const x of ditch) drop(x.mesh); ditch.length = 0; }
+      if (!controls.aiming) controls.setPlace(controls.place);
+    },
+    play(before, s, discId, sim, ruling) {
+      if (run) settle(run, false);
+      return new Promise<void>((done) => {
+        if (!board) { boardNow = ruling.board; done(); return; }
+        layOut(before);
+        let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
+        const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
+        const ids = [...new Set([...before.map((d) => d.id), discId])];
+        run = { play: new Playback(sim, ids), ids, t: 0, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false };
+        controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
+      });
+    },
+    setTurn(m, id) { const fresh = m !== mine || id !== nextId; mine = m; nextId = id; if (fresh) { controls.reset(); oppAim = oppShown = null; setShooter(); } },
+    setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
+    setOpponent(x) {
+      if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
+      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined && person) person.root.visible = x.present;
+    },
+    async showScoring() { if (view.kind !== 'match') return; view.overTo = 1; await new Promise((r) => setTimeout(r, o.reducedMotion ? 2200 : 3600)); view.overTo = 0; await new Promise((r) => setTimeout(r, o.reducedMotion ? 60 : 1100)); },
+    setView(k) { view.kind = k; if (k !== 'match') { controls.cancel(); lean.recentre(); view.overTo = 0; } },
+    setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; setQuality(); } },
+    on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); guides.dispose(); post?.dispose(); for (const p of [board, room, person, hand]) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    debug: { view, lean, controls, renderer, scene, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
+      stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
+  };
+  const ready = Promise.all([putBoard(wantSkin), putPeople()]).then(() => {}); (api as { ready: Promise<void> }).ready = ready;
+  return api;
+}
+export type { Pose, Reaction, RoundScore, GameState, Mood };

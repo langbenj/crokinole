@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d0906">
+<meta name="description" content="Crokinole across a real table: flick against a friend or practise on your own.">
+<title>Crokinole</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%235a3218'/%3E%3Ccircle cx='16' cy='16' r='12' fill='%23d9a566'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%2320140c'/%3E%3C/svg%3E">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0d0906;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#ui{position:fixed;inset:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view" aria-label="Crokinole board. Drag the arc or press A and D to place the disc, pull back from the disc to aim and set the power, let go to flick."></canvas></div>
+<div id="ui"></div>
+<noscript>Crokinole needs JavaScript and WebGL 2.</noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

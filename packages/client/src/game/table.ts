@@ -1,0 +1,79 @@
+/** Runs one match on screen: takes the server's messages in order, plays each shot, settles on the server's board. */
+import { applyShot, scoreRound, type GameState, type Ruling, type Seat, type ServerMsg, type Shot, type SimResult } from './core.ts';
+import type { MatchHud, UiApi } from '../contracts.ts';
+import type { Session } from '../net.ts';
+import type { GameScene } from './scene.ts';
+import { safely } from './parts.ts';
+
+type Play = Extract<ServerMsg, { t: 'state' | 'shot' | 'timeout' }>;
+const REASON = { missed_opponent: 'No opposing disc touched. The shot comes off.', not_in_fifteen: 'With no opposing disc on the board, the shot must stay in the centre ring.', timeout: 'Out of time.' } as const;
+
+export class Table {
+  state: GameState | null = null; me: Seat = 0; names: [string, string] = ['', '']; connected: [boolean, boolean] = [true, true];
+  private seq = -1; private deadline: number | null = null; private queue: Play[] = []; private busy = false; private closed = false;
+  /** My shot, already on its way before the server has answered. */
+  private guess: { seq: number; done: Promise<void> } | null = null; private rulingT = 0; rematch: [boolean, boolean] = [false, false];
+  constructor(private scene: GameScene, private ui: UiApi, readonly session: Session, private skew: () => number) {}
+
+  hud(): MatchHud { return { state: this.state!, me: this.me, names: this.names, deadline: this.deadline, clockSkew: this.skew(), connected: this.connected }; }
+  refresh() { if (this.state && !this.closed) safely('ui.hud', () => this.ui.hud(this.hud())); }
+  /** The match is decided, even if the last shot is still being shown. */
+  get over() { return (this.queue[this.queue.length - 1]?.state ?? this.state)?.phase === 'game_end' || this.ending; }
+  private ending = false;
+  close() { this.closed = true; this.queue = []; clearTimeout(this.rulingT); this.scene.setTurn(false, null); }
+
+  take(m: Play) {
+    if (m.t === 'state' && m.seq === this.seq && !this.guess) { this.deadline = m.deadline; this.refresh(); return; }
+    if (m.state.phase === 'game_end') this.ending = true; else this.ending = false;
+    // A snapshot replaces everything that was waiting: this is a new round or a return after a lost line.
+    if (m.t === 'state') this.queue = [];
+    this.queue.push(m); void this.run();
+  }
+  private async run() {
+    if (this.busy) return; this.busy = true;
+    try { while (this.queue.length && !this.closed) { const m = this.queue.shift()!; try { await this.one(m); } catch (e) { console.error('[game] message', e); if (!this.closed) this.settle(m); } } } finally { this.busy = false; }
+  }
+  private async one(m: Play) {
+    const g = this.guess;
+    if (m.t === 'shot') {
+      this.seq = m.seq;
+      if (g && m.seat === this.me && m.seq === g.seq + 1) { await g.done; this.guess = null; }
+      else {
+        this.guess = null; const before = this.state; if (!before) { this.settle(m); return; }
+        const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling);
+      }
+      if (this.closed) return; this.verdict(m.seat, m.ruling);
+    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); }
+    this.settle(m);
+  }
+  /** The server's word is final. */
+  private settle(m: Play) {
+    const st = m.state, was = this.state; this.state = st; this.seq = m.seq; this.deadline = m.deadline; this.scene.setTally(st.twenties, st.shotsLeft); this.scene.setBoard(st.board); this.arm();
+    if (m.t === 'state' && (was?.phase === 'game_end' || !was)) this.rematch = [false, false];
+    this.ui.ruling(m.t === 'state' ? null : this.lastSaid); this.lastSaid = null; this.ui.show('match'); this.refresh();
+    if (st.phase === 'round_end' && was?.phase !== 'round_end') { const sc = st.history[st.history.length - 1] ?? scoreRound(st); this.ui.roundEnd(sc, this.hud()); void this.scene.showScoring(sc, st); }
+    if (st.phase === 'game_end') this.finish();
+  }
+  private lastSaid: string | null = null;
+  private say(t: string | null) { this.lastSaid = t; this.ui.ruling(t); clearTimeout(this.rulingT); if (t) this.rulingT = window.setTimeout(() => this.ui.ruling(null), 3600); }
+  private arm() {
+    const st = this.state!, live = st.phase === 'aiming'; this.scene.setTurn(live && st.turn === this.me, live ? st.nextDiscId : null);
+    this.scene.setOpponent({ aim: null, mood: live ? (st.turn === this.me ? 'waiting' : 'aiming') : 'waiting' });
+  }
+  private watch(seat: Seat, sim: SimResult, ruling: Ruling) { this.scene.setOpponent({ aim: null, mood: 'watching' }); void seat; void sim; void ruling; }
+  private verdict(seat: Seat, r: Ruling) {
+    const t = r.twenties[0] + r.twenties[1], opp = seat !== this.me;
+    if (!r.valid && r.reason) this.say(REASON[r.reason]); else if (t) this.say('Twenty!'); else this.say(null);
+    if (t || !r.valid) this.scene.setOpponent({ mood: opp === !!t ? 'happy' : 'gutted' });
+  }
+  finish() { const st = this.state!; this.ui.gameEnd(this.hud(), this.rematch[0] || this.rematch[1]); this.scene.setOpponent({ mood: st.winner === this.me ? 'gutted' : 'happy' }); }
+
+  /** My release. The disc leaves at once; the server's answer is checked against it when it comes. */
+  shoot(shot: Shot) {
+    const st = this.state; if (!st || st.phase !== 'aiming' || st.turn !== this.me || this.guess || this.closed) return;
+    const r = applyShot(st, shot); this.session.shot(this.seq, shot); this.watch(this.me, r.sim, r.ruling);
+    this.guess = { seq: this.seq, done: this.scene.play(st.board, this.me, st.nextDiscId, r.sim, r.ruling) };
+  }
+  /** The server would not have it: put everything back as it was. */
+  refused() { if (!this.guess || !this.state) return; this.guess = null; this.scene.setTally(this.state.twenties, this.state.shotsLeft); this.scene.setBoard(this.state.board); this.arm(); this.refresh(); }
+}
