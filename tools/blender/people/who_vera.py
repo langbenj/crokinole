@@ -2,7 +2,7 @@
 What needs more than a number (skin and plum told apart, the long hair, lids, a rounder figure) stands in the scripts under WHO == 'vera'."""
 _w = 'macrodetails/universal-female-'
 OWN = dict(TIGHT=True,
-  SCALE=1.0585, SIZE=(.94, .97), ALL=.9447, # body scan -> work size; head, breadth between the shoulders, the whole person -> life size
+  SCALE=1.0798, SIZE=(.94, .97), ALL=.9447, # body scan -> work size; head, breadth between the shoulders, the whole person -> life size
   BODY={'macrodetails/caucasian-female-young': .45, 'macrodetails/caucasian-female-old': .55, _w + 'young-averagemuscle-averageweight': .32, _w + 'young-averagemuscle-maxweight': .13, _w + 'old-averagemuscle-averageweight': .38, _w + 'old-averagemuscle-maxweight': .17},
   FACE={'head/head-age-incr': .25, 'head/head-fat-incr': .15, 'eyes/l-eye-eyefold-down': .2, 'eyes/r-eye-eyefold-down': .2},
   PUPILS=(((795, 922), (1241, 922)), ((465.6, 494), (698.5, 494))), CUBIC=True,
