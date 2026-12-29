@@ -84,6 +84,7 @@ export const WATER_SHINE = /* glsl */ `
 #ifdef USE_ENVMAP
 if (wet > .01) {
   vec3 wn = normalize((viewMatrix * uModel * vec4(wetN, 0.)).xyz); float nv2 = saturate(dot(wn, geometryViewDir)); vec3 room = getIBLRadiance(geometryViewDir, wn, .06);
+  { vec3 k = vec3(.3, .6, .1); float lum = dot(room, k), most = 1.6 * RECIPROCAL_PI * dot(getIBLIrradiance(normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)), k); if (lum > most) room *= (most + (lum - most) * .1) / lum; } // a lamp or a bright window broken up by the ripples must not look like pale discs
   reflectedLight.indirectSpecular += room * (.05 + .75 * pow(1. - nv2, 4.)) * wet * under * (1. - line); 
 }
 #endif
