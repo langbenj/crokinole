@@ -42,6 +42,13 @@ def seat(P):
 V1 = seat(V1)
 for i in range(1, 12):
     P = seat(fixall(V + Dv[i])); Dv[i] = P - V1
+if mine('LIDS'): # the photographed closed eyes leave one of them ajar: both upper lids are carried down to the lower ones, which they reach at this weight of the shape (face.ts goes on to 1.5)
+    FULL = mine('LIDS')
+    for s_, C in eyes.items():
+        r = rim[(np.linalg.norm(V1[rim] - C, axis=1) < .0215) & (V1[rim, 1] < C[1] - .001)]; a_, b_ = r[V1[r, 0].argmin()], r[V1[r, 0].argmax()]; ln_ = lambda q: np.interp(q[:, 0], [V1[a_, 0], V1[b_, 0]], [V1[a_, 2], V1[b_, 2]]); up_ = r[V1[r, 2] > ln_(V1[r]) + 1e-6]; lo_ = np.r_[a_, r[V1[r, 2] <= ln_(V1[r]) + 1e-6], b_]
+        E1 = V1 + FULL * Dv[8]; o_ = np.argsort(E1[lo_, 0]); goal = np.interp(E1[up_, 0], E1[lo_][o_, 0], E1[lo_][o_, 2]) - .0005; fix_ = (goal - E1[up_, 2]) / FULL; own_v = mv[(np.linalg.norm(V1[mv] - C, axis=1) < .024) & (V1[mv, 2] > ln_(V1[mv]) + 1e-6)]; own_v = np.union1d(own_v, up_)
+        dd, kk = cKDTree(V1[up_]).query(V1[own_v], min(3, len(up_))); ww = 1 / (dd + 1e-4); w_ = np.exp(-(dd[:, 0] / .0065) ** 2); Dv[8][own_v, 2] += (fix_[kk] * ww).sum(1) / ww.sum(1) * w_
+        E1 = V1[own_v] + FULL * Dv[8][own_v]; rr = np.hypot(E1[:, 0] - C[0], E1[:, 2] - C[2]); front_ = rr < RE * .97; y_ = C[1] - np.sqrt(np.maximum(0, (RE + .0010) ** 2 - rr ** 2)); dy_ = (np.minimum(y_, E1[:, 1]) - V1[own_v, 1]) / FULL; Dv[8][own_v, 1] = np.where(front_, dy_, Dv[8][own_v, 1]); print('lid', s_, 'carried further mm', (fix_ * FULL * 1e3).round(1).min(), (fix_ * FULL * 1e3).round(1).max())
 # lips meet in the neutral face: the two margins are drawn together with a hair of overlap
 islow = np.load(D + 'islow.npy'); mr = rim[(V1[rim, 2] < 1.61) & (np.abs(V1[rim, 0]) < .05)]; up_, lo_ = mr[~islow[mr]], mr[islow[mr]]; print('lip margin', len(up_), len(lo_)); own = np.zeros(len(V1), bool); own[mv] = own[ov] = True
 for A_, B_, sg in ((up_, lo_, -1), (lo_, up_, 1)):

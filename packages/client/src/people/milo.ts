@@ -204,7 +204,7 @@ const HABITS: Record<string, Move> = {
   peer: { len: 1.9, often: 0, keys: [{ at: 0, r: flatR, l: flatL, body: { z: -0.07, y: -0.055 } }, { at: 1.3, body: {} }] },
   tap: { len: 1.7, often: 0, keys: [{ at: 0, r: tapR, l: apartL }, { at: 0.25, drum: 0.9 }, { at: 1.2, drum: 0 }] },
   pat: { len: 1.7, often: 0, keys: [{ at: 0, r: tapR, l: apartL }, { at: 0.3, pat: 3 }] },
-  palms: { len: 2.2, often: 0, pace: 7, keys: [{ at: 0, r: openR, l: openR }, { at: 1.5, r: apartR, l: apartL }] },
+  palms: { len: 2.5, often: 0, pace: 7, keys: [{ at: 0, r: apartR, l: apartL } /* folded hands come apart before they turn over */, { at: 0.35, r: openR, l: openR }, { at: 1.8, r: apartR, l: apartL }] },
   fold: { len: 3, often: 0, pace: 5.5, keys: [{ at: 0, r: foldR, l: foldL }] },
 };
 

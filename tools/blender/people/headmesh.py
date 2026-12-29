@@ -13,8 +13,8 @@ cnt = {}; [cnt.setdefault(t[0], []).append(k) for k, t in enumerate(tri)]
 quads = [i for i in body if len(cnt.get(i, [])) == 2]; first = [cnt[i][0] for i in quads]
 isl = w['isl'][first]; outer = w['comp'][first]; face_c = int(w['face_c'])
 # drop what the clothes always hide, keep the neck
-zc = np.array([V[F[i], 2].mean() for i in quads]); rad = np.array([np.hypot(V[F[i], 0].mean(), V[F[i], 1].mean() - .03) for i in quads])
-keep = [k for k in range(len(quads)) if zc[k] > own('NECK_CUT', 1.40) and (isl[k] == face_c or not outer[k] or rad[k] < .125)]
+zc = np.array([V[F[i], 2].mean() for i in quads]); rad = np.array([np.hypot(V[F[i], 0].mean(), V[F[i], 1].mean() - own('NECK_RAD', (.125, .03))[1]) for i in quads])
+keep = [k for k in range(len(quads)) if zc[k] > own('NECK_CUT', 1.40) and (isl[k] == face_c or not outer[k] or rad[k] < own('NECK_RAD', (.125, .03))[0])]
 Q = np.array([F[quads[k]] for k in keep]); QT = np.array([FT[quads[k]] for k in keep]); inner = ~outer[keep]; fi = isl[keep] == face_c
 uv = T[QT].copy()
 uv[fi] = (uv[fi] - [.641, .149]) / [.353, .669] * [.988, .81] + [.006, .184]
