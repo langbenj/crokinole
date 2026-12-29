@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BOARD, DISC, RULES, clampPose, gradeShot, placePosition, powerToSpeed, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
-import type { WhoId } from '../people/cast.ts';
+import { WHO_IDS, type WhoId } from '../people/who.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
@@ -11,7 +11,7 @@ import { judgeShot, type Moment } from '../people/moments.ts';
 import type { Seen } from '../people/gaze.ts';
 import { Lights } from './lights.ts';
 import { Lean } from './lean.ts';
-import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
+import { loadBoard, loadHand, loadOpponent, loadRoom, partStatus, safely } from './parts.ts';
 import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { glassLight } from '../board/glass.ts';
@@ -458,19 +458,22 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** What of my hand shades the board: bones and sizes. */
   const PALM = [['hand_r', 0.026], ['middle_01_r', 0.028], ['index_04_r', 0.009], ['thumb_04_r', 0.01]] as const; let palm: { o: THREE.Object3D; r: number }[] = [];
   let who: WhoId = o.who ?? 'ray', sitting: WhoId | null = null, asLast: { pose?: Pose; mood?: Mood } = {};
+  /** Everybody is fetched once and kept: whoever gets up may be asked back. */
+  const crew = new Map<WhoId, Promise<PersonView>>();
+  function meet(id: WhoId): Promise<PersonView> { let p = crew.get(id); if (!p) { p = loadOpponent(o.quality, id); crew.set(id, p); void p.then((x) => { if (disposed) x.dispose(); else if (partStatus['people.createOpponent'] !== 'real') crew.delete(id); }); } return p; }
   interface Coming { id: WhoId; done: Promise<void> }
   let coming = null as Coming | null;
   function seatPerson(id: WhoId): Promise<void> {
-    who = id; if (coming?.id === id) return coming.done; if (!coming && sitting === id) return Promise.resolve();
-    if (sitting !== id && person) { const old = person; person = null; sitting = null; scene.remove(old.root); safely('person.dispose', () => old.dispose()); }
+    who = id; if (coming?.id === id) return coming.done; if (sitting === id) { coming = null; return Promise.resolve(); }
     const mine: Coming = { id, done: Promise.resolve() }; coming = mine; mine.done = (async () => {
-      const p = await loadOpponent(o.quality, id); if (!disposed) await warm(p.root); if (disposed || coming !== mine) { p.dispose(); return; }
-      coming = null; person = p; sitting = id; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
+      const p = await meet(id); if (!disposed && coming === mine) await warm(p.root); if (disposed || coming !== mine) return;
+      coming = null; if (person && person !== p) scene.remove(person.root); person = p; sitting = id; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
     })(); return mine.done;
   }
   async function putPeople() {
     await Promise.race([firstRoom, nap(60_000)]);
     const [, h] = await Promise.all([seatPerson(who), loadHand(o.quality)]); if (disposed) { h.dispose(); return; }
+    for (const id of WHO_IDS) { await meet(id); if (disposed) return; } // the others too, one after the other, so that a change of opponent never waits
     await warm(h.root); if (disposed) return; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
@@ -546,7 +549,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

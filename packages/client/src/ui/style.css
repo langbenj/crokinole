@@ -226,3 +226,6 @@
   .ui .settings .body > * { padding: 5px 0; align-self: center; } .ui .settings .body > :nth-child(5) { border: 0; } .ui .settings .check .note { margin-top: -10px; padding-left: 33px; } .ui .settings .check label { min-height: 40px; }
 }
 @media (max-height: 500px) { .ui .sheet header { padding-top: calc(10px + var(--top)); padding-bottom: 2px; } .ui .sheet.table { width: min(560px, calc(100vw - 32px)); } .ui .sheet.table header { padding-top: 14px; } .ui .sheet.table .body { padding: 2px 24px 16px; } .ui .sheet.table .note { margin-bottom: 8px; } .ui .sheet.table .list { gap: 7px; grid-template-columns: 1fr 1fr; } .ui .sheet.table .list :is(.main, .three) { grid-column: 1 / -1; } .ui .sheet.table .list button { min-height: 48px; font-size: 19px; } }
+
+/* Who sits across the table: a face is what one chooses by. */
+.ui .choose.people .picks label { min-height: 84px; gap: 14px; } .ui .choose.people .picks .chip { width: 76px; height: 76px; border-radius: 10px; object-fit: cover; }

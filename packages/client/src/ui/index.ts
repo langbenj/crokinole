@@ -1,4 +1,5 @@
 /** The interface: everything that is not the 3D scene. Plain DOM over the canvas; only the panels take pointer events. */
+import { WHO_IDS, WHO_NAMES, type WhoId } from '../people/who.ts';
 import { DISC_IDS, ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type DiscId, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud, Screen, UiActions, UiApi } from '../contracts.ts';
 import { audio, playAmbience } from './audio/engine.ts';
@@ -43,12 +44,14 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const howTo = howToSheet();
   const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[now.skin]) : el('img', { class: 'chip', src: `${import.meta.env.BASE_URL}textures/discs/${i}.webp`, alt: '' }));
   const note = el('p', { class: 'lead', 'aria-live': 'polite' }), alone = () => !hudNow || hudNow.deadline === null;
-  const choosing = (what: 'board' | 'place') => ({ shown: (on: boolean) => { ui.classList.toggle('choosing', on); if (on) { setText(note, SKINS[now.skin].note); } actions.previewBoards(on && what); } });
+  const choosing = (what: 'board' | 'place' | 'person') => ({ shown: (on: boolean) => { ui.classList.toggle('choosing', on); if (on) { setText(note, SKINS[now.skin].note); } actions.previewBoards(on && what); } });
   const boards = chooserSheet('Boards', 'boards', () => [{ name: 'skin', ids: SKIN_IDS, now: () => now.skin, label: (i) => SKINS[i as SkinId].name, art: (i) => skinChip(SKINS[i as SkinId]), pick: (i) => { apply({ skin: i as SkinId }); setText(note, SKINS[i as SkinId].note); } }], choosing('board'), note);
   const pieces = chooserSheet('Pieces', 'pieces', () => (['disc', 'disc2'] as const).map((k) => ({ legend: k === 'disc' ? 'Yours' : 'The other player’s', name: k, ids: DISC_IDS, now: () => s[k], label: (i: string) => DISC_NAMES[i as DiscId], art: (i: string) => discChip(i as DiscId), pick: (i: string) => apply({ [k]: i as DiscId }), when: () => k === 'disc' || alone() })), choosing('board'));
   const places = chooserSheet('Locations', 'places', () => [{ name: 'env', ids: ENVIRONMENT_IDS, now: () => now.env, label: (i) => PLACES[i as EnvironmentId], pick: (i) => apply({ env: i as EnvironmentId }) }], choosing('place'));
-  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
-  const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el, boards.el, pieces.el, places.el);
+  const face = (i: WhoId) => el('img', { class: 'chip face', src: `${import.meta.env.BASE_URL}textures/people/face-${i}.webp`, alt: '' });
+  const people = chooserSheet('Character', 'people', () => [{ name: 'who', ids: WHO_IDS, now: () => s.who, label: (i) => WHO_NAMES[i as WhoId], art: (i) => face(i as WhoId), pick: (i) => apply({ who: i as WhoId }) }], choosing('person'));
+  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()], ['Character', () => people.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
+  const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el, boards.el, pieces.el, places.el, people.el);
   root.append(ui); pressing(ui, () => tick());
   audio.arm(); apply({}, false); hud.setSkin(s.skin);
 
@@ -102,7 +105,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('people', 'Character', () => people.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); const on = all.filter((b) => !b.hidden); on[(on.indexOf(document.activeElement as HTMLButtonElement) + by + on.length) % on.length]?.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -110,7 +113,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   /** Against the computer: how hard, and off it goes. */
   function play(): void {
-    put('play', true, heading('Play'), el('p', { class: 'lead', text: 'How good should your opponent be?' }),
+    put('play', true, heading('Play'), el('p', { class: 'lead', text: `How good should ${WHO_NAMES[s.who]} be?` }),
       menu([['Easy', () => actions.practice('easy')], ['Medium', () => actions.practice('medium')], ['Hard', () => actions.practice('hard')]], 'Difficulty', true),
       el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }

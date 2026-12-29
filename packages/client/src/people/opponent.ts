@@ -1,5 +1,6 @@
 /** The man across the table. Seat-0 frame: he sits at +z on x = 0 and faces -z; the scene turns him round for the far chair. */
 import { sculptForearms, trimForearms } from './forearm.ts';
+import { fitCuffs } from './cuff.ts';
 import * as THREE from 'three';
 import { HEAD_REST, headTransform, seatEffort, type AimPreview, type Pose } from '@crok/shared';
 import type { Mood, PersonView, Quality } from '../contracts.ts';
@@ -21,6 +22,8 @@ export type { Rest } from './moves.ts';
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = () => new THREE.Quaternion();
 /** Where the head joint is when he sits at rest: free hands near the face are written for this place. */
 const headHome = v(-0.002, 0.442, 0.768);
+/** How far the eyes roll up in a head that has not lifted yet, radians: more shows white all round and he stares. What is missing the head makes up. */
+const EYES_UP = 0.13;
 const AX = v(1), AY = v(0, 1), AZ = v(0, 0, 1);
 const SPINE = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'] as const;
 /**
@@ -71,7 +74,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(who.scripts, who.moods, who.tense, who.face.lids?.[2]), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
-  sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
+  sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); } if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
   for (const a of [arms.r, arms.l]) a.roll = { upper: 0, lower: 0.42, twist: 0.88 };
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
@@ -118,7 +121,8 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
       if (held || aimSpot === 0) t = held ? held.clone() : d; else { const s = aimSpot === 1 ? 0.13 : reachOf(d, dir); t = d.clone().addScaledVector(dir, s).setY(0); }
     }
     else if (watching) t = eyes.at.clone();
-    else if (g === 'you') t = you; else if (g === 'away') t = v(0.55 * (face.now.variant % 2 ? 1 : -1), 0.28, -0.9); else if (g === 'down') t = v(0.05, 0, 0.24); else if (g === 'hand') { t = rig.at(`middle1_${shooter}`).clone(); }
+    else if (g === 'you') t = face.body.pitch > 0.13 ? v(0.05, 0, 0.24) : you; // with his head hung he looks down, not up at you from under his brows
+    else if (g === 'away') t = v(0.55 * (face.now.variant % 2 ? 1 : -1), 0.28, -0.9); else if (g === 'down') t = v(0.05, 0, 0.24); else if (g === 'hand') { t = rig.at(`middle1_${shooter}`).clone(); }
     else if (g === 'board') t = eyes.at.clone(); // where it happened
     else if (mover.look) t = v(...mover.look); else if (target) t = target.clone();
     else t = time < lookUntil ? you : spot.clone();
@@ -196,7 +200,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     hip0.set(slide.x, SEAT_TOP + seatUp + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.05 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
     // --- where he looks decides how the head sits
     const look3 = gazeTarget(), to = look3.clone().sub(eye.lengthSq() ? eye : E), gy = Math.atan2(to.x, -to.z), gp = Math.atan2(-to.y, Math.hypot(to.x, to.z));
-    const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw + W.yaw, dt, 6.5), hp = headPitch.step(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch + W.pitch, dt, 6.5), hr = s.r * 0.3 + B.roll + W.roll + drift(time, 9) * 0.008;
+    const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw + W.yaw, dt, 6.5), hp = headPitch.step(Math.min(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch + W.pitch, gp + EYES_UP), dt, gp + 0.1 < headPitch.x ? 10 : 6.5), hr = s.r * 0.3 + B.roll + W.roll + drift(time, 9) * 0.008;
     headQ.setFromAxisAngle(AY, -hy).multiply(tq.setFromAxisAngle(AZ, -hr)).multiply(tq.setFromAxisAngle(AX, -hp + laugh * 0.016));
     // --- shoulders turn into the shot; hinge, curl and roll are solved so that the eyes land exactly on E
     const far = (m: number) => m * hands[m > 0 ? 'r' : 'l'].on.x * clamp((v(h.x + m * 0.2, 0.2, h.z + 0.08).distanceTo(discAt(as.place.x)) - 0.4) * 2.6, 0, 0.62), ty = chest.step(far(1) + far(-1) - hy * 0.22 - W.turn + drift(time, 3) * 0.02 * still, dt);
@@ -235,7 +239,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
 
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());
-    eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -0.45, 0.55), dt);
+    eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -EYES_UP, 0.55), dt, eyePitch.x > 0.12 && loc.y > 0 ? 24 : 75);
     const verge = Math.atan(apart / Math.max(0.3, loc.length())) + (who.face.inward ?? 0.03); // each eye turns in to meet the other on the target; the visual axis sits a little inside the pupil's
     for (const [n, m] of [['eye_l', 1], ['eye_r', -1]] as const) rig.set(n, q().copy(headQ).multiply(tq.setFromAxisAngle(AY, -eyeYaw.x - m * verge)).multiply(tq.setFromAxisAngle(AX, -eyePitch.x)));
     rig.commit(); face.apply(meshes, look.expr);

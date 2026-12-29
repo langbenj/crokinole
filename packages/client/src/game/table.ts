@@ -82,6 +82,7 @@ export class Table {
   private lastSaid: [string, Seat?] | null = null;
   /** who: the player it is about, if it is about one. */
   private say(t: string | null, who?: Seat) { this.lastSaid = t ? [t, who] : null; this.ui.ruling(t, who); clearTimeout(this.rulingT); if (t) this.rulingT = window.setTimeout(() => this.ui.ruling(null), who === undefined ? 3600 : 4400); }
+  rename(n: [string, string]) { this.names = n; this.refresh(); }
   private get other() { return this.names[this.me === 0 ? 1 : 0]; }
   private skip: (() => void) | null = null;
   private hold(ms: number) { return this.queue.length ? Promise.resolve() : new Promise<void>((ok) => { const go = () => { clearTimeout(id); this.skip = null; ok(); }, id = setTimeout(go, ms); this.skip = go; }); }

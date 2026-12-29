@@ -23,17 +23,20 @@ function relief(t: number, f: number): number {
 }
 
 export interface Frame { E: THREE.Vector3; along: THREE.Vector3; rd: THREE.Vector3; bk: THREE.Vector3; L: number; side: number }
-function frame(rig: Rig, arm: Arm): Frame {
+export function frame(rig: Rig, arm: Arm): Frame {
   const E = rig.bind(arm.n('lowerarm')).clone(), along = rig.bind(arm.n('hand')).clone().sub(E), L = along.length(); along.normalize();
   const across = (v: THREE.Vector3) => v.clone().addScaledVector(along, -v.dot(along)).normalize(), rd = across(arm.radial), bk = across(arm.back); bk.addScaledVector(rd, -bk.dot(rd)).normalize(); return { E, along, rd, bk, L, side: Math.sign(E.x) };
 }
 /** Moves p (relative to nothing, root space) to where the shaped arm has its skin. Returns how much it is part of the forearm. */
 /** A thinner arm than a grown man's, and how much its muscles show. */
-export interface Build { size: number; muscle: number }
+export interface Build { /** at the elbow and at the wrist */ size: number | [number, number]; muscle: number }
+const girth = (t: number, B: Build) => (typeof B.size === 'number' ? B.size : B.size[0] + (B.size[1] - B.size[0]) * ease(t, 0.05, 0.95));
+/** Centre and half widths of the arm at t, metres. */
+export const thickness = (t: number, B: Build) => shape(Math.min(1.05, Math.max(-0.3, t))).map((n) => n * girth(t, B)) as [number, number, number, number];
 function carve(p: THREE.Vector3, F: Frame, out: number[], B: Build): number {
   if (p.x * F.side < 0) return 0; const q = p.clone().sub(F.E), s = q.dot(F.along), t = s / F.L; if (t < -0.34 || t > 1.1) return 0;
   const x = q.dot(F.rd), y = q.dot(F.bk); if (Math.hypot(x, y) > 0.075) return 0;
-  const [cx, cy, a, b] = shape(t).map((n) => n * B.size) as [number, number, number, number], f = Math.atan2((y - cy) / b, (x - cx) / a), r = (relief(t, f) * B.muscle) / 1000, k = ease(t, -0.32, -0.05) * (1 - ease(t, 0.9, 1.02)), cs = Math.cos(f), sn = Math.sin(f), n = Math.hypot(cs / a, sn / b);
+  const [cx, cy, a, b] = shape(t).map((n) => n * girth(t, B)) as [number, number, number, number], f = Math.atan2((y - cy) / b, (x - cx) / a), r = (relief(t, f) * B.muscle) / 1000, k = ease(t, -0.32, -0.05) * (1 - ease(t, 0.9, 1.02)), cs = Math.cos(f), sn = Math.sin(f), n = Math.hypot(cs / a, sn / b);
   const X = cx + cs * a + (cs / a / n) * r, Y = cy + sn * b + (sn / b / n) * r; p.addScaledVector(F.rd, (X - x) * k).addScaledVector(F.bk, (Y - y) * k);
   out[0] = x + (X - x) * k; out[1] = y + (Y - y) * k; out[2] = s; out[3] = ease(t, -0.32, -0.1) * (1 - ease(t, 0.96, 1.08)); return Math.max(k, 1e-3);
 }
