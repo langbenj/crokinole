@@ -16,7 +16,7 @@ function sheet(title: string, cls: string, onClose: () => void) {
 export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void, tick: () => void) {
   const { d, h, body } = sheet('Settings', 'settings', () => {});
   const sync: Array<() => void> = [];
-  const range = (key: 'volume' | 'music', label: string, min: number, max: number, show: (v: number) => string) => {
+  const range = (key: 'volume' | 'ambience' | 'music', label: string, min: number, max: number, show: (v: number) => string) => {
     const i = el('input', { type: 'range', id: `s-${key}`, min, max, step: 0.05 }), out = el('output', { for: `s-${key}` });
     const paint = () => { setText(out, show(+i.value)); i.setAttribute('aria-valuetext', show(+i.value)); };
     i.addEventListener('input', () => { set({ [key]: +i.value }); paint(); });
@@ -24,18 +24,21 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
     sync.push(() => { i.value = String(get()[key]); paint(); });
     body.append(el('div', { class: 'range' }, el('label', { for: `s-${key}`, text: label }), out, i));
   };
-  const check = (key: 'realFlick' | 'leftHanded', label: string, note?: string) => {
+  const check = (key: 'leftHanded' | 'clearPieces' | 'briefHints', label: string, note?: string) => {
     const i = el('input', { type: 'checkbox', 'aria-describedby': note ? `n-${key}` : undefined });
     i.addEventListener('change', () => set({ [key]: i.checked }));
     sync.push(() => { i.checked = get()[key]; });
     body.append(el('div', { class: 'check' }, el('label', {}, i, el('span', { text: label })), note && el('p', { class: 'note', id: `n-${key}`, text: note })));
   };
   { const i = el('input', { type: 'text', id: 's-name', maxlength: '16', autocomplete: 'nickname', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'done' }); const keep = () => { const n = cleanName(i.value); i.value = n; if (n !== get().name) set({ name: n }); }; i.addEventListener('change', keep); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); }); sync.push(() => { i.value = get().name; }); body.append(el('div', { class: 'field' }, el('label', { for: 's-name', text: 'Playing as' }), i)); }
-  range('volume', 'Volume', 0, 1, (v) => `${Math.round(v * 100)}%`);
+  range('volume', 'Effects', 0, 1, (v) => `${Math.round(v * 100)}%`);
+  range('ambience', 'Ambience', 0, 1, (v) => `${Math.round(v * 100)}%`);
   range('music', 'Music', 0, 1, (v) => `${Math.round(v * 100)}%`);
   { const i = el('select', { id: 's-track', 'aria-describedby': 'n-track' }, ...TRACKS.map(([v, t]) => el('option', { value: v, text: t }))); i.addEventListener('change', () => set({ track: i.value as Saved['track'] })); sync.push(() => { i.value = get().track; });
     body.append(el('div', { class: 'pick' }, el('label', { for: 's-track', text: 'Music in the rounds' }), i, el('p', { class: 'note', id: 'n-track', text: 'The menus always play the song.' }))); }
   check('leftHanded', 'Left-handed');
+  check('clearPieces', 'Clearer pieces', 'Thin edges around the discs.');
+  check('briefHints', 'Fewer hints', 'Hides the instructions while you play.');
   return { open() { sync.forEach((f) => f()); d.showModal(); h.focus(); }, el: d };
 }
 

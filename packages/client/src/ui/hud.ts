@@ -12,7 +12,7 @@ export class Hud {
   readonly root = el('div', { class: 'hud', hidden: true });
   private opp = this.slip('opp'); private me = this.slip('me');
   private left = el('div', { class: 'left', 'aria-hidden': 'true' }); private leftSr = el('span', { class: 'sr' });
-  private says = el('div', { class: 'says' }); private rule = el('p', { class: 'ruling', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+  private says = el('div', { class: 'says' }); private rule = el('p', { class: 'ruling', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }); private ruleDisc = el('i', { class: 'whose', hidden: true, 'aria-hidden': 'true' }); private ruleText = el('span');
   private lost = el('p', { class: 'notice', role: 'alert' });
   private pw = el('div', { class: 'slip power', 'aria-hidden': 'true' }); private pwN = el('b'); private pwDisc = el('i');
   private tray = el('div', { class: 'tray', hidden: true, role: 'group', 'aria-label': 'Reactions' });
@@ -32,10 +32,10 @@ export class Hud {
     REACTIONS.forEach((r, i) => this.tray.append(el('button', { type: 'button', 'aria-keyshortcuts': String(i + 1), on: { click: () => this.send(r) } }, reactionIcon(r), el('span', { text: REACTION_LABEL[r] }))));
     this.me.box.append(this.left, this.leftSr);
     this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
-    this.says.append(this.lost, this.rule);
+    this.rule.append(this.ruleDisc, this.ruleText); this.says.append(this.lost, this.rule);
     this.root.append(el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw), this.says, this.opp.bubble, this.me.bubble, this.loud, el('div', { class: 'keys', role: 'group', 'aria-label': 'Game' }, this.react, this.pet, this.menu), this.powder, this.heap, this.tray);
     this.opp.bubble.classList.add('theirs'); this.me.bubble.classList.add('mine');
-    this.power(null); this.ruling(null); this.lost.hidden = true;
+    this.power(null); this.lost.hidden = true; this.ruling(null);
   }
 
   private slip(cls: string) {
@@ -84,12 +84,15 @@ export class Hud {
     const over = h.state.phase === 'game_end', mine = !h.connected[h.me], theirs = !h.connected[them];
     const hold = Math.max(0, Math.ceil((RULES.reconnectMs - (Date.now() - this.lostAt[them])) / 1000));
     const t = over ? '' : mine ? 'You lost the connection. Trying to get you back to the table.' : theirs ? `${h.names[them]} lost the connection. Holding the seat` : '';
-    if (t !== this.lost.dataset.t) { this.lost.dataset.t = t; this.lost.hidden = !t; this.lost.replaceChildren(t, ...(theirs && !mine && t ? [el('span', { 'aria-hidden': 'true' })] : [])); }
+    if (t !== this.lost.dataset.t) { this.lost.dataset.t = t; this.lost.hidden = !t; this.lost.replaceChildren(t, ...(theirs && !mine && t ? [el('span', { 'aria-hidden': 'true' })] : [])); this.telling(); }
     const s = this.lost.querySelector('span'); if (s) setText(s, hold > 0 ? ` for ${hold} s.` : '.');
   }
 
-  ruling(t: string | null): void {
-    clearTimeout(this.ruleTimer); setText(this.rule, t ?? ''); this.rule.classList.toggle('empty', !t);
+  /** Something is being said at the top: on an upright phone the hint, which has the same place, waits (style.css). */
+  private telling(): void { document.documentElement.classList.toggle('telling', !!this.ruleText.textContent || !this.lost.hidden); }
+  /** who: the player it is about. His disc lies beside the words, in the colors it has on the table. */
+  ruling(t: string | null, who?: Seat): void {
+    clearTimeout(this.ruleTimer); setText(this.ruleText, t ?? ''); this.rule.classList.toggle('empty', !t); this.ruleDisc.hidden = !t || who === undefined; if (who !== undefined) this.ruleDisc.dataset.seat = String(who); this.telling();
     if (t) this.ruleTimer = window.setTimeout(() => this.ruling(null), 7000);
   }
 
@@ -99,6 +102,9 @@ export class Hud {
   }
 
   setSkin(s: SkinId): void { const [a, b] = SKINS[s].discs; this.root.style.setProperty('--seat0', a); this.root.style.setProperty('--seat1', b); }
+
+  /** The discs really in play: each player's own set, or the board's. */
+  setDiscs(l: ReadonlyArray<{ light: number; dark: number; mark: number }>): void { const c = (n: number) => `#${n.toString(16).padStart(6, '0')}`; l.forEach((d, i) => { this.root.style.setProperty(`--disc${i}`, `radial-gradient(circle, ${c(d.mark)} 0 17%, #0000 21%), radial-gradient(circle at 36% 28%, ${c(d.light)}, ${c(d.dark)})`); }); }
 
   private toggle(on = this.tray.hidden): void {
     this.tray.hidden = !on; this.react.setAttribute('aria-expanded', String(on)); clearTimeout(this.trayTimer);

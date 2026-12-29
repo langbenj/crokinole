@@ -8,6 +8,10 @@ export type Phrase = 'win' | 'tie' | 'loss' | 'match';
 
 const ROOM_SECONDS: Record<EnvironmentId, number> = { bar: 0.4, kitchen: 0.32, cottage: 0.35, hall: 1.1, cafe: 0.45 };
 const ROOM_SEND: Record<EnvironmentId, number> = { bar: 0.12, kitchen: 0.14, cottage: 0.1, hall: 0.24, cafe: 0.13 };
+/** From a slider to a gain. Music has a steeper curve: at its default of 0.6 it is as loud as when the volume at 0.7 lay over it as well, and full on is as loud as it ever was. */
+const FX_CURVE = 1.6; export const MUSIC_CURVE = (FX_CURVE * Math.log(0.6 * 0.7)) / Math.log(0.6);
+const unit = (v: number) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+export const fxGain = (v: number) => Math.pow(unit(v), FX_CURVE), musicGain = (v: number) => Math.pow(unit(v), MUSIC_CURVE);
 const side = (pan: number) => Math.max(-0.7, Math.min(0.7, (Number.isFinite(pan) ? pan : 0) * 0.7));
 
 /** Bounded output whatever comes in: linear to 0.7, then a smooth shoulder that never passes 0.97. Input is scaled by 1/4. */
@@ -19,19 +23,20 @@ function shoulder(): Float32Array<ArrayBuffer> {
 
 /** The mixer. Takes any audio context so the same graph can be rendered offline for checks. */
 export class Mixer {
-  readonly fx: GainNode; readonly bed: GainNode; readonly master: GainNode;
+  /** fx: what is hit, slid and clicked; loud: how loud that is. air: the room. bed: room and music together, silent while the page is hidden. master: all of it, for the mute. */
+  readonly fx: GainNode; readonly loud: GainNode; readonly air: GainNode; readonly bed: GainNode; readonly master: GainNode;
   private room: ConvolverNode; private send: GainNode;
   private hiss: BiquadFilterNode; private hissGain: GainNode; private body: GainNode; private slidePan: StereoPannerNode;
   private live = 0;
 
-  constructor(readonly ctx: BaseAudioContext, volume: number) {
-    this.master = ctx.createGain(); this.master.gain.value = volume;
+  constructor(readonly ctx: BaseAudioContext, volume: number, air = 1, master = 1) {
+    this.master = ctx.createGain(); this.master.gain.value = master;
     const pre = ctx.createGain(); pre.gain.value = 0.25;
     const lim = ctx.createWaveShaper(); lim.curve = shoulder();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.09;
-    this.fx = ctx.createGain(); this.bed = ctx.createGain();
-    this.fx.connect(comp); comp.connect(this.master); this.bed.connect(this.master);
+    this.fx = ctx.createGain(); this.bed = ctx.createGain(); this.loud = ctx.createGain(); this.loud.gain.value = volume; this.air = ctx.createGain(); this.air.gain.value = air;
+    this.fx.connect(comp); comp.connect(this.loud); this.loud.connect(this.master); this.air.connect(this.bed); this.bed.connect(this.master);
     this.master.connect(pre); pre.connect(lim); lim.connect(ctx.destination);
     this.room = ctx.createConvolver(); this.room.normalize = false; this.send = ctx.createGain();
     this.fx.connect(this.send); this.send.connect(this.room); this.room.connect(comp);
@@ -96,7 +101,7 @@ const FADE = 2.5; // seconds two copies of a bed overlap; also hides the encoder
 
 class Engine {
   private ctx: AudioContext | null = null; private mix: Mixer | null = null;
-  private volume = 0.7; private muted = false; private env: EnvironmentId | null = null;
+  private volume = 0.7; private roomy = 0.7; private muted = false; private env: EnvironmentId | null = null;
   private beds = new Map<EnvironmentId, Promise<AudioBuffer | null>>();
   private bedGain: GainNode | null = null; private bedTimer = 0; private bedSerial = 0;
   private armed = false;
@@ -109,7 +114,7 @@ class Engine {
     return f;
   }
   private tune(): Tune { return this.atTable ? LOOPS[this.track === 'random' ? this.drawn : this.track] : SONG; }
-  private tuneLevel(t: Tune) { return Math.pow(this.music, 1.6) * t.level * 1.6; }
+  private tuneLevel(t: Tune) { return musicGain(this.music) * t.level * 1.6; }
   /** Puts on what belongs here now and fades out what was playing. Never starts silent: a song would be over before it is heard. */
   private playTune(): void {
     if (!this.ctx || !this.mix || this.muted || this.music <= 0) return; const t = this.tune(), ctx = this.ctx, mix = this.mix; if (this.wanted === t) return; this.wanted = t;
@@ -146,19 +151,20 @@ class Engine {
   private open(): void {
     try {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
-      this.mix = new Mixer(this.ctx, this.level());
+      this.mix = new Mixer(this.ctx, fxGain(this.volume), fxGain(this.roomy), this.muted ? 0 : 1);
       if (this.env) { this.mix.setRoom(this.env); this.startBed(this.env); }
       this.playTune();
     } catch { this.ctx = null; this.mix = null; }
   }
 
-  private level() { return this.muted ? 0 : Math.pow(this.volume, 1.6); }
   private ready() { return this.mix && this.ctx && this.ctx.state === 'running' && !this.muted ? this.mix : null; }
   get state(): string { return this.ctx?.state ?? 'locked'; }
 
-  setVolume(v: number, muted: boolean): void {
-    this.volume = Math.max(0, Math.min(1, v)); this.muted = muted;
-    if (this.mix && this.ctx) this.mix.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02); if (!muted) this.playTune();
+  /** Effects and room each have their own; the mute is over everything, the music too. */
+  setLevels(effects: number, room: number, muted: boolean): void {
+    this.volume = unit(effects); this.roomy = unit(room); this.muted = muted;
+    if (this.mix && this.ctx) for (const [g, x] of [[this.mix.loud, fxGain(effects)], [this.mix.air, fxGain(room)], [this.mix.master, muted ? 0 : 1]] as const) g.gain.setTargetAtTime(x, this.ctx.currentTime, 0.02);
+    if (!muted) this.playTune();
   }
   sound(e: SoundEvent): void { this.ready()?.sound(e); }
   tick(pitch?: number, gain?: number): void { this.ready()?.tick(pitch, gain); }
@@ -189,7 +195,7 @@ class Engine {
     }
     void p.then((buf) => {
       if (!buf || serial !== this.bedSerial) return;
-      const out = ctx.createGain(); out.connect(mix.bed); this.bedGain = out;
+      const out = ctx.createGain(); out.connect(mix.air); this.bedGain = out;
       const steps = 24, up = new Float32Array(steps), down = new Float32Array(steps);
       for (let i = 0; i < steps; i++) { const a = ((i / (steps - 1)) * Math.PI) / 2; up[i] = Math.sin(a); down[i] = Math.cos(a); }
       const next = (at: number) => {

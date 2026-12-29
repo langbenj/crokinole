@@ -39,7 +39,7 @@
 .ui .v-online .field { margin-top: 26px; }
 .ui .field { display: flex; align-items: baseline; gap: 10px; }
 .ui .field label { color: var(--soft); white-space: nowrap; }
-.ui .pick { display: grid; gap: 6px; margin: 0 0 18px; } .ui .pick label { font-weight: 600; } .ui .pick .note { margin: 0; }
+.ui .pick { display: grid; gap: 6px; } .ui .pick label { font-weight: 600; } .ui .pick .note { margin: 0; }
 .ui select { width: 100%; height: 48px; padding: 0 40px 0 12px; font: 600 18px/1.2 var(--text); color: var(--ink); background: #0000004d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23ffe9c4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center; border: 2px solid var(--ink); border-radius: 8px; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .ui select option { color: #2b1808; background: #fff6e4; }
 .ui input[type=text] { min-width: 0; width: 100%; height: 44px; padding: 0 2px; background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; font-size: 19px; font-weight: 600; user-select: text; -webkit-user-select: text; }
@@ -106,11 +106,14 @@
 .ui .spot { pointer-events: auto; position: absolute; left: 0; top: 0; z-index: 1; } .ui .spot.round { border-radius: 50%; }
 .ui .spot:focus-visible { outline: 3px solid #ffd98a; outline-offset: 2px; box-shadow: 0 0 0 7px #0008; }
 .ui :is(.says p, .bubble, .hurry) { color: #fff3da; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 2px 14px #000c; }
-.ui .says { position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(88%, 620px); display: grid; gap: 4px; text-align: center; }
-.ui .says p { font: 400 clamp(19px, 1.7vw, 26px)/1.25 var(--display); text-wrap: balance; } .ui .says p.empty { visibility: hidden; height: 0; } .ui .says .notice { color: #ffd0a0; }
+.ui .says { position: absolute; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(88%, 620px); display: grid; justify-items: center; gap: 6px; text-align: center; }
+/* Smoked glass behind everything that is said over the room, the same as behind the hints (game/hint.ts): the hall is nearly white. */
+.ui :is(.says p, .bubble) { background: #1a0f08c7; border-radius: 8px; box-shadow: 0 2px 12px #0005; text-shadow: 0 1px 2px #000a; }
+.ui .says p { font: 400 clamp(18px, 1.6vw, 24px)/1.25 var(--display); text-wrap: balance; padding: 8px 16px 9px; } .ui .says p.empty { visibility: hidden; height: 0; padding: 0; }
+.ui .says .ruling { white-space: pre-line; display: flex; align-items: center; gap: 12px; } .ui .whose { flex: none; width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff3da80, 0 2px 5px #000a; } .ui .whose[data-seat="0"] { background: var(--disc0, var(--seat0)); } .ui .whose[data-seat="1"] { background: var(--disc1, var(--seat1)); } .ui .says .notice { color: #ffd0a0; }
 
 .ui .hurry { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); font: 400 clamp(64px, 9vw, 120px)/1 var(--display); color: #ffd98a; }
-.ui .bubble { position: absolute; display: flex; align-items: center; gap: 10px; font: 400 clamp(22px, 2vw, 30px)/1.1 var(--display); white-space: nowrap; }
+.ui .bubble { position: absolute; display: flex; align-items: center; gap: 10px; font: 400 clamp(22px, 2vw, 30px)/1.1 var(--display); white-space: nowrap; padding: 6px 16px 6px 8px; }
 .ui .bubble.theirs { left: 58%; top: 15%; } .ui .bubble.mine { left: 50%; bottom: 29%; transform: translateX(-50%); }
 .ui .bubble .icon, .ui .tray .icon { padding: 5px; border-radius: 50%; color: #2b1808; background: radial-gradient(circle at 38% 30%, #f3d6a2, #d9ab6c 70%, #b98548); box-shadow: 0 3px 8px #000a, inset 0 0 0 1px #fff3, inset 0 0 0 4px #7a4c2c33; } .ui .bubble .icon { width: 50px; height: 50px; }
 .ui .tray { pointer-events: auto; position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(92px + env(safe-area-inset-top)); display: grid; grid-template-columns: repeat(3, 92px); gap: 6px 4px; padding: 14px 16px 12px; border-radius: 14px; z-index: 3; }
@@ -123,15 +126,15 @@
 .ui .sheet header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: clamp(12px, 3.5vh, 36px) 32px 8px calc(32px + var(--edge)); } .ui .sheet h2 { font: 400 clamp(26px, 2.3vw, 38px)/1.15 var(--display); }
 .ui .sheet header .plain { font: 600 17px/1.2 var(--text); white-space: nowrap; }
 .ui .sheet .body { flex: 1; min-height: 0; overflow: hidden auto; padding: 4px 32px 28px calc(32px + var(--edge)); }
-.ui .settings .body > * { padding: 11px 0; border-top: 1px solid var(--line, #e0b46a47); } .ui .settings .body > :first-child { border: 0; }
+.ui .settings .body > * { padding: 8px 0; border-top: 1px solid var(--line, #e0b46a47); } .ui .settings .body > :first-child { border: 0; }
 .ui .settings legend { font: 600 18px/1.3 var(--text); float: left; } .ui .choices { clear: both; display: flex; flex-wrap: wrap; gap: 0 22px; }
 .ui :is(.choices, .check) label { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; } .ui .check label { font-weight: 600; font-size: 18px; }
 .ui .ways label { display: flex; align-items: flex-start; gap: 11px; padding: 7px 0; cursor: pointer; clear: both; } .ui .ways b { display: block; font-weight: 600; font-size: 18px; line-height: 1.3; } .ui .ways .note { display: block; }
 .ui .note { font-size: 16px; line-height: 1.35; color: var(--soft); }
 .ui :is(.choices input, .check input, .ways input) { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--ink); background: none; cursor: pointer; } .ui :is(.choices, .ways) input { border-radius: 50%; }
 .ui :is(.choices, .ways) input:checked { background: var(--maple); box-shadow: inset 0 0 0 4px var(--maple), inset 0 0 0 6px var(--ink); } .ui .check input:checked { background: var(--ink); box-shadow: inset 0 0 0 4px var(--cream); }
-.ui .range { display: grid; grid-template-columns: 1fr auto; } .ui .range label { font-weight: 600; font-size: 18px; }
-.ui .range input { grid-column: 1 / -1; appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.ui .range { display: grid; grid-template-columns: 88px 1fr 50px; align-items: center; } .ui .range label { font-weight: 600; font-size: 18px; } .ui .range output { order: 1; text-align: right; }
+.ui .range input { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
 .ui .range input::-webkit-slider-runnable-track { height: 3px; background: var(--ink); } .ui .range input::-moz-range-track { height: 3px; background: var(--ink); }
 .ui .range input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -13px; border-radius: 50%; background: var(--maple); border: 2px solid var(--ink); } .ui .range input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--maple); border: 2px solid var(--ink); }
 .ui .howto .art svg { display: block; width: 100%; } .ui .howto .count { margin: 16px 0 2px; font-size: .92em; color: var(--soft); width: auto; } .ui .howto h3 { font: 400 clamp(22px, 1.9vw, 30px)/1.2 var(--display); } .ui .howto .text { font-size: 1.06em; margin: 8px 0 18px; } .ui .howto .row { justify-content: space-between; }
@@ -147,11 +150,14 @@
   .ui .foot { padding-top: 14px; } .ui .links { margin-top: 4px; }
    .ui .picks label { min-height: 44px; } .ui .picks .chip { width: 34px; height: 34px; }  .ui .choose .lead { margin-bottom: 10px; } .ui .v-loading { padding-bottom: 60px; }
   .ui .title { font-size: 32px; } .ui .code span { font-size: 62px; }
-  .ui .sheet { inset: auto 0 0 0; height: auto; max-height: 92%; } .ui .sheet header { padding: 14px 24px 4px; } .ui .sheet .body { padding: 4px 24px calc(20px + env(safe-area-inset-bottom)); }
+  .ui .says .ruling { white-space: normal; } /* three lines, not four */
+  .ui .settings .body > * { padding: 3px 0; } .ui .settings .body > .pick { padding: 8px 0; } .ui .settings .check .note { margin-top: -8px; padding: 0 0 6px 33px; }
+  .ui .sheet { inset: auto 0 0 0; height: auto; max-height: 92%; } .ui .sheet header { padding: 14px 24px 4px; } .ui .sheet .body { padding: 4px 24px calc(14px + env(safe-area-inset-bottom)); }
 }
 /* Tall screens: the board fills the width, so the bottom corners have to be small */
 @media (orientation: portrait) {
-  
+  .telling .crok-hint { opacity: 0 !important; } /* same place: first what happened, then what to do */
+  .ui .bubble.theirs { left: auto; right: 12px; top: 24%; }
 }
 @media (orientation: portrait) and (min-width: 641px) {
 }
