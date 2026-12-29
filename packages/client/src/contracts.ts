@@ -48,6 +48,14 @@ export interface PersonView {
   /** While discs are moving: live anticipation, 0 calm .. 1 breath held (e.g. a disc creeping at the 20 hole). */
   anticipate(tension: number): void;
   lookAt(target: THREE.Vector3 | null): void; // in root's parent space
+  /** A shot, a round or a match as he takes it: people/moments.ts. Goes before reactToShot where it is there. */
+  feel?(m: import('./people/moments.ts').Moment): void;
+  /** All discs on the board, every picture, and the eyes of the player: he follows what moves and looks the player in the eye. Root's parent space. */
+  watch?(discs: readonly import('./people/gaze.ts').Seen[], you: THREE.Vector3 | null): void;
+  /** Seconds his hands are still busy with what just happened, before he takes his next disc. */
+  pause?(): number;
+  /** Reduced motion: his face lives on, his body and hands keep still. */
+  setStill?(on: boolean): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -71,7 +79,7 @@ export interface SceneApi {
   setBoard(discs: Disc[]): void;
   play(before: Disc[], seat: Seat, discId: number, sim: SimResult, ruling: Ruling, /** the disc was rubbed in powder */ wax?: boolean): Promise<void>;
   setTurn(mine: boolean, nextDiscId: number | null): void;
-  setOpponent(o: { pose?: Pose; aim?: AimPreview | null; mood?: Mood; reaction?: Reaction; present?: boolean }): void;
+  setOpponent(o: { pose?: Pose; aim?: AimPreview | null; mood?: Mood; reaction?: Reaction; moment?: import('./people/moments.ts').Moment; present?: boolean }): void;
   showScoring(score: RoundScore, state: GameState): void; // the eyes go over the board and stay there until endScoring
   endScoring?(): void;
   /** The discs being counted: exactly these are lit. */
