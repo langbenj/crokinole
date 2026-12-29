@@ -208,12 +208,13 @@ export async function loadFilms(env: string, kit: Kit, root: THREE.Object3D, ali
   const box = document.createElement('div'); box.setAttribute('aria-hidden', 'true'); box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1'; document.body.append(box);
   const blobs: string[] = [], clip = async (src: string): Promise<string | null> => { const r = await get(src), b = r && (await r.arrayBuffer().catch(() => null)); if (!b?.byteLength || !alive()) return null; const u = URL.createObjectURL(new Blob([b], { type: 'video/mp4' })); blobs.push(u); return u; }; // whole in memory: a clip never waits for the network
   let turn: Promise<unknown> = Promise.resolve(); // clips are tried one after another: a phone would choke on all of them at once
+  let hold = () => {}; const held = new Promise<void>((ok) => { hold = ok; }); const arrived = () => { setTimeout(hold, 1200); }; // counted from the first clip that is here, for all of them together
   const made = await Promise.all(list.map(async (spec) => {
     const urls = new Map<string, string>(), film = Promise.all(spec.idle.map(async (q) => { const u = await clip(q); if (u) urls.set(q, u); return !!u; })).then((all) => all.some(Boolean));
     const poster = spec.poster ? await get(spec.poster).then(async (r) => (r ? kit.texture(`films/${spec.poster}`, { srgb: false, flipY: true }) : null)).catch(() => null) : null;
     // A slow line: he sits there as a still, and starts to move when his clip has come. Every clip begins as the still.
     const come = spec.idle.length ? await Promise.race([film, ...(poster ? [new Promise<'later'>((ok) => setTimeout(() => ok('later'), 4000))] : [])]) : false;
-    if (!alive() || (!come && !poster)) return null; const f = new Film(spec, kit, box, urls, poster); if (most && come === true) await (turn = turn.then(() => alive() && f.rehearse())); if (!f.able) { console.warn(`films: ${spec.id} cannot play and has no still`); f.dispose(); return null; }
+    if (!alive() || (!come && !poster)) return null; const f = new Film(spec, kit, box, urls, poster); if (most && come === true) { arrived(); const tried = (turn = turn.then(() => alive() && f.rehearse())); await (poster ? Promise.race([tried, held]) : tried); } /* with a still to stand in for them the loading screen does not wait long for moving pictures */ if (!f.able) { console.warn(`films: ${spec.id} cannot play and has no still`); f.dispose(); return null; }
     return f;
   }));
   const actors = made.filter((f): f is Film => !!f); if (!alive() || !actors.length) { for (const f of actors) f.dispose(); box.remove(); for (const b of blobs) URL.revokeObjectURL(b); return null; }

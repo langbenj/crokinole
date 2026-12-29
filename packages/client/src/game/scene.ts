@@ -514,7 +514,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
     async setRoom(env) { await putRoom(env); }, seatPerson,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
-const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 5000))) return; }
+const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 2500))) return; }
     },
     setBoard(d) {
       if (run) { const r = run; settle(r, false); }
