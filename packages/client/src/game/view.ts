@@ -19,8 +19,8 @@ const ZOOM = 0.33, ZOOM_WIDE = 0.2; // on a wide screen the player's tray beside
 /** Start screen: standing a little behind the chair, the rack of discs at the foot of the picture and the man at the top. */
 const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 
-/** The board view while he plays: from a little above and behind my own eyes, the board this share of a 16:9 picture's width and never more than most. */
-const CLOSE = { y: 0.52, z: 1.15, share: 0.63, most: 0.67 };
+/** The board view while he plays: sitting back at about my own eye height, the lowest from which the discs still read and the farthest the rooms allow, or his eyes would be out at the top; the board this share of a 16:9 picture's width and never more than most. */
+const CLOSE = { y: 0.48, z: 1.45, share: 0.61, most: 0.66 };
 
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
@@ -45,7 +45,7 @@ const soft = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
 const slide = (v: number, to: number, by: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), by);
 /** From these eyes: the gaze and the picture height that make the board this wide (share of the width) with its near side just above the foot of the picture. */
 export function fit(y: number, z: number, aspect: number, share: number): { pitch: number; t: number } {
-  let lo = 0, hi = 1.3, t = 0.4; const foot = 0.95;
+  let lo = 0, hi = 1.3, t = 0.4; const foot = 0.985;
   for (let i = 0; i < 30; i++) {
     const p = (lo + hi) / 2, c = Math.cos(p), s = Math.sin(p); let w = 0, low = 0;
     for (const [r, h] of EDGE) for (let a = 0; a <= 48; a++) { const n = (a / 48) * Math.PI, Z = z - r * Math.cos(n), d = Z * c + (y - h) * s; if (d < 0.05) continue; w = Math.max(w, (r * Math.sin(n)) / d); low = Math.min(low, ((h - y) * c + Z * s) / d); }
