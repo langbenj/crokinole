@@ -8,7 +8,7 @@ OWN = dict(TIGHT=True,
   FACE={},
   PUPILS=(((795, 922), (1241, 922)), ((465.6, 494), (698.5, 494))), CUBIC=True,
   JOINT_Y={'neck_01': .046}, # the wrapped neck runs out behind: over the shoulders, as in the man
-  LASH=1.8, LID_LIFT=.0015, LIDS=1.4, # both eyes alike, lids that meet and run round the ball: prep.py
+  BITE_MOVE=(-.0015, .0014), LOWER_AT=(-.0046, .0046), LASH=1.8, LID_LIFT=.0015, LIDS=1.4, # both eyes alike, lids that meet and run round the ball: prep.py
   SKIN_A=7.5, SCAN_A=8, SKIN_L=22, HAND_TONE=[49., 14., 21.], HAND_FULL=1.05, ROUND=.35,
   SHIRT=lambda c: _rg(c) > .58, CLOTH=lambda c: (_rg(c) > .58) | (_rg(c) < .15), # c: colours 0..1
   SCALP=lambda hb, P: hb * 0 + [21., 6., 8.] + (hb - hb.mean((0, 1)))[..., :1] * [.35, 0, 0],

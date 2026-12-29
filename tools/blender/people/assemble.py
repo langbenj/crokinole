@@ -227,15 +227,16 @@ _w = np.load(D + 'wrap.npz')['Lt']; LIP = (_w[13] - [.0041, -.1261, 1.5723]) if 
 # --- teeth, gums and tongue sit 5 mm behind the lips; the lower row rides on the jaw
 import teeth as tt_
 from mh import Proxy
-used = np.load(D + 'wrap.npz')['used']; near_chin = used[np.argsort(np.linalg.norm(pr['V'][used] - np.array(own('CHIN', [.003, -.125, 1.545])) - LIP, axis=1))[:40]]; ytip, bite = own('BITE', (-.1158 + LIP[1], 1.5712))
+used = np.load(D + 'wrap.npz')['used']; near_chin = used[np.argsort(np.linalg.norm(pr['V'][used] - np.array(own('CHIN', [.003, -.125, 1.545])) - LIP, axis=1))[:40]]; ytip, bite = np.array(own('BITE', (-.1215 + LIP[1], 1.5697))) + own('BITE_MOVE', (0, 0)) + (0 if HI else .0014, 0)
 def jawd(P, low):
     out = {}
     for k in NAMES[1:]: jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; out[k + '_L'] = mv
     return out
 at_ = lambda ry, back=0: np.array([.0035 + LIP[0], ytip + back + ry, LIP[2]])
-(U1, UF, UC), (L1, LF2, LC) = tt_.row(*tt_.UPPER, .0285, .044, bite, 1, HI, 3, own('GAP', 0)), tt_.row(*tt_.LOWER, .0262, .0405, bite + .001, -1, HI, 4); U1, L1 = U1 + at_(.044), L1 + at_(.0405, .0028 + own('JAW_BACK', 0)); TP, TF, TC = np.r_[U1, L1], np.r_[UF, LF2 + len(U1)], np.r_[UC, LC]; add('teeth', TP, TF, z(TF), one(len(TP), 'head'), jawd(TP, np.arange(len(TP)) >= len(U1)), color=TC[:, None])
-(G1, GF), (G2, GF2) = tt_.gum(.0272, .0424, bite + .0128, 1), tt_.gum(.0250, .0390, bite + .001 - .0118, -1); G1, G2 = G1 + at_(.044), G2 + at_(.0405, .0028 + 2 * own('JAW_BACK', 0)); GP, GFa = np.r_[G1, G2], np.r_[GF, GF2 + len(G1)]; add('gum', GP, GFa, z(GFa), one(len(GP), 'head'), jawd(GP, np.arange(len(GP)) >= len(G1)))
-V0 = np.load(D + 'mhface.npz')['V']; p = Proxy('tongue/tongue01', 'tongue01'); q = p.fit(np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; P = (P - [0, P[:, 1].min(), P[:, 2].max()]) * [.9, .9, .8] + [.0035 + LIP[0], ytip + .010, bite - .0062 + LIP[2]]; F = tri(p.f); add('tongue', P, F, p.uv[tri(p.fuv)], one(len(P), 'head'), jawd(P, np.ones(len(P), bool)))
+lo_z, lo_y = own('LOWER_AT', (-.0028, .0036)); (U1, UF, UC, UU1), (L1, LF2, LC, LU1) = tt_.row(*tt_.UPPER, .0285, .044, bite, 1, HI, 3, own('GAP', 0)), tt_.row(*tt_.LOWER, .0262, .0405, bite + lo_z, -1, HI, 4); U1, L1 = U1 + at_(.044), L1 + at_(.0405, lo_y); TP, TF, TC, TU = np.r_[U1, L1], np.r_[UF, LF2 + len(U1)], np.r_[UC, LC], np.r_[UU1, LU1]; add('teeth', TP, TF, TU[TF], one(len(TP), 'head'), jawd(TP, np.arange(len(TP)) >= len(U1)), color=TC[:, None])
+(G1, GF), (G2, GF2) = tt_.gum(*tt_.UPPER, .0285, .044, bite, 1, HI, 3, own('GAP', 0)), tt_.gum(*tt_.LOWER, .0262, .0405, bite + lo_z, -1, HI, 4); G1, G2 = G1 + at_(.044), G2 + at_(.0405, lo_y); GP, GFa = np.r_[G1, G2], np.r_[GF, GF2 + len(G1)]; add('gum', GP, GFa, z(GFa), one(len(GP), 'head'), jawd(GP, np.arange(len(GP)) >= len(G1)), color=np.ones((len(GP), 1)))
+V0 = np.load(D + 'mhface.npz')['V']; p = Proxy('tongue/tongue01', 'tongue01'); q = p.fit(np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; P = (P - [0, P[:, 1].min(), P[:, 2].max()]) * [.9, .9, .8] + [.0035 + LIP[0], ytip + .0160, bite - .0060 + LIP[2]]; F = tri(p.f); add('tongue', P, F, p.uv[tri(p.fuv)], one(len(P), 'head'), jawd(P, np.ones(len(P), bool)))
+for p in parts[-3:]: p['lip'] = tt_.lips(p, *(next(q for q in parts if q['name'] == n) for n in ('teeth', 'skin', 'mouth')))
 if WHO != "vera": c = np.load(D + "cards.npz"); cF = c['F'] if HI else c['F'][(np.arange(len(c['F'])) // own('CARD_TRIS', 6)) % 3 == 0]; add('haircard', settle(c['V']), cF, c['U'][cF], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
 if own('TWISTS'): # rope twists, hung on the finished head over the finished shirt, at true size: twists.py
     import longhair as lh, twists as tw

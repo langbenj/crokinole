@@ -30,6 +30,8 @@ def glb(path, parts, names, par, J, name='man'):
         views[acc[at['NORMAL']]['bufferView']]['byteStride'] = 4
         if p['uv1'] is not None: at['TEXCOORD_1'] = place(p['uv1'])
         if p['col'] is not None: at['_SHADE'] = put(p['col'].astype(np.float32).reshape(-1), 5126, 'SCALAR')
+        if 'lip' in p: # teeth.py lips()
+            for i in range(4): at['_LIP' + 'ABCD'[i]] = put(np.round(p['lip'][:, i * 4:i * 4 + 4] * 127).clip(-127, 127).astype(np.int8), 5120, 'VEC4', True, 34962)
         tg = []
         for k in p['M']:
             if own('TIGHT'):
