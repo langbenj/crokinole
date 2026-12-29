@@ -17,16 +17,35 @@ export const DISCS: Record<Exclude<DiscId, 'board'>, DiscLook> = {
   brass: { light: 0xe9c070, dark: 0xd8aa55, mark: 0x5a3c12, worn: 0xfbe3a6, wear: 0.2, rough: 0.3, coat: 0.1, metal: 0.95, art: ART.turned },
   glow: { light: 0x18c79a, dark: 0x18c79a, mark: 0xeafff6, worn: 0xb8ffe8, wear: 0.02, rough: 0.12, coat: 1, glow: 0.55, art: ART.star },
 };
-const mid = (d: DiscLook) => new Color(d.light).lerp(new Color(d.dark), 0.5).getHSL({ h: 0, s: 0, l: 0 });
+/** How much of the face the drawing covers, by ART. */
+const COVER = [0.04, 0.32, 0.45, 0.22, 0.25, 0.28, 0.3, 0.3];
+type Lab = [number, number, number];
+/** CIE Lab as the eye gets it at the table: every room has warm lamps, and those bring blue, green and brown nearer to each other. */
+function lab(c: Color): Lab {
+  const r = c.r, g = c.g * 0.8, b = c.b * 0.55, k = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = k(0.4124 * r + 0.3576 * g + 0.1805 * b), y = k(0.2126 * r + 0.7152 * g + 0.0722 * b), z = k(0.0193 * r + 0.1192 * g + 0.9505 * b); return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const apart = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const ground = (d: DiscLook) => new Color(d.light).lerp(new Color(d.dark), 0.5).multiplyScalar(d.metal ? 0.4 : 1); // metal shows the dim room more than its own colour
+const wide = (d: DiscLook) => ground(d).lerp(new Color(d.mark), COVER[d.art ?? 0]!); // from across the table the drawing and its ground run together
+/** How far apart two sets look, in Lab units: half their timber, half what is left of it from a distance. */
+export const apartness = (a: DiscLook, b: DiscLook) => 0.5 * apart(lab(ground(a)), lab(ground(b))) + 0.5 * apart(lab(wide(a)), lab(wide(b))) + (!!a.glow !== !!b.glow ? 12 : 0) + ((a.art === ART.segment) !== (b.art === ART.segment) ? 22 : 0);
 /** Whether two sets can be told apart at a glance on the table. */
-export function alike(a: DiscLook, b: DiscLook): boolean {
-  if (a === b) return true; const p = mid(a), q = mid(b), dh = Math.min(Math.abs(p.h - q.h), 1 - Math.abs(p.h - q.h)) * 2 * Math.min(p.s, q.s);
-  return Math.abs(Math.sqrt(p.l) - Math.sqrt(q.l)) < 0.17 && dh < 0.12 && !(a.art === ART.segment || b.art === ART.segment) && !!a.glow === !!b.glow && !!a.metal === !!b.metal;
+export const alike = (a: DiscLook, b: DiscLook) => a === b || apartness(a, b) < 31;
+
+/** Stained nearly black, or left pale: what a turner has for the edge of a disc. */
+export const EDGE = { dark: 0x2c1a0f, pale: 0xf3e3c2 } as const;
+const ramp = (x: number, a: number, b: number) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+/** The edge of a disc on a board: the tone that stands out from both, and how strongly it is stained. Nothing where the disc shows up by itself. */
+export function edgeFor(d: DiscLook, skin: keyof typeof SKINS): { tone: keyof typeof EDGE; amount: number } {
+  const own = lab(ground(d)), under = SKINS[skin].ground.map((h) => lab(new Color(h))), near = (l: Lab) => Math.min(...under.map((u) => apart(l, u)));
+  const worth = (t: keyof typeof EDGE) => { const l = lab(new Color(EDGE[t])); return Math.min(apart(l, own), near(l)); }, tone = worth('dark') >= worth('pale') ? 'dark' : 'pale';
+  return { tone, amount: d.glow ? 0 : 0.92 * (1 - ramp(tone === 'dark' ? Math.min(near(own), near(lab(wide(d)))) : near(own), 26, 46)) * ramp(worth(tone), 6, 20) };
 }
 /** The two looks in play. keep: the player whose own choice always stands; the other gets something else if they cannot be told apart. */
 export function pairLooks(ids: readonly [DiscId, DiscId], skin: keyof typeof SKINS, keep: Seat): [DiscLook, DiscLook] {
   const get = (i: Seat) => (ids[i] === 'board' ? SKINS[skin].discs[i] : DISCS[ids[i] as keyof typeof DISCS]) as DiscLook, out: [DiscLook, DiscLook] = [get(0), get(1)], o = (1 - keep) as Seat;
   if (ids[0] === 'board' && ids[1] === 'board') return out;
-  if (alike(out[0], out[1])) out[o] = [SKINS[skin].discs[o], SKINS[skin].discs[keep], DISCS.ebony, DISCS.maple, DISCS.cherry].find((d) => !alike(d!, out[keep]))!;
+  if (alike(out[0], out[1])) { const free = [SKINS[skin].discs[o], SKINS[skin].discs[keep], DISCS.ebony, DISCS.maple, DISCS.cherry, DISCS.flower]; out[o] = free.find((d) => !alike(d, out[keep])) ?? free.reduce((p, d) => (apartness(d, out[keep]) > apartness(p, out[keep]) ? d : p)); }
   return out;
 }

@@ -1,10 +1,10 @@
 import { Color, Group, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type Vector4 } from 'three';
 import { BOARD, DISC, type DiscId, type Seat, type SkinId } from '@crok/shared';
 import type { BoardView, Quality } from '../contracts';
-import { discGeometry, ditchGeometry, pegGeometry, railGeometry, surfaceGeometry, triangles } from './geometry';
+import { BASE_Y, DITCH_Y, RAIL_IN, RAIL_OUT, discGeometry, ditchGeometry, lowGeometry, pegGeometry, railGeometry, surfaceGeometry, triangles } from './geometry';
 import { darkTexture, glassLight } from './glass';
-import { MAX_DISCS, blankTexture, discMaterial, discUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
-import { pairLooks } from './discs';
+import { LOW_HALF, MAX_DISCS, MAX_LOW, blankTexture, dressDisc, discMaterial, discUniforms, lowMaterial, lowUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
+import { edgeFor, pairLooks } from './discs';
 import { SKINS } from './skins';
 import { Water } from './water';
 
@@ -60,6 +60,19 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     uS.uDiscN!.value = n; (uS.uModel!.value as Matrix4).copy(surface.matrixWorld); if (water) { water.update(renderer, pressing); uS.uWater!.value = water.map.value; }
   };
 
+  // And the shadows of those that lie in the ditch, in a tray or on the table.
+  const uL = lowUniforms(), mL = lowMaterial(uL), lowG = lowGeometry(LOW_HALF), low = add('disc-shadows', lowG, mL, false); low.receiveShadow = false; low.frustumCulled = false; mats.push(mL as never);
+  low.onBeforeRender = () => {
+    inv.copy(low.matrixWorld).invert(); let n = 0; const list = uL.uLow!.value as Vector4[];
+    for (const d of discs) {
+      if (n === MAX_LOW) break; if (!d.visible || !d.parent) continue; p.setFromMatrixPosition(d.matrixWorld).applyMatrix4(inv);
+      const R = Math.hypot(p.x, p.z), y = p.y - DISC.h / 2; if (R < BOARD.surfaceR || (R > RAIL_IN && R < RAIL_OUT)) continue;
+      const floor = R < RAIL_IN ? DITCH_Y : y > BASE_Y + 0.0045 && y < BASE_Y + 0.0072 ? y : BASE_Y, k = 1 - Math.max(0, y - floor) / 0.008; // the floors of the two trays lie a little above the table
+      if (k > 0) list[n++]!.set(p.x, floor + 0.0002, p.z, Math.min(1, k));
+    }
+    lowG.instanceCount = n;
+  };
+
   let owned: Texture[] = [], shared: Texture[] = [], ticket = 0, dead = false;
   const sharedNames = ['wear-scratch', 'wear-dust', 'disc-grain'];
 
@@ -86,7 +99,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     k.peg.glow?.forEach((h, i) => (uS.uPegGlow!.value as Color[])[i]!.set(h));
     mS.clearcoat = k.surface.coat; mS.clearcoatRoughness = k.surface.coatRough;
 
-    uS.uShade!.value = k.lines.shade ?? 0;
+    uS.uShade!.value = k.lines.shade ?? 0; const v = k.lines.veil, vc = new Color(v?.[0] ?? 0); (uS.uVeil!.value as Vector4).set(vc.r, vc.g, vc.b, v?.[1] ?? 0); uS.uVeilIn!.value = v?.[2] ?? 0;
     for (const u of [uS, uR, uT, uB, uP, ...pool.flat().map((v) => v.u)]) c(u.uBoard!, k.bounce);
     c(uR.uTint!, k.rail.tint); c(uT.uTint!, k.ditch.tint);
     const s = k.rail.strip;
@@ -102,18 +115,11 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     if (k.water && !water) { water = new Water(high ? 256 : 160, uS.uWet!); } else if (!k.water && water) { water.dispose(); water = null; uS.uWater!.value = blankTexture; } (uS.uWet!.value as Vector4).x = k.water ? 1 : 0;
     worn = id; dressDiscs();
   }
-  let worn: SkinId = skin, picks: [DiscId, DiscId] = ['board', 'board'], keep: Seat = 0, turned = false;
+  let worn: SkinId = skin, picks: [DiscId, DiscId] = ['board', 'board'], keep: Seat = 0, turned = false, clear = false;
   function dressDiscs(): void {
-    const [scratch, , grain] = shared, c = (u: { value: unknown }, hex: number) => (u.value as Color).set(hex); if (!grain) return;
+    const [scratch, , grain] = shared; if (!grain) return;
     const looks = turned ? pairLooks([picks[1], picks[0]], worn, keep === 0 ? 1 : 0).reverse() : pairLooks(picks, worn, keep); looks.forEach((d, i) => (uS.uDiscCol!.value as Color[])[i]!.set(d.light).lerp(new Color(d.dark), 0.5));
-    pool.forEach((list, owner) => list.forEach(({ u, m, tone }) => {
-      const d = looks[owner]!; u.uArt!.value = d.art ?? 0;
-      u.uGrain!.value = grain; u.uScratch!.value = scratch;
-      c(u.uLight!, d.light); c(u.uDark!, d.dark); c(u.uMark!, d.mark); c(u.uWorn!, d.worn);
-      u.uBand!.value = d.band ?? 0; u.uD!.value.set(d.wear, d.glow ?? 0, owner, d.glow ? 1 : tone);
-      m.roughness = d.rough; m.metalness = d.metal ?? 0; m.clearcoat = d.coat; m.clearcoatRoughness = d.glow ? 0.06 : 0.28;
-      m.opacity = d.opacity ?? 1; const see = m.opacity < 1; if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
-    }));
+    pool.forEach((list, owner) => { const d = looks[owner]!, e = edgeFor(d, worn); list.forEach(({ u, m, tone }) => { u.uGrain!.value = grain; u.uScratch!.value = scratch; dressDisc(u, m, d, e, owner, tone, clear); }); });
   }
 
   await setSkin(skin);
@@ -122,6 +128,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
   return {
     root, setSkin,
     setDiscs(ids: [DiscId, DiscId], mine: Seat = 0, swapped = false) { picks = [...ids]; keep = mine; turned = swapped; dressDiscs(); },
+    setClear(on) { if (clear !== on) { clear = on; dressDiscs(); } },
     makeDisc(owner: Seat) {
       const m = new Mesh(discG, pool[owner]![made[owner]!++ % VARIANTS]!.m);
       m.name = 'disc'; m.castShadow = m.receiveShadow = true; m.userData.owner = owner;

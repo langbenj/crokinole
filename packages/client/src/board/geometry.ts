@@ -2,7 +2,7 @@
  * Board, peg and disc geometry, built straight from the shared constants. Metres. Nothing here may rotate or rescale the board.
  * Angles run from +z towards +x, the same way as BOARD.pegPhase.
  */
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedBufferGeometry } from 'three';
 import { BOARD, DISC } from '@crok/shared';
 
 export const BASE_Y = -0.052;                                       // table top
@@ -163,5 +163,9 @@ export function discGeometry(segs: number, edge: number): BufferGeometry {
   return loft({ segs, paths: [[...half, ...half.map(([r, y]) => [r, -y] as P).reverse()]] });
 }
 export const DISC_GROOVE = 0.0117;
+/** Flat squares for the shadows of discs beside the board, one per instance; the shader puts them in place. */
+export function lowGeometry(half: number): InstancedBufferGeometry {
+  const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array([-half, 0, -half, -half, 0, half, half, 0, half, half, 0, -half]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; return g;
+}
 
 export const triangles = (g: BufferGeometry) => g.index!.count / 3;
