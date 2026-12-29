@@ -21,7 +21,7 @@ export class Post {
   private frame = 0; private invP = new THREE.Matrix4(); private nf = new THREE.Vector2();
   aoOn = true; dofOn = true;
   /** Distance from the eye where the room starts to go soft, and where it is fully soft. */
-  focus = new THREE.Vector2(2.2, 8);
+  focus = new THREE.Vector2(2, 7.2);
 
   constructor(private r: THREE.WebGLRenderer) {
     const half = { type: THREE.HalfFloatType, depthBuffer: false } as const;
@@ -47,7 +47,7 @@ export class Post {
     this.mDof = m(`varying vec2 vUv; ${DEPTH} uniform sampler2D tC; uniform vec2 px,focus; uniform float rad;
       float coc(vec2 u){ return smoothstep(focus.x,focus.y,-viewZ(u)); }
       void main(){ float c0=coc(vUv); vec3 s=min(texture2D(tC,vUv).rgb,vec3(12.))*.6; float w=.6;
-        if(c0>.003){ for(int i=0;i<36;i++){ float f=(float(i)+.5)/36., an=float(i)*2.39996; vec2 u=vUv+vec2(cos(an),sin(an))*sqrt(f)*rad*c0*px; float c=coc(u);
+        if(c0>.003){ for(int i=0;i<30;i++){ float f=(float(i)+.5)/30., an=float(i)*2.39996; vec2 u=vUv+vec2(cos(an),sin(an))*sqrt(f)*rad*c0*px; float c=coc(u);
           float k=smoothstep(sqrt(f)*c0-.18,sqrt(f)*c0+.05,c); vec3 q=min(texture2D(tC,u).rgb,vec3(12.)); s+=q*k; w+=k; } }
         gl_FragColor=vec4(s/w,c0); }`, { ...dep, tC: this.hdr.texture, px: new THREE.Vector2(), focus: this.focus, rad: 9 });
     for (let i = 0; i < 2; i++) this.haze.push(new THREE.WebGLRenderTarget(2, 2, half));
@@ -56,7 +56,7 @@ export class Post {
       #include <common>
       ${THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;', '#define toneMappingExposure expo')}
       void main(){ vec3 c=texture2D(tC,vUv).rgb; if(ao>0.) { float a=texture2D(tA,vUv).x; c*=mix(vec3(1.),pow(vec3(a),vec3(.95,1.05,1.12)),ao); }
-        if(dof>0.){ vec4 b=texture2D(tB,vUv); float k=smoothstep(focus.x,focus.x+(focus.y-focus.x)*.22,-viewZ(vUv)); c=mix(c,b.rgb,k); }
+        if(dof>0.){ vec4 b=texture2D(tB,vUv); float k=smoothstep(0.,.02,b.a); c=mix(c,b.rgb,k); }
         if(glow>0.) c+=texture2D(tG,vUv).rgb*glow;
         c=ACESFilmicToneMapping(max(c,vec3(0.)));
         c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(vec3(.0031308),c));
@@ -74,7 +74,7 @@ export class Post {
   setSize(w: number, h: number) {
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.hdr.setSize(w, h); this.ldr.setSize(w, h); this.aa.setSize(w, h); this.smaa.setSize(w, h);
-    for (const t of [this.ao, this.aoB, this.blur]) t.setSize(hw, hh);
+    for (const t of [this.ao, this.aoB]) t.setSize(hw, hh); this.blur.setSize(w, h); // the soft room at full size: at half size every edge in it stepped and swam
     for (const t of this.haze) t.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); (this.mPick.uniforms.px!.value as THREE.Vector2).set(1 / w, 1 / h);
     for (const m of [this.mAo, this.mAoB]) (m.uniforms.px!.value as THREE.Vector2).set(1 / hw, 1 / hh);
     (this.mDof.uniforms.px!.value as THREE.Vector2).set(1 / w, 1 / h);

@@ -1,6 +1,7 @@
 /** Every state and every change of state the opponent's hands can go through, as short timed scripts. Shared by the audit page and the test. */
 import { BOARD, DISC, type AimPreview, type Pose, type Reaction } from '@crok/shared';
 import type { Mood } from '../../src/contracts.ts';
+import { MOVES } from '../../src/people/moves.ts';
 import type { Opponent } from '../../src/people/opponent.ts';
 
 export interface Scenario { name: string; /** seconds recorded, after a settling time that is not */ len: number; pre?: (m: Opponent) => void; steps: [number, (m: Opponent) => void][]; group: string }
@@ -22,6 +23,9 @@ const KEYS = ['ownBrilliant', 'ownGood', 'ownNear', 'ownPoor', 'ownBlunder', 'yo
 for (const k of KEYS) for (let i = 0; i < (k === 'ordinary' ? 4 : 3); i++) for (const h of ['folded', 'apart']) add('react', `${k} ${i} ${h}`, 3, [[0.05, (m) => m.face.play(k, 1, i)]], (m) => m.hold(h));
 for (const r of ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as Reaction[]) add('react', `aiming, then ${r}`, 2, [[0.05, (m) => m.react(r)]], (m) => m.setAim(A(0.2, 0.05, 0.5)));
 add('react', 'anticipate', 3, [[0.05, (m) => m.anticipate(1)], [1.6, (m) => m.anticipate(0)]]);
+// what he does with himself, both ways round
+for (const n of Object.keys(MOVES)) for (const flip of [false, true]) add('move', `move ${n}${flip ? ' flipped' : ''}`, MOVES[n]!.len + 0.8, [[0.05, (m) => m.move(n, flip)]]);
+for (const n of ['recline', 'neck', 'clap', 'rub']) add('move', `move ${n}, then aim`, 3, [[0.05, (m) => m.move(n, false)], [1.6, (m) => m.setAim(A(0.2, 0, 0.2))]]);
 // aiming, still
 for (const p of [-PMAX, -0.5, -0.25, 0, 0.25, 0.5, PMAX]) for (const a of [-1.2, -0.6, -0.3, 0, 0.3, 0.6, 1.2]) add('aim', `aim ${p} ${a}`, 0.7, [[0.05, (m) => m.setAim(A(p, a, 1))]], (m) => m.setAim(A(p, a, 0)));
 // reaching out, flicking and coming back
@@ -62,7 +66,7 @@ export const SCENARIOS = out;
 
 /** Runs one script from a settled start. `each` sees every step of the fixed clock. */
 export function play(m: Opponent, s: Scenario, each: (t: number, frame: number) => void, dt = 1 / 60): void {
-  m.setAim(null); m.setCarry(null); m.setMood('waiting'); m.anticipate(0); m.hold(null); m.setPose(P({})); m.settle(5.5); s.pre?.(m); if (s.pre) m.settle(2.2);
+  m.move(null); m.setAim(null); m.setCarry(null); m.setMood('waiting'); m.anticipate(0); m.hold(null); m.setPose(P({})); m.settle(5.5); s.pre?.(m); if (s.pre) m.settle(2.2); m.move(null); m.settle(1.2);
   let i = 0; const n = Math.round(s.len / dt);
   for (let f = 0; f <= n; f++) { const t = f * dt; while (i < s.steps.length && s.steps[i]![0] <= t) s.steps[i++]![1](m); m.update(dt); each(t, f); }
   m.hold(null);

@@ -8,7 +8,6 @@ import { loadPerson } from './load.ts';
 import { handMaterials, type FaceLight } from './materials.ts';
 import { clamp, drift, lerp, smooth, solidAt, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
 import { Rig } from './rig.ts';
-import type { PetHand } from './petting.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** What the wrist may do, radians: bend toward the palm, bend back, and sideways. Past this a hand looks broken, so the arm comes round instead. */
@@ -16,7 +15,7 @@ const WRIST = { flex: 0.36, ext: 0.36, side: 0.19 } as const, EASE = 0.26;
 /** Headings of the forearm: beside the board, with a disc in the hand, and the ends of what a leaning body reaches while shooting. */
 const REST = -0.42, CARRY = -0.38, FROM_RIGHT = -1.05, FROM_LEFT = 0.7;
 /** HandView plus: setLean keeps the shoulder under the player's moving head, light is the arm's own fill light. */
-export interface PlayerHand extends HandView { readonly light: FaceLight; readonly rig: Rig; readonly arm: Arm; setLean(p: Pose): void; /** The palm away from the table, on something beside the chair: where, which way the fingers point, the back of the hand; k 0..1 how far he has reached. Seat frame of the hand (mirrored with it). */ setPet(p: PetHand | null): void; settle(seconds?: number): void; /** seconds from flick() until the nail meets the disc: a soft shot is a slower finger */ strikeAt(): number }
+export interface PlayerHand extends HandView { readonly light: FaceLight; readonly rig: Rig; readonly arm: Arm; setLean(p: Pose): void; settle(seconds?: number): void; /** seconds from flick() until the nail meets the disc: a soft shot is a slower finger */ strikeAt(): number }
 
 const LEVEL = 0.3, BENT = 2.6, ACROSS = 0.8;
 /** The sleeve of the model ends open at the shoulder. This closes it: the rest of the upper arm, the round of the shoulder and a piece of the chest behind it, in the same cloth. */
@@ -40,7 +39,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
   arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
-  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, snap = 1, salt: number | null = null; let pet: PetHand | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
+  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, snap = 1, salt: number | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
   let aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, flickT = -1, clearAim = false, time = 0, lean = headTransform({ side: 0, forward: 0, rise: 0, yaw: 0 });
   /** Relaxed on the table, right of the board and clear of the rail. */
   const rest = { pos: v(0.318, TABLE_TOP + 0.034, 0.478), fwd: v(-0.45, -0.05, -0.89).normalize(), back: v(0.04, 0.99, -0.08).normalize(), shape: SHAPES.drape };
@@ -89,14 +88,6 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     place(fresh ? (fresh = false, tilt.snap(up), up) : tilt.step(up, dt)); if (k < 0.995) w.y += arm.clearance(shape, Q, w, k > 0.9 ? ['index', 'thumb'] : []);
     // With something in his fingers the hand crosses the whole table. Where the wrist comes to one of its limits it must turn over, not jump: the fingertips stay on their mark meanwhile.
     { const loose = gr * k; if (loose < 0.02 || !f) steady = false; else { if (!steady) { steady = true; Qs.copy(Q); } const p0 = f.at(Q); Qs.slerp(Q, lerp(1, 1 - Math.exp(-dt * 11), smooth(loose * 3))); Q.copy(Qs); w.add(f.at(Q).sub(p0).multiplyScalar(k)); } }
-    if (pet && pet.k > 0.001) { // down beside the chair, on the dog
-      const g = smooth(pet.k), S = rig.part('upperarm_r').pos; S.set(lerp(0.185, 0.555, g), lerp(0.205, 0.215, g), lerp(0.725, 0.825, g)); const q = arm.orient(fw.lerp(pet.fwd, g).normalize(), bk.lerp(pet.back, g).normalize());
-      // the mark is under the palm, or under the three long fingertips while they scratch; the wrist is held by the quiet shape, so the fingers are free to work
-      const under = (H: THREE.Quaternion) => { const palm = arm.reach(pet!.mean, 'middle', H, 1).multiplyScalar(0.8).addScaledVector(arm.back.clone().applyQuaternion(H), -0.012); if (pet!.tips < 0.001) return palm; const tips = v(); for (const d of ['index', 'middle', 'ring']) tips.add(arm.reach(pet!.mean, d, H)); return palm.lerp(tips.multiplyScalar(1 / 3).addScaledVector(arm.back.clone().applyQuaternion(H), -0.004), pet!.tips); };
-      const W = w.clone().lerp(P.copy(pet.at).sub(under(q)), g); W.y += 0.12 * Math.sin(Math.PI * g); W.x += 0.10 * Math.sin(Math.PI * g); holdTo(q, W.clone().sub(S).normalize()); W.lerp(P.copy(pet.at).sub(under(q)), g * g); /* what the wrist could not turn is made up for, so the fingers stay on him */
-      cap.visible = g > 0.5; arm.solve(W, q, mix(shape, pet.shape, g), dt, null, 0.05, v(-0.1, 0.2, 0.95));
-      for (let i = 0; i < 2; i++) { W.addScaledVector(P.copy(pet.at).sub(arm.wrist).sub(under(rig.delta('hand_r'))), g * g); arm.solve(W, q, mix(shape, pet.shape, g), 0, null, 0.05, v(-0.1, 0.2, 0.95)); } /* the joints had their say: now see where the hand really is, and bring it back on to him */ rig.commit(); for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = 0; } return;
-    }
     // Elbow behind the wrist on that line, shoulder as near its place under the eyes as the upper arm lets it be.
     const E = w.clone().addScaledVector(l, -arm.L2), S = rig.part('upperarm_r').pos, S0 = shoulderAt(); S0.y += Math.sin(time * 1.4) * 0.0012; { const left = smooth((0.02 - E.x) / 0.3) * (1 - straight); S0.y -= 0.22 * left; S0.z += 0.12 * left; } // with the elbow to the left the shoulder dips and stays behind him, out of his own sight
     // an elbow bends one way and not much past a right angle; beyond that the body comes along with the shoulder
@@ -113,7 +104,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     /** The disc in his fingers, seat frame, or null when it is out of them. */
     setPinch(o) { salt = o; },
     setCarry(p) { carrying = !!p; if (p) { held.set(p.x, p.y, p.z); } },
-    setIdle() { aim = null; flickT = -1; clearAim = false; }, setLean(p) { lean = headTransform(p); }, setPet(p) { pet = p; }, update, strikeAt: () => (0.017 + 0.013 * clamp(as.drag.x) + 0.004 * smooth((as.aim.x - as.place.x - 0.1) / 0.5)) / snap,
+    setIdle() { aim = null; flickT = -1; clearAim = false; }, setLean(p) { lean = headTransform(p); }, update, strikeAt: () => (0.017 + 0.013 * clamp(as.drag.x) + 0.004 * smooth((as.aim.x - as.place.x - 0.1) / 0.5)) / snap,
     settle(seconds = 1.5) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
     dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton?.dispose(); } for (const m of Object.values(look.byName)) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
   };

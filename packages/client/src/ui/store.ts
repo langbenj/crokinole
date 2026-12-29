@@ -5,7 +5,7 @@ import type { TrackId } from './audio/engine.ts';
 export const SKINS: Record<SkinId, { name: string; note: string; discs: [string, string]; field: string; rail: string; line: string; rose?: boolean }> = {
   maple: { name: 'Maple', note: 'Honey maple in a walnut rail', discs: ['#e9cfa6', '#2a2725'], field: '#d9a862', rail: '#5c3a24', line: '#24231f' },
   walnut: { name: 'Walnut', note: 'Dark walnut with pale lines', discs: ['#f1e8d2', '#7d1f22'], field: '#6b4429', rail: '#33211a', line: '#e6c793' },
-  pond: { name: 'Pond', note: 'Backyard ice in January', discs: ['#73787c', '#be3431'], field: '#cfdde3', rail: '#7a5c42', line: '#33518f' },
+  pond: { name: 'Pond', note: 'Water trapped under plexiglass', discs: ['#73787c', '#be3431'], field: '#cfdde3', rail: '#7a5c42', line: '#33518f' },
   quilt: { name: 'Quilt', note: 'An eight-point star', discs: ['#e9ddbe', '#a42c2a'], field: '#e2a63f', rail: '#6f6459', line: '#24231f' },
   neon: { name: 'Neon', note: 'For after dark', discs: ['#0b7fb0', '#b01488'], field: '#16171c', rail: '#0b0c10', line: '#3fc4f0' },
   terrazzo: { name: 'Terrazzo', note: 'Speckled stone, terracotta pegs', discs: ['#86a084', '#c7653f'], field: '#ece7dd', rail: '#c39a66', line: '#b9552f' },
@@ -33,7 +33,7 @@ export function load(): Saved {
     disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: oneOf(s.skin, SKIN_IDS, 'maple'), env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
     volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: weak ? 'low' : 'high', // the device decides; the scene steps down by itself where it has to
     gags: 'full', pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before
-    sensitivity: 1, leftHanded: bool(s.leftHanded, false), reducedMotion: bool(s.reducedMotion, media('(prefers-reduced-motion: reduce)')),
+    sensitivity: 1, leftHanded: bool(s.leftHanded, false), reducedMotion: media('(prefers-reduced-motion: reduce)') /* as the device says */,
   };
 }
 export function save(s: Saved): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* not remembered, still works */ } }

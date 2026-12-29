@@ -17,6 +17,7 @@ export interface Skin {
   wear: { scratch: number; dust: number; dustColor: number };
   /** depth of the clear layer over the inner texture, metres */
   inner?: { depth: number; amount: number };
+  /** Water shut in under a clear sheet (water.ts). */ water?: boolean;
   /** a leaded rose out to the 10 line, lit from beneath: lamp strength, and how much of it reaches things standing near */
   glass?: { lamp: number; spill: number };
   rail: { bump: number; coat: number; coatRough: number; tint: number; strip?: { color: number; color2: number; glow: number; v: number; half: number } };
@@ -55,10 +56,10 @@ export const SKINS: Record<SkinId, Skin> = {
   },
   pond: {
     bounce: 0xbdd0da,
-    surface: { bump: 0.00016, coat: 0.6, coatRough: 0.14, rough: 1 },
-    lines: { colors: [0xb3222c, 0x123f85, 0x123f85, 0x123f85], rough: 0.4, metal: 0, glow: 0, depth: 0, wear: 0.18, shade: 0.10 },
-    wear: { scratch: 1.3, dust: 0.16, dustColor: 0xf4f8fc },
-    inner: { depth: 0.006, amount: 0.75 },
+    surface: { bump: 0.00001, coat: 1, coatRough: 0.05, rough: 1 },
+    lines: { colors: [0xb3222c, 0x123f85, 0x123f85, 0x123f85], rough: 0.4, metal: 0, glow: 0, depth: 0, wear: 0.04, shade: 0 },
+    wear: { scratch: 0.35, dust: 0.02, dustColor: 0xf4f8fc },
+    water: true,
     rail: { bump: 0.0011, coat: 0, coatRough: 0.6, tint: 0xf2ece4 },
     ditch: { tint: 0xc9c2ba, coat: 0, dust: 0.95, dustColor: 0xe6edf4 },
     peg: { kind: 'sleeve', body: 0x2e3238, bodyRough: 0.6, bodyMetal: 0, pin: 0xc4c8cc, pinRough: 0.32, pinMetal: 1 },
@@ -89,8 +90,8 @@ export const SKINS: Record<SkinId, Skin> = {
     ditch: { tint: 0x9a9aa4, coat: 0.6, dust: 0, dustColor: 0x000000 },
     peg: { kind: 'sleeve', body: 0x0a1418, bodyRough: 0.25, bodyMetal: 0, pin: 0xaab0b8, pinRough: 0.25, pinMetal: 1, glow: [0x18c8ff, 0xff2fd0] },
     discs: [
-      { light: 0x0b7fb0, dark: 0x086a96, mark: 0xd8f8ff, worn: 0x0b7fb0, wear: 0, rough: 0.12, coat: 1, glow: 0.5, opacity: 0.8 },
-      { light: 0xb01488, dark: 0x930f72, mark: 0xffe0f8, worn: 0xb01488, wear: 0, rough: 0.12, coat: 1, glow: 0.5, opacity: 0.8 },
+      { light: 0x0b7fb0, dark: 0x086a96, mark: 0xd8f8ff, worn: 0x0b7fb0, wear: 0, rough: 0.12, coat: 1, glow: 0.5 },
+      { light: 0xb01488, dark: 0x930f72, mark: 0xffe0f8, worn: 0xb01488, wear: 0, rough: 0.12, coat: 1, glow: 0.5 },
     ],
   },
   terrazzo: {

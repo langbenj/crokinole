@@ -2,9 +2,10 @@
  * Surface shaders. Regulation lines, contact shadows and the soft reflections of pegs and discs are computed in the
  * shader from the shared constants, so they stay sharp at any distance and can never drift from the physics.
  */
-import { Color, DataTexture, DoubleSide, MeshPhysicalMaterial, RepeatWrapping, Vector4, type IUniform, type Texture } from 'three';
+import { Color, DataTexture, DoubleSide, Matrix4, MeshPhysicalMaterial, RepeatWrapping, Vector4, type IUniform, type Texture } from 'three';
 import { BOARD, DISC } from '@crok/shared';
 import { DISC_GROOVE, DITCH_Y, LINE_WIDTH, RAIL_IN } from './geometry';
+import { WATER_COLOR, WATER_PARS, WATER_SHINE } from './water';
 import { GLASS_EXT, ROSE_COLOR, ROSE_PARS, ROSE_ROUGH, SPILL, SPILL_ADD, glassLight } from './glass';
 
 export type Uniforms = Record<string, IUniform>;
@@ -95,7 +96,7 @@ export function surfaceUniforms(): Uniforms {
     uPegCol: { value: new Color() }, uPegGlow: { value: [new Color(0, 0, 0), new Color(0, 0, 0)] }, uGlowOn: { value: 0 },
     uDiscs: { value: Array.from({ length: MAX_DISCS }, () => new Vector4()) }, uDiscN: { value: 0 },
     uDiscCol: { value: [new Color(), new Color()] },
-    uLead: tex(), ...glassLight,
+    uLead: tex(), uWater: tex(), uWet: { value: new Vector4() }, uModel: { value: new Matrix4() }, ...glassLight,
   };
 }
 
@@ -121,7 +122,9 @@ float mirror(vec3 o, vec3 d, vec2 c, float r, float top, float blur, out float y
   float b = blur * th + 2e-4;
   return smoothstep(r + b, r - b, s) * smoothstep(top + b, top - b, y);
 }
-${SPILL}${ROSE_PARS}`,
+${SPILL}${ROSE_PARS}
+uniform mat4 uModel;
+${WATER_PARS}`,
     color: /* glsl */ `
 vec2 P = vP.xz; float R = length(P); vec2 Pd = P / max(R, 1e-5), Px = dFdx(P), Py = dFdy(P);
 float up = smoothstep(.5, .95, vN.y), flat0 = up * step(-.0004, vP.y);
@@ -146,6 +149,7 @@ if (uWear.z > 0.) {                                             // cracks and bu
   base *= mix(1., .86, (1. - a) * smoothstep(.4, .0, b) * .5);
 }
 #endif
+${WATER_COLOR}
 float lineKeep = 1. - uLine.w * smoothstep(.45, .85, dust) ;
 ${ROSE_COLOR}
 if (uShade > 0. && came < .5) {                                             // a darker seam beside inlaid metal keeps it readable on a busy ground
@@ -157,7 +161,7 @@ roseGlow *= 1. - line * lineKeep;
 float powder = uWear.y * smoothstep(.42, .9, dust) * up;
 base = mix(base, uDustCol, powder * (1. - line * .5));
 diffuseColor.rgb = base;`,
-    rough: `roughnessFactor = mix(texture2D(uRough, vT).r, uLine.x, line * lineKeep) + powder * .25; ${ROSE_ROUGH} roughnessFactor = clamp(roughnessFactor, .05, 1.);`,
+    rough: `roughnessFactor = mix(texture2D(uRough, vT).r, uLine.x, line * lineKeep) + powder * .25; ${ROSE_ROUGH} roughnessFactor = clamp(mix(roughnessFactor, .55, wet * (1. - line)), .05, 1.);`,
     metal: `metalnessFactor = max(uLine.y * line * lineKeep, came * .85);`,
     normal: /* glsl */ `
 vec2 dH = toScreen(grad(uHeight, vT), vT) * uBump * (1. - line * .8);
@@ -170,7 +174,7 @@ vec2 sH = toScreen(grad(uScratch, wuv), wuv) * uWear.x * 3.2e-5, rH = vec2(dot(r
 dH = dH * (1. - max(pane, came)) + rH;
 normal = bent(-vViewPosition, normal, dH, faceDirection);`,
     coatNormal: `clearcoatNormal = bent(-vViewPosition, nonPerturbedNormal, dH * mix(.45, 1., pane) - sH * (1. - .8 * pane), faceDirection);`,
-    coat: `material.clearcoatRoughness += (dust - .45) * .16 * smoothstep(0., .05, uWear.y) + powder * .3 + (.8 - hh) * .1; material.clearcoat *= 1. - powder * .5;
+    coat: `material.clearcoatRoughness += (dust - .45) * .16 * smoothstep(0., .05, uWear.y) + powder * .3 + (.8 - hh) * .1; material.clearcoat *= 1. - powder * .5; material.clearcoatRoughness = mix(material.clearcoatRoughness, .05, wet);
 if (max(pane, came) > 0.) {                                      // fire-polished glass, bare lead
   float g = pane * (1. - line); material.clearcoat = mix(material.clearcoat * (1. - came), 1., g); material.clearcoatRoughness = mix(material.clearcoatRoughness, .055 + powder * .3, g); material.specularColorBlended *= 1. - .9 * g;
 }`,
@@ -197,10 +201,11 @@ for (int i = 0; i < uDiscN; i++) {
   if (vP.y > -.001 && uDiscs[i].z > -.001) under *= 1. - 1.35 * post(d + .0002, ${f(DISC.r)}, .0095) * (1. - smoothstep(0., .02, uDiscs[i].z));
   if (vP.y > -.001 && abs(uDiscs[i].z) < .001) touch = max(touch, 1. - smoothstep(-.0012, .0010, d));
 }
-under = max(under, .15); ao *= under; reflectedLight.directDiffuse *= mix(1., under, .5);
+under = max(under, .15); if (wet > .01) under = mix(under, sqrt(under), wet); ao *= under; reflectedLight.directDiffuse *= mix(1., under, .5);
 totalEmissiveRadiance *= mix(1., mix(1., ao, .8) * (1. - .8 * touch), pane);      // much of the glow is the room's own light sent back up, so what stands on the glass still shades it
 vec3 lit = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .4) / max(material.diffuseContribution, vec3(.02));
 ${OCCLUDE}
+${WATER_SHINE}
 #if defined(HQ) && defined(USE_CLEARCOAT)
 if (flat0 > .5) {
   vec3 cn = normalize(vec3(0., 1., 0.) + (inverseTransformDirection(clearcoatNormal, viewMatrix) - inverseTransformDirection(nonPerturbedNormal, viewMatrix)) * .6);

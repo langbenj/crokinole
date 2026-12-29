@@ -6,6 +6,7 @@ import { darkTexture, glassLight } from './glass';
 import { MAX_DISCS, blankTexture, discMaterial, discUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
 import { pairLooks } from './discs';
 import { SKINS } from './skins';
+import { Water } from './water';
 
 const DIR = `${import.meta.env.BASE_URL}textures/board/`;
 const VARIANTS = 12;                                                // discs of one colour that differ before they repeat
@@ -44,7 +45,9 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
 
   // Tell the surface where the discs are, just before it is drawn.
   const inv = new Matrix4(), p = new Vector3();
-  surface.onBeforeRender = () => {
+  let water: Water | null = null; const pressing: [object, number, number, number][] = [];
+  surface.onBeforeRender = (renderer) => {
+    pressing.length = 0;
     inv.copy(surface.matrixWorld).invert(); let n = 0; const list = uS.uDiscs!.value as Vector4[];
     for (const d of discs) {
       if (n === MAX_DISCS) break;
@@ -52,9 +55,9 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
       if (!o || !o.visible || !(o as { isScene?: boolean }).isScene) continue;
       p.setFromMatrixPosition(d.matrixWorld).applyMatrix4(inv);
       if (p.y < 0 || p.y > 0.06 || Math.hypot(p.x, p.z) > BOARD.surfaceR + DISC.r) continue;
-      list[n++]!.set(p.x, p.z, p.y - DISC.h / 2, d.userData.owner as number);
+      list[n++]!.set(p.x, p.z, p.y - DISC.h / 2, d.userData.owner as number); const on = 1 - Math.min(1, Math.max(0, (p.y - DISC.h / 2) / 0.003)); if (water && on > 0) pressing.push([d, p.x, p.z, on]);
     }
-    uS.uDiscN!.value = n;
+    uS.uDiscN!.value = n; (uS.uModel!.value as Matrix4).copy(surface.matrixWorld); if (water) { water.update(renderer, pressing); uS.uWater!.value = water.map.value; }
   };
 
   let owned: Texture[] = [], shared: Texture[] = [], ticket = 0, dead = false;
@@ -96,6 +99,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
     mP.color.set(k.peg.pin); mP.roughness = k.peg.pinRough; mP.metalness = k.peg.pinMetal; mP.clearcoat = 0.02;
     uB.uGlow!.value = k.peg.glow ? 1.5 : 0; if (k.peg.glow) { c(uB.uGlowA!, k.peg.glow[0]); c(uB.uGlowB!, k.peg.glow[1]); }
 
+    if (k.water && !water) { water = new Water(high ? 256 : 160, uS.uWet!); } else if (!k.water && water) { water.dispose(); water = null; uS.uWater!.value = blankTexture; } (uS.uWet!.value as Vector4).x = k.water ? 1 : 0;
     worn = id; dressDiscs();
   }
   let worn: SkinId = skin, picks: [DiscId, DiscId] = ['board', 'board'], keep: Seat = 0, turned = false;
@@ -125,7 +129,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
       discs.add(m); return m;
     },
     dispose() {
-      dead = true; discs.clear(); root.removeFromParent();
+      dead = true; water?.dispose(); discs.clear(); root.removeFromParent();
       for (const o of root.children) (o as Mesh).geometry.dispose();
       for (const g of Object.values(pegs)) { g.body.dispose(); g.pin.dispose(); }
       discG.dispose(); mats.forEach((m) => m.dispose()); pool.flat().forEach(({ m }) => m.dispose());

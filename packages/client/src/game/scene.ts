@@ -3,9 +3,7 @@ import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
-import { createDog, type Dog } from '../people/dog.ts';
 import { Guides } from './guides.ts';
-import { Petting, type PetHand } from '../people/petting.ts';
 import { PetFilm } from '../people/petfilm.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
@@ -336,19 +334,16 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
   const idle = setInterval(() => { if (document.hidden && !paused && !disposed) { const now = performance.now(), dt = (now - last) / 1000; last = now; for (let left = Math.min(dt, 3); left > 0; left -= 0.1) step(Math.min(0.1, left)); } }, 400);
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), dogHits: THREE.Intersection[] = [], TABLE_TOP = -0.052, TABLE_EDGE = 0.585; let hoverAt = 0;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), TABLE_TOP = -0.052, TABLE_EDGE = 0.585; let hoverAt = 0;
   /** Is this spot of the screen on the dog? */
   function onDog(e: PointerEvent): boolean {
-    if (!dog || view.kind === 'boards' || controls.loading || controls.placing) return false; const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, m = (o.leftHanded ? -1 : 1), k = seat === 0 ? 1 : -1, h = dog.eyes;
-    // his real shape first: head, back, legs, tail; then a little room round head, chest and back for a finger
-    ray.setFromCamera(ndc.set((px / r.width) * 2 - 1, 1 - (py / r.height) * 2), view.cam); const O = ray.ray.origin, Dn = ray.ray.direction, tt = (TABLE_TOP - O.y) / Dn.y, wood = tt > 0 && Math.max(Math.abs(O.x + Dn.x * tt), Math.abs(O.z + Dn.z * tt)) < TABLE_EDGE; if (wood) return false; // the table hides that part of him
-    dogHits.length = 0; ray.intersectObject(dog.body, true, dogHits); if (dogHits.length) return true;
-    for (const [dx, dy, dz, size] of [[0, 0, 0, 0.17], [0.14, -0.22, 0, 0.19], [0.32, -0.36, 0, 0.20]] as const) { const x = (h.x + dx) * m * k, y = h.y + dy, z = (h.z + dz) * k, c = view.cam.position, d = Math.hypot(x - c.x, y - c.y, z - c.z), q = view.project(x, y, z); look.set(x, y, z).applyMatrix4(view.cam.matrixWorldInverse); if (look.z > -0.05) continue; const pr = ((size / d) * canvas.clientHeight) / 2 / Math.tan((view.cam.fov * Math.PI) / 360); if (Math.hypot(px - q.x, py - q.y) < pr) return true; }
-    return false;
+    if (!film || view.kind === 'boards' || controls.loading || controls.placing) return false; const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    ray.setFromCamera(ndc, view.cam); const O = ray.ray.origin, Dn = ray.ray.direction, tt = (TABLE_TOP - O.y) / Dn.y; if (tt > 0 && Math.max(Math.abs(O.x + Dn.x * tt), Math.abs(O.z + Dn.z * tt)) < TABLE_EDGE) return false; // the table hides that part of him
+    return film.covers(ndc.x, ndc.y, view.cam);
   }
   canvas.addEventListener('pointerdown', (e) => {
-    if (pets.active || film?.active) { // on him: keep going. Anywhere else: enough
-      e.stopImmediatePropagation(); const r = canvas.getBoundingClientRect(), on = film?.active && film.mix > 0.3 ? film.covers(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, view.cam) : onDog(e); if (on) api.pet(); else { petWish = false; pets.stop(); film?.stop(); } return;
+    if (film?.active) { // on him: keep going. Anywhere else: enough
+      e.stopImmediatePropagation(); const r = canvas.getBoundingClientRect(), on = film.covers(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, view.cam); if (on) api.pet(); else { petWish = 0; film.stop(); } return;
     }
     if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (!mine || view.kind !== 'match') && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
@@ -451,29 +446,24 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
 
   // --- the dog -------------------------------------------------------------------------------------------------------------
-  let dog: Dog | null = null, petWas = false, petWish = false; let film: PetFilm | null = null; const pets = new Petting(), petNose = new THREE.Vector3();
-  type PetView = { setPet?(p: PetHand | null): void };
-  async function putDog() { await Promise.race([firstRoom, nap(60_000)]); const d = await createDog(o.quality); if (disposed) { d.dispose(); return; } await warm(d.root); dog = d; scene.add(d.root); try { film = new PetFilm(import.meta.env.BASE_URL); film.light(roomEnv ?? 'bar'); d.wear(film.tone); scene.add(film.root); await warm(film.root); } catch (e) { console.warn('[game] pet film', e); } if (disposed) film?.dispose(); }
-  function aimEyes(dt: number, m: number) { if (!dog) return; // the camera looks at where he is, not at every breath and wag of his: that shook the whole picture
-      const w = view.pet > 0 ? 1 - Math.exp(-dt * 0.9) : 1, a = view.petAt; view.petOut = roomEnv === 'cottage' ? 0.08 : 0; if (film?.active) { view.petAt = { x: (PET_AIM.x + view.petOut) * m, y: PET_AIM.y, z: PET_AIM.z }; return; } /* the film was made from exactly here */ view.petAt = { x: a.x + (dog.eyes.x * m - a.x) * w, y: a.y + (dog.eyes.y - 0.02 - a.y) * w, z: a.z + (dog.eyes.z - a.z) * w };
+  /** Filmed, always: people/petfilm.ts. petWish: seconds for which somebody still waits to pet him, while the film is on its way. */
+  let film: PetFilm | null = null, petWas = false, petWish = 0; const petAnchor = new THREE.Matrix4();
+  async function putDog() {
+    await Promise.race([firstRoom, nap(60_000)]); if (disposed) return; const f = new PetFilm(import.meta.env.BASE_URL); f.light(roomEnv ?? 'bar'); await Promise.race([f.still, nap(8000)]);
+    if (disposed) { f.dispose(); return; } film = f; scene.add(f.root, f.shade); await warm(f.root);
   }
-  /** How far the eyes have turned when the filmed dog takes the place of the other: in the middle of the turn nobody sees the change. */
-  const PET_IN = 0.9, petAnchor = new THREE.Matrix4();
-  /** Where the eyes rest while the film runs: one point, whatever he does with his head. */
+  /** How far the eyes have turned when the hand comes. */
+  const PET_IN = 0.9;
+  /** Where the eyes rest meanwhile: the film was made from exactly there. */
   const PET_AIM = { x: 0.85, y: -0.0874, z: 0.4587 };
   function petting(dt: number) {
-    if (!dog) return; const m = o.leftHanded ? -1 : 1, d = dog; dog.root.rotation.y = seat === 0 ? 0 : Math.PI; dog.root.scale.x = m; dog.gap(roomEnv === 'cottage' ? 0.08 : 0);
-    if (petWish && !powder.job) { petWish = false; if (pets.active) pets.start(); else if (film && (film.active || (film.able && !o.reducedMotion))) { film.light(roomEnv ?? 'bar'); film.start(); } else pets.start(); } /* the hand is busy: first the powder, then the dog */ if (view.kind === 'boards') { pets.stop(); film?.end(); }
-    if (film?.active) { // the filmed hand and dog take over once the eyes are on him
-      view.petTo = film.closing && film.mix < 0.3 ? 0 : 1; dog.notice(true); if (petWas !== true) { petWas = true; document.documentElement.classList.add('petting'); } if (hand && view.pet > 0.35) hand.root.visible = false;
-      if (view.pet > PET_IN || film.closing) { const r = film.update(dt, view.cam, o.leftHanded, view.petPose(petAnchor), view.pet); if (r === 'failed') pets.start(); } else film.wait();
-      dog.body.visible = film.mix < 0.995; dog.touch(0); dog.settle(true); aimEyes(dt, m); dog.look(null); dog.update(dt); if (film.active || pets.active) return;
-    } else dog.body.visible = true; dog.settle(false);
-    const on = pets.active, near = on && view.pet > 0.45; view.petTo = on ? 1 : 0; dog.notice(on); if (petWas !== on) { petWas = on; document.documentElement.classList.toggle('petting', on); }
-    if (near) pets.update(dt, (u, at, along, up) => d.stroke(u, at, along, up), dog.nose(petNose), o.reducedMotion);
-    const H = pets.hand; if (H.k > 0 && hand) hand.root.visible = true; dog.touch(pets.felt.press); dog.feel(pets.felt);
-    (hand as unknown as PetView | null)?.setPet?.(on && H.k > 0 ? H : null); aimEyes(dt, m);
-    dog.look(run ? { x: 0, y: 0, z: 0 } : null); dog.update(dt);
+    if (!film) return; const m = o.leftHanded ? -1 : 1; view.petOut = roomEnv === 'cottage' ? 0.08 : 0; view.petAt = { x: (PET_AIM.x + view.petOut) * m, y: PET_AIM.y, z: PET_AIM.z };
+    if (view.kind === 'boards') { petWish = 0; film.end(); }
+    if (petWish > 0 && !powder.job) { if (film.active || film.able) { petWish = 0; film.light(roomEnv ?? 'bar'); film.start(); } else petWish -= dt; } // the hand is busy: first the powder, then the dog
+    const on = film.active || petWish > 0; view.petTo = on && !(film.closing && film.mix < 0.3) ? 1 : 0; if (petWas !== on) { petWas = on; document.documentElement.classList.toggle('petting', on); }
+    if (on && hand && view.pet > 0.35) hand.root.visible = false;
+    if (film.active) { if (view.pet > PET_IN || film.closing) film.update(dt, view.pet); else film.wait(); }
+    const a = view.petAt; film.place(view.cam, view.petPose(petAnchor), Math.hypot(a.x - (0.36 + view.petOut) * m, a.y - 0.55, a.z - 0.6), o.leftHanded, o.reducedMotion, view.petOut);
   }
 
   setQuality(); raf = requestAnimationFrame(tick);
@@ -515,12 +505,12 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setCovered(left, bottom) { view.covered = { left, bottom }; },
     pour() { if (view.kind !== 'match' || powder.job || view.pet > 0.2 || powder.left > 2) return; controls.cancel(); powder.start('pour', shooter && mine ? { x: inHand.x * side(), y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }, o.reducedMotion); },
     rub() { if (powder.job || !powder.left || waxed || !(mine && nextId !== null && !run && !spent && shooter)) return; controls.cancel(); rubFrom = powder.left; powder.start('rub', { x: inHand.x * side(), y: inHand.y, z: inHand.z }, o.reducedMotion); },
-    pet() { if (!dog || view.kind === 'boards') return; controls.cancel(); petWish = true; },
+    pet() { if (!film || view.kind === 'boards') return; controls.cancel(); petWish = 12; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); dog?.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

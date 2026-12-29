@@ -10,27 +10,24 @@ import { Face } from './face.ts';
 import { loadPerson } from './load.ts';
 import { manMaterials, type ExprUniforms, type FaceLight } from './materials.ts';
 import { CHAIR_Z, clamp, drift, FLOOR, HandGround, lerp, rng, SEAT_TOP, smooth, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
+import { free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3 } from './moves.ts';
 import { Rig, turn } from './rig.ts';
+export type { Rest } from './moves.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = () => new THREE.Quaternion();
 /** Where the head joint is when he sits at rest: free hands near the face are written for this place. */
 const headHome = v(-0.002, 0.442, 0.768);
 const AX = v(1), AY = v(0, 1), AZ = v(0, 0, 1);
 const SPINE = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'] as const;
-/** Share of the hip hinge, of the curl, and of roll and turn that each link takes. He leans from the seat: pelvis and trunk go over as one piece, only the neck gives a little back. */
-const HINGE = [0.86, 0.94, 1, 1.02, 0.95], CURL = [-0.4, -0.12, 0.35, 0.8, 1.15], ROLL = [1, 1, 1, 0.97, 0.7], TURN = [0.12, 0.35, 0.65, 1, 0.8];
+/**
+ * Share of the hip hinge, of the curl, and of roll and turn that each link takes. He bends rather than tips: the hips give a little, the small of the
+ * back does most of a sideways lean, the chest comes partly upright again and the neck more so. Forward he folds at the hips and rounds his back.
+ */
+const HINGE = [0.5, 0.82, 1.08, 1.3, 0.95], CURL = [-0.4, -0.12, 0.35, 0.8, 1.15], ROLL = [0.35, 1.22, 1.5, 0.74, 0.22], TURN = [0.12, 0.35, 0.65, 1, 0.8];
 /** Middle of the hips to the edge of the loaded cheek, and hip joint height over a loaded seat. */
 const CHEEK = 0.13, HIP_H = 0.092;
 
-type V3 = [number, number, number];
-/**
- * How a hand rests, written for his right side; the left is the mirror image. A lying hand (`lay` 1) is only told where its wrist goes on the
- * table and how far it turns in from the line of the forearm: height, slope and the bend of every finger come from touching what is under it.
- * A free hand (`lay` 0) has a place and a direction of its own, in the room or fixed to his head.
- */
-export interface Rest { pos: V3; turn: number; fwd: V3; back: V3; lay: number; head: number; shape: HandShape; elbow: V3 }
-const T = TABLE_TOP, lie = (x: number, z: number, turn: number, shape: HandShape, elbow: V3 = [0.75, -0.8, 0.25]): Rest => ({ pos: [x, T + 0.03, z], turn, fwd: [-0.3, -0.1, -0.95], back: [0, 1, 0], lay: 1, head: 0, shape, elbow });
-const free = (pos: V3, fwd: V3, back: V3, shape: HandShape, head = 0, elbow: V3 = [0.6, -0.8, 0.25]): Rest => ({ pos, turn: 0, fwd, back, lay: 0, head, shape, elbow });
+const T = TABLE_TOP;
 const RESTS: Record<string, { r: Rest; l: Rest }> = {
   folded: { r: lie(0.135, 0.553, 0.27, SHAPES.over, [1, -0.42, -0.1]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]) },
   apart: { r: lie(0.325, 0.55, 0.12, SHAPES.drape), l: lie(0.33, 0.542, 0.15, SHAPES.relaxed) },
@@ -41,11 +38,11 @@ const RESTS: Record<string, { r: Rest; l: Rest }> = {
 
 /** Every number of a resting hand on its own spring, so any rest flows into any other. */
 class RestSpring {
-  private s: Spring[] = []; /** speed of the wrist over the table */ speed = 0;
+  private s: Spring[] = []; /** speed of the wrist over the table */ speed = 0; /** lies on the table: 1 */ lay = 1;
   step(h: Rest, dt: number, omega: number): Rest {
     const f = [...h.pos, h.turn, ...h.fwd, ...h.back, h.lay, h.head, ...h.elbow, ...h.shape.index, ...h.shape.middle, ...h.shape.ring, ...h.shape.pinky, ...h.shape.thumb.flat()];
     if (!this.s.length) this.s = f.map((x) => new Spring(x));
-    const a = f.map((x, i) => this.s[i]!.step(x, dt, omega)), c = (i: number) => a.slice(i, i + 4) as unknown as Curl, t = (i: number) => a.slice(i, i + 3) as V3; this.speed = Math.hypot(this.s[0]!.v, this.s[2]!.v);
+    const a = f.map((x, i) => this.s[i]!.step(x, dt, omega)), c = (i: number) => a.slice(i, i + 4) as unknown as Curl, t = (i: number) => a.slice(i, i + 3) as V3; this.speed = Math.hypot(this.s[0]!.v, this.s[2]!.v); this.lay = a[10]!;
     return { pos: t(0), turn: a[3]!, fwd: t(4), back: t(7), lay: a[10]!, head: a[11]!, elbow: t(12), shape: { index: c(15), middle: c(19), ring: c(23), pinky: c(27), thumb: [t(31), t(34), t(37)] as unknown as Thumb } };
   }
 }
@@ -59,7 +56,7 @@ class Hand {
 
 export interface OpponentOptions { file?: string; bones?: BoneMap }
 /** PersonView plus what the scene or a test may want beyond it. */
-export interface Opponent extends PersonView { readonly light: FaceLight; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; readonly arms: { r: Arm; l: Arm }; settle(seconds?: number): void; hold(name: string | null): void  }
+export interface Opponent extends PersonView { readonly light: FaceLight; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; readonly arms: { r: Arm; l: Arm }; settle(seconds?: number): void; hold(name: string | null): void; /** Starts one of MOVES, for stills and tests. */ move(name: string | null, flip?: boolean): void }
 
 export async function createOpponent(quality: Quality, o: OpponentOptions = {}): Promise<Opponent> {
   const look = await manMaterials(quality), { model, meshes } = await loadPerson(o.file ?? `man_${quality}`, look.byName, look.light);
@@ -80,7 +77,8 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   let flickT = -1, time = 0, target: THREE.Vector3 | null = null, clearAim = false, held: THREE.Vector3 | null = null; const heldAt = v(0, 0.03, 0.3);
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
-  const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r';
+  const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true;
+  const mover = new Mover(rng(41)), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
   const eye = v(), s = { a: 0.2, c: 0.35, r: 0 };
   let nextRest = 9, rest = 'folded', nextSacc = 0, nextLook = 3, lookUntil = 0, shift = 0; const sacc = v();
@@ -107,7 +105,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     let t: THREE.Vector3;
     if (g === 'you') t = you; else if (g === 'away') t = v(0.55 * (face.now.variant % 2 ? 1 : -1), 0.28, -0.9); else if (g === 'down') t = v(0.05, T, 0.33);
     else if (g === 'board') t = target ? target.clone() : v();
-    else if (target) t = target.clone();
+    else if (mover.look) t = v(...mover.look); else if (target) t = target.clone();
     else if (aim || Math.max(hands.r.on.x, hands.l.on.x) > 0.5) t = Math.sin(time * 1.9) + Math.sin(time * 0.77) > -0.25 ? ahead : d; // eyes go between disc and line
     else t = time < lookUntil ? you : v();
     if (time > nextSacc) { // small jumps between points of interest, never a glide
@@ -129,16 +127,17 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     const a = Math.atan2(l.x * m, -l.z) - turnIn, f = v(Math.sin(a) * m * Math.cos(tilt), -Math.sin(tilt), -Math.cos(a) * Math.cos(tilt)), out = v(Math.cos(a) * m, 0, Math.sin(a)); return A.orient(f, v(0, 1, 0).addScaledVector(out, 0.13).addScaledVector(f, Math.sin(tilt)).normalize());
   };
   function moveArm(H: Hand, rest: Rest, sway: number, dt: number, under: Ground, brace: boolean): void {
-    const { arm: A, m, side: sd } = H, k = smooth(H.on.x), S = rig.at(`upperarm_${sd}`).clone(), R = H.rest.step(rest, dt, 6.5), lay = clamp(R.lay), torso = trunk;
+    const { arm: A, m, side: sd } = H, k = smooth(H.on.x), S = rig.at(`upperarm_${sd}`).clone(), R = H.rest.step(rest, dt, mover.name ? mover.pace : 6.5), lay = clamp(R.lay), torso = trunk;
     // the resting wrist goes along with a lean, and never farther than the arm reaches
     const w = v(m * R.pos[0], R.pos[1], R.pos[2]), hd = clamp(R.head); if (hd > 0.001) w.lerp(rig.carry('head', w.clone().sub(headHome).add(bind[5]!)), hd); w.x += sway * lay;
     const free = H.clear.step(brace ? 1 : 0, dt) * lay; w.z = Math.max(w.z, lerp(w.z, 0.578, free * smooth((Math.abs(S.x - w.x) - 0.17) / 0.14))); // a lean lifts this shoulder: the hand comes back to the table edge rather than in toward the board
     const dy = w.y - S.y, far = Math.sqrt(Math.max(0.01, 0.512 ** 2 - dy * dy)), dz = clamp(w.z - S.z, -far, far), dx = Math.sqrt(far * far - dz * dz); w.set(S.x + clamp(w.x - S.x, -dx, dx), w.y, S.z + dz); w.z = Math.max(w.z, lerp(w.z, Math.sqrt(Math.max(0, 0.41 ** 2 - w.x ** 2)) + 0.2, free)); /* and the fingers stay off the rail */ // sideways toward the shoulder first, back from the table only if that is not enough
     if (!H.started) { H.x.snap(w.x); H.z.snap(w.z); } w.x = H.x.step(w.x, dt); w.z = H.z.step(w.z, dt);
+    if (lay < 0.5) { mover.shaking(sd, shaken); const q = 1 - 2 * lay; w.x += m * shaken[0] * q; w.y += shaken[1] * q; w.z += shaken[2] * q; }
     const fq = A.orient(v(m * R.fwd[0], R.fwd[1], R.fwd[2]).normalize(), v(m * R.back[0], R.back[1], R.back[2]).normalize()); if (hd > 0.001) fq.premultiply(q().slerp(headQ, hd));
     const restQ = (l: THREE.Vector3) => lay > 0.999 ? lying(A, m, l, R.turn + drift(time, 11 + m) * 0.02, 0.05) : fq.clone().slerp(lying(A, m, l, R.turn, 0.05), lay);
     const gr = smooth(H.grip.x), f = k > 0.001 ? between(A, flickPose(A, { place: H.place.x, aim: H.aim.x, drag: H.drag.x }, H.t, S), gr > 0.001 ? carryPose(A, heldAt, S) : null!, gr) : null; let base = f ? mix(R.shape, f.shape, k) : R.shape; const gone = H.fade.step(0, dt); if (H.old && gone > 0.002) base = mix(base, H.old, gone); H.last = base;
-    const bent: HandShape = { ...base }; FINGERS.forEach((n, i) => { bent[n] = bend(base[n], H.fingers[i]!.x); }); const cloud = A.cloud(bent), palm = [0, 1], all = [0, 1, 2, 3, 4, 5], hop = clamp(H.rest.speed * 0.075, 0, 0.032) * (1 - k);
+    const bent: HandShape = { ...base }; const tap = mover.hand === sd ? mover.drum * lay * (1 - k) : 0; FINGERS.forEach((n, i) => { bent[n] = bend(base[n], H.fingers[i]!.x - (tap > 0 ? 11 * tap * Math.max(0, Math.sin(2 * Math.PI * (time * 1.9 + i * 0.17))) ** 2 : 0)); }); const cloud = A.cloud(bent), palm = [0, 1], all = [0, 1, 2, 3, 4, 5], hop = clamp(H.rest.speed * 0.075, 0, 0.032) * (1 - k);
     const seat = w.clone(); let top = -9; // how high the wrist must be for the skin to clear or touch what is under it
     const at = (h: THREE.Quaternion): THREE.Vector3 => {
       const p = w.clone(); if (lay > 0.001) { const c = p.y + A.lift(cloud, h, p, under, palm); seat.copy(p).setY(c + 0.0022); p.y = lerp(p.y, seat.y, lay); }
@@ -160,27 +159,29 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     if (held) { heldAt.copy(held); last = { place: Math.atan2(held.x, held.z), aim: 0, drag: 0 }; } else if (aim) last = aim;
     const act = !!aim || !!held || flickT >= 0; for (const H of [hands.r, hands.l]) { if (H.on.x < 0.05) H.grip.snap(held ? 1 : 0); else H.grip.step(held ? 1 : 0, dt); }
     
+    mover.update(dt, !act && !forced && !face.busy && seatEffort(pose) < 0.3 && mood === 'waiting' && hands.r.on.x < 0.02 && hands.l.on.x < 0.02); if (mover.name && (act || forced || (mood !== 'waiting' && MOVES[mover.name]!.often > 0))) mover.leave();
+    const W = {} as Sway; for (const n in sw) W[n as keyof Sway] = sw[n as keyof Sway].step(mover.body[n as keyof Sway], dt, act ? 8 : 4.6);
     choose(act); const onDisc = Math.max(hands.r.on.x, hands.l.on.x);
     if (!act && onDisc < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
     as.place.step(last.place, dt); as.aim.step(last.aim, dt); if (flickT < 0) as.drag.step(aim ? aim.drag : 0, dt);
-    for (const sd of ['r', 'l'] as const) { const H = hands[sd], other = hands[sd === 'r' ? 'l' : 'r'], go = act && sd === shooter && other.on.x < 0.3 && (H.on.x > 0.05 || arms.r.wrist.x - arms.l.wrist.x > (sd === 'l' ? 0.3 : 0.2)); if (sd === shooter && flickT >= 0) H.t = flickT; else if (H.t >= 0 && (go || H.on.x < 0.02)) { H.old = H.last; H.fade.snap(1); H.t = -1; } if (sd === shooter && (go || flickT >= 0 || H.on.x < 0.02)) { if (H.on.x < 0.02) { H.place.snap(last.place); H.aim.snap(last.aim); H.drag.snap(0); } H.place.step(last.place, dt); H.aim.step(last.aim, dt); if (flickT < 0) H.drag.step(aim ? aim.drag : 0, dt); } H.on.step(go ? 1 : 0, dt, go ? 7.5 : 6); }
+    for (const sd of ['r', 'l'] as const) { const H = hands[sd], other = hands[sd === 'r' ? 'l' : 'r'], go = act && !mover.leaving && sd === shooter && other.on.x < 0.3 && (H.on.x > 0.05 || arms.r.wrist.x - arms.l.wrist.x > (sd === 'l' ? 0.3 : 0.2)); if (sd === shooter && flickT >= 0) H.t = flickT; else if (H.t >= 0 && (go || H.on.x < 0.02)) { H.old = H.last; H.fade.snap(1); H.t = -1; } if (sd === shooter && (go || flickT >= 0 || H.on.x < 0.02)) { if (H.on.x < 0.02) { H.place.snap(last.place); H.aim.snap(last.aim); H.drag.snap(0); } H.place.step(last.place, dt); H.aim.step(last.aim, dt); if (flickT < 0) H.drag.step(aim ? aim.drag : 0, dt); } H.on.step(go ? 1 : 0, dt, go ? 7.5 : 6); }
     face.mood = act && !face.busy ? 'aiming' : mood; face.update(dt, clamp(0.25 + Math.max(0, eyePitch.x) * 1.7, 0.1, 0.76));
     const B = face.body, breath = Math.sin(time * 1.55) * 0.5 + Math.sin(time * 3.1 - 0.6) * 0.12, laugh = face.ha;
 
     // --- head place from the lean, plus the smallest signs of life
     const h = headTransform({ side: ps.side.step(pose.side, dt), forward: ps.forward.step(pose.forward, dt), rise: ps.rise.step(pose.rise, dt), yaw: ps.yaw.step(pose.yaw, dt) }), effort = seatEffort(pose);
     if (time > nextRest) { nextRest = time + 8 + rand() * 14; if (!act && !forced) { rest = rand() < 0.68 ? 'folded' : 'apart'; shift = (rand() - 0.5) * 2; } }
-    const still = act ? 0.35 : 1, E = v(h.x + drift(time, 5) * 0.0045 * still + shift * 0.004, h.y - B.slump + breath * 0.0018 * B.breath - laugh * 0.0045, h.z - B.lean + drift(time, 6) * 0.004 * still);
+    const still = act ? 0.35 : 1, E = v(h.x + drift(time, 5) * 0.0045 * still + shift * 0.004, h.y - B.slump + breath * 0.0018 * B.breath - laugh * 0.0045 - Math.min(0.02, Math.abs(ps.side.v) * 0.012), h.z - B.lean + drift(time, 6) * 0.004 * still); E.x += W.x; E.y += W.y; E.z += W.z; // on the way from side to side the head dips: he goes over in an arc
     // --- hips: how far he goes over follows from where his head has to be; while he lines up he is never on both cheeks. What the roll does not give, a shuffle on the seat does
     const side = Math.abs(h.x) > 0.02 ? Math.sign(h.x) : (act && Math.sign(lean.x)) || (shooter === 'r' ? 1 : -1), over = Math.asin(clamp(Math.abs(h.x) / 0.8, 0, 0.6)), want = lean.step(side * Math.min(0.42, over * 1.18 + (act ? 0.1 * (1 - over * 2.5) : 0) + ps.rise.x * 0.12) + side * balance(act), dt, 6);
     slide.step(clamp(h.x - 0.8 * Math.sin(want) - CHEEK * Math.sign(want) * (1 - Math.cos(want)), -0.075, 0.075), dt); const tl = lift.step(ps.rise.x * 0.14 * side, dt);
-    hip0.set(slide.x, SEAT_TOP + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.145 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
+    hip0.set(slide.x, SEAT_TOP + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.05 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
     // --- where he looks decides how the head sits
     const look3 = gazeTarget(), to = look3.clone().sub(eye.lengthSq() ? eye : E), gy = Math.atan2(to.x, -to.z), gp = Math.atan2(-to.y, Math.hypot(to.x, to.z));
-    const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw, dt, 6.5), hp = headPitch.step(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch, dt, 6.5), hr = s.r * 0.3 + B.roll + drift(time, 9) * 0.008;
+    const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw + W.yaw, dt, 6.5), hp = headPitch.step(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch + W.pitch, dt, 6.5), hr = s.r * 0.3 + B.roll + W.roll + drift(time, 9) * 0.008;
     headQ.setFromAxisAngle(AY, -hy).multiply(tq.setFromAxisAngle(AZ, -hr)).multiply(tq.setFromAxisAngle(AX, -hp + laugh * 0.016));
     // --- shoulders turn into the shot; hinge, curl and roll are solved so that the eyes land exactly on E
-    const far = (m: number) => m * hands[m > 0 ? 'r' : 'l'].on.x * clamp((v(h.x + m * 0.2, 0.2, h.z + 0.08).distanceTo(discAt(as.place.x)) - 0.4) * 2.6, 0, 0.62), ty = chest.step(far(1) + far(-1) - hy * 0.22 + drift(time, 3) * 0.02 * still, dt);
+    const far = (m: number) => m * hands[m > 0 ? 'r' : 'l'].on.x * clamp((v(h.x + m * 0.2, 0.2, h.z + 0.08).distanceTo(discAt(as.place.x)) - 0.4) * 2.6, 0, 0.62), ty = chest.step(far(1) + far(-1) - hy * 0.22 - W.turn + drift(time, 3) * 0.02 * still, dt);
     const e0 = v(), J = [v(), v(), v()] as [THREE.Vector3, THREE.Vector3, THREE.Vector3], er = v(), d = 1e-3;
     for (let it = 0; it < 6; it++) {
       e0.copy(stack(s.a, s.c, s.r, ty, 0)); er.subVectors(E, e0); if (er.lengthSq() < 1e-9) break;
@@ -195,7 +196,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     const hipQ = q().setFromAxisAngle(AY, ty * TURN[0]!).multiply(tq.setFromAxisAngle(AZ, -s.r * ROLL[0]! - tl)).multiply(tq.setFromAxisAngle(AX, -(s.a * HINGE[0]! + s.c * CURL[0]!) + 0.16));
     for (let i = 0; i < 5; i++) rig.set(SPINE[i]!, i === 0 ? hipQ : D[i]!);
     rig.set('head', headQ);
-    const top = rig.has('spine3') ? 'spine3' : 'spine1', br = breath * B.breath, shrug = B.shrug + laugh * 0.0085;
+    const top = rig.has('spine3') ? 'spine3' : 'spine1', br = breath * B.breath, shrug = B.shrug + W.shrug + laugh * 0.0085;
     rig.delta(top).multiply(tq.setFromAxisAngle(AX, br * 0.008 - laugh * 0.03)); // the belly jerks, the chest follows
     for (const sd of ['l', 'r'] as const) rig.set(`clavicle_${sd}`, q().copy(rig.delta(top)).multiply(tq.setFromAxisAngle(AZ, (sd === 'r' ? 1 : -1) * (br * 0.012 + shrug * 5.5 - 0.22 * hands[sd].reach.x * (1 - hands[sd].on.x)))).multiply(tq.setFromAxisAngle(AY, (sd === 'r' ? 1 : -1) * (0.16 + 0.24 * hands[sd].reach.x))));
     // the last millimetres are the give of the cushion and of the back
@@ -210,10 +211,10 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     }
 
     // --- arms: the left hand first, since the right one may lie on it
-    const name = forced ?? (act || effort > 0.35 ? 'brace' : B.shrug > 0.022 ? 'open' : mood === 'thinking' ? 'chin' : rest), hold = RESTS[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
+    const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : B.shrug > 0.022 ? 'open' : mood === 'thinking' ? 'chin' : rest), hold = RESTS[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
     ground.clear(); 
     const near = (g: Ground): Ground => (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < TABLE_HALF + 0.03 ? g(x, z) : FLOOR);
-    moveArm(hands.l, hold.l, sway, dt, ground.table, name === 'brace'); ground.cover(rig, 'l', arms.l); moveArm(hands.r, hold.r, sway, dt, ground.any, name === 'brace');
+    moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && (below ? arms.l.wrist.y < TABLE_TOP + 0.13 : arms.l.wrist.y < TABLE_TOP + 0.075 && (arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3)) /* never slipped in under a hand that is already down: that threw it up */; if (below) ground.cover(rig, 'l', arms.l); moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
 
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());
@@ -223,14 +224,17 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     rig.commit(); face.apply(meshes, look.expr);
   }
 
+  /** A gesture to go with a feeling, though not every time. */
+  const gesture = (n: string, chance: number) => { if (!aim && !held && rand() < chance) mover.play(n); };
   const view: Opponent = {
     root, light: look.light, expr: look.expr, face, rig, eye, arms,
     setPose(p) { pose = { ...p }; },
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
     flick() { flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
     setCarry(p) { held = p ? v(p.x, p.y, p.z) : null; },
-    setMood(m) { mood = m; }, react(r) { face.react(r); }, reactToShot(g, own) { face.shot(g, own); }, anticipate(t) { face.anticipate(t); },
+    setMood(m) { mood = m; }, react(r) { face.react(r); if (r === 'gg' || r === 'nice') gesture('clap', r === 'gg' ? 1 : 0.4); }, reactToShot(g, own) { face.shot(g, own); const good = g.twenty || g.q >= 0.7, bad = g.q <= -0.65; if (own && good) gesture(rand() < 0.65 ? 'pump' : 'arms', 0.75); else if (own && (bad || g.nearMiss)) gesture(bad ? 'palm' : 'crown', 0.7); else if (!own && good) gesture('clap', 0.55); }, anticipate(t) { face.anticipate(t); },
     lookAt(t) { target = t ? t.clone() : null; },
+    move(n, flip) { if (n) mover.play(n, flip); else mover.leave(); },
     hold(n) { forced = n && RESTS[n] ? n : null; },
     update,
     settle(seconds = 2) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },

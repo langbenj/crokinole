@@ -24,7 +24,7 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
     sync.push(() => { i.value = String(get()[key]); paint(); });
     body.append(el('div', { class: 'range' }, el('label', { for: `s-${key}`, text: label }), out, i));
   };
-  const check = (key: 'muted' | 'realFlick' | 'leftHanded' | 'reducedMotion', label: string, note?: string) => {
+  const check = (key: 'realFlick' | 'leftHanded', label: string, note?: string) => {
     const i = el('input', { type: 'checkbox', 'aria-describedby': note ? `n-${key}` : undefined });
     i.addEventListener('change', () => set({ [key]: i.checked }));
     sync.push(() => { i.checked = get()[key]; });
@@ -35,9 +35,7 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
   range('music', 'Music', 0, 1, (v) => `${Math.round(v * 100)}%`);
   { const i = el('select', { id: 's-track', 'aria-describedby': 'n-track' }, ...TRACKS.map(([v, t]) => el('option', { value: v, text: t }))); i.addEventListener('change', () => set({ track: i.value as Saved['track'] })); sync.push(() => { i.value = get().track; });
     body.append(el('div', { class: 'pick' }, el('label', { for: 's-track', text: 'Music in the rounds' }), i, el('p', { class: 'note', id: 'n-track', text: 'The menus always play the song.' }))); }
-  check('muted', 'Mute all sound');
   check('leftHanded', 'Left-handed');
-  check('reducedMotion', 'Reduce motion');
   return { open() { sync.forEach((f) => f()); d.showModal(); h.focus(); }, el: d };
 }
 
