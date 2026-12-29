@@ -14,6 +14,7 @@ import { CHAIR_Z, clamp, drift, FLOOR, HandGround, lerp, rng, SEAT_TOP, smooth, 
 import { free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3 } from './moves.ts';
 import type { Moment } from './moments.ts';
 import { Rig, turn } from './rig.ts';
+import { tailorShirt } from './shirt.ts';
 export type { Rest } from './moves.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = () => new THREE.Quaternion();
@@ -31,9 +32,9 @@ const CHEEK = 0.13, HIP_H = 0.092;
 
 const T = TABLE_TOP;
 const RESTS: Record<string, { r: Rest; l: Rest }> = {
-  folded: { r: lie(0.135, 0.553, 0.27, SHAPES.over, [1, -0.42, -0.1]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]) },
+  folded: { r: lie(0.135, 0.553, 0.27, SHAPES.over, [0.6, -0.75, 0.45]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [0.6, -0.75, 0.45]) },
   apart: { r: lie(0.325, 0.55, 0.12, SHAPES.drape), l: lie(0.33, 0.542, 0.15, SHAPES.relaxed) },
-  brace: { r: lie(0.34, 0.54, 0.08, SHAPES.drape, [1, -0.5, 0.05]), l: lie(0.35, 0.53, 0.06, SHAPES.flat, [1, -0.5, 0.05]) },
+  brace: { r: lie(0.34, 0.54, 0.08, SHAPES.drape, [0.7, -0.75, 0.3]), l: lie(0.35, 0.53, 0.06, SHAPES.flat, [0.7, -0.75, 0.3]) },
   open: { r: free([0.31, 0.035, 0.585], [0.3, 0.14, -0.94], [0.45, -0.85, -0.05], SHAPES.offer), l: free([0.31, 0.035, 0.585], [0.3, 0.14, -0.94], [0.45, -0.85, -0.05], SHAPES.offer) },
 };
 
@@ -67,6 +68,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
   const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
+  { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) tailorShirt(cloth); }
   sculptForearms(skin, rig, [arms.r, arms.l], 0); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
   for (const a of [arms.r, arms.l]) a.roll = { upper: 0, lower: 0.42, twist: 0.88 };
   const ground = new HandGround();

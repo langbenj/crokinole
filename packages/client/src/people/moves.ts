@@ -25,7 +25,7 @@ export interface Move { len: number; keys: Key[]; /** how often, against the oth
 
 const UP = SHAPES;
 const beside = (y = 0.36): Rest => free([0.27, y, 0.66], [-0.25, 0.9, 0.1], [0.75, 0.2, -0.5], UP.relaxed, 0.6, [1, -0.5, -0.2]);
-const apartR = lie(0.325, 0.55, 0.12, SHAPES.drape), apartL = lie(0.33, 0.542, 0.15, SHAPES.relaxed), wideR = lie(0.36, 0.535, 0.05, SHAPES.flat, [1, -0.5, 0.05]);
+const apartR = lie(0.325, 0.55, 0.12, SHAPES.drape), apartL = lie(0.33, 0.542, 0.15, SHAPES.relaxed), wideR = lie(0.36, 0.535, 0.05, SHAPES.flat, [0.7, -0.75, 0.3]);
 const tapR = lie(0.3, 0.548, 0.14, SHAPES.drape), openR = free([0.33, TABLE_TOP + 0.02, 0.53], [0.12, 0.05, -0.99], [0.5, -0.86, 0], SHAPES.offer);
 
 /** His hands stay on the table: lifted to his face, clapping or drawing in the air they never looked right. */
@@ -49,7 +49,7 @@ export const MOVES: Record<string, Move> = {
   // opens his hands on the table: nothing to be done
   palms: { len: 2.6, often: 0, pace: 6, keys: [{ at: 0, r: openR, l: openR }, { at: 1.8, r: apartR, l: apartL }] },
   // folds his hands
-  fold: { len: 4, often: 0, pace: 4.5, keys: [{ at: 0, r: lie(0.135, 0.553, 0.27, SHAPES.over, [1, -0.42, -0.1]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]) }] },
+  fold: { len: 4, often: 0, pace: 4.5, keys: [{ at: 0, r: lie(0.135, 0.553, 0.27, SHAPES.over, [0.6, -0.75, 0.45]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [0.6, -0.75, 0.45]) }] },
 };
 export const IDLE = Object.keys(MOVES).filter((k) => MOVES[k]!.often > 0);
 
