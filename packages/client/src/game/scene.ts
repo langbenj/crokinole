@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BOARD, DISC, RULES, clampPose, gradeShot, placePosition, powerToSpeed, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
-import { WHO_IDS, type WhoId } from '../people/who.ts';
+import { type WhoId } from '../people/who.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
@@ -40,6 +40,8 @@ export interface GameScene extends SceneApi {
   setDiscs(ids: [DiscId, DiscId]): void;
   /** Who sits across the table; resolves when he is there. The chair is empty until then. */
   seatPerson(who: WhoId): Promise<void>;
+  /** Resolves when the player's own hand is there: it is fetched while the start screen is already up. */
+  readonly hand: Promise<void>;
   /** Resolves when the board, room and people are in place. */
   readonly ready: Promise<void>;
   /** Resolves when there is a board to play on. */
@@ -284,8 +286,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function resize(force = false) {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === cw && h === ch) return; cw = w; ch = h;
     const cap = o.quality === 'low' ? (small ? 1.75 : 1.25) : small ? 2 : 1.75, pr = Math.max(chip === 'software' ? 0.6 : 0.8, Math.min(devicePixelRatio || 1, cap) * scale);
-    renderer.setPixelRatio(pr); renderer.setSize(w, h, false); view.resize(w, h); post?.setSize(Math.floor(w * pr), Math.floor(h * pr));
+    view.resize(w, h); fit = { w, h, pr };
   }
+  /** A canvas that changes its size goes black until something is drawn: so it is only ever done right before a picture, never after one. */
+  let fit: { w: number; h: number; pr: number } | null = null;
+  function refit() { if (!fit) return; const { w, h, pr } = fit; fit = null; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post?.setSize(Math.floor(w * pr), Math.floor(h * pr)); }
   /** Steady frame rate first, sharpness second. Never changes while a disc is held, so a flick is never interrupted by it. */
   function tune(ms: number) {
     if (pinned || document.hidden || ms > 5000 || [...kept.values()].some((k) => !k.view)) return; // building a room says nothing about how fast this machine draws
@@ -297,12 +302,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (controls.aiming || tuned < 900) return;
     slow = avg > target * 1.22 ? slow + ms : 0; quick = avg < target * 1.04 ? quick + ms : 0;
     // Effects go before sharpness: thin lines on the board matter more than soft corners.
-    if (slow > 500) { slow = 0; tuned = 0; avg = target; if (post?.fine) { post.fine = false; resize(true); } else if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
+    if (slow > 500) { if (raised) { raised = false; top = Math.max(0.6, scale / 1.08); } /* that was too much for it: do not try it again and again */ slow = 0; tuned = 0; avg = target; if (post?.fine) { post.fine = false; resize(true); } else if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
     // A good machine that had a bad moment gets its picture back, twice at most.
-    else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = 1; renderer.shadowMap.autoUpdate = true; setQuality(); }
-    else if (quick > 6000 && scale < 1) { quick = 0; tuned = 0; scale = Math.min(1, scale * 1.08); resize(true); }
+    else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = top; renderer.shadowMap.autoUpdate = true; setQuality(); }
+    else if (quick > 6000 && scale < top) { quick = 0; tuned = 0; raised = true; scale = Math.min(top, scale * 1.08); resize(true); }
   }
-  let stalls = 0, restores = 0;
+  let stalls = 0, restores = 0, top = 1, raised = false;
   function shed() { if (post) { post.dispose(); post = null; } else renderer.shadowMap.autoUpdate = false; scale = 0.6; resize(true); }
   function setQuality() { if (o.quality === 'high' && !post) { post = new Post(renderer); } else if (o.quality === 'low' && post) { post.dispose(); post = null; } resize(true); }
 
@@ -344,7 +349,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const seen: Seen[] = [];
   /** What he can follow: the discs on the board, and mine while I set it down. */
   function allDiscs() { let n = 0; const add = (id: number, m: THREE.Vector3) => { const q = (seen[n++] ??= { id: 0, x: 0, y: 0, z: 0 }); q.id = id; q.x = m.x; q.y = m.y; q.z = m.z; }; for (const p of pieces.values()) add(p.id, p.mesh.position); if (!run && mine && shooter && nextId !== null) add(nextId, shooter.mesh.position); seen.length = n; return seen; }
-  function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  function draw() { refit(); renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
@@ -454,7 +459,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   function liftVeil() { if (!veil || --veilWait > 0) return; const v = veil; veil = null; v.style.opacity = '0'; setTimeout(() => v.remove(), 800); }
   /** Is anybody sitting there? Remembered for when he is not loaded yet. */
-  let here = true;
+  let here = false;
   /** What of my hand shades the board: bones and sizes. */
   const PALM = [['hand_r', 0.026], ['middle_01_r', 0.028], ['index_04_r', 0.009], ['thumb_04_r', 0.01]] as const; let palm: { o: THREE.Object3D; r: number }[] = [];
   let who: WhoId = o.who ?? 'ray', sitting: WhoId | null = null, asLast: { pose?: Pose; mood?: Mood } = {};
@@ -470,10 +475,10 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       coming = null; if (person && person !== p) scene.remove(person.root); person = p; sitting = id; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
     })(); return mine.done;
   }
-  async function putPeople() {
+  /** Only the player's own hand. The chair across stays empty until somebody has been chosen: seatPerson. */
+  async function putHand() {
     await Promise.race([firstRoom, nap(60_000)]);
-    const [, h] = await Promise.all([seatPerson(who), loadHand(o.quality)]); if (disposed) { h.dispose(); return; }
-    for (const id of WHO_IDS) { await meet(id); if (disposed) return; } // the others too, one after the other, so that a change of opponent never waits
+    const h = await loadHand(o.quality); if (disposed) { h.dispose(); return; }
     await warm(h.root); if (disposed) return; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
@@ -503,7 +508,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   setQuality(); raf = requestAnimationFrame(tick);
 
   const api: Drawn = {
-    ready: Promise.resolve(), board: Promise.resolve(), tabletop,
+    ready: Promise.resolve(), board: Promise.resolve(), hand: Promise.resolve(), tabletop,
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
@@ -553,7 +558,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
-  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putPeople(), putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn });
+  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn, hand: Promise.all([ready, firstRoom]).then(putHand) });
   return seated(api);
 }
 export type { Pose, Reaction, RoundScore, GameState, Mood };

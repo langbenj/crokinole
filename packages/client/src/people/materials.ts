@@ -124,12 +124,14 @@ export async function manMaterials(quality: Quality, who: Character = RAY): Prom
     vertexHead: 'attribute vec2 uv1;\nvarying vec2 vFace;\n', vertexUv: 'vFace = uv1;',
     head: /* glsl */ `
 varying vec2 vFace; uniform sampler2D tExpr; uniform float wU[11]; uniform float wL[11]; uniform vec2 wB; uniform vec3 uTile, uEyes; uniform vec2 uSplit, uMouth;
+vec2 gdx, gdy; // how fine the picture is wanted, taken before any branch: inside one a graphics card may answer with anything
 vec3 tile( int i ) {
   vec2 p = ( vFace - uTile.xy ) / uTile.z;
   vec2 q = clamp( p, 0.008, 0.992 ); if ( p != q ) return vec3( 0.0 );
-  return ( texture2D( tExpr, ( q + vec2( float( i % 4 ), float( i / 4 ) ) ) / vec2( 4.0, 3.0 ) ).rgb - 0.50196 ) / 1.25;
+  return ( textureGrad( tExpr, ( q + vec2( float( i % 4 ), float( i / 4 ) ) ) / vec2( 4.0, 3.0 ), gdx, gdy ).rgb - 0.50196 ) / 1.25;
 }
 vec3 expression() {
+  gdx = dFdx( vFace ) / uTile.z / vec2( 4.0, 3.0 ); gdy = dFdy( vFace ) / uTile.z / vec2( 4.0, 3.0 );
   vec2 px = vFace * 1168.0; float up = 1.0 - smoothstep( uSplit.x, uSplit.y, px.y ); vec3 d = vec3( 0.0 );
   vec2 lx = ( abs( px.x - uEyes.xy ) ) / 62.0; float ly = abs( px.y - uEyes.z ) / 46.0;
   vec2 lid = vec2( 1.0 ) - smoothstep( vec2( 0.7 ), vec2( 1.35 ), sqrt( lx * lx + ly * ly ) );

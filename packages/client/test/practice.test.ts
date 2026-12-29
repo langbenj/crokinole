@@ -7,7 +7,7 @@ import { Table } from '../src/game/table.ts';
 async function watch(random: number, turns: number) {
   vi.stubGlobal('Worker', class { constructor() { throw new Error('none here'); } }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] }); let n = Math.floor(random * 1e6); vi.spyOn(Math, 'random').mockImplementation(() => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; });
   const got: ServerMsg[] = []; let state: Extract<ServerMsg, { t: 'state' }>['state'] | null = null, seq = 0;
-  const p = new Practice('easy', (m) => { got.push(m); if (m.t === 'state' || m.t === 'shot' || m.t === 'timeout') { state = m.state; seq = m.seq; } }, { name: 'Me', skin: 'maple', env: 'bar', who: 'ray' }); p.start();
+  const p = new Practice((m) => { got.push(m); if (m.t === 'state' || m.t === 'shot' || m.t === 'timeout') { state = m.state; seq = m.seq; } }, { name: 'Me', skin: 'maple', env: 'bar', who: 'ray' }); p.start();
   for (let i = 0, his = 0; i < 4000 && his < turns; i++) { await vi.advanceTimersByTimeAsync(50); if (state!.phase === 'aiming' && state!.turn === 0) p.shot(seq, { place: 0, aim: 0.02, power: 0.45 }); his = got.filter((m) => (m.t === 'shot' || m.t === 'timeout') && m.seat === 1).length; }
   p.leave(); return got;
 }
@@ -24,7 +24,7 @@ describe('the man across the table', () => {
 describe('when the count has been read', () => {
   test('the next round comes at once and only once; anywhere else asking for it changes nothing', { timeout: 60_000 }, async () => {
     vi.stubGlobal('Worker', class { constructor() { throw new Error('none here'); } }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
-    let last: Extract<ServerMsg, { t: 'state' | 'shot' }> | null = null; const p = new Practice('easy', (m) => { if (m.t === 'state' || m.t === 'shot') last = m; }, { name: 'Me', skin: 'maple', env: 'bar', who: 'ray' }), now = () => last!; p.start();
+    let last: Extract<ServerMsg, { t: 'state' | 'shot' }> | null = null; const p = new Practice((m) => { if (m.t === 'state' || m.t === 'shot') last = m; }, { name: 'Me', skin: 'maple', env: 'bar', who: 'ray' }), now = () => last!; p.start();
     for (let i = 0; i < 4000 && (!i || now().state.phase !== 'round_end'); i++) { await vi.advanceTimersByTimeAsync(100); if (now().state.phase === 'aiming') { expect(p.goOn()).toBe(false); if (now().state.turn === 0) p.shot(now().seq, { place: 0, aim: 0.02, power: 0.45 }); } }
     const end = now().state; expect(end.phase).toBe('round_end'); expect(p.goOn()).toBe(true); expect(p.goOn()).toBe(false); await vi.advanceTimersByTimeAsync(1); expect(now().state).toMatchObject({ phase: 'aiming', round: 2, points: end.points }); const seq = now().seq;
     if (now().state.turn === 0) { await vi.advanceTimersByTimeAsync(20_000); expect(now().seq).toBe(seq); } p.leave();
@@ -39,7 +39,7 @@ describe('a whole practice game', () => {
     const nap = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)); let plays = 0, ended = 0, rounds = 0;
     const scene = { setTurn() {}, setOpponent() {}, setTally() {}, setBoard() {}, showScoring: async () => {}, celebrate() {}, play: async (_b: unknown, _s: unknown, _i: unknown, sim: { duration: number }) => { plays++; await nap(sim.duration * 1000 + 45); } };
     const ui = { hud() {}, ruling() {}, show() {}, roundEnd() { rounds++; }, gameEnd() { ended++; } };
-    let table: Table, busy = false; const p = new Practice('easy', (m) => { if (m.t === 'state' || m.t === 'shot' || m.t === 'timeout') table.take(m); else if (m.t === 'pose') table.pose(m.pose, m.aim); }, { name: 'Me', skin: 'maple', env: 'bar', who: 'ray' });
+    let table: Table, busy = false; const p = new Practice((m) => { if (m.t === 'state' || m.t === 'shot' || m.t === 'timeout') table.take(m); else if (m.t === 'pose') table.pose(m.pose, m.aim); }, { name: 'Me', skin: 'maple', env: 'bar', who: 'ray' });
     table = new Table(scene as never, ui as never, p, () => 0); p.start(); let turns = 0, seen = -1; const left: number[] = [];
     const run = async (until: () => boolean) => { for (let i = 0; i < 40_000 && !until(); i++) { await vi.advanceTimersByTimeAsync(100); const st = table.state; if (!st || busy) continue; left.push(st.shotsLeft[0] + st.shotsLeft[1]);
       if (st.phase === 'aiming' && st.turn === table.me && st.nextDiscId * 100 + st.round !== seen) { seen = st.nextDiscId * 100 + st.round; busy = true; turns++; setTimeout(() => { busy = false; table.shoot({ place: 0.1, aim: 0.01 * (turns % 5), power: 0.42 }); }, 300); } } expect(until()).toBe(true); };

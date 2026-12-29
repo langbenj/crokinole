@@ -1,5 +1,5 @@
 /** The interface: everything that is not the 3D scene. Plain DOM over the canvas; only the panels take pointer events. */
-import { WHO_IDS, WHO_NAMES, type WhoId } from '../people/who.ts';
+import { WHO_CARDS, WHO_LEVELS, WHO_NAMES, WHO_WORDS, type WhoId } from '../people/who.ts';
 import { DISC_IDS, ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type DiscId, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud, Screen, UiActions, UiApi } from '../contracts.ts';
 import { audio, playAmbience } from './audio/engine.ts';
@@ -18,9 +18,9 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void }
+export interface Ui extends UiApi { /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void; /** Whose arrival the loading screen speaks of. */ expect(name: string): void }
 
-type View = 'loading' | 'home' | 'play' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+type View = 'loading' | 'home' | 'play' | 'who' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
@@ -48,9 +48,10 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const boards = chooserSheet('Boards', 'boards', () => [{ name: 'skin', ids: SKIN_IDS, now: () => now.skin, label: (i) => SKINS[i as SkinId].name, art: (i) => skinChip(SKINS[i as SkinId]), pick: (i) => { apply({ skin: i as SkinId }); setText(note, SKINS[i as SkinId].note); } }], choosing('board'), note);
   const pieces = chooserSheet('Pieces', 'pieces', () => (['disc', 'disc2'] as const).map((k) => ({ legend: k === 'disc' ? 'Yours' : 'The other player’s', name: k, ids: DISC_IDS, now: () => s[k], label: (i: string) => DISC_NAMES[i as DiscId], art: (i: string) => discChip(i as DiscId), pick: (i: string) => apply({ [k]: i as DiscId }), when: () => k === 'disc' || alone() })), choosing('board'));
   const places = chooserSheet('Locations', 'places', () => [{ name: 'env', ids: ENVIRONMENT_IDS, now: () => now.env, label: (i) => PLACES[i as EnvironmentId], pick: (i) => apply({ env: i as EnvironmentId }) }], choosing('place'));
-  const face = (i: WhoId) => el('img', { class: 'chip face', src: `${import.meta.env.BASE_URL}textures/people/face-${i}.webp`, alt: '' });
-  const people = chooserSheet('Character', 'people', () => [{ name: 'who', ids: WHO_IDS, now: () => s.who, label: (i) => WHO_NAMES[i as WhoId], art: (i) => face(i as WhoId), pick: (i) => apply({ who: i as WhoId }) }], choosing('person'));
-  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()], ['Character', () => people.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
+  const face = (i: WhoId) => el('img', { class: 'chip face', src: `${import.meta.env.BASE_URL}textures/people/face-${i}.webp`, alt: '', width: '480', height: '600', decoding: 'async' });
+  const LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
+  const people = chooserSheet('Opponent', 'people', () => [{ name: 'who', ids: WHO_CARDS, now: () => s.who, label: (i) => `${WHO_NAMES[i as WhoId]}, ${LEVEL[WHO_LEVELS[i as WhoId]].toLowerCase()}`, art: (i) => face(i as WhoId), pick: (i) => apply({ who: i as WhoId }) }], choosing('person'));
+  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()], ['Opponent', () => people.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
   const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el, boards.el, pieces.el, places.el, people.el);
   root.append(ui); pressing(ui, () => tick());
   audio.arm(); apply({}, false); hud.setSkin(s.skin);
@@ -105,17 +106,24 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('people', 'Character', () => people.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); const on = all.filter((b) => !b.hidden); on[(on.indexOf(document.activeElement as HTMLButtonElement) + by + on.length) % on.length]?.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
   }
 
-  /** Against the computer: how hard, and off it goes. */
+  /** Against the computer: to the table first, where the other chair is empty. */
   function play(): void {
-    put('play', true, heading('Play'), el('p', { class: 'lead', text: `How good should ${WHO_NAMES[s.who]} be?` }),
-      menu([['Easy', () => actions.practice('easy')], ['Medium', () => actions.practice('medium')], ['Hard', () => actions.practice('hard')]], 'Difficulty', true),
-      el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
+    actions.sit();
+    put('play', true, heading('Your table is ready'), el('p', { class: 'lead', text: 'The chair across from you is empty. Who would you like to play?' }), button('Choose opponent', 'main', cards),
+      el('div', { class: 'foot' }, button('Back', 'plain', () => { actions.leave(); home(true); })));
+    if (!panel.contains(document.activeElement)) panel.querySelector<HTMLElement>('.main')?.focus({ preventScroll: true });
+  }
+  /** The three of them, with a good picture and how well they play. Only the one who is picked is fetched. */
+  function cards(): void {
+    const card = (i: WhoId) => el('button', { type: 'button', class: 'card', 'aria-label': `${WHO_NAMES[i]}, ${LEVEL[WHO_LEVELS[i]]}. ${WHO_WORDS[i]}.`, on: { click: () => { apply({ who: i }, false); actions.practice(i); } } },
+      face(i), el('b', { text: WHO_NAMES[i] }), el('span', { class: `level ${WHO_LEVELS[i]}`, text: LEVEL[WHO_LEVELS[i]] }), el('small', { text: WHO_WORDS[i] }));
+    put('who', true, heading('Choose opponent'), el('div', { class: 'cards' }, ...WHO_CARDS.map(card)), el('div', { class: 'foot' }, button('Back', 'plain', play)));
   }
 
   function online(): void {
@@ -127,7 +135,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   function queue(): void {
     const line = el('p', { class: 'lead', text: 'Looking for someone to play.' }), time = el('p', { class: 'wait', role: 'timer', 'aria-live': 'off' }), offer = el('div', { class: 'offer', hidden: true });
     const t0 = Date.now(), mine = serial + 1;
-    offer.append(el('p', { text: 'Nobody has sat down yet. Play the computer instead?' }), button('Play the computer', 'main', () => { actions.cancelQuick(); actions.practice('easy'); }));
+    offer.append(el('p', { text: 'Nobody has sat down yet. Play the computer instead?' }), button('Play the computer', 'main', () => { actions.cancelQuick(); play(); }));
     put('queue', true, heading('Find an opponent'), line, time, offer, el('div', { class: 'foot' }, button('Stop looking', 'plain', () => { actions.cancelQuick(); home(true); })));
     const step = () => {
       if (serial !== mine) return; const ms = Date.now() - t0, sec = Math.floor(ms / 1000);
@@ -226,8 +234,8 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   /** Closes what is open, wherever the focus is; with nothing open it is the pause key. The end of a match stays: leaving it is a choice. */
   function escape(): boolean {
-    if (hud.closeTray()) return true; if (!hud.root.hidden && !view) { table.open(); return true; } if (view === 'play' || view === 'online') { home(true); return true; }
-    if (view === 'name' || view === 'queue' || view === 'lobby' || view === 'error') { (panel.querySelector<HTMLElement>('.foot button') ?? panel.querySelector<HTMLElement>('.plain'))?.click(); return true; } return false;
+    if (hud.closeTray()) return true; if (!hud.root.hidden && !view) { table.open(); return true; } if (view === 'online') { home(true); return true; }
+    if (view === 'play' || view === 'who' || view === 'name' || view === 'queue' || view === 'lobby' || view === 'error') { (panel.querySelector<HTMLElement>('.foot button') ?? panel.querySelector<HTMLElement>('.plain'))?.click(); return true; } return false;
   }
   ui.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog') && escape()) { e.stopPropagation(); e.preventDefault(); return; }
@@ -265,6 +273,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     ruling(t, who) { hud.ruling(t, who); }, setDiscs(l) { hud.setDiscs(l); },
     roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
     gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
+    expect(name) { setText(curtain.querySelector('.lead')!, `${name} is taking a seat`); },
     opening(env) { if (env) setText(curtain.querySelector('.lead')!, `Opening: ${PLACES[env]}`); cover(!!env); },
     power(p) { hud.power(p); },
     reaction(from, r) { hud.bubble(from, r); },

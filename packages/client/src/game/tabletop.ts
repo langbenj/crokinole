@@ -11,7 +11,7 @@ import { Peer } from './peer.ts';
 import { HEAP, Powder } from './powder.ts';
 import { EDGE, View } from './view.ts';
 
-export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'boards' | 'pieces' | 'places' | 'people' | 'howto' | 'settings';
+export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'boards' | 'pieces' | 'places' | 'howto' | 'settings';
 export interface TableText { them: string; theirs: number; mine: number; round: string; twenties: [number, number]; turn: 'me' | 'them' | null; clock: number | null; hurry: boolean }
 /** What the interface may do with the table. */
 export interface TabletopApi {
@@ -25,8 +25,8 @@ const TABLE = -0.052, TW = 0.176, TD = 0.0405, TH = 0.0125, FLOOR = 0.005, STEP 
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
 const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Play'], false], ['online', ['Play', 'online'], true]];
 /** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
-const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.369], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.407], [0, 0.518]], ['places', 'Locations', [-0.262, 0.445], [0.108, 0.518]], ['people', 'Character', [-0.262, 0.483], [-0.108, 0.551]], ['howto', 'How to play', [0.262, 0.43], [0, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0.108, 0.551]]];
-const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'people', 'howto', 'settings']);
+const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.369], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.407], [0, 0.518]], ['places', 'Locations', [-0.262, 0.445], [0.108, 0.518]], ['howto', 'How to play', [0.262, 0.43], [-0.054, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0.054, 0.551]]];
+const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'howto', 'settings']);
 /** Metres to a capital's height as the sign is built: near its real size, so the grain and the edges are too. */
 const U = 0.0055;
 /** The light the plates have of their own. */
