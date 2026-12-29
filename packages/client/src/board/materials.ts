@@ -291,7 +291,7 @@ float cov1(float d, float w, float hw) { w = max(w, 1e-6); return clamp((hw - d)
 float R = length(vP.xz), s = vT.y * .14; diffuseColor.rgb = texture2D(uAlbedo, vT).rgb * uTint;
 ${ditch ? '' : /* glsl */ `if (uEnd > 0.) {                                              // turned from straight segments: toward each joint the cut runs across the fibres, which drink more oil and show their open ends
   float sx = fract(vT.x * 4.), dj = (.5 - abs(sx - .5)) * ${f((Math.PI * 2) / 12)} * R, pore = texture2D(uDust, vec2(vT.y * 5.2, sx * 23.)).r, fine = texture2D(uDust, vec2(vT.y * 13., sx * 9.)).r;
-  diffuseColor.rgb *= 1. - uEnd * exp(-dj / .017) * (.24 + .34 * smoothstep(.38, .62, pore * .6 + fine * .4)); diffuseColor.rgb *= 1. - .35 * uEnd * smoothstep(.0007 + fwidth(dj), .0002, dj);
+  diffuseColor.rgb *= 1. - uEnd * exp(-dj / .017) * (.24 + .34 * smoothstep(.38, .62, pore * .6 + fine * .4)); diffuseColor.rgb *= 1. - .24 * uEnd * smoothstep(.0007 + fwidth(dj), .0002, dj);
 }
 `}float strip = ${ditch ? '0.' : 'uStrip.w * cov1(s - uStrip.x, fwidth(s), uStrip.y)'};
 vec3 stripCol = mix(uStripA, uStripB, smoothstep(-.5, .5, sin(atan(vP.x, vP.z) * 2. + .9)));
@@ -448,6 +448,6 @@ export function lowUniforms(): Uniforms { return { uLow: { value: Array.from({ l
 export const lowMaterial = (uniforms: Uniforms) => new ShaderMaterial({
   uniforms, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   vertexShader: `uniform vec4 uLow[${MAX_LOW}]; varying vec2 q; varying float k; void main(){ vec4 d = uLow[gl_InstanceID]; q = position.xz * (d.w < 0. ? ${f(0.5 / LOW_HALF)} : 1.); k = d.w; gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(q.x, 0., q.y) + d.xyz, 1.); }`,
-  fragmentShader: `varying vec2 q; varying float k; void main(){ if (k < 0.) { float e = max(length(q) - ${f(RAIL_OUT - 0.003)}, 0.); gl_FragColor = vec4(0., 0., 0., (.5 * exp(-e / .0035) + .34 * exp(-e / .017)) * (1. - smoothstep(.04, .07, e))); return; }   // the whole board, on the table
+  fragmentShader: `varying vec2 q; varying float k; void main(){ if (k < 0.) { float e = max(length(q) - ${f(RAIL_OUT - 0.003)}, 0.); gl_FragColor = vec4(0., 0., 0., min(.96, .72 * exp(-e / .0060) + .32 * exp(-e / .017)) * (1. - smoothstep(.04, .07, e))); return; }   // the whole board, on the table
     float l = length(q), d = max(l - ${f(DISC.r)}, 0.); gl_FragColor = vec4(0., 0., 0., k * (.5 * exp(-d / .0016) + .38 * exp(-d / .0055)) * (1. - smoothstep(.008, .0135, d))); }`,
 });
