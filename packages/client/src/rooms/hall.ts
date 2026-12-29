@@ -9,8 +9,8 @@ import light from './hall.light.json';
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx;
   const room = await loadBaked(ctx, light as LightInfo);
-  // same numbers as KEY in tools/blender/rooms-b/hall.py
-  root.add(kit.keyLight({ color: new THREE.Color().setRGB(1, 0.955, 0.87), candela: 9, position: [0.35, 2.008, 0.12], angle: 0.62, penumbra: 0.6, radius: 9, far: 3.4 }));
+  // same place and size as KEY in tools/blender/rooms-b/hall.py; the colour a little cooler, as from a hall's ceiling lights
+  root.add(kit.keyLight({ color: new THREE.Color().setRGB(0.97, 0.965, 0.925), candela: 9, position: [0.35, 2.008, 0.12], angle: 0.62, penumbra: 0.6, radius: 9, far: 3.4 }));
   const show = await hallGags(ctx, room.probe);
   const busy = new Busy(); let now = 0; let life: Awaited<ReturnType<typeof import('./hall.life.ts')['hallLife']>> | null = null;
   return {

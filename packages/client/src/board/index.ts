@@ -1,9 +1,9 @@
-import { Color, Group, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type Vector4 } from 'three';
+import { Color, Group, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoColorSpace, type Object3D, RedFormat, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type Vector4 } from 'three';
 import { BOARD, DISC, type DiscId, type Seat, type SkinId } from '@crok/shared';
 import type { BoardView, Quality } from '../contracts';
 import { BASE_Y, DITCH_Y, RAIL_IN, RAIL_OUT, discGeometry, ditchGeometry, lowGeometry, pegGeometry, railGeometry, surfaceGeometry, triangles } from './geometry';
 import { darkTexture, glassLight } from './glass';
-import { DULL, LOW_HALF, MAX_DISCS, MAX_LOW, blankTexture, dressDisc, discMaterial, discUniforms, lowMaterial, lowUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
+import { DULL, HAND, LOW_HALF, MAX_DISCS, MAX_LOW, blankTexture, dressDisc, discMaterial, discUniforms, lowMaterial, lowUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
 import { edgeFor, pairLooks } from './discs';
 import { SKINS } from './skins';
 import { Water } from './water';
@@ -43,6 +43,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
   }));
   const made = [0, 0];
 
+  let palm: { o: Object3D; r: number }[] = []; const shown = (o: Object3D | null) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   // Tell the surface where the discs are, just before it is drawn.
   const inv = new Matrix4(), p = new Vector3();
   let water: Water | null = null; const pressing: [object, number, number, number][] = [];
@@ -54,16 +55,17 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
       let o: Mesh['parent'] = d; while (o && o.visible && o.parent) o = o.parent;
       if (!o || !o.visible || !(o as { isScene?: boolean }).isScene) continue;
       p.setFromMatrixPosition(d.matrixWorld).applyMatrix4(inv);
-      if (p.y < 0 || p.y > 0.06 || Math.hypot(p.x, p.z) > BOARD.surfaceR + DISC.r) continue;
-      list[n++]!.set(p.x, p.z, p.y - DISC.h / 2, d.userData.owner as number); const on = 1 - Math.min(1, Math.max(0, (p.y - DISC.h / 2) / 0.003)); if (water && on > 0) pressing.push([d, p.x, p.z, on]);
+      const far = Math.hypot(p.x, p.z); if (p.y < (far < 0.03 ? -0.004 : 0) /* a disc in the hole still shades it */ || p.y > 0.06 || far > BOARD.surfaceR + DISC.r) continue;
+      list[n++]!.set(p.x, p.z, p.y - DISC.h / 2, d.userData.owner as number); const on = 1 - Math.min(1, Math.max(0, Math.abs(p.y - DISC.h / 2) / 0.003)); if (water && on > 0) pressing.push([d, p.x, p.z, on]);
     }
-    uS.uDiscN!.value = n; (uS.uModel!.value as Matrix4).copy(surface.matrixWorld); if (water) { water.update(renderer, pressing); uS.uWater!.value = water.map.value; }
+    uS.uDiscN!.value = n; (uS.uModel!.value as Matrix4).copy(surface.matrixWorld);
+    HAND.value.forEach((v, i) => { const h = palm[i]; if (!h || !h.o.visible) { v.w = 0; return; } p.setFromMatrixPosition(h.o.matrixWorld).applyMatrix4(inv); v.set(p.x, p.y, p.z, shown(h.o) ? h.r : 0); }); if (water) { water.update(renderer, pressing); uS.uWater!.value = water.map.value; }
   };
 
   // And the shadows of those that lie in the ditch, in a tray or on the table.
   const uL = lowUniforms(), mL = lowMaterial(uL), lowG = lowGeometry(LOW_HALF), low = add('disc-shadows', lowG, mL, false); low.receiveShadow = false; low.frustumCulled = false; mats.push(mL as never);
   low.onBeforeRender = () => {
-    inv.copy(low.matrixWorld).invert(); let n = 0; const list = uL.uLow!.value as Vector4[];
+    inv.copy(low.matrixWorld).invert(); let n = 1; const list = uL.uLow!.value as Vector4[]; list[0]!.set(0, BASE_Y + 0.0002, 0, -1);
     for (const d of discs) {
       if (n === MAX_LOW) break; if (!d.visible || !d.parent) continue; p.setFromMatrixPosition(d.matrixWorld).applyMatrix4(inv);
       const R = Math.hypot(p.x, p.z), y = p.y - DISC.h / 2; if (R < BOARD.surfaceR || (R > RAIL_IN && R < RAIL_OUT)) continue;
@@ -101,7 +103,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
 
     uS.uShade!.value = k.lines.shade ?? 0; const v = k.lines.veil, vc = new Color(v?.[0] ?? 0); (uS.uVeil!.value as Vector4).set(vc.r, vc.g, vc.b, v?.[1] ?? 0); uS.uVeilIn!.value = v?.[2] ?? 0;
     for (const u of [uS, uR, uT, uB, uP, ...pool.flat().map((v) => v.u)]) c(u.uBoard!, k.bounce);
-    c(uR.uTint!, k.rail.tint); c(uT.uTint!, k.ditch.tint);
+    c(uR.uTint!, k.rail.tint); uR.uEnd!.value = k.rail.strip?.glow ? 0 : 1; /* lit rails are lacquer, not timber */ c(uT.uTint!, k.ditch.tint);
     const s = k.rail.strip;
     for (const u of [uR, uT]) { u.uStrip!.value.set(s?.v ?? 0, s?.half ?? 0, s?.glow ?? 0, s ? 1 : 0); c(u.uStripA!, s?.color ?? 0); c(u.uStripB!, s?.color2 ?? 0); }
     const dc = new Color(k.ditch.dustColor); uT.uDusting!.value.set(dc.r, dc.g, dc.b, k.ditch.dust);
@@ -128,7 +130,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
   return {
     root, setSkin,
     setDiscs(ids: [DiscId, DiscId], mine: Seat = 0, swapped = false) { picks = [...ids]; keep = mine; turned = swapped; dressDiscs(); },
-    setDull(k) { DULL.value = k; },
+    setDull(k) { DULL.value = k; }, setTwenty(k) { uS.uTwenty!.value = k; }, setHand(balls) { palm = balls; },
     setClear(on) { if (clear !== on) { clear = on; dressDiscs(); } },
     makeDisc(owner: Seat) {
       const m = new Mesh(discG, pool[owner]![made[owner]!++ % VARIANTS]!.m);
