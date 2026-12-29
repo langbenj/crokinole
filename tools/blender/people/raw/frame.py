@@ -1,0 +1,11 @@
+"""Moves the face photograph and the twelve expression photographs so that the eyes lie where they lie in the man's: every script and the skin's shader know the pictures by those places."""
+import sys as _s, os; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/..'); from who import D, SRC, C, WHO
+import cv2, numpy as np, mediapipe as mp
+fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=True, min_detection_confidence=.2)
+def lm(im): r = fm.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)); return np.array([(p.x * im.shape[1], p.y * im.shape[0], p.z * im.shape[1]) for p in r.multi_face_landmarks[0].landmark])
+def frame(ims, eyes, size): # (iris left in picture, right): one similarity for the whole set, taken from the first
+    L = lm(ims[0]); a, b = L[468, :2], L[473, :2]; p, q = np.array(eyes, float); u, v = b - a, q - p; k = np.linalg.norm(v) / np.linalg.norm(u); t = np.arctan2(v[1], v[0]) - np.arctan2(u[1], u[0]); R = k * np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]]); M = np.c_[R, p - R @ a]; print('scale', k, 'turn', np.degrees(t), 'move', M[:, 2])
+    return [cv2.warpAffine(i, M, (size, size), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE) for i in ims]
+man = lm(cv2.imread(C + 'man_face.png')); face, = frame([cv2.imread(C + f'cast/{WHO}_face.png')], (man[468, :2], man[473, :2]), 2048); cv2.imwrite(D + 'face.png', face); np.save(D + 'photo_lm.npy', lm(face))
+s = cv2.imread(SRC['sheet']); n = s.shape[1] // 4; cells = [s[r * n:(r + 1) * n, c * n:(c + 1) * n] for r in range(3) for c in range(4)]
+for i, im in enumerate(frame(cells, ((465.6, 496.2), (698.5, 495.7)), 1168)): cv2.imwrite(D + f'ex{i}.png', im); l = lm(im); np.save(D + f'exlm{i}.npy', l); print(i, l[[468, 473, 13, 152, 6, 1], :2].round().tolist())

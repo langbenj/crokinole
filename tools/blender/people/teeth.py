@@ -4,11 +4,11 @@ def _ball(nu, nv):
     u = np.arange(nu) / nu * 2 * np.pi; v = np.linspace(0, np.pi, nv + 1); P = np.array([[np.sin(b) * np.cos(a), np.sin(b) * np.sin(a), np.cos(b)] for b in v for a in u])
     return P, np.array([t for i in range(nv) for j in range(nu) for t in ((i * nu + j, (i + 1) * nu + j, (i + 1) * nu + (j + 1) % nu), (i * nu + j, (i + 1) * nu + (j + 1) % nu, i * nu + (j + 1) % nu))])
 def _out(P, F): c = P[np.unique(F)].mean(0); a, b, d = P[F[:, 0]] - c, P[F[:, 1]] - c, P[F[:, 2]] - c; return F if (a * np.cross(b, d)).sum() > 0 else F[:, ::-1]
-def row(widths, heights, rx, ry, edge, up, fine, seed):
+def row(widths, heights, rx, ry, edge, up, fine, seed, gap=0):
     """up = +1 for the upper row (crowns grow upward from the biting edge), -1 for the lower."""
     B, BF = _ball(*((10, 8) if fine else (6, 5))); rg = np.random.default_rng(seed); th = np.linspace(0, np.pi / 2 * .98, 400); cx, cy = rx * np.sin(th), -ry * np.cos(th); arc = np.r_[0, np.cumsum(np.hypot(np.diff(cx), np.diff(cy)))]; PP, FF, CC = [], [], []; o = 0; S = B / ((np.abs(B) ** 4.2).sum(1, keepdims=True) ** (1 / 4.2))
     for sg in (-1, 1):
-        q = 0
+        q = gap / 2
         for i, (w, h) in enumerate(zip(widths, heights)):
             m = q + w / 2; q += w; t = np.interp(m, arc, th); c = np.array([sg * rx * np.sin(t), -ry * np.cos(t), 0]); tan = np.array([sg * rx * np.cos(t), ry * np.sin(t), 0]); tan /= np.linalg.norm(tan); nor = np.array([np.sin(t) * sg / rx, -np.cos(t) / ry, 0]); nor /= np.linalg.norm(nor)
             bite = np.clip((1 - S[:, 2] * up) / 2, 0, 1); wide = .5 * w * .985 * (1 - .16 * (1 - bite)); deep = (.0034 if i < 3 else .0044) * (1 - (.45 if i < 3 else .1) * bite); z = edge + up * h / 2 + S[:, 2] * h / 2 - (0 if i < 3 else .0004 * up) * -1; x = S[:, 0] * wide + rg.normal(0, .025) * (z - edge)

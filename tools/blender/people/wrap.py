@@ -1,6 +1,6 @@
 """Wraps the clean MakeHuman head topology (lids, mouth bag, ears) onto the high-detail head of the approved man.
 Writes wrap.npz: all hm08 vertices in body space (metres, Blender axes) plus the camera that took man_face.png."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, own
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.interpolate import RBFInterpolator
@@ -16,6 +16,12 @@ W = 2048
 def proj(q, X):
     R = cv2.Rodrigues(q[:3])[0]; Y = X @ R.T + q[3:6]; return np.stack([W / 2 + q[6] * 1000 * Y[:, 0] / Y[:, 2], W / 2 + q[6] * 1000 * Y[:, 1] / Y[:, 2]], 1)
 
+EAR_AT = [0, 0, 1.62]
+def ear_points(X, px, az):
+    m = np.sign(az); f = 400 / np.tan(np.radians(.8)); d = 6 - X[:, 0] * m; u = 400 + f * X[:, 1] * m / d; v = 400 - f * (X[:, 2] - EAR_AT[2]) / d; out = []
+    for x, y in px: q = np.hypot(u - x, v - y) + (X[:, 0] * m < .045) * 1e6; k = np.nonzero(q < q.min() + 7)[0]; out.append(X[k[np.argmax(X[k, 0] * m)]])
+    return np.array(out)
+
 def main():
     h = np.load(D + 'head_src.npz'); sv, sf, suv, Ls = h['v'], h['f'], h['uv'], h['lm']
     V0 = np.load(D + 'mhface.npz')['V']; _, T, F, FT, G = load_base()
@@ -23,7 +29,7 @@ def main():
     Ft = np.array([t for i in body for t in ((F[i][0], F[i][1], F[i][2]), (F[i][0], F[i][2], F[i][3]))])
     hf = Ft[(V0[:, 2] > .52)[Ft].all(1)]
     lm_m, lm_p = np.load(D + 'mh0.npy')[:468], np.load(D + 'photo_lm.npy')[:468, :2]
-    xz = np.stack([(lm_m[:, 0] / 1280 - .5) * .32, 0.7793824980049442 - (lm_m[:, 1] / 1280 - .5) * .32], 1)
+    xz = np.stack([(lm_m[:, 0] / 1280 - .5) * .32, (float(np.load(D + 'mhc.npy')) if os.path.exists(D + 'mhc.npy') else 0.7793824980049442) - (lm_m[:, 1] / 1280 - .5) * .32], 1)
     mh = trimesh.Trimesh(V0, hf, process=False); scan = trimesh.Trimesh(sv, sf, process=False)
     loc, ray, _ = mh.ray.intersects_location(np.stack([xz[:, 0], np.full(468, -1.), xz[:, 1]], 1), np.tile([0, 1., 0], (468, 1)), multiple_hits=False)
     Lm = np.full((468, 3), np.nan); Lm[ray] = loc; t = cKDTree(xz)
@@ -43,9 +49,11 @@ def main():
     ok = good & np.isfinite(Lt[:, 0]) & (np.linalg.norm(Lt - Ls, axis=1) < .012); print('landmarks', ok.sum(), 'photo vs head mm', np.linalg.norm(Lt - Ls, axis=1)[ok].mean() * 1e3)
     a, b = Lm[ok], Lt[ok]; ca, cb = a.mean(0), b.mean(0); k = np.sqrt(((b - cb) ** 2).sum() / ((a - ca) ** 2).sum())
     A = (a - ca) * k + cb; Vs = (V0 - ca) * k + cb
+    for az, on_scan, on_mh in own('EARS', ()): # pairs of places round the ears, read off side views (ears(): 800 pixels, 6 m away, 1.6 degrees): without them an ear slides off
+        e, g = ear_points(Vs, on_mh, az), ear_points(sv, on_scan, az); far = (cKDTree(e).query(A)[0] > .024) & (cKDTree(g).query(b)[0] > .036); A, b = np.r_[A[far], e], np.r_[b[far], g]
     near = np.exp(-(np.maximum(0, cKDTree(A).query(Vs)[0] - .015) / .05) ** 2)[:, None]
     V = Vs + RBFInterpolator(A, b - A, smoothing=1e-6, kernel='thin_plate_spline', degree=1)(Vs) * near + RBFInterpolator(A, b - A, smoothing=1e-2, kernel='linear', degree=0)(Vs) * (1 - near)
-    used = np.unique(hf); idx = -np.ones(len(V), int); idx[used] = np.arange(len(used)); H = idx[hf]; n = len(used)
+    V1_ = V.copy(); used = np.unique(hf); idx = -np.ones(len(V), int); idx[used] = np.arange(len(used)); H = idx[hf]; n = len(used)
     E = np.unique(np.sort(np.concatenate([H[:, [0, 1]], H[:, [1, 2]], H[:, [2, 0]]]), 1), axis=0)
     L = sp.coo_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (n, n)).tocsr(); L = sp.diags(np.asarray(L.sum(1)).ravel()) - L; L2 = L @ L
     soft = cKDTree(Lt[[i for i in LIDS + LIPS if ok[i]]]); sn = scan.face_normals; X = V[used].copy()
@@ -73,7 +81,7 @@ def main():
     for _ in range(3):
         p, dist, tri = trimesh.proximity.closest_point(scan, X[inn]); sd = ((X[inn] - p) * sn[tri]).sum(1); want = -np.minimum(.0045, .9 * np.maximum(0, geo[inn] - .003)); push = np.minimum(0, want - sd); X[inn] += sn[tri] * push[:, None] * .9
     V[used] = X
-    np.savez(D + 'wrap.npz', V=V, Lt=Lt, ok=ok, q=q, cam=cam, used=used, hf=hf, comp=outer_f, isl=comp, face_c=face_c, inside=used[inside], V0=Vs, esc=esc)
+    np.savez(D + 'wrap.npz', V=V, Lt=Lt, ok=ok, q=q, cam=cam, used=used, hf=hf, comp=outer_f, isl=comp, face_c=face_c, inside=used[inside], V0=Vs, V1=V1_, esc=esc)
     img = cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255.; ph = cv2.imread(SRC['face'])[..., ::-1] / 255.
     puv = proj(q, V) / W; puv[:, 1] = 1 - puv[:, 1]; tg = [0, -.05, 1.63]
     row = lambda az: np.hstack([view([(sv, sf, suv, img)], tg, az, 5, 1.3, 13, 560), view([(V, hf, None, (.8, .62, .54))], tg, az, 5, 1.3, 13, 560), view([(V, hf, puv[hf], ph)], tg, az, 5, 1.3, 13, 560)])

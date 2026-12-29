@@ -4,12 +4,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
 from mh import load_base
 from wrap import D
+from who import own as mine
 import scipy.sparse as sp, scipy.sparse.linalg as spl
 w, e = np.load(D + 'wrap.npz'), np.load(D + 'expr.npz'); V, Dv, hf = w['V'].copy(), e['D'].copy(), w['hf']
 main = w['comp']; mv = np.unique(hf[main]); ov = np.unique(hf[~main]); rim = np.intersect1d(mv, ov)
 scan = trimesh.Trimesh(np.load(D + 'head_src.npz')['v'], np.load(D + 'head_src.npz')['f'], process=False)
 q = e['q']; R = cv2.Rodrigues(q[:3])[0]; cam = -R.T @ q[3:6]; f = 10.0 * 1000 * 1168 / 2048; L = np.load(D + 'eyes_lm.npz')
-RE = .0130; eyes = {}
+RE = mine('EYE', .0130); eyes = {}
 uvp = e['uvp']
 for s, ir in (('l', L['irisL']), ('r', L['irisR'])):
     d = np.array([(ir[0] - 584) / f, (ir[1] - 584) / f, 1]) @ R; d /= np.linalg.norm(d)
@@ -56,12 +57,12 @@ hh = np.load(D + 'split.npz')['hairfull_F']; hsv = np.load(D + 'head_src.npz')['
 dh, ds = ht.query(V1[up])[0], st.query(V1[up])[0]; cov = np.clip((ds - .004) / .022, 0, 1) * (dh < .02); cov = cov * cov * (3 - 2 * cov); cen = np.array([0, .02, 1.655]); r = cen - V1[up]; V1[up] += r / np.linalg.norm(r, axis=1, keepdims=True) * (cov * .0095)[:, None]; print('scalp vertices tucked', (cov > .1).sum())
 # neck and shoulders go inside the body scan's t-shirt
 b = np.load(D + 'scan.npz'); body = trimesh.Trimesh(b['v'], b['f'], process=False)
-low = mv[(V1[mv, 2] < 1.50)]; import trimesh.proximity as px
+low = mv[(V1[mv, 2] < mine('TUCK', 1.50))]; import trimesh.proximity as px
 im = cv2.imread(D + 'scan_Image_0.png')[..., ::-1].astype(float)
 from ras import tex
 print(len(low), np.isnan(V1[mv]).sum(), V1[mv].min(0), V1[mv].max(0), body.bounds)
 body = trimesh.Trimesh(b['v'], b['f'][(b['v'][b['f'], 2].min(1) > 1.2)], process=False); fmap = np.nonzero(b['v'][b['f'], 2].min(1) > 1.2)[0]
-p, dist, tri = px.closest_point(body, V1[low]); n = body.face_normals[tri]; c = tex(im, np.array([b['uv'][fmap[t]].mean(0) for t in tri])); cloth = (c[:, 0] - c[:, 2]) < 12
+p, dist, tri = px.closest_point(body, V1[low]); n = body.face_normals[tri]; c = tex(im, np.array([b['uv'][fmap[t]].mean(0) for t in tri])); cloth = mine('CLOTH')(c / 255) if mine('CLOTH') else (c[:, 0] - c[:, 2]) < 12
 sd = ((V1[low] - p) * n).sum(1); push = np.where(cloth & (dist < .05), np.minimum(0, -.005 - sd), 0); print('collar vertices tucked', (push < 0).sum(), 'lowest neck z of skin', V1[low][~cloth, 2].min())
 V1[low] += n * push[:, None]
 np.savez(D + 'prep.npz', V=V1, D=Dv, eyes=np.array([eyes['l'], eyes['r']]), RE=RE, uvp=uvp, collar=low[cloth])

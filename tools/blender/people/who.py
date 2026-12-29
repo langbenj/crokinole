@@ -7,3 +7,8 @@ C = '/home/claude/concepts/'; SRC = dict(face=C + (f'cast/{WHO}_face.png' if WHO
 FILE = WHO or 'man'
 TEX = PUB + '/textures/people/' + (WHO + '/' if WHO else ''); MODELS = PUB + '/models/people/'
 os.makedirs(TEX, exist_ok=True); os.makedirs(D, exist_ok=True)
+# what differs from the man, by name: who_<who>.py; own('x', y) is y for whoever says nothing about x
+try: OWN = __import__('who_' + WHO).OWN if WHO else {}
+except ModuleNotFoundError: OWN = {}
+own = OWN.get
+if WHO and os.path.exists(D + 'face.png'): SRC['face'] = D + 'face.png' # moved so that the eyes lie where they lie in the man's: raw/frame.py

@@ -1,4 +1,4 @@
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/..'); from who import D as _D, SRC, TEX, MODELS, FILE
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/..'); from who import D as _D, SRC, TEX, MODELS, FILE, own
 import bpy,sys,numpy as np
 sys.path.insert(0,_R+'..')
 from mathutils import Vector
@@ -15,12 +15,14 @@ def ortho(name,cx,cz,s,res):
 for o in list(bpy.data.objects):
     if o.name.startswith('Icos'): bpy.data.objects.remove(o)
 o=bpy.data.objects['Mesh_0'];me=o.data;mw=np.array(o.matrix_world)
-n=len(me.vertices);v=np.zeros(n*3);me.vertices.foreach_get('co',v);v=v.reshape(-1,3)@mw[:3,:3].T+mw[:3,3]
+n=len(me.vertices);v=np.zeros(n*3);me.vertices.foreach_get('co',v);v=v.reshape(-1,3)@mw[:3,:3].T+mw[:3,3]; at_=lambda p: np.asarray(p)+own('MOVE',(0,0,0)); v=at_(v)
 me.calc_loop_triangles();m=len(me.loop_triangles);t=np.zeros(m*3,int);me.loop_triangles.foreach_get('vertices',t);l=np.zeros(m*3,int);me.loop_triangles.foreach_get('loops',l)
 uv=np.zeros(len(me.loops)*2);me.uv_layers[0].data.foreach_get('uv',uv);uv=uv.reshape(-1,2)[l].reshape(-1,3,2)
 W=np.zeros((n,len(o.vertex_groups)));
 for i,x in enumerate(me.vertices):
     for g in x.groups:W[i,g.group]=g.weight
 arm=bpy.data.objects['Armature']
-np.savez(_D+'scan.npz',v=v,f=t.reshape(-1,3),uv=uv,W=W,wn=np.array([g.name for g in o.vertex_groups]),bn=np.array([b.name for b in arm.data.bones]),bh=np.array([list(arm.matrix_world@b.head_local) for b in arm.data.bones]))
-ortho('scanface',0,1.635,.32,1280)
+np.savez(_D+'scan.npz',v=v,f=t.reshape(-1,3),uv=uv,W=W,wn=np.array([g.name for g in o.vertex_groups]),bn=np.array([b.name for b in arm.data.bones]),bh=at_(np.array([list(arm.matrix_world@b.head_local) for b in arm.data.bones])))
+if not own('MOVE'): ortho('scanface',0,1.635,.32,1280)
+for i in bpy.data.images:
+    if i.size[0] and not i.name.startswith('Render'): i.filepath_raw=f'{_D}scan_{i.name}.png'; i.file_format='PNG'; i.save()

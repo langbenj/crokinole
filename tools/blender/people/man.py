@@ -1,6 +1,8 @@
 """The man himself: every shape decision in one place. Built from hm08 with CC0 MakeHuman targets.
 Mid-forties, round broad face, soft middle-aged build, slightly crooked nose, tired friendly eyes."""
+import numpy as np
 from mh import load_base, apply
+from who import own
 
 _m = 'macrodetails/universal-male-'
 BODY = {
@@ -25,9 +27,12 @@ FACE = {
   'ears/l-ear-wing-incr': .2, 'ears/r-ear-wing-incr': .3, 'ears/l-ear-scale-incr': .15, 'ears/r-ear-scale-incr': .15,
 }
 
+MAN = {**BODY, **FACE}; BODY, FACE = own('BODY', BODY), own('FACE', FACE)
 def shape(extra=None):
-    V, T, F, FT, G = load_base()
-    return apply(V, {**BODY, **FACE, **(extra or {})}), T, F, FT, G
+    V, T, F, FT, G = load_base(); X = apply(V, {**BODY, **FACE, **(extra or {})})
+    if own('LIKE_MAN'): # a child's head comes to the place and size of the man's, since the scripts know the head by its height
+        A = apply(V, MAN); h = A[:13380, 1] > 6.6; a, b = X[:13380][h], A[:13380][h]; ca, cb = a.mean(0), b.mean(0); X = (X - ca) * (np.linalg.norm(b - cb) / np.linalg.norm(a - ca)) + cb
+    return X, T, F, FT, G
 
 _u = 'expression/units/caucasian/'
 EXPR = {

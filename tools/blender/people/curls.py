@@ -1,0 +1,64 @@
+"""Curly hair, thinned: the sculpted locks come as one dense mesh cut into hundreds of picture islands, and a thinner that must keep every island's edge eats the locks instead.
+Here faces that nobody across the table can ever see go first, then the shape is thinned without regard to the picture, and every new face gets its place in the picture back from the old face under its middle.
+Calls, two pythons: `P curls.py see`, `B curls.py thin`, `P curls.py paint`, working in place on split.npz; then `P curls.py cards` instead of hair.py: loose fine hairs that follow the locks."""
+import sys, os, numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from who import D, own
+job = sys.argv[1]; TAGS = ('hair', 'hairlo')
+if job == 'see':
+    from ras import raster; from scipy.spatial import cKDTree
+    s = dict(np.load(D + 'split.npz')); V, F, U = s['hair_V'], s['hair_F'], s['hair_U']; seen = np.zeros(len(F), int); h = np.load(D + 'head_src.npz'); hf = h['f']; own_ = {tuple(t) for t in np.sort(F, 1)}; rest = np.array([tuple(t) not in own_ for t in np.sort(hf, 1)]); A = np.r_[F, hf[rest]] # the head itself hides hair too
+    for el in (-25, 0, 25, 50, 75):
+        for az in range(-120, 121, 20):
+            a, e = np.radians(az), np.radians(el); back = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); right = np.array([np.cos(a), np.sin(a), 0]); up = np.cross(back, right); q = V - [0, -.02, 1.68]; p = np.stack([700 + 4600 * (q @ right), 700 - 4600 * (q @ up)], 1); ids = raster(p[A], -(q @ back)[A], 1400, 1400)[0]; i = ids[(ids >= 0) & (ids < len(F))]; seen += np.bincount(i, minlength=len(F))
+    keep = seen > 1; print('hair faces somebody can see', keep.sum(), 'of', len(F)); F, U = F[keep], U[keep]; u = np.unique(F); m = -np.ones(len(V), int); m[u] = np.arange(len(u)); V = V[u]; F = m[F]
+    # the front and the crown keep more points than the back
+    w = np.clip((V[:, 1] + .01) / .06, 0, 1) * np.clip((1.76 - V[:, 2]) / .04, 0, 1); np.savez(D + 'curls_src.npz', V=V, F=F, U=U, w=w)
+elif job == 'thin':
+    import bpy; s = np.load(D + 'curls_src.npz'); V, F = s['V'], s['F']; out = {}
+    for tag, n in zip(TAGS, own('CURLS')):
+        me = bpy.data.meshes.new('c'); me.from_pydata(V.tolist(), [], F.tolist()); o = bpy.data.objects.new('c', me); bpy.context.collection.objects.link(o); g = o.vertex_groups.new(name='k'); [g.add([i], float(x) * .9 + .1, 'REPLACE') for i, x in enumerate(s['w'])]
+        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, n / len(F)); d.vertex_group = 'k'; d.vertex_group_factor = .6; o.modifiers.new('t', 'TRIANGULATE'); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', v); f = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', f); out[tag + '_V'], out[tag + '_F'] = v.reshape(-1, 3), f.reshape(-1, 3); print(tag, len(F), '->', len(f) // 3)
+    np.savez(D + 'curls_thin.npz', **out)
+elif job == 'paint':
+    from ras import normals; from scipy.spatial import cKDTree
+    s = np.load(D + 'curls_src.npz'); t = np.load(D + 'curls_thin.npz'); V, F, U = s['V'], s['F'], s['U']; mid = V[F].mean(1); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); ln = np.linalg.norm(fn, axis=1, keepdims=True); fn /= ln + 1e-15; ok = ln[:, 0] > 2e-9; tree = cKDTree(mid[ok]); at = np.nonzero(ok)[0]; out = dict(np.load(D + 'split.npz'))
+    for tag in TAGS:
+        P, Q = t[tag + '_V'], t[tag + '_F']; c = P[Q].mean(1); n = np.cross(P[Q[:, 1]] - P[Q[:, 0]], P[Q[:, 2]] - P[Q[:, 0]]); g = np.linalg.norm(n, axis=1) > 1e-12; Q, c, n = Q[g], c[g], n[g]; n /= np.linalg.norm(n, axis=1, keepdims=True)
+        d, j = tree.query(c, 12); j = at[j]; j = j[np.arange(len(Q)), (d + .004 * (1 - (fn[j] * n[:, None]).sum(2)) + .0015 * (ln[j][..., 0] < 1e-6)).argmin(1)]
+        a, e1, e2 = V[F[j, 0]], V[F[j, 1]] - V[F[j, 0]], V[F[j, 2]] - V[F[j, 0]]; u1, u2 = U[j][:, 1] - U[j][:, 0], U[j][:, 2] - U[j][:, 0]; d11, d12, d22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); den = d11 * d22 - d12 ** 2 + 1e-24; uc = U[j].mean(1); mc = V[F[j]].mean(1); K = []
+        for k in range(3): q = P[Q[:, k]] - mc; x, y = (q * e1).sum(1), (q * e2).sum(1); b, w = (d22 * x - d12 * y) / den, (d11 * y - d12 * x) / den; du = u1 * b[:, None] + u2 * w[:, None]; r = np.linalg.norm(du, axis=1, keepdims=True); K.append(uc + du * np.minimum(1, .02 / (r + 1e-9))) # never far out of its island
+        out[tag + '_V'], out[tag + '_F'], out[tag + '_U'] = P, Q, np.clip(np.stack(K, 1), .001, .999); print(tag, len(Q))
+    np.savez(D + 'split.npz', **out)
+if job == 'cards':
+    from ras import normals; from scipy.spatial import cKDTree
+    s = np.load(D + 'curls_src.npz'); V, F = s['V'], s['F']; N = normals(V, F); fc = V[F].mean(1); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); fn /= ar[:, None] + 1e-15; rg = np.random.default_rng(9); tree = cKDTree(fc); sk = np.load(D + 'head_src.npz'); full = np.unique(np.load(D + 'split.npz')['hairfull_F']); skin = cKDTree(sk['v'][np.setdiff1d(np.unique(sk['f']), full)]); C0 = np.array([0, .0, 1.67])
+    def along(p, old=None): # a lock is a tube: its line is the direction in which its surface turns least
+        k = tree.query_ball_point(p, .0055)
+        if len(k) < 8: return None, None
+        M = (fn[k] * ar[k, None]).T @ fn[k]; w, E = np.linalg.eigh(M); t = E[:, 0]; n = (fn[k] * ar[k, None]).sum(0); n /= np.linalg.norm(n) + 1e-12; ref = old if old is not None else np.array([0, -.25, -1.]) + (p - C0) * [6, 6, 0]; return t * np.sign(t @ ref + 1e-9), n
+    O = dict(V=[], F=[], U=[], N=[], C=[]); o = 0
+    def card(p, ln, wd, lift, shade, tile, seg=5):
+        global o
+        q = p.copy(); d, n = along(q); pts, nn = [], []
+        if d is None: return False
+        curl = rg.normal(size=3) * .5
+        for i in range(seg + 1):
+            t = i / seg; pts.append(q + n * (lift[0] + lift[1] * t ** 1.5)); nn.append(n); q = q + d * ln / seg; e, m = along(q, d)
+            if e is not None: d = d * .35 + e * .65; n = n * .4 + m * .6; k = tree.query(q)[1]; q = q + n * np.clip((fc[k] - q) @ n, -.002, .002)
+            else: d = d + curl / seg + [0, 0, -.25 / seg]
+            d /= np.linalg.norm(d); n = n - d * (n @ d); n /= np.linalg.norm(n) + 1e-12
+        pts, nn = np.array(pts), np.array(nn); d = np.gradient(pts, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9; sd = np.cross(d, nn); sd /= np.linalg.norm(sd, axis=1, keepdims=True) + 1e-9; tw = rg.normal() * .4; sd = sd * np.cos(tw) + nn * np.sin(tw); t = np.linspace(0, 1, seg + 1); ty, tx = divmod(tile, 4); w = wd * (1 - .55 * t)[:, None]; n = seg + 1
+        O['V'].append(np.r_[pts - sd * w / 2, pts + sd * w / 2]); O['N'].append(np.r_[nn, nn]); v0 = 1 - (ty + 1) / 2 + .004; O['U'].append(np.stack([np.r_[np.full(n, (tx + .03) / 4), np.full(n, (tx + .97) / 4)], np.r_[v0 + t * .49, v0 + t * .49]], 1)); O['C'].append(np.full(2 * n, shade))
+        for i in range(seg): O['F'].extend([[o + i, o + n + i, o + n + i + 1], [o + i, o + n + i + 1, o + i + 1]])
+        o += 2 * n; return True
+    out_ = ((fc - C0) * fn).sum(1) > .3 * np.linalg.norm(fc - C0, axis=1); r = np.linalg.norm(fc - C0, axis=1); pick = rg.permutation(len(fc))
+    def scatter(sel, n, ln, wd, lift, tiles):
+        got = 0
+        for i in pick:
+            if got >= n: break
+            if out_[i] and sel(fc[i], fn[i]) and rg.random() < .7: got += card(fc[i], rg.uniform(*ln), rg.uniform(*wd), (.0002, rg.uniform(*lift)), rg.uniform(.75, 1.35), rg.integers(*tiles))
+        print('cards', got)
+    a, b = own('LOOSE', (420, 260)); front = lambda p: p[1] < .03
+    scatter(lambda p, n: front(p) and p[2] > 1.70, a, (.018, .036), (.004, .008), (.0004, .004), (1, 8)); scatter(lambda p, n: p[2] <= 1.72 and p[2] > 1.58 and p[1] < .05, b, (.012, .024), (.003, .006), (.0004, .0025), (0, 5)); scatter(lambda p, n: p[2] > 1.755, 90, (.022, .045), (.003, .006), (.004, .014), (0, 3)); scatter(lambda p, n: abs(p[0]) > .085 and p[2] > 1.64, 60, (.014, .03), (.003, .005), (.003, .010), (0, 3))
+    np.savez(D + 'cards.npz', V=np.concatenate(O['V']), F=np.array(O['F']), U=np.concatenate(O['U']), N=np.concatenate(O['N']), C=np.concatenate(O['C'])); print('tris', len(O['F']))

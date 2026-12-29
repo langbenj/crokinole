@@ -5,6 +5,7 @@ import mediapipe as mp, scipy.sparse as sp, scipy.sparse.linalg as spl
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Ro
 from wrap import D
+from who import own
 from ras import *
 h = np.load(D + 'hhand.npz'); key, inv = np.unique(np.round(h['v'], 5), axis=0, return_inverse=True); v, f, uv = key, inv.ravel()[h['f']], h['uv']; g = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, uv = f[g], uv[g]
 img = cv2.imread(D + 'hhand_Image_0.png')[..., ::-1] / 255.; SZ = 1200
@@ -14,8 +15,8 @@ for i in range(21):
     loc = m.ray.intersects_location([[0, -8., 0]], [d[i]], multiple_hits=True)[0]; loc = loc[np.argsort(loc[:, 1])]; P[i] = (loc[0] * .56 + loc[1] * .44) if len(loc) > 1 else loc[0]
 tips = []
 for i, a in ((4, 3), (8, 7), (12, 11), (16, 15), (20, 19)): ax = P[i] - P[a]; ax /= np.linalg.norm(ax); q = v[np.linalg.norm(v - P[i], axis=1) < .14]; tips.append(P[i] + ax * ((q - P[i]) @ ax).max())
-k = .185 / np.linalg.norm(tips[2] - P[0]); W0 = P[0].copy(); T = lambda x: (x - W0) * k; v = T(v); P = T(P); tips = T(np.array(tips)); print('hand scale', k, 'index tip width mm', np.ptp(v[np.abs(v[:, 2] - (tips[1][2] - .012)) < .002][np.linalg.norm(v[np.abs(v[:, 2] - (tips[1][2] - .012)) < .002] - tips[1], axis=1) < .02][:, 0]) * 1e3, 'forearm to', v[:, 2].min())
-JH = {'hand': np.zeros(3), 'lowerarm': np.array([0, .004, -.262])}; JH['hand'][1] = P[0][1]
+k = own('HAND', .185) / np.linalg.norm(tips[2] - P[0]); W0 = P[0].copy(); T = lambda x: (x - W0) * k; v = T(v); P = T(P); tips = T(np.array(tips)); print('hand scale', k, 'index tip width mm', np.ptp(v[np.abs(v[:, 2] - (tips[1][2] - .012)) < .002][np.linalg.norm(v[np.abs(v[:, 2] - (tips[1][2] - .012)) < .002] - tips[1], axis=1) < .02][:, 0]) * 1e3, 'forearm to', v[:, 2].min())
+JH = {'hand': np.zeros(3), 'lowerarm': np.array([0, .004, -.262 * own('HAND', .185) / .185])}; JH['hand'][1] = P[0][1]
 for n, ids, t in (('thumb', (1, 2, 3), 0), ('index', (5, 6, 7), 1), ('middle', (9, 10, 11), 2), ('ring', (13, 14, 15), 3), ('pinky', (17, 18, 19), 4)):
     for a, i in enumerate(ids): JH[f'{n}_0{a + 1}'] = P[i]
     JH[f'{n}_04'] = tips[t]

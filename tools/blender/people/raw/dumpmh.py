@@ -10,4 +10,4 @@ exec(src)
 np.savez(_D+'mhface.npz',V=np.stack([V[:,0]*.1,-V[:,2]*.1,V[:,1]*.1],1))
 s2=open(_R+'dump.py').read();s2=s2[s2.index('def ortho'):s2.index('for o in list')]
 exec(s2)
-ortho('mhfront',eye[0],eye[1]-.03,.32,800);print('C',eye[1]-.03)
+ortho('mhfront',eye[0],eye[1]-.03,.32,1280);print('C',eye[1]-.03);np.save(_D+'mhc.npy',eye[1]-.03)
