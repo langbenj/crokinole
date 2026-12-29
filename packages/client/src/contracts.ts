@@ -97,7 +97,7 @@ export interface UiApi {
   wire?(t: import('./game/tabletop.ts').TabletopApi): void;
   show(s: Screen, data?: { code?: string; link?: string; message?: string; progress?: number }): void;
   hud(h: MatchHud): void;
-  ruling(text: string | null): void;
+  ruling(text: string | null, /** the player it is about: his disc is shown beside it */ who?: Seat): void;
   roundEnd(score: RoundScore, h: MatchHud): void;
   gameEnd(h: MatchHud, rematchWanted: boolean): void;
   power(p: number | null): void;

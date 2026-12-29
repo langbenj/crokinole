@@ -6,7 +6,19 @@ import type { GameScene } from './scene.ts';
 import { safely } from './parts.ts';
 
 type Play = Extract<ServerMsg, { t: 'state' | 'shot' | 'timeout' }>;
-const REASON = { missed_opponent: 'No opposing disc touched. The shot comes off.', not_in_fifteen: 'With no opposing disc on the board, the shot must stay in the center ring.', timeout: 'Out of time.' } as const;
+/**
+ * Why a shot does not count, whose it was, and what comes off with it. The ruling alone says so; nothing is judged here again.
+ * other: the name of the player across the table. No he or she: anybody may sit there.
+ */
+export function verdictWords(r: Ruling, shooter: number, mine: boolean, other: string): string {
+  const more = r.removed.filter((id) => id !== shooter).length, off = more ? `comes off, and so ${more > 1 ? 'do the discs' : 'does the disc'} it moved.` : 'comes off.';
+  if (r.reason === 'missed_opponent') return mine ? `You did not touch one of ${other}’s discs. Your shot ${off}` : `${other} did not touch one of your discs. The shot ${off}`;
+  if (r.reason === 'not_in_fifteen') return `With none of ${mine ? `${other}’s` : 'your'} discs on the board, ${mine ? 'your' : `${other}’s`} shot must stay in the center ring. It ${off}`;
+  return timeoutWords(mine, other);
+}
+export const timeoutWords = (mine: boolean, other: string) => (mine ? 'Out of time. Your disc is lost.' : `${other} ran out of time. The disc is lost.`);
+/** How long the table stays with a bad shot of mine before the turn goes over, ms: the discs are marked, then lifted off. Cut short by whatever comes from the other side. */
+export const HOLD = 1700;
 
 export class Table {
   state: GameState | null = null; me: Seat = 0; names: [string, string] = ['', '']; connected: [boolean, boolean] = [true, true];
@@ -27,7 +39,7 @@ export class Table {
   /** The match is decided, even if the last shot is still being shown. */
   get over() { return (this.queue[this.queue.length - 1]?.state ?? this.state)?.phase === 'game_end' || this.ending; }
   private ending = false;
-  close() { this.closed = true; this.queue = []; clearTimeout(this.rulingT); this.scene.setTurn(false, null); }
+  close() { this.closed = true; this.queue = []; this.skip?.(); clearTimeout(this.rulingT); this.scene.setTurn(false, null); }
 
   take(m: Play) {
     // Nothing has changed since: somebody's line came back. What I did last may have been lost with it, so say it again; the number keeps it from counting twice.
@@ -36,7 +48,7 @@ export class Table {
     if (m.state.phase === 'game_end') this.ending = true; else this.ending = false;
     // A snapshot replaces everything that was waiting: this is a new round or a return after a lost line.
     if (m.t === 'state') this.queue = [];
-    this.queue.push(m); void this.run();
+    this.queue.push(m); this.skip?.(); void this.run();
   }
   private async run() {
     if (this.busy) return; this.busy = true;
@@ -51,28 +63,34 @@ export class Table {
         this.guess = null; const before = this.state; if (!before) { this.settle(m); return; }
         const r = applyShot(before, m.shot); this.watch(m.seat, r.sim, m.ruling); await this.scene.play(before.board, m.seat, before.nextDiscId, r.sim, m.ruling, m.shot.wax);
       }
-      if (this.closed) return; this.verdict(m.seat, m.ruling);
-    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(m.seat === this.me ? 'Out of time. The disc is lost.' : `${this.names[m.seat]} ran out of time.`); }
+      if (this.closed) return; this.verdict(m);
+      // My own next turn never waits for this: the clock is running, and the message stays up over it.
+      if (!m.ruling.valid && !(m.state.phase === 'aiming' && m.state.turn === this.me)) { safely('ui.hud', () => this.ui.hud({ ...this.hud(), state: m.state, deadline: m.deadline })); await this.hold(HOLD); if (this.closed) return; }
+    } else { this.guess = null; this.seq = m.seq; if (m.t === 'timeout') this.say(timeoutWords(m.seat === this.me, this.other), m.seat); }
     this.settle(m);
   }
   /** The server's word is final. */
   private settle(m: Play) {
     const st = m.state, was = this.state; this.state = st; this.seq = m.seq; this.deadline = m.deadline; this.scene.setTally(st.twenties, st.shotsLeft); this.scene.setBoard(st.board); this.arm();
     if (m.t === 'state' && (was?.phase === 'game_end' || !was)) this.rematch = [false, false];
-    this.ui.ruling(m.t === 'state' ? null : this.lastSaid); this.lastSaid = null; this.ui.show('match'); this.refresh();
+    if (m.t === 'state' || !this.lastSaid) this.ui.ruling(null); else this.ui.ruling(...this.lastSaid); this.lastSaid = null; this.ui.show('match'); this.refresh();
     if (st.phase === 'round_end' && was?.phase !== 'round_end') { const sc = st.history[st.history.length - 1] ?? scoreRound(st); this.ui.roundEnd(sc, this.hud()); void this.scene.showScoring(sc, st); }
     if (st.phase === 'game_end') this.finish();
   }
-  private lastSaid: string | null = null;
-  private say(t: string | null) { this.lastSaid = t; this.ui.ruling(t); clearTimeout(this.rulingT); if (t) this.rulingT = window.setTimeout(() => this.ui.ruling(null), 3600); }
+  private lastSaid: [string, Seat?] | null = null;
+  /** who: the player it is about, if it is about one. */
+  private say(t: string | null, who?: Seat) { this.lastSaid = t ? [t, who] : null; this.ui.ruling(t, who); clearTimeout(this.rulingT); if (t) this.rulingT = window.setTimeout(() => this.ui.ruling(null), who === undefined ? 3600 : 4400); }
+  private get other() { return this.names[this.me === 0 ? 1 : 0]; }
+  private skip: (() => void) | null = null;
+  private hold(ms: number) { return this.queue.length ? Promise.resolve() : new Promise<void>((ok) => { const go = () => { clearTimeout(id); this.skip = null; ok(); }, id = setTimeout(go, ms); this.skip = go; }); }
   private arm() {
     const st = this.state!, live = st.phase === 'aiming'; this.scene.setTurn(live && st.turn === this.me, live ? st.nextDiscId : null);
     this.scene.setOpponent({ aim: live && st.turn !== this.me ? this.hand : null, mood: live ? (st.turn === this.me ? 'waiting' : 'aiming') : 'waiting' });
   }
   private watch(seat: Seat, sim: SimResult, ruling: Ruling) { this.scene.setOpponent({ aim: null, mood: 'watching' }); void seat; void sim; void ruling; }
-  private verdict(seat: Seat, r: Ruling) {
-    const t = r.twenties[0] + r.twenties[1]; void seat;
-    if (!r.valid && r.reason) this.say(REASON[r.reason]); else if (t) this.say('Twenty!'); else this.say(null);
+  private verdict(m: Extract<Play, { t: 'shot' }>) {
+    const r = m.ruling, t = r.twenties[0] + r.twenties[1];
+    if (!r.valid && r.reason) this.say(verdictWords(r, m.state.nextDiscId - 1 /* the disc just shot */, m.seat === this.me, this.other), m.seat); else if (t) this.say('Twenty!'); else this.say(null);
   }
   finish() { const st = this.state!; if (st.winner !== undefined) this.scene.celebrate(); // no winner = a drawn game
     this.ui.gameEnd(this.hud(), this.wanted); this.scene.setOpponent({ mood: st.winner === undefined ? 'waiting' : st.winner === this.me ? 'gutted' : 'happy' }); }

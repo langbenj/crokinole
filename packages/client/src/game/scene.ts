@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { BOARD, DISC, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
+import { BOARD, DISC, RULES, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
+import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
 import { PetFilm } from '../people/petfilm.ts';
 import { Lean } from './lean.ts';
@@ -82,7 +83,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   if (o.quality === 'high' && !small) smoothShadows(16);
-  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), tabletop = new Tabletop(); scene.add(guides.root, tabletop.root);
+  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), power: new Set(), sound: new Set() };
@@ -99,11 +100,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
 
   // --- discs ---------------------------------------------------------------------------------------------------------------
   const make = (owner: Seat) => { const m = board!.makeDisc(owner); m.traverse((c) => { c.castShadow = true; c.receiveShadow = true; }); discs.add(m); return m; };
-  const drop = (m: THREE.Object3D) => { discs.remove(m); const i = carries.findIndex((c) => c.mesh === m); if (i >= 0) carries.splice(i, 1); };
+  const drop = (m: THREE.Object3D) => { discs.remove(m); marks.off(m); const i = carries.findIndex((c) => c.mesh === m); if (i >= 0) carries.splice(i, 1); };
   const spinOf = (id: number) => (id * 2.399) % 6.283;
   function carry(mesh: THREE.Object3D, to: THREE.Vector3, delay = 0, dur = 0.55, lift = 0.05, done?: () => void) {
     const i = carries.findIndex((c) => c.mesh === mesh); if (i >= 0) carries.splice(i, 1);
-    if (o.reducedMotion) { mesh.position.copy(to); mesh.quaternion.identity(); done?.(); return; }
+    if (o.reducedMotion && delay) { dur = 0.01; lift = 0; } // marked first, then simply elsewhere
+    else if (o.reducedMotion) { mesh.position.copy(to); mesh.quaternion.identity(); done?.(); return; }
     carries.push({ mesh, from: mesh.position.clone(), to, q0: mesh.quaternion.clone(), t: 0, delay, dur, lift, done });
   }
 
@@ -122,8 +124,13 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       outer.holes.push(inner as unknown as THREE.Path);
       const g = new THREE.Group(), wall = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.011, bevelEnabled: true, bevelSize: 0.0009, bevelThickness: 0.0009, bevelSegments: 2, curveSegments: 40 }).rotateX(-Math.PI / 2), mat), base = new THREE.Mesh(new THREE.ExtrudeGeometry(inner, { depth: 0.0062, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2), felt);
       for (const m of [wall, base]) { m.castShadow = m.receiveShadow = true; g.add(m); }
-      g.position.y = TABLE; g.rotation.y = s === 0 ? 0 : Math.PI; trays.add(g);
+      g.position.y = TABLE; g.rotation.y = s === 0 ? 0 : Math.PI; g.visible = false; trays.add(g);
     }
+  }
+  /** An empty tray says nothing, so it waits under the board and slides out when its player's first twenty of the round comes. */
+  const trayOut: [number, number] = [0, 0];
+  function slideTrays(dt: number) {
+    trays.children.forEach((g, s) => { const to = tray[s as Seat].length ? 1 : 0, u = (trayOut[s as Seat] = o.reducedMotion ? to : trayOut[s as Seat] + Math.sign(to - trayOut[s as Seat]) * Math.min(Math.abs(to - trayOut[s as Seat]), dt / 0.45)), in_ = -0.1 * (1 - smooth(u)) * turn(s as Seat); g.visible = u > 0; g.position.x = Math.sin(A) * in_; g.position.z = Math.cos(A) * in_; });
   }
   const slotAt = new THREE.Vector3(), UPRIGHT = new THREE.Vector3(0, 1, 0), tiltQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion();
   /** My own discs lie fanned out in my tray; his stay stacked beside the board. */
@@ -243,6 +250,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     suspense(r, dt); if (r.told !== -1 && r.t >= r.told) tell(r);
     if (r.t >= r.play.length) settle(r, true);
   }
+  /** Seconds for which the discs that a ruling takes off are marked where they lie. */
+  const MARK = 0.85;
   function settle(r: Run, animate: boolean) {
     if (r.settled) return; r.settled = true; run = null; if (animate) tell(r);
     emit('sound', { kind: 'slide', speed: 0, pan: 0 });
@@ -254,10 +263,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       const pos = p.mesh.position, ang = Math.atan2(pos.x, pos.z);
       if (r.sim.sunk.includes(id) && credit[p.owner] > 0) { credit[p.owner]--; const i = tray[p.owner].length; tray[p.owner].push(p.mesh); carry(p.mesh, traySpot(p.owner, i), 0.35 + wait, 0.8, 0.09); tally[p.owner] = Math.max(tally[p.owner], i + 1); wait += 0.15; }
       else if (inDitch(pos.x, pos.z)) toDitch(p.mesh, ang, 'edge');
-      else { toDitch(p.mesh, ang, 'hand', 0.15 + wait); wait += 0.12; }
+      // Taken off by the ruling: first it is shown which ones, then they go.
+      else { marks.on(p.mesh); toDitch(p.mesh, ang, 'hand', MARK + Math.min(0.24, wait)); wait += 0.12; }
     }
     layOut(r.ruling.board); boardNow = r.ruling.board; guides.setBlocks(boardNow, seat);
-    const pause = animate && wait > 0 ? 620 : 0; if (pause) setTimeout(r.done, pause); else r.done();
+    const pause = animate && wait > 0 && r.ruling.valid ? 620 : 0; // after a bad shot game/table.ts says who has to wait if (pause) setTimeout(r.done, pause); else r.done();
   }
 
   // --- resize and resolution -----------------------------------------------------------------------------------------------
@@ -300,13 +310,13 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
     guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming) && (controls.touch || (controls.power ?? 0) < 0.01) /* a finger turns the line while it pulls */, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
-    hint.show(show && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
+    hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power);
-    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt);
+    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
-      c.t += dt; const u = smooth((c.t - c.delay) / c.dur); if (c.t < c.delay) continue;
+      c.t += dt; const u = smooth((c.t - c.delay) / c.dur); if (c.t < c.delay) continue; marks.off(c.mesh);
       c.mesh.position.lerpVectors(c.from, c.to, u); c.mesh.position.y += Math.sin(u * Math.PI) * c.lift; c.mesh.quaternion.copy(c.q0).slerp(qa.setFromAxisAngle(UP, new THREE.Euler().setFromQuaternion(c.q0, 'YXZ').y), u);
       if (c.t >= c.delay + c.dur) { carries.splice(carries.indexOf(c), 1); c.done?.(); }
     }
@@ -480,13 +490,15 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setBoard(d) {
       if (run) { const r = run; settle(r, false); }
       boardNow = d.map((x) => ({ ...x })); layOut(boardNow); guides.setBlocks(boardNow, seat);
-      if (!d.length) { for (const x of ditch) drop(x.mesh); ditch.length = 0; powder.clear(); }
+      if (!d.length && left[0] + left[1] >= 2 * RULES.discsPerPlayer) { for (const x of ditch) drop(x.mesh); ditch.length = 0; } // a new round; a bad shot can empty the board in the middle of one
+      if (!d.length) powder.clear();
       if (!controls.aiming) controls.setPlace(controls.place);
     },
     play(before, s, discId, sim, ruling, wax) {
       if (run) settle(run, false);
       return new Promise<void>((done) => {
         if (!board) { boardNow = ruling.board; done(); return; }
+        for (const c of carries) c.delay = Math.min(c.delay, c.t); // whatever was still to be taken off goes now
         layOut(before); spent = true;
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         if (wax) powder.coat(mesh); waxed = false; const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
@@ -510,7 +522,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

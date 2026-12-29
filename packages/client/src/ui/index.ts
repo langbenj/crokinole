@@ -15,7 +15,7 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void }
+export interface Ui extends UiApi { /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void }
 
 type View = 'loading' | 'home' | 'play' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
@@ -30,7 +30,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const tick = (pitch?: number, gain?: number) => audio.tick(pitch, gain);
 
   const apply = (p: Partial<Saved>, tell = true) => {
-    s = { ...s, ...p }; save(s); audio.setVolume(s.volume, s.muted); audio.setMusic(s.music, s.track); ui.classList.toggle('still', s.reducedMotion);
+    s = { ...s, ...p }; save(s); audio.setLevels(s.volume, s.ambience, s.muted); audio.setMusic(s.music, s.track); ui.classList.toggle('still', s.reducedMotion);
     if (p.skin) { now.skin = p.skin; hud.setSkin(p.skin); } if (p.env) now.env = p.env;
     const { muted: _m, music: _u, track: _t, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
@@ -245,7 +245,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
       }
     },
     hud(h) { hudNow = h; if (h.state.phase === 'aiming') audio.round(`${h.state.round}`); if (view === 'result') { if (h.state.phase === 'game_end') result(h, wantedNow); return; } if (view === 'round' && h.state.phase === 'aiming') hidePanel(); hud.set(h); ui.classList.toggle('counting', view === 'round'); },
-    ruling(t) { hud.ruling(t); },
+    ruling(t, who) { hud.ruling(t, who); }, setDiscs(l) { hud.setDiscs(l); },
     roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
     gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
     opening(env) { if (env) setText(curtain.querySelector('.lead')!, `Opening: ${PLACES[env]}`); cover(!!env); },

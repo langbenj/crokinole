@@ -19,7 +19,7 @@ export class Hint {
   private el = document.createElement('div'); private now: string | null = null; private seen: Record<string, number> = {}; private key = '';
   constructor(parent: HTMLElement) {
     this.el.className = 'crok-hint'; this.el.setAttribute('role', 'status');
-    this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:4px 12px;color:#fff3da;text-shadow:0 0 3px #000,0 1px 3px #000,0 2px 12px #000c;font:600 clamp(16px,1.25vw,20px)/1.3 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
+    this.el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;padding:6px 14px;color:#fff3da;background:#1a0f08c7;border-radius:8px;box-shadow:0 2px 12px #0005;text-shadow:0 1px 2px #000a;font:600 clamp(16px,1.25vw,20px)/1.3 Cabin,system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4;text-wrap:balance';
     // On an upright phone the tray and the power button are at the foot of the screen, so the line goes to the top.
     this.fit(); this.tall.addEventListener('change', this.fit); parent.appendChild(this.el);
   }
