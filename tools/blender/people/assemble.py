@@ -159,7 +159,13 @@ def full(P, Wx): # her middle and upper arms, rounder than the scan: shirt and t
         a, b = J0['upperarm_' + sd], J0['lowerarm_' + sd]; ax = (b - a) / np.linalg.norm(b - a); w = np.clip(sum(Wx[:, ni[q + sd]] for q in ('upperarm_', 'upperarm_twist_')), 0, 1)[:, None]; r = P - a; O += w * .06 * (r - (r @ ax)[:, None] * ax)
     return O
 for nm, it in (('cloth', 14), ('legs', 10)):
-    kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; Wc = tomain(transfer(P, F, it), bn, P); P = full(P, Wc); add(nm, P, F, s[kq + '_U'], Wc)
+    kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; Wc = tomain(transfer(P, F, it), bn, P)
+    if WHO == 'vera' and nm == 'cloth': # over her middle the shirt bends in one wide curve: a sharp crease under the belly threw jagged shadows
+        dd, jj = cKDTree(P).query(P, 220, distance_upper_bound=.13); jj = np.minimum(jj, len(P) - 1); on_ = ((1 - np.clip(sum(Wc[:, ni[k]] for k in names if k.split('_')[0] in ('upperarm', 'lowerarm', 'clavicle')) * 4, 0, 1)) * np.clip((1.24 - P[:, 2]) / .12, 0, 1))[:, None]; k_ = np.where(np.isfinite(dd), np.exp(-(np.where(np.isfinite(dd), dd, 0) / .055) ** 2), 0) * on_[jj][..., 0]; k_ /= k_.sum(1, keepdims=True) + 1e-9
+        for _ in range(5): Wc = Wc * (1 - on_) + on_ * (Wc[jj] * k_[..., None]).sum(1); Wc /= Wc.sum(1, keepdims=True)
+        ed_ = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), axis=0); A_ = sp.coo_matrix((np.ones(2 * len(ed_)), (np.r_[ed_[:, 0], ed_[:, 1]], np.r_[ed_[:, 1], ed_[:, 0]])), (len(P), len(P))).tocsr(); dg_ = 1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1); ce, cn_c = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), axis=0, return_counts=True); fx_ = np.zeros(len(P), bool); fx_[np.unique(ce[cn_c == 1])] = True; hem = cKDTree(P[fx_]).query(P)[0]; sf_ = on_ * np.clip((hem - .006) / .03, 0, 1)[:, None]
+        for _ in range(12): P = P + sf_ * (.55 * (sp.diags(dg_) @ A_ @ P - P)); P = P + sf_ * (-.45 * (sp.diags(dg_) @ A_ @ P - P)) # flat facets of the scan catch the lamp one by one; the folds stay in the normal map
+    P = full(P, Wc); add(nm, P, F, s[kq + '_U'], Wc)
     if nm == 'cloth': cloth_, cw_ = (true_size(P, Wc), F), (P, Wc)
 # --- a knitted neckband closes the t-shirt's cut edge; its line is a smooth curve through the opening
 P_, F0_ = s['cloth_V'], s['cloth_F']; e_ = np.sort(np.r_[F0_[:, [0, 1]], F0_[:, [1, 2]], F0_[:, [2, 0]]], 1); ue_, cn_ = np.unique(e_, axis=0, return_counts=True); bp = P_[np.unique(ue_[cn_ == 1])]; bp = bp[(bp[:, 2] > 1.43) & (np.abs(bp[:, 0]) < .09)] if WHO != 'vera' else bp[(bp[:, 2] > 1.42) & (bp[:, 2] < 1.495) & (np.abs(bp[:, 0]) < .095) & (bp[:, 1] < .03)]; cy_ = .022; an = np.arctan2(bp[:, 0], -(bp[:, 1] - cy_)); fr_ = np.abs(an) < 1.75

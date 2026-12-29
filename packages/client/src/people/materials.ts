@@ -161,8 +161,8 @@ vec3 expression() {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vShade;');
   };
-  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: 0.52, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
-  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
+  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(...who.colors.sheen), side: THREE.DoubleSide })); patch(cloth, light, {});
   const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: who.colors.neckband, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));

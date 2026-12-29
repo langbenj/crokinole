@@ -11,11 +11,11 @@ def glb(path, parts, names, par, J, name='man', lean=False): # lean: shapes name
         if norm: x['normalized'] = True
         if mm_: x['min'], x['max'] = a.min(0).tolist(), a.max(0).tolist()
         acc.append(x); return len(acc) - 1
-    def sparse(a, ct, idx, n, lo=None, hi=None): # a: rows idx of an n-row table of zeros
+    def sparse(a, ct, idx, n): # a: rows idx of an n-row table of zeros
         def raw(b):
             while len(B) % 4: B.append(0)
             views.append(dict(buffer=0, byteOffset=len(B), byteLength=b.nbytes)); B.extend(b.tobytes()); return len(views) - 1
-        x = dict(componentType=ct, count=n, type='VEC3', normalized=True, sparse=dict(count=len(idx), indices=dict(bufferView=raw(idx.astype(np.uint16)), componentType=5123), values=dict(bufferView=raw(a)))); acc.append(x); return len(acc) - 1
+        x = dict(componentType=ct, count=n, type='VEC3', normalized=True, sparse=dict(count=len(idx), indices=dict(bufferView=raw(idx.astype(np.uint16)), componentType=5123), values=dict(bufferView=raw(a))), min=np.minimum(a.min(0), 0).tolist(), max=np.maximum(a.max(0), 0).tolist()); acc.append(x); return len(acc) - 1
     y = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1).astype(np.float32) # blender -> glTF
     q8 = lambda N: np.hstack([np.round(np.clip(y(N), -1, 1) * 127), np.zeros((len(N), 1))]).astype(np.int8)
     for p in parts:

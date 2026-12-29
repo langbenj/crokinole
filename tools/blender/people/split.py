@@ -32,7 +32,7 @@ for _ in range(6):
 if WHO == 'vera': skin = skin | (warm > .17)
 keep = ~skin; cid = comps(f[keep], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 250]); f, uv = f[keep][big], uv[keep][big]; cen = v[f].mean(1); print('cloth faces', len(f), 'parts', n[n > 250])
 low = cen[:, 2] < .80; out = {}
-for nm, s, r in (('cloth', ~low, .54), ('legs', low, .15)): out[nm] = thin(nm, v, f[s], uv[s], r)
+for nm, s, r in (('cloth', ~low, .85 if WHO == 'vera' else .54), ('legs', low, .15)): out[nm] = thin(nm, v, f[s], uv[s], r)
 out['clothlo'], out['legslo'] = thin('clothlo', v, f[~low], uv[~low], .22), thin('legslo', v, f[low], uv[low], .06)
 def short():
     h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]

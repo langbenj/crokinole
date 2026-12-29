@@ -184,7 +184,8 @@ export const VERA_SCRIPTS: Record<string, Script[]> = {
 };
 
 const T = TABLE_TOP, YOU: V3 = [0, 0.45, -0.66];
-const foldR = lie(0.13, 0.555, 0.27, SHAPES.over, [0.6, -0.75, 0.45]), foldL = lie(0.092, 0.547, 0.27, SHAPES.relaxed, [0.6, -0.75, 0.45]), sideR = lie(0.31, 0.552, 0.14, SHAPES.drape), sideL = lie(0.3, 0.548, 0.16, SHAPES.relaxed), flatR = lie(0.27, 0.55, 0.12, SHAPES.flat);
+const foldR = lie(0.13, 0.555, 0.27, SHAPES.over, [0.8, -0.7, 0.3]), foldL = lie(0.092, 0.547, 0.27, SHAPES.relaxed, [0.8, -0.7, 0.3]), OUT: V3 = [0.8, -0.74, 0.24]; // her elbows go round her, not into her
+const sideR = lie(0.32, 0.549, 0.14, SHAPES.drape, OUT), sideL = lie(0.31, 0.545, 0.16, SHAPES.relaxed, OUT), flatR = lie(0.285, 0.548, 0.14, SHAPES.flat, OUT);
 /** She keeps her hands folded and still; what she does with them is one thing at a time. Everything stays on the table. */
 export const VERA_MOVES: Record<string, Move> = {
   // Ray's fidgeting is not hers
@@ -217,9 +218,9 @@ export const VERA_MOVES: Record<string, Move> = {
 export const VERA: Character = {
   ...RAY, id: 'vera', name: 'Vera',
   file: 'vera', dir: 'vera/',
-  colors: { haircard: 0xd2d1cc, lash: 0x3b302b, neckband: 0x2d2e32, sheen: [0.42, 0.3, 0.4] }, arms: { hair: 0, veins: 0.2, muscle: 0.12, size: 0.93 },
+  colors: { hairRough: 0.72, haircard: 0xd2d1cc, lash: 0x3b302b, neckband: 0x2d2e32, sheen: [0.42, 0.3, 0.4] }, arms: { hair: 0, veins: 0.2, muscle: 0.12, size: 0.93 },
   build: { hipH: 0.09, cheek: 0.135, seatUp: 0, head: [-0.02, 0], reach: 0.478, hem: 0.41 }, shirt: { x: 0.188, top: 1.383, foot: 1.155, up: 0.08, in: 0.02 },
-  scripts: VERA_SCRIPTS, moves: VERA_MOVES,
+  rests: { folded: { r: foldR, l: foldL }, apart: { r: sideR, l: sideL } }, scripts: VERA_SCRIPTS, moves: VERA_MOVES,
   moods: {
     waiting: { u: { smile: 0.05 }, l: { smirk: 0.16 } }, aiming: { u: { concentrate: 0.4, down: 0.15 }, l: { sag: 0.1 }, body: { breath: 0.5 } }, watching: { u: { concentrate: 0.2 }, l: { smirk: 0.06 } },
     happy: { u: { smile: 0.25 }, l: { smile: 0.4 } }, gutted: { u: { concentrate: 0.25, brow: 0.15 }, l: { smirk: 0.2 }, body: { slump: 0.006 } }, thinking: { u: { concentrate: 0.4, brow: 0.15 }, l: { sag: 0.1 }, body: { roll: 0.025 } },
