@@ -1,6 +1,6 @@
 /** Two people at another table really play: discs that slide, knock, drop in the middle and are swept up at the end. Ambient, not part of any joke. */
 import * as THREE from 'three';
-import { FLOOR, type Kit } from './kit.ts';
+import { FLOOR, TABLE_TOP, type Kit } from './kit.ts';
 import { seeded } from './life.ts';
 
 const R = 0.016, SURF = 0.331, PEG = 0.1016;
@@ -52,4 +52,10 @@ export function lift(kit: Kit, scene: THREE.Object3D, inside: (p: THREE.Vector3)
     const d = new THREE.Mesh(cut, m.material); d.applyMatrix4(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z).multiply(m.matrixWorld)); d.castShadow = false; d.receiveShadow = m.receiveShadow; d.renderOrder = m.renderOrder; d.frustumCulled = false; out.add(d);
   });
   return out;
+}
+
+/** The players' drinks stood at each one's left hand, where the sign with the score is now (game/tabletop.ts): they go to the right hand. x: from where to where, by its size. */
+export function otherHand(kit: Kit, scene: THREE.Object3D, x: [number, number]): THREE.Group {
+  const out = new THREE.Group(), by = x[0] + x[1]; for (const s of [-1, 1]) { const g = lift(kit, scene, (p) => p.x * s > x[0] && p.x * s < x[1] && -p.z * s > 0.33 && -p.z * s < 0.5 && p.y > TABLE_TOP - 0.001 && p.y < 0.3, new THREE.Vector3()); g.position.x = -s * by; out.add(g); }
+  out.traverse((o) => { o.castShadow = o instanceof THREE.Mesh; }); return out;
 }

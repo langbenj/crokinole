@@ -32,7 +32,7 @@
 .ui .menu { position: relative; margin: clamp(18px, 6.5vh, 76px) calc(var(--pad) * -.8) 0 0; }
 .ui .menu ul { padding-left: var(--in); }
 .ui .menu li button { display: block; width: 100%; text-align: left; font: 400 clamp(24px, 2.35vw, 44px)/1.15 var(--display); padding: clamp(8px, 1.9vh, 22px) 0; min-height: 44px; white-space: nowrap; }
-.ui .menu li button:focus-visible { outline-offset: -2px; border-radius: 8px; }
+.ui .menu li button { width: calc(100% - var(--pad) * .5 + 12px); margin-left: -12px; padding-left: 12px; padding-right: 0; border-radius: 8px; } .ui .menu li button:focus-visible { outline-offset: -2px; }
 .ui .marker { --d: clamp(46px, 4.7vw, 86px); position: absolute; left: calc(var(--d) * -.14); top: calc(var(--d) * -.5); width: var(--d); height: var(--d); transition: transform .26s cubic-bezier(.2, .9, .25, 1); pointer-events: none; }
 .ui .marker.jump { transition: none; }
 
@@ -156,7 +156,7 @@
   .ui :is(.panel:not(.v-home), .sheet) { border-radius: 16px 16px 0 0; }
   .ui { --pw: 100vw; --h1: 30px; }
   .ui .panel:not(.v-home) { inset: auto 0 0 0; max-height: 78%; --pad: 24px; --in: 56px; padding-top: 24px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .ui .menu { margin-top: 14px; } .ui .menu li button { font-size: 26px; padding: 9px 0; } .ui .marker { --d: 58px; }
+  .ui .menu { margin-top: 14px; } .ui .menu li button { font-size: 26px; padding: 9px 0 9px 12px; } .ui .marker { --d: 58px; }
   .ui .foot { padding-top: 14px; } .ui .links { margin-top: 4px; }
    .ui .picks label { min-height: 44px; } .ui .picks .chip { width: 34px; height: 34px; }  .ui .choose .lead { margin-bottom: 10px; } .ui .v-loading { padding-bottom: 60px; }
   .ui .panel.v-round { padding-top: 14px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); } .ui .v-round .title { font-size: 23px; position: absolute; } .ui .v-round .count { margin-top: 0; font-size: 16px; } .ui .v-round .count tbody :is(th, td) { padding: 2px 0; } .ui .v-round .count tfoot :is(th, td) { padding-top: 3px; border-top-width: 2px; } .ui .v-round .count tfoot .sum { font-size: 28px; }
@@ -176,7 +176,7 @@
 /* Phone on its side */
 @media (max-height: 500px) {
   .ui .panel { --pad: 24px; --in: 46px; padding-top: calc(16px + var(--top)); padding-bottom: calc(12px + var(--foot)); }
-  .ui .menu { margin-top: 6px; } .ui .menu li button { font-size: 22px; padding: 7px 0; } .ui .marker { --d: 48px; }
+  .ui .menu { margin-top: 6px; } .ui .menu li button { font-size: 22px; padding: 7px 0 7px 12px; } .ui .marker { --d: 48px; }
   .ui { --h1: 25px; } .ui .foot { padding-top: 8px; }  .ui .lead { margin-top: 6px; font-size: 16px; line-height: 1.3; }
   .ui .code { margin: 8px 0 10px; } .ui .code span { font-size: 44px; border-width: 3px; padding-bottom: 2px; } .ui .join { margin-top: 10px; } .ui .main { min-height: 44px; padding: 8px 18px; font-size: 18px; } .ui .plain { min-height: 44px; font-size: 18px; }
   .ui .wait[role=timer] { font-size: 52px; margin-top: 10px; } .ui .offer { margin-top: 10px; } .ui .scroll { margin-top: 4px; } .ui .choose .lead { display: none; } .ui .picks { grid-template-columns: repeat(3, auto); gap: 0 10px; } .ui .picks label { gap: 6px; min-height: 44px; font-size: 16px; } .ui .picks .chip { width: 26px; height: 26px; } .ui legend { font-size: 18px; } .ui .v-boards .foot { padding-top: 4px; }

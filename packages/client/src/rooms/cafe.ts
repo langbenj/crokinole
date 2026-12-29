@@ -5,7 +5,7 @@ import { backdrop, loadBaked, type LightInfo } from './baked.ts';
 import { cafeGags } from './cafe.gags.ts';
 import { Busy } from './gags.ts';
 import { FLOOR } from './kit.ts';
-import { lift } from './hall.game.ts';
+import { lift, otherHand } from './hall.game.ts';
 import type { CafeLife } from './cafe.life.ts';
 import light from './cafe.light.json';
 
@@ -23,6 +23,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   // same numbers as KEY in tools/blender/rooms-b/cafe.py
   root.add(kit.keyLight({ color: new THREE.Color().setRGB(1, 0.8, 0.56), candela: 5, position: [0, 1.228, 0], angle: 0.8, penumbra: 0.6, radius: 7, far: 2.8 }));
   { const set = lift(kit, room.near, (p) => p.x > 0.45 && p.x < 3.0 && p.z > -3.2 && p.z < -1.85 && p.y > FLOOR - 0.02 && p.y < FLOOR + 1.5, new THREE.Vector3()), far = lift(kit, room.far, (p) => p.x > 0.45 && p.x < 3.0 && p.z > -3.2 && p.z < -1.85 && p.y > FLOOR - 0.02 && p.y < FLOOR + 1.5, new THREE.Vector3()); set.add(...far.children); set.name = 'rule-table'; root.add(set); } // the free table: on film it is a better one (public/films/cafe.json hides this)
+  root.add(otherHand(kit, room.near, [0.37, 0.56]));
   const show = await cafeGags(ctx, room.probe);
   const busy = new Busy(); let life: CafeLife | null = null, clock = 0; // the cafe's own clock: it can stop
   return {

@@ -233,7 +233,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && view && !e.repeat && !ui.querySelector('dialog[open]') && !ui.classList.contains('covered')) { escape(); return; }
     if (hud.root.hidden || view || e.ctrlKey || e.metaKey || e.altKey || e.repeat || ui.querySelector('dialog[open]')) return;
-    if (e.key === 'Escape') { escape(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); /* or the browser closes the menu that this very key has opened */ escape(); return; }
     if (e.key === 'p' || e.key === 'P') { actions.pet(); return; }
     if (e.key === 'o' || e.key === 'O') { if (!hud.heap.hidden) actions.rub(); else actions.pour(); return; }
     const r = REACTIONS[Number(e.key) - 1]; if (r && e.key.length === 1) hud.send(r);

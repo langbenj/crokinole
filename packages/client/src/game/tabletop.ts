@@ -297,7 +297,7 @@ export class Tabletop implements TabletopApi {
     if (lefty !== this.lefty) this.lefty = lefty; this.layout(w, h); this.root.rotation.y = this.seat === 0 ? 0 : Math.PI;
     const go = (v: number, to: number, s: number) => (this.still ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s)), home = view.kind === 'home', was = this.trayU;
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
-    this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; this.spread(view.kind === 'match' ? view.away : 0); if (was !== this.trayU) this.moved();
+    this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; this.spread(view.kind === 'match' ? view.away * (1 - view.overhead) : 0); if (was !== this.trayU) this.moved();
     for (const id of ['menu', 'react'] as const) this.at.get(id)!.o.visible = false; // these are buttons on the glass now, top right
     { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.108 : 0.46, this.petSeat.y, t ? 0.533 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (t ? 0.46 : 1))); } // the paw is on the start screen too, beside the small tiles
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); for (const m of this.turnMats) m.emissiveIntensity = OWN + this.glow;
@@ -313,7 +313,7 @@ export class Tabletop implements TabletopApi {
   }
   /** Down at once under a finger, the mouse or a key (ui/press.ts), a little darker, and back with a spring; up a little and lit while it is pointed at. It goes on while the thing is being put away: a tap is often over before it could be seen. */
   private press(id: SpotId, p: { o: THREE.Object3D; y0: number; press: number; v: number }, e: HTMLElement, dt: number) {
-    const down = e.classList.contains('down'), to = down ? -1.2 : !e.hidden && e.matches(':hover, :focus-visible') ? 1 : 0;
+    const down = e.classList.contains('down'), to = down ? -1.6 : !e.hidden && e.matches(':hover, :focus-visible') ? 1 : 0;
     if (this.still || down) { p.press += (to - p.press) * (this.still ? 1 : 1 - Math.exp(-dt * 60)); p.v = 0; } else for (let i = 0; i < 4; i++) { const h = Math.min(dt, 0.05) / 4; p.v += (520 * (to - p.press) - 24 * p.v) * h; p.press += p.v * h; }
     const face = this.rings.get(id)!, start = HOMELY.has(id), base = (face.userData.base ??= face.color.clone()) as THREE.Color; face.color.copy(base).multiplyScalar(1 + 0.2 * Math.min(0, p.press)); face.emissiveIntensity = Math.max(0, p.press) * (start ? 0.3 : 0.35) + (id === 'quick' ? 0.07 * (1 + Math.min(0, p.press)) : 0); p.o.position.y = p.y0 + p.press * (id === 'heap' ? 0 : 0.0045);
   }
