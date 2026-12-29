@@ -21,6 +21,7 @@ describe('discs to choose from', () => {
     for (const s of ['walnut', 'neon', 'glass'] as const) { const e = edgeFor(DISCS.ebony, s); expect(e.tone, s).toBe('pale'); expect(e.amount, s).toBeGreaterThan(0.8); }
     expect(edgeFor(DISCS.ivory, 'walnut').amount).toBeLessThan(0.1); expect(edgeFor(DISCS.ebony, 'maple').amount).toBeLessThan(0.1);
     for (const s of Object.keys(SKINS) as (keyof typeof SKINS)[]) expect(edgeFor(DISCS.glow, s).amount).toBe(0);
+    for (const [s, t] of [['maple', 'dark'], ['quilt', 'dark'], ['terrazzo', 'dark'], ['walnut', 'pale'], ['neon', 'pale'], ['glass', 'pale']] as const) expect(edgeFor(DISCS.ebony, s).line, s).toBe(t);
     expect(EDGE.dark).toBeLessThan(EDGE.pale);
   });
 });

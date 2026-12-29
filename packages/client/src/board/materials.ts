@@ -351,9 +351,9 @@ if (uArt > .5) {                                                // inlays and dr
   mk = max(mk, on);
 }
 base *= mix(1., .8, (1. - smoothstep(.3, .7, abs(vN.y))) * (1. - uD.y));       // end grain drinks the oil: the side is a shade darker than the face
-stain = uRim.a * clamp(.5 + (R - ${f(DISC.r)} + clamp(px * 2.4, .0034, .0052)) / px, 0., 1.); base = mix(base, uRim.rgb * (.7 + .5 * gr) * mix(2.4, .6, smoothstep(.1, .7, abs(vN.y))), stain);      // the side stands in the shade: the stain is thinner there, or it would be black. Far off the ring is a little wider: under two pixels it only greyed the face
+stain = uRim.a * clamp(.5 + (R - ${f(DISC.r)} + (uRim.r > .3 ? .0024 : clamp(px * 2.4, .0034, .0052))) / px, 0., 1.); base = mix(base, uRim.rgb * (.7 + .5 * gr) * mix(2.4, .6, smoothstep(.1, .7, abs(vN.y))), stain);      // the side stands in the shade: the stain is thinner there, or it would be black. Far off the ring is a little wider: under two pixels it only greyed the face
 if (uLineA.a > .5) {                                            // clearer pieces: a hair line at the turn of the edge, and its opposite just within
-  float hw = max(.00042, px * .55), b = clamp(.5 + (hw - abs(R - ${f(DISC.r - 0.0030)})) / px, 0., 1.) * face, a = smoothstep(-px, px, R - ${f(DISC.r - 0.0022)}) * smoothstep(.0008, .0014, vP.y);
+  float hw = max(.00045, px * .7), b = clamp(.5 + (hw - abs(R - ${f(DISC.r - 0.0026)} + hw)) / px, 0., 1.) * face, a = smoothstep(-px, px, R - ${f(DISC.r - 0.0022)}) * smoothstep(.0008, .0014, vP.y);
   base = mix(mix(base, uLineB, b * .9), uLineA.rgb, a * .92); hair = max(a, b); stain = max(stain, hair);
 }
 diffuseColor.rgb = base; `,
@@ -387,7 +387,7 @@ clearcoatSpecularIndirect *= 1. - .8 * bevel;
 export function dressDisc(u: Uniforms, m: MeshPhysicalMaterial, d: DiscLook, e: ReturnType<typeof edgeFor>, owner: number, tone: number, clear: boolean): void {
   const c = (x: IUniform, hex: number) => (x.value as Color).set(hex), four = (x: IUniform, hex: number, w: number) => { const q = new Color(hex); (x.value as Vector4).set(q.r, q.g, q.b, w); };
   c(u.uLight!, d.light); c(u.uDark!, d.dark); c(u.uMark!, d.mark); c(u.uWorn!, d.worn); u.uArt!.value = d.art ?? 0; u.uBand!.value = d.band ?? 0; u.uD!.value.set(d.wear, d.glow ?? 0, owner, d.glow ? 1 : tone);
-  four(u.uRim!, EDGE[e.tone], e.amount); four(u.uLineA!, EDGE[e.tone], clear ? 1 : 0); c(u.uLineB!, EDGE[e.tone === 'dark' ? 'pale' : 'dark']);
+  four(u.uRim!, EDGE[e.tone], e.amount); four(u.uLineA!, EDGE[e.line], clear ? 1 : 0); c(u.uLineB!, EDGE[e.line === 'dark' ? 'pale' : 'dark']);
   m.roughness = d.rough; m.metalness = d.metal ?? 0; m.clearcoat = d.coat; m.clearcoatRoughness = d.glow ? 0.06 : 0.28;
   m.opacity = d.opacity ?? 1; const see = m.opacity < 1; if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
 }
