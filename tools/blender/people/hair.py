@@ -44,7 +44,7 @@ def main():
         V.append(np.concatenate([pts - sd * wd / 2, pts + sd * wd / 2])); NN.append(np.concatenate([nn, nn])); u0, u1 = (tx + .03) / 4, (tx + .97) / 4; v0 = 1 - (ty + 1) / 2 + .004; U.append(np.stack([np.r_[np.full(seg + 1, u0), np.full(seg + 1, u1)], np.r_[v0 + t * .49, v0 + t * .49]], 1)); C.append(np.full(2 * seg + 2, shade)); n = seg + 1
         for i in range(seg): F.extend([[o + i, o + n + i, o + n + i + 1], [o + i, o + n + i + 1, o + i + 1]])
         o += 2 * n
-    if WHO == 'vera': # long hair: fine cards along the hairline, over the crown, and long ones that carry every lower edge and tip past the shell
+    if WHO == 'vera': # long hair: fine cards along the hairline, and over crown and lengths; the tips are made by assemble.py, where the hair lies as it will
         cu = np.load(D + 'haircut.npz'); cv, cf = cu['v'], cu['f']; e = np.sort(np.r_[cf[:, [0, 1]], cf[:, [1, 2]], cf[:, [2, 0]]], 1); ue, cn = np.unique(e, axis=0, return_counts=True); m = cv[ue[cn == 1]].mean(1); keep = []
         for i in rg.permutation(len(m)):
             if not keep or np.min(np.linalg.norm(np.array(keep) - m[i], axis=1)) > .0026: keep.append(m[i])
@@ -52,9 +52,6 @@ def main():
         for p in top:
             sk = sv[skinv[st.query(p, 12)[1]]].mean(0); away = sk - p; away /= np.linalg.norm(away) + 1e-9
             for _ in range(3): card(p + away * rg.uniform(-.004, .007) + rg.normal(size=3) * .001, rg.uniform(.022, .040), rg.uniform(.005, .009), (.0002, rg.uniform(.0005, .0025)), rg.uniform(.9, 1.3), rg.integers(0, 5))
-        for p in low:
-            if (p[1] > .10 and rg.random() < .5) or (abs(p[0]) > .118 and p[2] > 1.36): continue
-            card(p + rg.normal(size=3) * .003 - [0, 0, -.03], rg.uniform(.05, .085), rg.uniform(.007, .013), (.0004, rg.uniform(.000, .005)), rg.uniform(.8, 1.15), rg.integers(0, 8), 5)
         pick = rg.permutation(len(P))
         for sel, n, ln, wd, lift in ((lambda p: p[2] > 1.725, 200, (.035, .06), (.006, .011), (.001, .004)), (lambda p: (p[2] < 1.72) & (p[2] > 1.40) & (p[1] < .09), 420, (.05, .10), (.007, .013), (.0008, .004)), (lambda p: (p[2] < 1.60) & (p[2] > 1.42) & (p[1] < .045), 700, (.09, .15), (.012, .021), (.001, .007))):
             for i in [i for i in pick if sel(env[i])][:n]: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0004, rg.uniform(*lift)), rg.uniform(.85, 1.25), rg.integers(1, 8), 5)
