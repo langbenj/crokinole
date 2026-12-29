@@ -80,7 +80,7 @@ export class View {
   resize(w: number, h: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
     this.fov = 2 * Math.atan(Math.max(Math.tan(FOV / 2), HALF_W / aspect));
-    this.zoom = aspect >= 1.5 ? ZOOM_WIDE : aspect > 0.8 ? 0.13 : ZOOM; this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
+    this.zoom = aspect >= 1.5 ? ZOOM_WIDE : ZOOM + (0.13 - ZOOM) * Math.min(1, Math.max(0, (aspect - 0.6) / 0.2)) /* a tablet held upright: less, or there is no room before the board for the sign and the tray */; this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
     const tall = Math.min(1, Math.max(0, (1.5 - aspect) / 0.8)), half = Math.tan(this.fov / 2), mix = (a: number, b: number) => a + (b - a) * tall;
     // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one.
     const phone = { y: 0.75, z: 0.94, pitch: 0.36, t: Math.max(half * 0.82, 0.77) /* the near side of the board stays in */ }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
@@ -192,6 +192,8 @@ export class View {
     const p = headTransform(pose), a = Math.SQRT1_2 * BOARD.outerLineR, pitch = Math.atan2(p.y, p.z - look.z), z = p.z - a, depth = z * Math.cos(pitch) + p.y * Math.sin(pitch);
     return a / (depth * Math.tan(this.fov / 2) * (1 - this.zoom) * (this.w / this.h));
   }
+  /** 0 in my own chair, 1 where he is watched from. */
+  get away() { return this.weight(); }
   /** How far the eyes are above the board for the count, 0 to 1. */
   get overhead() { return soft(this.over); }
   get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.den > 0 || this.pet > 0; }

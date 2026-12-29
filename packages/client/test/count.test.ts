@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { BOARD, RULES, discValue, scoreRound, type Disc, type GameState, type RoundScore, type Seat } from '@crok/shared';
 import type { Lit } from '../src/contracts.ts';
 import { View } from '../src/game/view.ts';
-import { Count, column, verdict } from '../src/ui/count.ts';
+import { Count, column, known, verdict } from '../src/ui/count.ts';
 import { rows } from '../src/ui/score.ts';
 
 const board: Disc[] = ([[1, 0, .03, .02], [2, 1, -.03, -.05], [3, 0, -.13, .05], [4, 1, .12, .08], [5, 1, .05, -.15], [7, 0, -.2, -.14], [8, 1, .05, .24]] as const).map(([id, owner, x, z]) => ({ id, owner, x, z }));
@@ -60,4 +60,9 @@ describe('the board beside the count', () => {
     for (let a = 0; a < 6.3; a += 0.1) at(R, a, 0.02); for (const a of [0.70, 1.02]) for (const s of [0, Math.PI]) at(0.511, a + s, -0.045);
     v.overTo = 0; for (let i = 0; i < 90; i++) v.update(1 / 30, pose); const b = new View(); b.resize(w, h); for (let i = 0; i < 180; i++) b.update(1 / 30, pose); expect(v.cam.position.distanceTo(b.cam.position)).toBeLessThan(1e-3); expect(v.cam.fov).toBeCloseTo(b.cam.fov, 3);
   });
+});
+
+test('the table tells the new match score only when the count has come to it', () => {
+  const R = P(45, 40), end = state(2, [3, 1], [P(1, 1), R]); expect(known(end, 0)).toEqual([1, 1]); expect(known(end, 1)).toEqual([1, 1]); expect(known(end, 2)).toEqual([3, 1]);
+  expect(known({ ...end, phase: 'aiming' }, 0)).toEqual([3, 1]); expect(known({ ...end, phase: 'game_end' }, 0)).toEqual([3, 1]);
 });
