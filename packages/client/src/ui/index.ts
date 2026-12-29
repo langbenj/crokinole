@@ -181,7 +181,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   let count: Count | null = null;
   function round(score: RoundScore, h: MatchHud): void {
     const me = h.me, them = (1 - me) as Seat, list = rows(score, h.state.board), pts = score.points, p = h.state.points, seats = [me, them] as const;
-    const cell = (cls = '') => el('td', { class: cls }), body = el('tbody'), totals = [cell('sum'), cell('sum')] as const, match = [cell(), cell()] as const;
+    const blank = () => el('b', { text: '\u00a0' }) /* as high as a number, so nothing moves when one comes */, cell = (cls = '') => el('td', { class: cls }, blank()), body = el('tbody'), totals = [cell('sum'), cell('sum')] as const, match = [cell(), cell()] as const;
     const trs = list.map((r) => { const tr = el('tr', { class: 'wait' }, el('th', { scope: 'row', text: r.label }), cell(), cell()); body.append(tr); return tr; });
     const say = el('p', { class: 'verdict', role: 'status' }), more = el('p', { class: 'lead more' }), no = h.state.history.length || h.state.round;
     const points = (given: boolean) => seats.forEach((k, i) => match[i]!.replaceChildren(...(given && pts[k] ? [el('i', { class: 'plus', text: `+${pts[k]}` })] : []), el('b', { text: String(given ? p[k] : p[k] - pts[k]) })));
@@ -191,7 +191,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     points(false);
     const c = (count = new Count(list, me, {
       row(i, n, done) { const r = list[i]!, tr = trs[i]!; trs.forEach((x, j) => x.classList.toggle('now', j === i)); tr.classList.remove('wait');
-        seats.forEach((k, j) => tr.children[j + 1]!.replaceChildren(...(r.each === 1 ? [el('b', { text: String(n[k]) })] : n[k] ? [el('span', { text: `${n[k]} × ${r.each} ` }), el('b', { text: String(n[k] * r.each) })] : done ? [el('b', { class: 'nil', text: '0' })] : []))); },
+        seats.forEach((k, j) => tr.children[j + 1]!.replaceChildren(...(r.each === 1 ? [el('b', { text: String(n[k]) })] : n[k] ? [el('span', { text: `${n[k]} × ${r.each} ` }), el('b', { text: String(n[k] * r.each) })] : done ? [el('b', { class: 'nil', text: '0' })] : [blank()]))); },
       light: (l) => actions.light?.(l), knock: (pitch, gain) => audio.count(pitch, gain),
       totals() { trs.forEach((x) => x.classList.remove('now')); seats.forEach((k, i) => { setText(totals[i]!, String(score.total[k])); totals[i]!.classList.add('in'); }); },
       points() { points(true); panel.classList.add('done'); setText(say, verdict(score, h.state, me, h.names[them])); if (!h.online && !s.briefHints) setText(more, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to go on.`); audio.phrase(pts[me] > pts[them] ? 'win' : pts[me] < pts[them] ? 'loss' : 'tie'); },
