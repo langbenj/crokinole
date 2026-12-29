@@ -79,6 +79,8 @@ def cords(P, r, S, rg, HI, seen):
     """The meshes: a cross-section of two lobes that turns along the cord; in the low set a plain cord, whose winding is only painted."""
     V, F, U, N, C, Z = [], [], [], [], [], []; o = 0
     for c, (p, ri) in enumerate(zip(P, r)):
+        lo_ = np.nonzero(p[:, 2] < S.get('low', 0) + .012 * ((c * .618) % 1))[0] # trimmed, not all at one line, so that no lean takes them to the table
+        if len(lo_) and lo_[0] > 8: p = p[:lo_[0]]
         for _ in range(3 if HI else 1): p = np.concatenate([p[:1], np.stack([.75 * p[:-1] + .25 * p[1:], .25 * p[:-1] + .75 * p[1:]], 1).reshape(-1, 3), p[-1:]]) # corners cut
         a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; ln = a[-1]; step = (.0046 if seen[c] else .011) if HI else (.013 if seen[c] else .024); k = (10 if seen[c] else 6) if HI else 5; m = max(6, int(ln / step)); t = np.linspace(0, ln, m); q = np.stack([np.interp(t, a, p[:, j]) for j in range(3)], 1); u = t / ln
         T = np.gradient(q, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); X = np.zeros_like(q); x = np.cross(T[0], [.3, .2, .9]); X[0] = x / np.linalg.norm(x)

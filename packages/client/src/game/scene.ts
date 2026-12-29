@@ -381,7 +381,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let roomIn = () => {}; const firstRoom = new Promise<void>((ok) => { roomIn = ok; });
   let roomAsk = 0, wantSkin: SkinId = 'pond';
   let discWish: [DiscId, DiscId] = ['board', 'board']; let discTurn = false;
-  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat, discTurn); b.setClear?.(o.clearPieces); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
+  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat, discTurn); b.setClear?.(o.clearPieces); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); performance.mark?.('crok:board'); }
   /** The man and the player's hand carry their own soft light: match it to the room and to the side of the table they sit on. */
   let roomEnv: EnvironmentId = 'bar';
   function lightPeople(): void {
@@ -398,10 +398,10 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const old = kept.get(env); if (old && !old.stale) { old.urgent ||= urgent; return old; }
     const k: Kept = { made: null!, view: null, urgent, used: performance.now(), stale: false };
     k.made = (async () => {
-      const r = await loadRoom(env, o.quality, renderer); if (disposed) return r;
+      const r = await loadRoom(env, o.quality, renderer); if (disposed) return r; performance.mark?.(`crok:${env}:built`);
       if ((r as { standIn?: boolean }).standIn) k.stale = true; // try again next time
-      await Promise.race([(r as RoomView & { complete?(): Promise<void> }).complete?.(), nap(60_000)]); if (disposed) return r; // nobody walks into a room that is already on screen
-      await warm(r.root, r, () => k.urgent); k.view = r; return r;
+      await Promise.race([(r as RoomView & { complete?(): Promise<void> }).complete?.(), nap(60_000)]); if (disposed) return r; /* nobody walks into a room that is already on screen */ performance.mark?.(`crok:${env}:whole`);
+      await warm(r.root, r, () => k.urgent); k.view = r; performance.mark?.(`crok:${env}:warm`); return r;
     })();
     k.made.catch(() => { if (kept.get(env) === k) kept.delete(env); }); kept.set(env, k); return k;
   }
@@ -489,7 +489,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let film: PetFilm | null = null, petWas = false, petWish = 0; const petAnchor = new THREE.Matrix4();
   async function putDog() {
     await Promise.race([firstRoom, nap(60_000)]); if (disposed) return; const f = new PetFilm(import.meta.env.BASE_URL); f.light(roomEnv ?? 'bar'); await Promise.race([f.still, nap(8000)]);
-    if (disposed) { f.dispose(); return; } film = f; scene.add(f.root, f.shade); void ready.then(() => nap(2500)).then(() => { if (!disposed) f.fetch(); }); await warm(f.root);
+    if (disposed) { f.dispose(); return; } film = f; scene.add(f.root, f.shade); void Promise.resolve().then(() => api.hand).then(() => nap(8000)).then(() => { if (!disposed) f.fetch(); }); /* the rest of his film: not before the game itself has all it needs, or as soon as somebody wants to pet him */ await warm(f.root);
   }
   /** How far the eyes have turned when the hand comes. */
   const PET_IN = 0.9;
@@ -558,7 +558,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
-  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn, hand: Promise.all([ready, firstRoom]).then(putHand) });
+  const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn, hand: Promise.all([ready, firstRoom]).then(() => nap(1500)).then(putHand) });
   return seated(api);
 }
 export type { Pose, Reaction, RoundScore, GameState, Mood };

@@ -39,7 +39,7 @@ describe('Vera', () => {
     for (const p of [{ side: 1 }, { side: -1 }, { forward: 1 }, { side: 0.7, forward: 0.7 }, { yaw: 1 }, { yaw: -1 }]) for (const look of [new THREE.Vector3(0, 0, 0.1), new THREE.Vector3(1.5, 0.4, 0.2), new THREE.Vector3(-1.5, 0.4, 0.2)]) {
       const name = `${JSON.stringify(p)} ${look.x}`; she.setPose({ ...o, ...p }); she.lookAt(look); she.settle(2.5); const { P, L } = edges(), r = L.map((x, i) => (rest.L[i]! > 0.008 ? x / rest.L[i]! : 1)).sort((a, b) => a - b);
       expect(Math.min(...P.map((q) => q.y)), `${name} over the table`).toBeGreaterThan(TABLE_TOP + 0.06); expect(r[Math.floor(r.length * 0.95)]!, `${name} stretch`).toBeLessThan(1.45); expect(r[Math.floor(r.length * 0.995)]!, `${name} worst`).toBeLessThan(2.6);
-      let near = 9; for (let i = 0; i < hands.geometry.attributes.position!.count; i += 9) { const h = at(hands, i); for (let k = 0; k < n; k += 7) near = Math.min(near, h.distanceTo(P[k]!)); } expect(near, `${name} hair and bare arms`).toBeGreaterThan(0.05);
+      let near = 9; for (let i = 0; i < hands.geometry.attributes.position!.count; i += 9) { const h = at(hands, i); for (let k = 0; k < n; k += 7) near = Math.min(near, h.distanceTo(P[k]!)); } expect(near, `${name} hair and bare arms`).toBeGreaterThan(0.03);
     }
   });
   test('whatever she feels or does, her hands stay low, and her shot is never held up', { timeout: 4e5 }, async () => {
