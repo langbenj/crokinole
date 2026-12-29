@@ -1,11 +1,12 @@
 """Puts every part of the man on one skeleton and writes man_high.glb / man_low.glb directly (no exporter in between)."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, json, struct, numpy as np, cv2, trimesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
 import scipy.sparse as sp, scipy.sparse.linalg as spl
 from wrap import D
 from ras import *
-OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/models/people/') + '/'
+OUT = MODELS
 b0 = np.load(D + 'body0.npz'); X, body, W, bn, J = b0['X'].copy(), b0['body'], b0['W'], list(b0['bn']), dict(zip(b0['bn'], b0['J'])); s = np.load(D + 'split.npz'); Q = (sys.argv[1:] or ['high'])[0]; HI = Q == 'high'; hs = np.load(D + ('head_sub.npz' if HI else 'head_sub_low.npz')); pr = np.load(D + 'prep.npz'); src = np.load(D + 'scan.npz')
 bi = {k: i for i, k in enumerate(bn)}
 scan = trimesh.Trimesh(src['v'], src['f'], process=False)
@@ -192,4 +193,4 @@ c = np.load(D + 'cards.npz'); cF = c['F'] if HI else c['F'][(np.arange(len(c['F'
 hh = [p for p in parts if p['name'] == 'hands']; parts = [p for p in parts if p['name'] != 'hands']; o_ = len(hh[0]['P']); parts.append(dict(name='hands', P=np.r_[hh[0]['P'], hh[1]['P']], F=np.r_[hh[0]['F'], hh[1]['F'] + o_], U=np.r_[hh[0]['U'], hh[1]['U']], N=np.r_[hh[0]['N'], hh[1]['N']], W=np.r_[hh[0]['W'], hh[1]['W']], M={}, MN={}, uv1=None, col=None))
 J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] for k in names}; J.update(J1); print('shoulder joints', J['upperarm_l'][0] - J['upperarm_r'][0])
 from glb import glb
-glb(OUT + f'man_{Q}.glb', parts, names, par, J)
+glb(OUT + f'{FILE}_{Q}.glb', parts, names, par, J)

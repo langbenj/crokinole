@@ -1,11 +1,12 @@
 """Last step of the build: the forearm's hidden run-on inside the rolled cuff used one line of the skin picture, which showed as long streaks
 whenever the arm reached out. Here it gets the picture of the forearm in front of it, mirrored at the join, so skin goes on as skin.
 Works in place on man_high.glb and man_low.glb; running it again changes nothing."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import json, os, struct, numpy as np
-OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/models/people/')
+OUT = MODELS
 TY = {5120: 'i1', 5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}; NC = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4, MAT4=16)
 for q in ('high', 'low'):
-    path = f'{OUT}/man_{q}.glb'; raw = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); base = 28 + n
+    path = f'{OUT}/{FILE}_{q}.glb'; raw = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); base = 28 + n
     def place(i): a = g['accessors'][i]; v = g['bufferViews'][a['bufferView']]; return a, base + v.get('byteOffset', 0) + a.get('byteOffset', 0), NC[a['type']]
     def get(i): a, o, c = place(i); return np.frombuffer(raw, TY[a['componentType']], c * a['count'], o).reshape(-1, c).copy()
     A = next(m for m in g['meshes'] if m['name'] == 'hands')['primitives'][0]['attributes']; P, U = get(A['POSITION']).astype(float), get(A['TEXCOORD_0'])

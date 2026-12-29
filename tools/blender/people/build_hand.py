@@ -1,4 +1,5 @@
 """The player's own right arm: detailed hand on hm08's finger skeleton, rolled sweatshirt sleeve to the shoulder, and corrective shapes for the loaded grip."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, json, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
@@ -6,7 +7,7 @@ import scipy.sparse as sp
 from wrap import D
 from ras import *
 from glb import glb
-OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/models/people/') + '/'
+OUT = MODELS
 h, th = np.load(D + 'handfit.npz'), np.load(D + 'handthin.npz'); bones = [str(b) for b in h['bones']]; J = dict(zip(bones, h['JH'])); DG = ('thumb', 'index', 'middle', 'ring', 'pinky')
 for i, d in enumerate(DG): J[f'{d}_04_r'] = h['tips'][i]
 J['lowerarm_r'] = np.array([0, .004, -.262]); J['lowerarm_twist_r'] = np.array([0, .002, -.131]); J['upperarm_r'] = np.array([0, .012, -.262 - .285])

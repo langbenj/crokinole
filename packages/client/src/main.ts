@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENVIRONMENT_IDS, chooseShot, placePosition, type Disc, type DiscId, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
+import { chooseShot, placePosition, type Disc, type DiscId, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
 import type { Settings, UiActions, UiApi } from './contracts.ts';
 import { safely, partStatus } from './game/parts.ts';
 import { EDGE, edgeFor, pairLooks } from './board/discs.ts';
@@ -8,7 +8,8 @@ import { plainUi } from './game/plain-ui.ts';
 import { createScene, type GameScene } from './game/scene.ts';
 import { Table } from './game/table.ts';
 import { Net, type Session } from './net.ts';
-import { Practice, type Level } from './practice.ts';
+import { Practice, SITS, type Level } from './practice.ts';
+import type { WhoId } from './people/cast.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, uiRoot = document.querySelector<HTMLElement>('#ui')!;
 const uiMods = import.meta.glob('./ui/index.ts') as Record<string, () => Promise<{ createUi(root: HTMLElement, a: UiActions): UiApi; playAmbience?(env: EnvironmentId | null): void }>>;
@@ -27,7 +28,7 @@ const actions: UiActions = {
   cancelQuick() { net.cancelQuick(); net.leave(); home(); },
   createRoom() { ui.show('loading', { message: 'Setting the table' }); net.start({ t: 'create' }); },
   joinRoom(c) { joining = true; ui.show('loading', { message: 'Finding the table' }); net.start({ t: 'join', code: c.trim().toUpperCase() }); },
-  practice(level: Level) { net.leave(); endTable(); const s = ui.settings(); practice = new Practice(level, (m) => got(m, practice!), s); practice.start(); },
+  practice(level: Level) { net.leave(); endTable(); const s = ui.settings(); sitDown(SITS[level]); try { localStorage.setItem('crok.level', level); } catch { /* private window */ } practice = new Practice(level, (m) => got(m, practice!), s); practice.start(); },
   hold(on) { practice?.pause(on); },
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
@@ -67,6 +68,10 @@ async function travel(skin: SkinId, env: EnvironmentId) {
   await Promise.all([Promise.race([dress(skin, env).then(() => scene?.steady()).catch((e) => console.warn('[game] place', e)), nap(25_000)]), nap(700)]); // long enough to be read, never so long that a game is lost
   if (me === trip) cover?.(null);
 }
+/** Each strength of the computer is somebody else: the boy, Ray, and the lady who has won the county three times. Online it is always Ray who stands in for the other player. */
+let arriving: Promise<void> = Promise.resolve();
+function sitDown(who: WhoId) { arriving = (scene?.seatPerson(who) ?? Promise.resolve()).catch((e) => console.warn('[game] opponent', e)); }
+function lastSeen(): WhoId { try { return SITS[localStorage.getItem('crok.level') as Level] ?? 'ray'; } catch { return 'ray'; } }
 /** A table in another place: the curtain stays down until that place is ready, but never so long that the turn is lost. */
 let dressing: Promise<void> = Promise.resolve();
 function curtain(p: Promise<void>) { dressing = p; let done = false; void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (done || dressing !== p) return; (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]).then(() => scene?.steady()).then(() => { if (dressing === p) (ui as RealUi).cover?.(false); }); }, 60); }
@@ -81,7 +86,7 @@ function got(m: ServerMsg, from: Session) {
       joining = net.joining && from.online;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
-      if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); curtain(dress(chosen.skin ?? m.skin, chosen.env ?? m.env)); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
+      if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); if (from.online) sitDown('ray'); curtain(Promise.all([arriving, dress(chosen.skin ?? m.skin, chosen.env ?? m.env)]).then(() => {})); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
       if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
@@ -104,13 +109,13 @@ ui.show('loading', { progress: 0.1 });
   if (panel) { const ro = new ResizeObserver(fit); ro.observe(panel); for (const d of sheets) ro.observe(d); addEventListener('resize', fit); setTimeout(fit, 1500); }
 }
 try {
-  const s = ui.settings(); scene = await createScene(canvas, pickOptions(s) as object); ui.wire?.(scene.tabletop); scene.setView('home');
+  const s = ui.settings(); scene = await createScene(canvas, { ...pickOptions(s), who: lastSeen() } as object); ui.wire?.(scene.tabletop); scene.setView('home');
   scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV || /[?&]film\b/.test(location.search)) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions, core: { chooseShot, placePosition } }; // ?film: for recording a game that is played by a script
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n) => { const p = 0.2 + 0.75 * (1 - Math.exp(-n / 45)); /* how many files there will be is not known at the start */ if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
   await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; ui.show('loading', { progress: 1 }); await scene.steady(); /* everything is there and moving before anybody sees it */
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { const u = ui as RealUi, go = () => actions.joinRoom(c); if (u.askName) { ui.show('home'); u.askName(go); } else go(); } else home();
-  setTimeout(() => void scene?.preload(ENVIRONMENT_IDS), 1500);
+  // other locations are fetched only when picked: they are most of the download
   { const k = (window as unknown as { __crok?: Record<string, unknown> }).__crok; if (k) k.booted = true; }
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }
 void safely;

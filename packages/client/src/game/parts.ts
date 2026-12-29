@@ -1,6 +1,7 @@
 /** Loads the parts other people build. A part that is missing, throws or hangs is replaced, never fatal. */
 import type * as THREE from 'three';
 import type { BoardView, HandView, PersonView, Quality, RoomView } from '../contracts.ts';
+import type { WhoId } from '../people/cast.ts';
 import type { EnvironmentId, SkinId } from './core.ts';
 import { boardStandIn, handStandIn, personStandIn, roomStandIn } from './standins.ts';
 
@@ -21,7 +22,7 @@ async function load<T>(path: string, fn: string, args: unknown[], alt: () => T, 
 }
 export const loadBoard = (skin: SkinId, q: Quality) => load<BoardView>('../board/index.ts', 'createBoard', [skin, q], boardStandIn);
 export const loadRoom = (env: EnvironmentId, q: Quality, r: THREE.WebGLRenderer) => load<RoomView>('../rooms/index.ts', 'createRoom', [env, q], () => Object.assign(roomStandIn(r), { standIn: true }), 180_000);
-export const loadOpponent = (q: Quality) => load<PersonView>('../people/index.ts', 'createOpponent', [q], personStandIn);
+export const loadOpponent = (q: Quality, who: WhoId) => load<PersonView>('../people/index.ts', 'createOpponent', [q, who], personStandIn);
 export const loadHand = (q: Quality) => load<HandView>('../people/index.ts', 'createHand', [q], handStandIn);
 /** Calls into another part's code. One bad frame there must not stop this one. */
 export function safely(what: string, fn: () => void) { try { fn(); } catch (e) { if (!partStatus[`error:${what}`]) { partStatus[`error:${what}`] = String(e); console.error(`[game] ${what}`, e); } } }

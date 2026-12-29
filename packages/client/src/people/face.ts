@@ -17,14 +17,14 @@ import type * as THREE from 'three';
 const BLENDS = {
   parted: { laugh: 0.38, smile: -0.62, pout: 0.12 }, frown: { pout: 0.5, smile: -0.4 }, sag: { smile: -0.5, down: 0.15 }, wince: { grin: 0.5, smile: -0.75, pout: 0.15 }, worry: { concentrate: 0.5, brow: 0.45 },
 } satisfies Record<string, Partial<Record<Expr, number>>>;
-type Mix = Partial<Record<Expr | keyof typeof BLENDS, number>>;
+export type Mix = Partial<Record<Expr | keyof typeof BLENDS, number>>;
 /** Small body language that goes with a face. Radians and metres; pitch + = down, shrug + = shoulders up, slump + = sinks. */
 export interface Body { pitch: number; yaw: number; roll: number; slump: number; shrug: number; lean: number; breath: number }
 const BODY: Body = { pitch: 0, yaw: 0, roll: 0, slump: 0, shrug: 0, lean: 0, breath: 1 };
 /** One moment of a reaction: from time `at` (seconds) he heads for this look. `gaze` lets the eyes leave the board. */
-interface Beat { at: number; u?: Mix; l?: Mix; body?: Partial<Body>; gaze?: 'board' | 'you' | 'away' | 'down' | 'hand'; lids?: number; laugh?: number; /** one of the gestures in moves.ts goes with it, if his hands are free */ do?: string }
+export interface Beat { at: number; u?: Mix; l?: Mix; body?: Partial<Body>; gaze?: 'board' | 'you' | 'away' | 'down' | 'hand'; lids?: number; laugh?: number; /** one of the gestures in moves.ts goes with it, if his hands are free */ do?: string }
 interface Act { t: number; /** beats begun */ next: number; beats: Beat[]; end: number; k: number }
-type Script = (r: () => number, k: number) => Beat[];
+export type Script = (r: () => number, k: number) => Beat[];
 
 const j = (r: () => number, a: number, b: number) => a + (b - a) * r();
 
@@ -33,7 +33,7 @@ const j = (r: () => number, a: number, b: number) => a + (b - a) * r();
  * One man all through: dry, friendly, a good loser. He enjoys a good shot, his or yours, with his mouth shut; when it goes wrong he breathes out and finds it a little
  * funny. The eyes are first, then the brow, then the mouth, the body last. The best of it lies between one and three seconds, when the player has looked up from the board.
  */
-const SCRIPTS: Record<string, Script[]> = {
+export const SCRIPTS: Record<string, Script[]> = {
   ownTwenty: [
     // knew it: a small nod to the disc, then a look across with one corner of the mouth
     (r, k) => [{ at: 0, u: { breath: 0.4, brow: 0.2 }, l: { parted: 0.3 }, body: { lean: 0.012, breath: 0.2 }, gaze: 'board' }, { at: 0.55, u: { smile: 0.4 }, l: { smirk: 0.5 * k, smile: 0.25 }, body: { pitch: 0.07 } }, { at: j(r, 1.1, 1.4), u: { smile: 0.6, brow: 0.2 }, l: { smirk: 0.6 * k, smile: 0.4 }, body: { pitch: -0.03, roll: 0.03 }, gaze: 'you' }, { at: 3, u: { smile: 0.45 }, l: { smile: 0.5 } }],
@@ -178,12 +178,14 @@ export const LOOKS = Object.keys(SCRIPTS).map((key) => ({ key, n: SCRIPTS[key]!.
 /** The photographed closed eye was not quite closed: these reach past it, more the further the lids come down, until they really meet. */
 const close = (x: number) => x * (1 + 0.5 * x ** 4);
 /** Resting looks. Small on purpose: a neutral photo face is already alive. */
-const MOODS: Record<Mood, { u: Mix; l: Mix; body?: Partial<Body> }> = {
+export interface MoodLook { u: Mix; l: Mix; body?: Partial<Body> }
+export const MOODS: Record<Mood, MoodLook> = {
   waiting: { u: { smile: 0.12 }, l: { smile: 0.16 } }, aiming: { u: { concentrate: 0.6, down: 0.2 }, l: { down: 0.3, sag: 0.2 }, body: { breath: 0.6 } }, watching: { u: { concentrate: 0.18, brow: 0.12 }, l: { smile: 0.05 } },
   happy: { u: { smile: 0.5 }, l: { smile: 0.6 }, body: { pitch: -0.02 } }, gutted: { u: { brow: 0.25, smile: 0.25 }, l: { smirk: 0.35, smile: 0.12 }, body: { slump: 0.014, pitch: 0.02 } } /* a good loser */, thinking: { u: { concentrate: 0.45, brow: 0.2 }, l: { pout: 0.22 }, body: { roll: 0.04 } },
 };
 
 export class Face {
+  constructor(private scripts: Record<string, Script[]> = SCRIPTS, private moods: Record<Mood, MoodLook> = MOODS) {}
   private U = EXPR.map(() => new Spring(0, 9)); private L = EXPR.map(() => new Spring(0, 9));
   private lid = [new Spring(0, 30), new Spring(0, 30)];
   private r = rng(20); private last: Record<string, number> = {}; private recent: { key: string; t: number }[] = [];
@@ -197,7 +199,7 @@ export class Face {
 
   /** Starts a reaction. Asking for the same one again and again makes it smaller. */
   play(key: string, strength = 1, variant?: number): void {
-    const set = SCRIPTS[key]; if (!set) return;
+    const set = this.scripts[key]; if (!set) return;
     this.recent = this.recent.filter((e) => this.time - e.t < 25);
     const again = this.recent.filter((e) => e.key === key).length; this.recent.push({ key, t: this.time });
     let i = variant ?? Math.floor(this.r() * set.length);
@@ -236,7 +238,7 @@ export class Face {
     const act = this.act; let lids = 0, laugh = 0; this.gaze = null;
     if (act) { act.t += dt; while (act.next < act.beats.length && act.beats[act.next]!.at <= act.t) this.wants = act.beats[act.next++]!.do ?? this.wants; if (act.t > act.end) this.act = null; }
     const on = this.fade.step(this.act ? 1 : 0, dt, this.act ? 14 : 1.7); // ease back over two to four seconds
-    const calm = 1 - 0.85 * on, m = MOODS[this.mood];
+    const calm = 1 - 0.85 * on, m = this.moods[this.mood];
     // a face at rest never holds perfectly still
     const w = 0.05; put(u, { brow: w * Math.max(0, drift(this.time, 1)), concentrate: w * Math.max(0, drift(this.time, 2)) }, 1); put(l, { smile: w * Math.max(0, drift(this.time, 3)), rueful: w * 1.4 * Math.max(0, drift(this.time, 4)) }, 1);
     put(u, m.u, calm); put(l, m.l, calm); for (const k in m.body) b[k as keyof Body] += (m.body![k as keyof Body]! - BODY[k as keyof Body]) * calm;

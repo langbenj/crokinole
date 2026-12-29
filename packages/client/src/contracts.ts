@@ -95,7 +95,7 @@ export interface SceneApi {
 }
 /** ids: discs on the board. trays: how many of the sunk ones, by seat, in the order in which they lie there. */
 export interface Lit { ids: number[]; trays: [number, number] }
-export interface SceneOptions { /** Thin contrasting edges on the discs, for boards on which they are hard to see. */ clearPieces: boolean; /** Leaves out the lines that say what to do. */ briefHints: boolean; quality: Quality; pathLine: boolean; realFlick: boolean; /** how the player aims and shoots; real flick, when on, goes before it */ control?: 'lock' | 'point' | 'pull' | 'meter'; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
+export interface SceneOptions { /** Who sits across the table at first. */ who?: import('./people/cast.ts').WhoId; /** Thin contrasting edges on the discs, for boards on which they are hard to see. */ clearPieces: boolean; /** Leaves out the lines that say what to do. */ briefHints: boolean; quality: Quality; pathLine: boolean; realFlick: boolean; /** how the player aims and shoots; real flick, when on, goes before it */ control?: 'lock' | 'point' | 'pull' | 'meter'; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
 export interface SceneEvents {
   shot: (s: Shot) => void;
   pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene

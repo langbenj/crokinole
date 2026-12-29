@@ -1,9 +1,10 @@
 """Puts the high-detail head source into the body mesh's space (metres) and finds its face landmarks in 3-D."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mediapipe as mp, trimesh
 from ras import *
-D = os.environ.get('CROK_PEOPLE_SRC', '/tmp/crok-people') + '/'
+D = _D
 fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=True, min_detection_confidence=.2)
 def marks3d(V, F, uv, img, c, h, az=0, size=1400):
     im = view([(V, F, uv, img)], c, az, 0, h * 5, 14, size); r = fm.process(im); L = np.array([(p.x * size, p.y * size) for p in r.multi_face_landmarks[0].landmark])[:468]

@@ -1,11 +1,12 @@
 """Face textures: photo projection de-lit and matched to the scan's sides, wrinkle and pore normals, roughness and thinness, plus the expression colour changes."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, gc, numpy as np, cv2, trimesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
 from scipy.interpolate import RBFInterpolator
 from wrap import proj, D, LIDS, LIPS
 from ras import *
-OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/textures/people/') + '/'
+OUT = TEX
 S = 4096; h = np.load(D + 'head_sub.npz'); V, Q, uv, uvp = h['V'], h['Q'], h['uv'], h['uvp']; F = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]); U = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]]); ff = np.concatenate([~h['inner']] * 2)
 N = normals(V, F); w = np.load(D + 'wrap.npz')
 blur = lambda a, s: _b(np.asarray(a, np.float32), s)
@@ -20,7 +21,7 @@ def fill(img, m): # push colours past the island edges so mip levels stay clean
     c = cv2.resize(c, m.shape[::-1], interpolation=cv2.INTER_LINEAR); out[~m] = c[~m]; return out
 srgb = lambda n: cv2.imread(n)[..., ::-1].astype(np.float32) / 255
 # --- the photo, flattened: large-scale shading is divided out in luminance, local colour and detail stay
-ph = srgb('/home/claude/concepts/man_face.png'); lab = cv2.cvtColor(ph, cv2.COLOR_RGB2LAB); lp = np.load(D + 'photo_lm.npy')[:468, :2]
+ph = srgb(SRC['face']); lab = cv2.cvtColor(ph, cv2.COLOR_RGB2LAB); lp = np.load(D + 'photo_lm.npy')[:468, :2]
 hull = np.zeros((2048, 2048), np.uint8); cv2.fillConvexPoly(hull, cv2.convexHull(lp.astype(np.float32)).astype(int), 255)
 Y, X = np.mgrid[0:2048, 0:2048]; skin = ((lab[..., 1] > 13) & (lab[..., 0] > 38)).astype(np.float32); skin = cv2.morphologyEx(cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((9, 9))), cv2.MORPH_CLOSE, np.ones((41, 41)))
 box = cv2.dilate(hull, np.ones((3, 3)), iterations=1); reach = np.zeros_like(hull); cv2.ellipse(reach, (1020, 1040), (560, 830), 0, 0, 360, 255, -1); face = skin * (reach > 0)

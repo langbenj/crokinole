@@ -1,6 +1,7 @@
 """Splits the body scan into the parts we keep (shirt, t-shirt, jeans, shoes; hair from the head source) and thins them out in Blender, keeping UVs."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, bpy, numpy as np
-D = os.environ.get('CROK_PEOPLE_SRC', '/tmp/crok-people') + '/'
+D = _D
 from PIL import Image
 def tex(p, uv): im = np.asarray(Image.open(p).convert('RGB'), float) / 255; h, w = im.shape[:2]; return im[np.clip(((1 - uv[:, 1]) * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1)]
 def weld(v, f, uv):

@@ -4,7 +4,9 @@ import type { Session } from './net.ts';
 export type Level = 'easy' | 'medium' | 'hard';
 const ME: Seat = 0, BOT: Seat = 1;
 const ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-export const BOT_NAMES: Record<Level, string> = { easy: 'Walt', medium: 'Ray', hard: 'Dale' };
+/** Who plays at which strength: people/cast.ts. */
+export const SITS = { easy: 'milo', medium: 'ray', hard: 'vera' } as const;
+export const BOT_NAMES: Record<Level, string> = { easy: 'Milo', medium: 'Ray', hard: 'Vera' };
 
 /** The other chair without a server: same messages, no shot clock. */
 export class Practice implements Session {

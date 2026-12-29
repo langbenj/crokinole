@@ -6,6 +6,7 @@ import type { Mood, PersonView, Quality } from '../contracts.ts';
 import { Arm, bend, EASY, REACH, SHAPES, mix, type Curl, type Ground, type HandShape, type Limits, type Thumb } from './arm.ts';
 import { between, carryPose, DIP, discAt, FLICK, flickPose, shotDir } from './aimpose.ts';
 import { FINGERS, type BoneMap } from './bonemap.ts';
+import { RAY, type Character } from './cast.ts';
 import { Face, type Body } from './face.ts';
 import { Gaze, type Seen } from './gaze.ts';
 import { loadPerson } from './load.ts';
@@ -27,8 +28,6 @@ const SPINE = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'] as const;
  * back does most of a sideways lean, the chest comes partly upright again and the neck more so. Forward he folds at the hips and rounds his back.
  */
 const HINGE = [0.5, 0.82, 1.08, 1.3, 0.95], CURL = [-0.4, -0.12, 0.35, 0.8, 1.15], ROLL = [0.35, 1.22, 1.5, 0.74, 0.22], TURN = [0.12, 0.35, 0.65, 1, 0.8];
-/** Middle of the hips to the edge of the loaded cheek, and hip joint height over a loaded seat. */
-const CHEEK = 0.13, HIP_H = 0.092;
 
 const T = TABLE_TOP;
 const RESTS: Record<string, { r: Rest; l: Rest }> = {
@@ -56,20 +55,23 @@ class Hand {
   constructor(readonly side: 'l' | 'r', readonly arm: Arm, readonly m: number) {}
 }
 
-export interface OpponentOptions { file?: string; bones?: BoneMap }
+export interface OpponentOptions { who?: Character; bones?: BoneMap }
 /** PersonView plus what the scene or a test may want beyond it. */
 export interface Opponent extends PersonView { readonly light: FaceLight; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; readonly arms: { r: Arm; l: Arm }; settle(seconds?: number): void; hold(name: string | null): void; /** Starts one of MOVES, for stills and tests. */ move(name: string | null, flip?: boolean): void }
 
 export async function createOpponent(quality: Quality, o: OpponentOptions = {}): Promise<Opponent> {
-  const look = await manMaterials(quality), { model, meshes } = await loadPerson(o.file ?? `man_${quality}`, look.byName, look.light);
+  const who = o.who ?? RAY, look = await manMaterials(quality, who), { model, meshes } = await loadPerson(`${who.file}_${quality}`, look.byName, look.light);
+  const { cheek: CHEEK, hipH: HIP_H, seatUp, head: headAt, reach: REACH_L, hem } = who.build, rests = { ...RESTS, ...who.rests };
+  /** Where his eyes belong: the player's place in the other chair, less what he is smaller. */
+  const inPlace = (p: Pose) => { const t = headTransform(p); t.y += headAt[0]; t.z -= headAt[1]; return t; };
   const root = new THREE.Group(); root.name = 'opponent';
   model.rotation.y = Math.PI; root.add(model); // files face +z
   const rig = new Rig(root, model, o.bones);
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
-  const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(), rand = rng(7);
+  const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(who.scripts, who.moods), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
-  { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) tailorShirt(cloth); }
-  sculptForearms(skin, rig, [arms.r, arms.l], 0); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
+  { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
+  sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
   for (const a of [arms.r, arms.l]) a.roll = { upper: 0, lower: 0.42, twist: 0.88 };
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
@@ -82,7 +84,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
   const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true, coverAge = 99; const covered = v(9, 9, 9);
-  const mover = new Mover(rng(41)), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
+  const mover = new Mover(rng(41), { ...MOVES, ...who.moves }), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
   const eye = v(), s = { a: 0.2, c: 0.35, r: 0 };
   let nextRest = 9, rest = 'folded', nextSacc = 0, nextLook = 3, lookUntil = 0, shift = 0; const sacc = v();
@@ -143,7 +145,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // the resting wrist goes along with a lean, and never farther than the arm reaches
     const w = v(m * R.pos[0], R.pos[1], R.pos[2]), hd = clamp(R.head); if (hd > 0.001) w.lerp(rig.carry('head', w.clone().sub(headHome).add(bind[5]!)), hd); w.x += sway * lay;
     const free = H.clear.step(brace ? 1 : 0, dt) * lay; w.z = Math.max(w.z, lerp(w.z, 0.578, free * smooth((Math.abs(S.x - w.x) - 0.17) / 0.14))); // a lean lifts this shoulder: the hand comes back to the table edge rather than in toward the board
-    const dy = w.y - S.y, far = Math.sqrt(Math.max(0.01, 0.512 ** 2 - dy * dy)), dz = clamp(w.z - S.z, -far, far), dx = Math.sqrt(far * far - dz * dz); w.set(S.x + clamp(w.x - S.x, -dx, dx), w.y, S.z + dz); w.z = Math.max(w.z, lerp(w.z, Math.sqrt(Math.max(0, 0.41 ** 2 - w.x ** 2)) + 0.2, free)); /* and the fingers stay off the rail */ // sideways toward the shoulder first, back from the table only if that is not enough
+    const dy = w.y - S.y, far = Math.sqrt(Math.max(0.01, REACH_L ** 2 - dy * dy)), dz = clamp(w.z - S.z, -far, far), dx = Math.sqrt(far * far - dz * dz); w.set(S.x + clamp(w.x - S.x, -dx, dx), w.y, S.z + dz); w.z = Math.max(w.z, lerp(w.z, Math.sqrt(Math.max(0, hem ** 2 - w.x ** 2)) + 0.2, free)); /* and the fingers stay off the rail */ // sideways toward the shoulder first, back from the table only if that is not enough
     if (!H.started) { H.x.snap(w.x); H.z.snap(w.z); } w.x = H.x.step(w.x, dt); w.z = H.z.step(w.z, dt);
     if (lay < 0.5) { mover.shaking(sd, shaken); const q = 1 - 2 * lay; w.x += m * shaken[0] * q; w.y += shaken[1] * q; w.z += shaken[2] * q; }
     const fq = A.orient(v(m * R.fwd[0], R.fwd[1], R.fwd[2]).normalize(), v(m * R.back[0], R.back[1], R.back[2]).normalize()); if (hd > 0.001) fq.premultiply(q().slerp(headQ, hd));
@@ -172,7 +174,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     if (held) { heldAt.copy(held); last = { place: Math.atan2(held.x, held.z), aim: 0, drag: 0 }; } else if (aim) last = aim;
     const act = !!aim || !!held || flickT >= 0; if (aim && !acted) face.hush(); acted = !!aim; /* he can pick up a disc and still smile about the last one, but not line up */ if (later && time > later.at) { const m = later.m; later = null; if (!acted) face.feel(m); } eyes.step(dt, discs, eye); for (const H of [hands.r, hands.l]) { if (H.on.x < 0.05) H.grip.snap(held ? 1 : 0); else H.grip.step(held ? 1 : 0, dt); }
     
-    mover.update(dt, !calmed && !act && !forced && !face.busy && seatEffort(pose) < 0.3 && mood === 'waiting' && hands.r.on.x < 0.02 && hands.l.on.x < 0.02); if (mover.name && (act || forced || (mood !== 'waiting' && MOVES[mover.name]!.often > 0))) mover.leave();
+    mover.update(dt, !calmed && !act && !forced && !face.busy && seatEffort(pose) < 0.3 && mood === 'waiting' && hands.r.on.x < 0.02 && hands.l.on.x < 0.02); if (mover.name && (act || forced || (mood !== 'waiting' && mover.moves[mover.name]!.often > 0))) mover.leave();
     const W = {} as Sway; for (const n in sw) W[n as keyof Sway] = sw[n as keyof Sway].step(mover.body[n as keyof Sway], dt, act ? 8 : 4.6);
     choose(act); const onDisc = Math.max(hands.r.on.x, hands.l.on.x);
     if (!act && onDisc < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
@@ -183,13 +185,13 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     const B = calmed ? calm(face.body) : face.body, breath = Math.sin(time * 1.55) * 0.5 + Math.sin(time * 3.1 - 0.6) * 0.12, laugh = calmed ? 0 : face.ha;
 
     // --- head place from the lean, plus the smallest signs of life
-    const h = headTransform({ side: ps.side.step(pose.side, dt), forward: ps.forward.step(pose.forward, dt), rise: ps.rise.step(pose.rise, dt), yaw: ps.yaw.step(pose.yaw, dt) }), effort = seatEffort(pose);
+    const h = inPlace({ side: ps.side.step(pose.side, dt), forward: ps.forward.step(pose.forward, dt), rise: ps.rise.step(pose.rise, dt), yaw: ps.yaw.step(pose.yaw, dt) }), effort = seatEffort(pose);
     if (time > nextRest) { nextRest = time + 8 + rand() * 14; if (!act && !forced) { rest = rand() < 0.68 ? 'folded' : 'apart'; shift = (rand() - 0.5) * 2; } }
     const still = act ? 0.35 : 1, E = v(h.x + drift(time, 5) * 0.0045 * still + shift * 0.004, h.y - B.slump + breath * 0.0018 * B.breath - laugh * 0.0045 - Math.min(0.02, Math.abs(ps.side.v) * 0.012), h.z - B.lean + drift(time, 6) * 0.004 * still); E.x += W.x; E.y += W.y; E.z += W.z; // on the way from side to side the head dips: he goes over in an arc
     // --- hips: how far he goes over follows from where his head has to be; while he lines up he is never on both cheeks. What the roll does not give, a shuffle on the seat does
     const side = Math.abs(h.x) > 0.02 ? Math.sign(h.x) : (act && Math.sign(lean.x)) || (shooter === 'r' ? 1 : -1), over = Math.asin(clamp(Math.abs(h.x) / 0.8, 0, 0.6)), want = lean.step(side * Math.min(0.42, over * 1.18 + (act ? 0.1 * (1 - over * 2.5) : 0) + ps.rise.x * 0.12) + side * balance(act), dt, 6);
     slide.step(clamp(h.x - 0.8 * Math.sin(want) - CHEEK * Math.sign(want) * (1 - Math.cos(want)), -0.075, 0.075), dt); const tl = lift.step(ps.rise.x * 0.14 * side, dt);
-    hip0.set(slide.x, SEAT_TOP + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.05 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
+    hip0.set(slide.x, SEAT_TOP + seatUp + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.05 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
     // --- where he looks decides how the head sits
     const look3 = gazeTarget(), to = look3.clone().sub(eye.lengthSq() ? eye : E), gy = Math.atan2(to.x, -to.z), gp = Math.atan2(-to.y, Math.hypot(to.x, to.z));
     const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw + W.yaw, dt, 6.5), hp = headPitch.step(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch + W.pitch, dt, 6.5), hr = s.r * 0.3 + B.roll + W.roll + drift(time, 9) * 0.008;
@@ -225,7 +227,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     }
 
     // --- arms: the left hand first, since the right one may lie on it
-    const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : rest), hold = RESTS[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
+    const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : rest), hold = rests[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
     const near = (g: Ground): Ground => (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < TABLE_HALF + 0.03 ? g(x, z) : FLOOR);
     moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && (below ? arms.l.wrist.y < TABLE_TOP + 0.13 : arms.l.wrist.y < TABLE_TOP + 0.075 && (arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3)) /* never slipped in under a hand that is already down: that threw it up */; { const w = arms.l.wrist, still = below && covered.distanceTo(w) < 0.0008 && ++coverAge < 8; if (!still) { ground.clear(); coverAge = 0; if (below) { ground.cover(rig, 'l', arms.l); covered.copy(w); } else covered.set(9, 9, 9); } } moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
 
@@ -250,10 +252,10 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     feel(m) { if (m.kind === 'round' || m.kind === 'match' || m.kind === 'after') later = { m, at: time + (face.busy ? 0.7 : 0.15) }; else if (!aim) face.feel(m); }, // the last shot has its moment first
     watch(all, you) { discs.length = all.length; for (let i = 0; i < all.length; i++) { const p = inward(all[i]!, tmp); discs[i] = Object.assign(discs[i] ?? { id: 0, x: 0, y: 0, z: 0 }, { id: all[i]!.id, x: p.x, y: p.y, z: p.z }); } youKnown = !!you; if (you) inward(you, youAt); },
     anticipate(t) { face.anticipate(t); },
-    pause() { if (calmed) return 0; const n = mover.name; if (n && MOVES[n]!.often === 0) return Math.max(0, MOVES[n]!.len - mover.time - 0.5); const t = face.gestureIn; return t === null ? 0 : t + 1.2; },
+    pause() { if (calmed) return 0; const n = mover.name; if (n && mover.moves[n]!.often === 0) return Math.max(0, mover.moves[n]!.len - mover.time - 0.5); const t = face.gestureIn; return t === null ? 0 : t + 1.2; },
     lookAt(t) { target = t ? inward(t, v()) : null; },
     move(n, flip) { if (n) mover.play(n, flip); else mover.leave(); },
-    hold(n) { forced = n && RESTS[n] ? n : null; },
+    hold(n) { forced = n && rests[n] ? n : null; },
     update,
     settle(seconds = 2) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
     dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); } for (const m of new Set(Object.values(look.byName))) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },

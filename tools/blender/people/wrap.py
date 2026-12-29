@@ -1,5 +1,6 @@
 """Wraps the clean MakeHuman head topology (lids, mouth bag, ears) onto the high-detail head of the approved man.
 Writes wrap.npz: all hm08 vertices in body space (metres, Blender axes) plus the camera that took man_face.png."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.interpolate import RBFInterpolator
@@ -8,7 +9,7 @@ from scipy.optimize import least_squares
 import scipy.sparse as sp, scipy.sparse.csgraph, scipy.sparse.linalg as spl, trimesh
 from mh import load_base
 from ras import *
-D = os.environ.get('CROK_PEOPLE_SRC', '/tmp/crok-people') + '/'
+D = _D
 LIDS = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246, 263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466]
 LIPS = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191]
 W = 2048
@@ -73,7 +74,7 @@ def main():
         p, dist, tri = trimesh.proximity.closest_point(scan, X[inn]); sd = ((X[inn] - p) * sn[tri]).sum(1); want = -np.minimum(.0045, .9 * np.maximum(0, geo[inn] - .003)); push = np.minimum(0, want - sd); X[inn] += sn[tri] * push[:, None] * .9
     V[used] = X
     np.savez(D + 'wrap.npz', V=V, Lt=Lt, ok=ok, q=q, cam=cam, used=used, hf=hf, comp=outer_f, isl=comp, face_c=face_c, inside=used[inside], V0=Vs, esc=esc)
-    img = cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255.; ph = cv2.imread('/home/claude/concepts/man_face.png')[..., ::-1] / 255.
+    img = cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255.; ph = cv2.imread(SRC['face'])[..., ::-1] / 255.
     puv = proj(q, V) / W; puv[:, 1] = 1 - puv[:, 1]; tg = [0, -.05, 1.63]
     row = lambda az: np.hstack([view([(sv, sf, suv, img)], tg, az, 5, 1.3, 13, 560), view([(V, hf, None, (.8, .62, .54))], tg, az, 5, 1.3, 13, 560), view([(V, hf, puv[hf], ph)], tg, az, 5, 1.3, 13, 560)])
     cv2.imwrite(D + 'a.jpg', np.vstack([row(0), row(45)])[..., ::-1])

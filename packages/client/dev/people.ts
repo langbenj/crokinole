@@ -53,7 +53,7 @@ function light(name: string): void {
 let man: Opponent | null = null, aim: AimPreview | null = null, handAim: AimPreview | null = null, view = 'seat', run = !qs.has('still');
 const putDisc = (o: THREE.Object3D, a: AimPreview | null, far: boolean) => { o.visible = !!a; if (a) { const s = far ? -1 : 1; o.position.set(s * Math.sin(a.place) * BOARD.outerLineR, DISC.h / 2, s * Math.cos(a.place) * BOARD.outerLineR); } };
 const manSpot = new THREE.Group(); manSpot.rotation.y = Math.PI; scene.add(manSpot);
-if (!qs.has('noman')) { man = await createOpponent(quality); manSpot.add(man.root); }
+if (!qs.has('noman')) { man = await createOpponent(quality, (qs.get('who') ?? 'ray') as 'ray'); manSpot.add(man.root); }
 const hand = qs.has('hand') ? await createHand(quality) : null; if (hand) scene.add(hand.root);
 light(qs.get('light') ?? 'night');
 if (qs.has('room')) { // the real thing instead of the stand-ins

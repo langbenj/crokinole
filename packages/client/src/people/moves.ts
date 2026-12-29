@@ -57,7 +57,9 @@ export const IDLE = Object.keys(MOVES).filter((k) => MOVES[k]!.often > 0);
 export class Mover {
   name: string | null = null; r: Rest | null = null; l: Rest | null = null; body: Sway = { ...NO_SWAY }; look: V3 | null = null; drum = 0; /** 0..1: how far the fingers are lifted for a pat */ lift = 0; private pats = 0; private patT = 0; pace = 6.5; private shake: Shake | null = null;
   private t = 0; private next = 0; private flip = false; private wait: number; private recent: string[] = [];
-  constructor(private readonly rand: () => number) { this.wait = 5 + rand() * 4; }
+  private readonly idle: string[];
+  /** moves: what this person can do; how often he does a thing of his own accord stands in each. */
+  constructor(private readonly rand: () => number, readonly moves: Record<string, Move> = MOVES) { this.idle = Object.keys(moves).filter((k) => moves[k]!.often > 0); this.wait = 5 + rand() * 4; }
   private then: [string, boolean] | null = null; private outT = 0;
   /** On his way out of a move whose hands were behind his head: they come round the side first, never through him. */
   get leaving(): boolean { return this.outT > 0; }
@@ -66,17 +68,17 @@ export class Mover {
     if (!this.name || this.outT > 0) return; const up = (x: Rest | null) => !!x && x.head > 0.5; if (!up(this.r) && !up(this.l)) { this.stop(); return; }
     if (up(this.r)) this.r = beside(0.3); if (up(this.l)) this.l = beside(0.3); this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.pace = 10; this.outT = 0.5;
   }
-  play(name: string, flip = this.rand() < 0.4): void { const m = MOVES[name]; if (!m) return; this.leave(); if (this.leaving) { this.then = [name, flip]; return; } this.stop(); this.name = name; this.flip = flip; this.pace = m.pace ?? 6.5; this.recent = [...this.recent.slice(-3), name]; }
+  play(name: string, flip = this.rand() < 0.4): void { const m = this.moves[name]; if (!m) return; this.leave(); if (this.leaving) { this.then = [name, flip]; return; } this.stop(); this.name = name; this.flip = flip; this.pace = m.pace ?? 6.5; this.recent = [...this.recent.slice(-3), name]; }
   stop(): void { this.name = null; this.outT = 0; this.t = 0; this.next = 0; this.r = this.l = null; this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.lift = this.pats = 0; this.pace = 6.5; }
   /** idle: nothing else is going on, so he may start something of his own. */
   update(dt: number, idle: boolean): void {
     if (!this.name) {
       this.wait = idle ? this.wait - dt : Math.max(this.wait, 2.5); if (this.wait > 0) return;
-      const can = IDLE.filter((n) => !this.recent.includes(n)); let x = this.rand() * can.reduce((s, n) => s + MOVES[n]!.often, 0); this.play(can.find((n) => (x -= MOVES[n]!.often) <= 0) ?? can[0]!); this.wait = 3.5 + this.rand() * 6;
+      const can = this.idle.filter((n) => !this.recent.includes(n)); let x = this.rand() * can.reduce((s, n) => s + this.moves[n]!.often, 0); this.play(can.find((n) => (x -= this.moves[n]!.often) <= 0) ?? can[0]!); this.wait = 3.5 + this.rand() * 6;
     }
     if (this.outT > 0) { if ((this.outT -= dt) <= 0) { const n = this.then; this.then = null; this.stop(); if (n) this.play(...n); } return; }
     if (this.pats) { this.patT += dt / 0.3; this.lift = this.patT >= this.pats ? 0 : Math.sin(Math.PI * (this.patT % 1) ** 0.75) ** 2; if (this.patT >= this.pats) this.pats = 0; }
-    const m = MOVES[this.name!]!; this.t += dt; if (this.t > m.len) { this.stop(); return; }
+    const m = this.moves[this.name!]!; this.t += dt; if (this.t > m.len) { this.stop(); return; }
     while (this.next < m.keys.length && m.keys[this.next]!.at <= this.t) {
       const k = m.keys[this.next++]!, s = this.flip ? -1 : 1, [r, l] = this.flip ? [k.l, k.r] : [k.r, k.l]; if (r) this.r = r; if (l) this.l = l;
       if (k.body) { const b = { ...NO_SWAY, ...k.body }; b.x *= s; b.yaw *= s; b.roll *= s; b.turn *= s; this.body = b; } if (k.look) this.look = [k.look[0] * s, k.look[1], k.look[2]]; if (k.shake) this.shake = k.shake; if (k.drum !== undefined) this.drum = k.drum; if (k.pat) { this.pats = k.pat; this.patT = 0; }

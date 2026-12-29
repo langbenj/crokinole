@@ -1,9 +1,10 @@
 """Reads MakeHuman hm08 data (base mesh, shape targets, fitted assets, rig and weights) with plain numpy.
 MH units are decimetres, y up, facing +z. Everything here stays in MH space until build.py converts it."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import gzip, json, os
 import numpy as np
 
-SRC = os.environ.get('CROK_PEOPLE_SRC', '/tmp/crok-people')
+SRC = _D[:-1]
 MP, MD = SRC + '/mpdata/', SRC + '/mhdata/'
 
 def load_obj(path, keep=lambda g: True):

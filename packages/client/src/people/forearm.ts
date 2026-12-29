@@ -28,16 +28,18 @@ function frame(rig: Rig, arm: Arm): Frame {
   const across = (v: THREE.Vector3) => v.clone().addScaledVector(along, -v.dot(along)).normalize(), rd = across(arm.radial), bk = across(arm.back); bk.addScaledVector(rd, -bk.dot(rd)).normalize(); return { E, along, rd, bk, L, side: Math.sign(E.x) };
 }
 /** Moves p (relative to nothing, root space) to where the shaped arm has its skin. Returns how much it is part of the forearm. */
-function carve(p: THREE.Vector3, F: Frame, out: number[]): number {
+/** A thinner arm than a grown man's, and how much its muscles show. */
+export interface Build { size: number; muscle: number }
+function carve(p: THREE.Vector3, F: Frame, out: number[], B: Build): number {
   if (p.x * F.side < 0) return 0; const q = p.clone().sub(F.E), s = q.dot(F.along), t = s / F.L; if (t < -0.34 || t > 1.1) return 0;
   const x = q.dot(F.rd), y = q.dot(F.bk); if (Math.hypot(x, y) > 0.075) return 0;
-  const [cx, cy, a, b] = shape(t) as [number, number, number, number], f = Math.atan2((y - cy) / b, (x - cx) / a), r = relief(t, f) / 1000, k = ease(t, -0.32, -0.05) * (1 - ease(t, 0.9, 1.02)), cs = Math.cos(f), sn = Math.sin(f), n = Math.hypot(cs / a, sn / b);
+  const [cx, cy, a, b] = shape(t).map((n) => n * B.size) as [number, number, number, number], f = Math.atan2((y - cy) / b, (x - cx) / a), r = (relief(t, f) * B.muscle) / 1000, k = ease(t, -0.32, -0.05) * (1 - ease(t, 0.9, 1.02)), cs = Math.cos(f), sn = Math.sin(f), n = Math.hypot(cs / a, sn / b);
   const X = cx + cs * a + (cs / a / n) * r, Y = cy + sn * b + (sn / b / n) * r; p.addScaledVector(F.rd, (X - x) * k).addScaledVector(F.bk, (Y - y) * k);
   out[0] = x + (X - x) * k; out[1] = y + (Y - y) * k; out[2] = s; out[3] = ease(t, -0.32, -0.1) * (1 - ease(t, 0.96, 1.08)); return Math.max(k, 1e-3);
 }
 
 /** levels: how often the skin of the forearm is divided. 0 only moves what is there. */
-export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], levels: number): void {
+export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], levels: number, build: Build = { size: 1, muscle: 1 }): void {
   rig.root.updateMatrixWorld(true); const to = new THREE.Matrix4().copy(rig.root.matrixWorld).invert().multiply(mesh.matrixWorld), back = to.clone().invert(), frames = arms.map((a) => frame(rig, a)), v = new THREE.Vector3(), g0 = mesh.geometry;
   type A = { name: string; size: number; data: number[]; norm: boolean; ctor: string }; const atts: A[] = Object.entries(g0.attributes).filter(([n]) => n !== '_arm').map(([name, a]) => { const data = new Array<number>(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) data[i * a.itemSize + c] = a.getComponent(i, c); return { name, size: a.itemSize, data, norm: false, ctor: '' }; });
   const get = (n: string) => atts.find((a) => a.name === n)!, P = get('position'), J = get('skinIndex'), W = get('skinWeight'), N = get('normal'); let idx = g0.index ? Array.from(g0.index.array) : Array.from({ length: g0.attributes.position!.count }, (_, i) => i), count = P.data.length / 3;
@@ -58,7 +60,7 @@ export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], l
     idx = next;
   }
   const arm = new Float32Array(count * 4), moved = new Uint8Array(count), o = [0, 0, 0, 0];
-  for (let i = 0; i < count; i++) { v.fromArray(P.data, i * 3).applyMatrix4(to); for (const F of frames) { o.fill(0); if (carve(v, F, o)) { moved[i] = 1; arm.set(o, i * 4); v.applyMatrix4(back).toArray(P.data, i * 3); break; } } }
+  for (let i = 0; i < count; i++) { v.fromArray(P.data, i * 3).applyMatrix4(to); for (const F of frames) { o.fill(0); if (carve(v, F, o, build)) { moved[i] = 1; arm.set(o, i * 4); v.applyMatrix4(back).toArray(P.data, i * 3); break; } } }
   const g = new THREE.BufferGeometry(); for (const a of atts) g.setAttribute(a.name, a === J ? new THREE.Uint16BufferAttribute(a.data, 4) : new THREE.Float32BufferAttribute(a.data, a.size)); g.setAttribute('_arm', new THREE.BufferAttribute(arm, 4)); g.setIndex(idx);
   // new normals where the shape is new; vertices that share a place (along the texture's seam) share one
   const sum = new Map<string, THREE.Vector3>(), key = (i: number) => `${Math.round(P.data[i * 3]! * 2e4)},${Math.round(P.data[i * 3 + 1]! * 2e4)},${Math.round(P.data[i * 3 + 2]! * 2e4)}`, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -79,7 +81,7 @@ export function trimForearms(mesh: THREE.SkinnedMesh, cloth: THREE.SkinnedMesh, 
 
 /** Fragment code: what makes it skin and not wax. Needs `varying vec4 vArm`. */
 export const ARM_HEAD = /* glsl */ `
-varying vec4 vArm;
+varying vec4 vArm; uniform vec2 uArm; // how much hair, how much of the veins
 float armH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float armN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( armH( i ), armH( i + vec2( 1., 0. ) ), f.x ), mix( armH( i + vec2( 0., 1. ) ), armH( i + vec2( 1., 1. ) ), f.x ), f.y ); }
 float armLine( float f, float at, float w ) { float d = f - at; d = atan( sin( d ), cos( d ) ); return exp( - d * d / ( w * w ) ); }
@@ -89,7 +91,7 @@ float armVeins( float f, float s ) {
   a = max( a, armLine( f, 1.85 - 0.30 * sin( s * 24.0 + 0.7 ), 0.045 ) * smoothstep( 0.09, 0.15, s ) );
   a = max( a, armLine( f, 1.0 + ( s - 0.12 ) * 11.0, 0.045 ) * smoothstep( 0.115, 0.13, s ) * ( 1.0 - smoothstep( 0.19, 0.205, s ) ) * 0.8 );
   a = max( a, armLine( f, - 1.05 + 0.18 * sin( s * 29.0 + 2.0 ), 0.050 ) * 0.9 );
-  return max( a, armLine( f, - 2.0 - 0.22 * sin( s * 21.0 ), 0.045 ) * 0.7 );
+  return uArm.y * max( a, armLine( f, - 2.0 - 0.22 * sin( s * 21.0 ), 0.045 ) * 0.7 );
 }
 // hairs lie along the arm and lean to the little finger's side; x: cover, one layer
 float armHair( vec2 p, float seed ) {
@@ -108,7 +110,7 @@ if ( vArm.w > 0.01 ) {
   c = mix( c, c * vec3( 0.80, 0.90, 1.0 ), armVeins( f, s ) * mix( 0.55, 0.30, out_ ) );
   float spot = smoothstep( 0.80, 0.92, armN( m * 340.0 + 7.0 ) ) * out_; c *= 1.0 - spot * vec3( 0.16, 0.26, 0.32 );
   float dense = mix( 0.10, 1.0, out_ ) * ( 0.55 + 0.6 * armN( m * 60.0 + 3.0 ) ) * ( 1.0 - 0.6 * smoothstep( 0.20, 0.26, s ) );
-  float hair = max( armHair( m, 0.0 ), armHair( m + vec2( 0.0011, 0.0037 ), 19.0 ) * 0.85 ) * dense;
+  float hair = max( armHair( m, 0.0 ), armHair( m + vec2( 0.0011, 0.0037 ), 19.0 ) * 0.85 ) * dense * uArm.x;
   c = mix( c, vec3( 0.105, 0.058, 0.030 ), clamp( hair, 0.0, 1.0 ) * 0.8 );
   diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.965, 0.93, 0.91 ), c, w );
 } else diffuseColor.rgb *= vec3( 0.965, 0.93, 0.91 );`;

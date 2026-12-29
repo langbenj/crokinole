@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BOARD, DISC, RULES, clampPose, gradeShot, placePosition, powerToSpeed, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
+import type { WhoId } from '../people/cast.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
@@ -37,8 +38,8 @@ export interface GameScene extends SceneApi {
   steady(): Promise<void>;
   /** Which discs each seat plays with; 'board' = the ones made for the board. */
   setDiscs(ids: [DiscId, DiscId]): void;
-  /** Build these rooms while nothing else is going on. */
-  preload(all: readonly EnvironmentId[]): Promise<void>;
+  /** Who sits across the table; resolves when he is there. The chair is empty until then. */
+  seatPerson(who: WhoId): Promise<void>;
   /** Resolves when the board, room and people are in place. */
   readonly ready: Promise<void>;
   /** Resolves when there is a board to play on. */
@@ -403,10 +404,6 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const spareRooms = [...kept].filter(([, k]) => k.view && k.view !== room).sort((a, b) => a[1].used - b[1].used);
     for (const [e, k] of spareRooms) if (k.stale || kept.size > KEEP) { kept.delete(e); safely('room.dispose', () => k.view!.dispose()); }
   }
-  async function preload(all: readonly EnvironmentId[]) {
-    if (!roomy || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    for (const e of all) { while (!disposed && !quiet()) await nap(400); if (disposed) return; await prepare(e, false).made.catch(() => {}); trim(); }
-  }
   const nap = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)), quiet = () => view.kind !== 'match' && !document.hidden;
   async function putRoom(env: EnvironmentId) {
     const ask = ++roomAsk; let r: RoomView | null = null;
@@ -460,10 +457,21 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let here = true;
   /** What of my hand shades the board: bones and sizes. */
   const PALM = [['hand_r', 0.026], ['middle_01_r', 0.028], ['index_04_r', 0.009], ['thumb_04_r', 0.01]] as const; let palm: { o: THREE.Object3D; r: number }[] = [];
+  let who: WhoId = o.who ?? 'ray', sitting: WhoId | null = null, asLast: { pose?: Pose; mood?: Mood } = {};
+  interface Coming { id: WhoId; done: Promise<void> }
+  let coming = null as Coming | null;
+  function seatPerson(id: WhoId): Promise<void> {
+    who = id; if (coming?.id === id) return coming.done; if (!coming && sitting === id) return Promise.resolve();
+    if (sitting !== id && person) { const old = person; person = null; sitting = null; scene.remove(old.root); safely('person.dispose', () => old.dispose()); }
+    const mine: Coming = { id, done: Promise.resolve() }; coming = mine; mine.done = (async () => {
+      const p = await loadOpponent(o.quality, id); if (!disposed) await warm(p.root); if (disposed || coming !== mine) { p.dispose(); return; }
+      coming = null; person = p; sitting = id; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
+    })(); return mine.done;
+  }
   async function putPeople() {
     await Promise.race([firstRoom, nap(60_000)]);
-    const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
-    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
+    const [, h] = await Promise.all([seatPerson(who), loadHand(o.quality)]); if (disposed) { h.dispose(); return; }
+    await warm(h.root); if (disposed) return; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
@@ -496,7 +504,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
-    async setRoom(env) { await putRoom(env); }, preload,
+    async setRoom(env) { await putRoom(env); }, seatPerson,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
 const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 5000))) return; }
     },
@@ -523,6 +531,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setTurn(m, id) { const fresh = spent || m !== mine || id !== nextId; spent = false; mine = m; nextId = id; if (fresh) { waxed = false; if (powder.job === 'rub') powder.stop(); controls.reset(); oppAim = oppShown = null; setShooter(); } },
     setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
     setOpponent(x) {
+      if (x.pose) asLast.pose = x.pose; if (x.mood) asLast.mood = x.mood;
       if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
       if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.moment) safely('person.feel', () => person?.feel?.(x.moment!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
     },

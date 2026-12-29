@@ -1,10 +1,11 @@
 """Soft hair: fine transparent strand cards over the strand mesh, thick along hairline, temples, parting and crown, so the edge is never a cap's edge."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
 from wrap import D
 from ras import *
-OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/textures/people/') + '/'
+OUT = TEX
 def strands(): # 4 x 2 tiles, root at the bottom of each tile
     from PIL import Image
     rg = np.random.default_rng(2); W, H = 256, 512; al = np.zeros((H * 2, W * 4), np.float32); sh = np.zeros_like(al)

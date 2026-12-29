@@ -1,10 +1,11 @@
 """Final texture set for the web: head (4K), expression sheet, eyes, hair, clothes, hands; plus half-size versions for low quality."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 from wrap import D
 from mh import MD
-OUT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../../../packages/client/public/textures/people/') + '/'
+OUT = TEX
 rd = lambda p: cv2.imread(p)[..., ::-1]
 blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
 def save(name, a, hi, lo, q=86):

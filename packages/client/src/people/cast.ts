@@ -1,0 +1,37 @@
+/**
+ * Who can sit across the table. One record each: where his files are, where eyes and mouth lie in his photographs, his colours, and how he takes things.
+ * Everything that is the same for all (skeleton, springs, hands on discs) stays in opponent.ts, face.ts, materials.ts; everything that makes one of them somebody is here or in the file of that person.
+ */
+import type { Mood } from '../contracts.ts';
+import type { Move, Rest } from './moves.ts';
+import type { Tailoring } from './shirt.ts';
+import { MOODS, SCRIPTS, type MoodLook, type Script } from './face.ts';
+
+export type WhoId = 'ray' | 'vera' | 'milo';
+export interface Character {
+  id: WhoId; name: string;
+  /** models/people/<file>_<quality>.glb */ file: string;
+  /** textures/people/<dir>head_color_<quality>.webp and so on; '' for Ray */ dir: string;
+  /** Places in the face photograph, 1168 pixels wide: pupils (left x, right x, y), middle of the mouth, where the brow half goes over into the mouth half, and the square of the expression tiles (left, top, side; shares of the picture). */
+  face: { eyes: [number, number, number]; mouth: [number, number]; split: [number, number]; tile: [number, number, number] };
+  colors: { haircard: number; lash: number; neckband: number; sheen: [number, number, number] };
+  /** The bare forearms: hair, veins and muscle, 0..1, and how thick they are beside Ray's. */ arms: { hair: number; veins: number; muscle: number; size: number };
+  /**
+   * How big he is and how he sits. hipH: hip joint over the loaded seat; cheek: middle of the hips to its edge; seatUp: how much higher than the chair he sits (a cushion, his knees);
+   * head: where his eyes are from where the player's would be in that place, metres up and toward the board; reach: how far a wrist goes from its shoulder; hem: least distance of a resting wrist from the middle of the board.
+   */ build: { hipH: number; cheek: number; seatUp: number; head: [number, number]; reach: number; hem: number };
+  /** The armhole of his shirt as it came, if it has to be cut to size: shirt.ts. */ shirt: Tailoring | null;
+  /** Resting places of the hands that differ from the usual: opponent.ts RESTS. */ rests?: Record<string, { r: Rest; l: Rest }>;
+  scripts: Record<string, Script[]>; moods: Record<Mood, MoodLook>;
+  /** Gestures and habits of his own, over those of moves.ts; `often: 0` takes a habit away. */ moves?: Record<string, Move>;
+}
+
+export const RAY: Character = {
+  id: 'ray', name: 'Ray', file: 'man', dir: '',
+  face: { eyes: [698.5, 465.6, 494], mouth: [582, 700], split: [540, 630], tile: [0.2294521, 0.2568493, 0.5410959] },
+  colors: { haircard: 0x9c7352, lash: 0x4a2f1d, neckband: 0x9a9a9c, sheen: [0.35, 0.42, 0.5] }, arms: { hair: 1, veins: 1, muscle: 1, size: 1 },
+  build: { hipH: 0.092, cheek: 0.13, seatUp: 0, head: [0, 0], reach: 0.512, hem: 0.41 }, shirt: { x: 0.195, top: 1.475, foot: 1.24, up: 0.09, in: 0.022 },
+  scripts: SCRIPTS, moods: MOODS,
+};
+/** Each has a file of its own, fetched when he or she sits down. */
+export async function character(id: WhoId): Promise<Character> { return id === 'vera' ? (await import('./vera.ts')).VERA : id === 'milo' ? (await import('./milo.ts')).MILO : RAY; }

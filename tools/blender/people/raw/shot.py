@@ -1,4 +1,5 @@
 """shot.py out.jpg WxH cols query -- js1 -- js2 ...   each js runs, then one frame is drawn and captured."""
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))+'/..'); from who import D as _D, SRC, TEX, MODELS, FILE
 import sys, asyncio, base64, io, glob
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -16,7 +17,7 @@ with sync_playwright() as p:
     ims = []
     for s in js:
         r = pg.evaluate("(s)=>{const d=window.dev,man=d.man,hand=d.hand,THREE=d.THREE;const r=(new Function('dev','man','hand','THREE',s))(d,man,hand,THREE);d.frame();return [d.renderer.domElement.toDataURL('image/jpeg',.93),r===undefined?null:JSON.stringify(r)]}", s)
-        if r[1]: print(r[1][:1500]); open('/tmp/crok-people/ret.json','w').write(r[1])
+        if r[1]: print(r[1][:1500]); open(_D+'ret.json','w').write(r[1])
         ims.append(Image.open(io.BytesIO(base64.b64decode(r[0].split(',')[1]))).convert('RGB'))
     b.close()
 c = min(int(cols), len(ims)); S = Image.new('RGB', (w * c, h * ((len(ims) + c - 1) // c)))

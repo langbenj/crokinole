@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Quality } from '../contracts.ts';
+import { RAY, type Character } from './cast.ts';
 import { ARM_COLOR, ARM_HEAD, ARM_NORMAL } from './forearm.ts';
 import { SPILL, SPILL_ADD, glassLight } from '../board/glass.ts';
 
@@ -107,9 +108,9 @@ export async function loadTexture(name: string, quality: Quality, srgb: boolean)
   return t;
 }
 
-export async function manMaterials(quality: Quality): Promise<Look> {
+export async function manMaterials(quality: Quality, who: Character = RAY): Promise<Look> {
   const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['hands_normal', false], ['strands', false]];
-  const textures = await Promise.all(names.map(([n, s]) => loadTexture(n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
+  const textures = await Promise.all(names.map(([n, s]) => loadTexture(n === 'strands' ? n : who.dir + n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
   const headC = tex('head_color'), headN = tex('head_normal'), headO = tex('head_orm'), expr = tex('expr'), hairC = tex('hair_color'), hairN = tex('hair_normal'), clothC = tex('cloth_color'), clothN = tex('cloth_normal'), clothO = tex('cloth_orm'), eye = tex('eye'), handsC = tex('hands_color'), handsN = tex('hands_normal'), strands = tex('strands');
   expr.wrapS = expr.wrapT = THREE.ClampToEdgeWrapping;
   const light = new FaceLight();
@@ -119,18 +120,18 @@ export async function manMaterials(quality: Quality): Promise<Look> {
   const skin = named('skin', new THREE.MeshPhysicalMaterial({ map: headC, normalMap: headN, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: headO, roughness: 1, metalness: 0, aoMap: headO, aoMapIntensity: 0.9, ior: 1.42 }));
   patch(skin, light, {
     skin: true, ao: true,
-    uniforms: { uBleed: { value: 1 }, tExpr: { value: expr }, ...e } as unknown as Record<string, THREE.IUniform>,
+    uniforms: { uBleed: { value: 1 }, tExpr: { value: expr }, uTile: { value: new THREE.Vector3(...who.face.tile) }, uEyes: { value: new THREE.Vector3(...who.face.eyes) }, uSplit: { value: new THREE.Vector2(...who.face.split) }, uMouth: { value: new THREE.Vector2(...who.face.mouth) }, ...e } as unknown as Record<string, THREE.IUniform>,
     vertexHead: 'attribute vec2 uv1;\nvarying vec2 vFace;\n', vertexUv: 'vFace = uv1;',
     head: /* glsl */ `
-varying vec2 vFace; uniform sampler2D tExpr; uniform float wU[11]; uniform float wL[11]; uniform vec2 wB;
+varying vec2 vFace; uniform sampler2D tExpr; uniform float wU[11]; uniform float wL[11]; uniform vec2 wB; uniform vec3 uTile, uEyes; uniform vec2 uSplit, uMouth;
 vec3 tile( int i ) {
-  vec2 p = ( vFace - vec2( 0.2294521, 0.2568493 ) ) / 0.5410959;
+  vec2 p = ( vFace - uTile.xy ) / uTile.z;
   vec2 q = clamp( p, 0.008, 0.992 ); if ( p != q ) return vec3( 0.0 );
   return ( texture2D( tExpr, ( q + vec2( float( i % 4 ), float( i / 4 ) ) ) / vec2( 4.0, 3.0 ) ).rgb - 0.50196 ) / 1.25;
 }
 vec3 expression() {
-  vec2 px = vFace * 1168.0; float up = 1.0 - smoothstep( 540.0, 630.0, px.y ); vec3 d = vec3( 0.0 );
-  vec2 lx = ( abs( px.x - vec2( 698.5, 465.6 ) ) ) / 62.0; float ly = abs( px.y - 494.0 ) / 46.0;
+  vec2 px = vFace * 1168.0; float up = 1.0 - smoothstep( uSplit.x, uSplit.y, px.y ); vec3 d = vec3( 0.0 );
+  vec2 lx = ( abs( px.x - uEyes.xy ) ) / 62.0; float ly = abs( px.y - uEyes.z ) / 46.0;
   vec2 lid = vec2( 1.0 ) - smoothstep( vec2( 0.7 ), vec2( 1.35 ), sqrt( lx * lx + ly * ly ) );
   for ( int i = 0; i < 11; i ++ ) {
     float w = mix( wL[ i ], wU[ i ], up ); if ( i == 7 ) w = max( w, max( lid.x * wB.x, lid.y * wB.y ) * 0.8 );
@@ -139,12 +140,12 @@ vec3 expression() {
   return d;
 }`,
     color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); } SKIN_TONE`,
-    normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r; gFront = 1.0 - smoothstep( 0.75, 1.1, length( ( vFace * 1168.0 - vec2( 582.0, 700.0 ) ) / vec2( 185.0, 130.0 ) ) );',
+    normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r; gFront = 1.0 - smoothstep( 0.75, 1.1, length( ( vFace * 1168.0 - uMouth ) / vec2( 185.0, 130.0 ) ) );',
     person: 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) PERSON_BOUNCE',
   });
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
-  patch(hands, light, { skin: true, color: `${ARM_COLOR} SKIN_TONE`, vertexHead: 'attribute vec4 _arm;\nvarying vec4 vArm;\n', vertexUv: 'vArm = _arm;', uniforms: { uBleed: { value: 0.8 }, ...glassLight }, head: SPILL + ARM_HEAD, normal: `gSoft = nonPerturbedNormal; ${ARM_NORMAL}`, person: `PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) ${SPILL_ADD(0.8)}` });
+  patch(hands, light, { skin: true, color: `${ARM_COLOR} SKIN_TONE`, vertexHead: 'attribute vec4 _arm;\nvarying vec4 vArm;\n', vertexUv: 'vArm = _arm;', uniforms: { uBleed: { value: 0.8 }, uArm: { value: new THREE.Vector2(who.arms.hair, who.arms.veins) }, ...glassLight }, head: SPILL + ARM_HEAD, normal: `gSoft = nonPerturbedNormal; ${ARM_NORMAL}`, person: `PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) ${SPILL_ADD(0.8)}` });
   const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x451512, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
   const gum = named('gum', new THREE.MeshPhysicalMaterial({ color: 0x8f4640, roughness: 0.42, envMapIntensity: 0.35 })); patch(gum, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.25 )' });
   const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xe6dccb, roughness: 0.3, ior: 1.55, envMapIntensity: 0.45 }));
@@ -154,17 +155,17 @@ vec3 expression() {
   // clear coat of the eye: only its reflections are added on top of what lies behind
   const film = (n: string, rough: number, person: string) => { const m = named(n, new THREE.MeshPhysicalMaterial({ color: 0, roughness: rough, ior: 1.38, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); patch(m, light, { person }); return m; };
   const cornea = film('cornea', 0.06, 'PERSON_LIGHT( fCatDir, fCatCol * 0.5 )'), wet = film('wet', 0.12, 'PERSON_LIGHT( fCatDir, fCatCol * 0.6 ) PERSON_LIGHT( fKeyDir, fKeyCol * 0.5 )');
-  const lash = named('lash', new THREE.MeshStandardMaterial({ color: 0x4a2f1d, roughness: 0.7, side: THREE.DoubleSide })); patch(lash, light, {});
+  const lash = named('lash', new THREE.MeshStandardMaterial({ color: who.colors.lash, roughness: 0.7, side: THREE.DoubleSide })); patch(lash, light, {});
   const shade = named('lidshade', new THREE.MeshBasicMaterial({ color: 0x1c0806, transparent: true, depthWrite: false }));
   shade.onBeforeCompile = (s) => {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vShade;');
   };
   const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: 0.52, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
-  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: 0x9c7352, roughness: 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' });
-  const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.42, 0.5), side: THREE.DoubleSide })); patch(cloth, light, {});
-  const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: 0x9a9a9c, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));
+  const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(...who.colors.sheen), side: THREE.DoubleSide })); patch(cloth, light, {});
+  const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: who.colors.neckband, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));
   patch(band, light, { vertexHead: 'varying vec2 vRib;\n', vertexUv: 'vRib = uv;', head: 'varying vec2 vRib;', color: '{ float r = 0.5 + 0.5 * cos( vRib.x * 20.0 ), h = fract( sin( dot( floor( vRib * vec2( 40.0, 30.0 ) ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); diffuseColor.rgb *= 0.8 + 0.2 * r * ( 1.0 - fwidth( vRib.x * 3.0 ) ) + 0.1 * ( h - 0.5 ); }' });
   const byName: Record<string, THREE.Material> = { neckband: band, skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
