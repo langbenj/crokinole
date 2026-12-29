@@ -7,6 +7,7 @@ OWN = dict(TIGHT=True,
   FACE={'head/head-age-incr': .25, 'head/head-fat-incr': .15, 'eyes/l-eye-eyefold-down': .2, 'eyes/r-eye-eyefold-down': .2},
   PUPILS=(((795, 922), (1241, 922)), ((465.6, 494), (698.5, 494))), CUBIC=True,
   JOINT_Y={'neck_01': .046}, # the wrapped neck runs out behind: over the shoulders, as in the man
+  LASH=1.8, LID_LIFT=.0015, LIDS=1.4, # both eyes alike, lids that meet and run round the ball: prep.py
   SKIN_A=8.5, SCAN_A=11, HAND_TONE=[65., 15.5, 21.], HAND_FULL=1.05,
   IRIS_COLORS=[[8, 8, 8], [8, 8, 8], [44, 29, 16], [98, 68, 34], [92, 74, 42], [76, 68, 42], [48, 45, 30], [30, 28, 22]], # hazel: amber round the pupil, olive outside
 )

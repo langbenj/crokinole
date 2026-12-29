@@ -65,15 +65,23 @@ if mine('LIDS'): # the photographs open and close his two eyes differently: in e
         for n, e in enumerate(eye_):
             for q, (k, sk) in enumerate((('up', 'hi'), ('lo', 'low'))): ix = np.r_[e['a'], e[k], e['b']]; shift(P, e, e[k], np.interp(along(P, e, ix), grid_, (prof[q] + prof[q + 2]) / 2 - prof[2 * n + q]), e[sk])
         return P
-    shapes_ = [even(V1 + Dv[i]) for i in range(12)]; V1 = seat(fixall(even(V1))); Dv[0] = 0
-    for i in range(1, 12): Dv[i] = seat(fixall(shapes_[i])) - V1
+    shapes_ = [even(V1 + Dv[i]) for i in range(12)]; V1 = under(seat(fixall(even(V1)))); Dv[0] = 0
+    for i in range(1, 12): Dv[i] = under(seat(fixall(shapes_[i]))) - V1
     for e in eye_:
         C = e['C']; E1 = V1 + FULL * Dv[8]; ix = np.r_[e['a'], e['up'], e['b']]; lo_ = np.r_[e['a'], e['lo'], e['b']]; t = along(E1, e, lo_); o = np.argsort(t); goal = np.interp(along(E1, e, ix), t[o], E1[lo_, 2][o]) - .0004; dz = (goal - E1[ix, 2]) / FULL; dz[[0, -1]] = 0; shift(Dv[8], e, e['up'], dz, e['hi'])
         near_ = np.union1d(e['hi'], e['low']); near_ = near_[np.isin(near_, mv)]
         def out(P, lift): rr = np.hypot(P[:, 0] - C[0], P[:, 2] - C[2]); y_ = C[1] - np.sqrt(np.maximum(0, (RE + lift) ** 2 - rr ** 2)); return np.where((rr < RE * .97) & (P[:, 1] < C[1] + .002), np.minimum(P[:, 1], y_), P[:, 1])
-        E1 = V1[near_] + FULL * Dv[8][near_]; Dv[8][near_, 1] = (out(E1, .0010) - V1[near_, 1]) / FULL
+        E1 = V1[near_] + FULL * Dv[8][near_]; Dv[8][near_, 1] = (out(E1, mine('LID_LIFT', .0010)) - V1[near_, 1]) / FULL
         for h in (.5, .3, .7): # a lid runs round the ball, a shape runs straight: half way it needs a push outward
-            P = V1[near_] + h * FULL * Dv[8][near_] + 4 * h * (1 - h) * HALF[near_]; HALF[near_, 1] += (out(P, .0008) - P[:, 1]) / (4 * h * (1 - h))
+            P = V1[near_] + h * FULL * Dv[8][near_] + 4 * h * (1 - h) * HALF[near_]; HALF[near_, 1] += (out(P, mine('LID_LIFT', .0010) * .8) - P[:, 1]) / (4 * h * (1 - h))
+    if WHO == 'vera': # and the skin round the lids goes along without a crease of its own
+        of_ = hf[main]; e_ = np.r_[of_[:, [0, 1]], of_[:, [1, 2]], of_[:, [2, 0]]]; Ad = sp.coo_matrix((np.ones(2 * len(e_)), (np.r_[e_[:, 0], e_[:, 1]], np.r_[e_[:, 1], e_[:, 0]])), (len(V1), len(V1))).tocsr(); Ad.data[:] = 1; Ad = sp.diags(1 / np.maximum(np.asarray(Ad.sum(1)).ravel(), 1)) @ Ad
+        k_ = np.zeros(len(V1))
+        for e in eye_: rr = np.r_[e['a'], e['up'], e['lo'], e['b']]; d_ = cKDTree(V1[rr]).query(V1)[0]; k_ = np.maximum(k_, np.clip((d_ - .0015) / .003, 0, 1) * np.clip((.030 - d_) / .010, 0, 1) * np.where(V1[:, 2] < e['C'][2], 1, .35))
+        k_[~np.isin(np.arange(len(V1)), mv)] = 0; k_ = k_[:, None]
+        for A_ in (Dv[8], HALF):
+            for _ in range(14): A_ += k_ * .7 * (Ad @ A_ - A_)
+    if WHO == 'vera': Dv[:, sock] = 0; HALF[sock] = 0 # the flesh behind the lids stays where it is
     print('half way out mm', np.abs(HALF).max() * 1e3)
 if mine('FOLDS'): # a child's cheek has no edge beside the mouth: the movement of nose, cheek and chin is spread over the neighbours; lips and lids keep theirs
     of_ = hf[main]; e_ = np.r_[of_[:, [0, 1]], of_[:, [1, 2]], of_[:, [2, 0]]]; Ad = sp.coo_matrix((np.ones(2 * len(e_)), (np.r_[e_[:, 0], e_[:, 1]], np.r_[e_[:, 1], e_[:, 0]])), (len(V1), len(V1))).tocsr(); Ad = sp.diags(1 / np.maximum(np.asarray(Ad.sum(1)).ravel(), 1)) @ Ad

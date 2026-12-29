@@ -29,6 +29,27 @@ def weights(P, J):
     k = np.clip((top - z) / (top - low), 0, 1); k = k * k * (3 - 2 * k); k = k[:, None]
     chest = np.clip(k * (1 + .25 * behind) , 0, 1) ** 1.35; head = (1 - k) ** 1.6 * (1 - .15 * behind * k); neck = 1 - chest - head
     neck = np.maximum(neck, 0); W = np.hstack([head, neck, chest]); return W / W.sum(1, keepdims=True)
+def tips(V, F, fray, solid, rg, HI):
+    """Soft ends: strands that begin well up in a lock of the laid shell, follow it down and run out below it, narrower and narrower."""
+    from scipy.spatial import cKDTree
+    e = np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1); P, PF, PU, PN, PC, K = [], [], [], [], [], []; o = 0; key, inv = np.unique(np.round(V, 5), axis=0, return_inverse=True); e = np.sort(inv.ravel()[e], 1); ue, n = np.unique(e, axis=0, return_counts=True); b = np.unique(ue[n == 1]); fr = np.zeros(len(key)); fr[inv.ravel()] = fray; b = b[(fr[b] > .55) & (key[b, 1] < .10)]
+    low = key[fr > 0]; t = cKDTree(key[key[:, 2] < 1.56]); kv = key[key[:, 2] < 1.56]; pts = []
+    for i in rg.permutation(b):
+        if not pts or np.min(np.linalg.norm(np.array(pts) - key[i], axis=1)) > (.0030 if HI else .0055): pts.append(key[i])
+    for p in pts:
+        for _ in range(3 if HI else 2):
+            q = p + rg.normal(size=3) * [.003, .002, .002]; up = [q]; h = rg.uniform(.05, .105)
+            while up[-1][2] < p[2] + h:
+                c = kv[t.query_ball_point(up[-1] + [0, 0, .013], .013)]; c = c[c[:, 2] > up[-1][2] + .005] if len(c) else c
+                if not len(c): break
+                g = solid.at(c)[1]; w = np.exp(((c - c.mean(0)) * g).sum(1) / .004) * np.exp(-np.linalg.norm(c[:, :2] - up[-1][:2], axis=1) / .006); up.append((c * w[:, None]).sum(0) / w.sum())
+            if len(up) < 4: continue
+            up = np.array(up)[::-1]; d = up[-1] - up[max(0, len(up) - 4)]; d /= np.linalg.norm(d); d = d * [.5, .5, 1]; ln = rg.uniform(.012, .050); s = np.linspace(0, 1, 5)[1:]; side = rg.normal() * .006; tail = q + d * ln * s[:, None] + np.c_[side * s ** 2, np.zeros(4), np.zeros(4)]; L = np.r_[up, tail]
+            for _ in range(4): L[1:-1] = .5 * L[1:-1] + .25 * (L[:-2] + L[2:])
+            a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]; m = 8 if HI else 6; u = np.linspace(0, a[-1], m); L = np.stack([np.interp(u, a, L[:, j]) for j in range(3)], 1); dd, g = solid.at(L); g[:, 2] *= .3; g /= np.linalg.norm(g, axis=1, keepdims=True); lift = rg.uniform(.0010, .0042); L = L + g * (np.maximum(0, .0085 - dd) + lift)[:, None]
+            T = np.gradient(L, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); sd = np.cross(T, g); sd /= np.linalg.norm(sd, axis=1, keepdims=True); tw = rg.normal() * .25; sd = sd * np.cos(tw) + g * np.sin(tw); r = np.linspace(0, 1, m); wd = rg.uniform(.008, .015) * (1 - .62 * r ** 1.5); P.append(np.r_[L - sd * wd[:, None] / 2, L + sd * wd[:, None] / 2]); PN.append(np.r_[g, g]); tl = rg.integers(3, 8); ty, tx = divmod(tl, 4); v0 = 1 - (ty + 1) / 2 + .004
+            PU.append(np.c_[np.r_[np.full(m, (tx + .03) / 4), np.full(m, (tx + .97) / 4)], np.r_[v0 + r * .49, v0 + r * .49]]); PC.append(np.full(2 * m, rg.uniform(.74, .96))); PF += [x for i in range(m - 1) for x in ([o + i, o + m + i, o + m + i + 1], [o + i, o + m + i + 1, o + i + 1])]; o += 2 * m
+    print('soft tips', len(P)); return dict(V=np.concatenate(P), F=np.array(PF), U=np.concatenate(PU), N=np.concatenate(PN), C=np.concatenate(PC))
 def comb(P):
     """The ends in front swing in under the tips of the collar in the scan; here they hang straight on from the lock over them."""
     k = ease(1.50 - P[:, 2], 0, .07) * ease(.03 - P[:, 1], 0, .04); a = np.abs(P[:, 0]); O = P.copy(); O[:, 0] += np.sign(P[:, 0]) * (np.maximum(a, .096 + (a - .055) * .85) - a) * k; return O
@@ -57,7 +78,7 @@ def bake(D, out):
         import trimesh; tm = trimesh.Trimesh(h['v'], f0, process=False); tr, ry, lo_ = tm.ray.intersects_id(P + N * .009, -N, multiple_hits=False, return_locations=True); ok = np.linalg.norm(lo_ - P[ry], axis=1) < .016; tr, ry, lo_ = tr[ok], ry[ok], lo_[ok]; bb = trimesh.triangles.points_to_barycentric(tm.triangles[tr], lo_)[..., None]; uv[ry] = (u0[tr] * bb).sum(1); hn[ry] = (n0[f0[tr]] * bb).sum(1); print('seen from outside', len(ry) / len(P)) # the outermost strand, as an eye would see it
         C = np.zeros((B, B, 3), np.float32); C[m] = tex(im, uv); H = np.zeros((B, B, 3), np.float32); H[m] = hn
         lab = cv2.cvtColor(C, cv2.COLOR_RGB2LAB); z = np.zeros((B, B), np.float32); z[m] = P[:, 2]; low = ease(1.62 - z, 0, .16)[..., None].astype(np.float32) # silver all the way down: the scan's lengths had gone brown and dark
-        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.12 + mu + 15 + 7 * low, lab[..., 1:] * (.75 - .30 * low) + np.array([1.6, -1.2], np.float32)], 2); red_ = np.clip((lab[..., 1:2] - 4) / 6, 0, 1); lab = lab * (1 - red_) + red_ * np.concatenate([np.minimum(lab[..., :1] * .9, 58), np.minimum(lab[..., 1:2], 3.5), np.minimum(lab[..., 2:], 9)], 2) # at the hairline skin shines through in the scan
+        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.12 + mu + 15 + 7 * low, lab[..., 1:] * (.70 - .45 * low) + np.array([1.2, -2.2], np.float32)], 2); red_ = np.clip((lab[..., 1:2] - 4) / 6, 0, 1); lab = lab * (1 - red_) + red_ * np.concatenate([np.minimum(lab[..., :1] * .9, 58), np.minimum(lab[..., 1:2], 3.5), np.minimum(lab[..., 2:], 9)], 2) # at the hairline skin shines through in the scan
         C = np.clip(cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1); print(tag, 'mean L', mu, 'cover', m.mean()); C = fill(C, m)
         NM = tangent_normal(V, F, U, ids, bc, m, H, C, .75, 2.2e-5)
         for n, a, q, z_ in (('hair_color', C * 255, 84, S), ('hair_normal', NM, 82, Sn)): Image.fromarray(np.clip(cv2.resize(a, (z_, z_), interpolation=cv2.INTER_AREA) if z_ != B else a, 0, 255).astype(np.uint8)).save(f'{out}{n}_{tag}.webp', quality=q, method=4)

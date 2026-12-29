@@ -49,3 +49,9 @@ describe('Vera', () => {
     for (const n in VERA_MOVES) for (const flip of [false, true]) { she.move(n, flip); for (let t = 0; t < VERA_MOVES[n]!.len; t += 1 / 30) { she.update(1 / 30); low(n); } she.setAim(A); she.settle(1.1); const s = she.arms.r.wrist.z < she.arms.l.wrist.z ? 'r' : 'l', tip = she.rig.at(`index4_${s}`), D = discAt(A.place); expect(Math.hypot(tip.x - D.x, tip.z - D.z), `${n} reaches`).toBeLessThan(0.055); she.setAim(null); she.settle(0.8); }
   });
 });
+test('Vera holds and flicks a disc as Ray does: nail at its height, finger and thumb on both sides of it', { timeout: 1e5 }, async () => {
+  const { createOpponent } = await import('../../src/people/opponent.ts'), she = await createOpponent('low', { who: VERA }), off: string[] = [];
+  for (const place of [-0.6, 0, 0.6]) for (const aim of [-0.4, 0, 0.4]) for (const drag of [0, 1]) { she.setAim({ place, aim, drag }); she.settle(1.6); const s = she.arms.r.wrist.z < she.arms.l.wrist.z ? 'r' : 'l', y = she.rig.at(`index4_${s}`).y; if (y > (drag ? 0.028 : 0.017)) off.push(`${place} ${aim} ${drag} ${y.toFixed(4)}`); }
+  expect(off).toEqual([]); she.setAim(null); she.settle(1);
+  for (const x of [-0.18, 0, 0.18]) { const D = new THREE.Vector3(x, 0.03, 0.29); she.setCarry(D); she.settle(2.5); const s = she.arms.r.wrist.z < she.arms.l.wrist.z ? 'r' : 'l', i = she.rig.at(`index4_${s}`).clone(), t = she.rig.at(`thumb4_${s}`).clone(), m = i.clone().add(t).multiplyScalar(0.5); expect(m.distanceTo(D), `middle ${x}`).toBeLessThan(0.014); expect(i.distanceTo(t), `span ${x}`).toBeGreaterThan(0.03); expect(i.distanceTo(t), `span ${x}`).toBeLessThan(0.055); }
+});
