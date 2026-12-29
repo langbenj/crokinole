@@ -25,10 +25,13 @@ def bust(D):
 def weights(P, J):
     """Columns head, neck_01, spine_03. By height alone at any one place round the head, so a lock shears a little and never tears. Behind the neck it lets go of the head sooner: there a nod would lift it off the back."""
     H, N = np.asarray(J['head'], float), np.asarray(J['neck_01'], float); z = P[:, 2]; behind = ease(P[:, 1], H[1] - .01, H[1] + .07)[:, None]
-    top, low = H[2] + .015, N[2] - .075 # as far up as the ear lobe it is the skull's; at the collar bone it lies on the chest
+    top, low = H[2] + .015, N[2] - .050 # as far up as the ear lobe it is the skull's; at the collar bone it lies on the chest
     k = np.clip((top - z) / (top - low), 0, 1); k = k * k * (3 - 2 * k); k = k[:, None]
     chest = np.clip(k * (1 + .25 * behind) , 0, 1) ** 1.35; head = (1 - k) ** 1.6 * (1 - .15 * behind * k); neck = 1 - chest - head
     neck = np.maximum(neck, 0); W = np.hstack([head, neck, chest]); return W / W.sum(1, keepdims=True)
+def comb(P):
+    """The ends in front swing in under the tips of the collar in the scan; here they hang straight on from the lock over them."""
+    k = ease(1.50 - P[:, 2], 0, .07) * ease(.03 - P[:, 1], 0, .04); a = np.abs(P[:, 0]); O = P.copy(); O[:, 0] += np.sign(P[:, 0]) * (np.maximum(a, .100 + (a - .055) * .55) - a) * k; return O
 def pose(P, W, J, head, neck):
     """What the skinning does: head and neck turned (rotation matrices, both in the room's axes), the chest still."""
     H, N = np.asarray(J['head'], float), np.asarray(J['neck_01'], float); H1 = N + neck @ (H - N)
@@ -54,18 +57,21 @@ def bake(D, out):
         import trimesh; tm = trimesh.Trimesh(h['v'], f0, process=False); tr, ry, lo_ = tm.ray.intersects_id(P + N * .009, -N, multiple_hits=False, return_locations=True); ok = np.linalg.norm(lo_ - P[ry], axis=1) < .016; tr, ry, lo_ = tr[ok], ry[ok], lo_[ok]; bb = trimesh.triangles.points_to_barycentric(tm.triangles[tr], lo_)[..., None]; uv[ry] = (u0[tr] * bb).sum(1); hn[ry] = (n0[f0[tr]] * bb).sum(1); print('seen from outside', len(ry) / len(P)) # the outermost strand, as an eye would see it
         C = np.zeros((B, B, 3), np.float32); C[m] = tex(im, uv); H = np.zeros((B, B, 3), np.float32); H[m] = hn
         lab = cv2.cvtColor(C, cv2.COLOR_RGB2LAB); z = np.zeros((B, B), np.float32); z[m] = P[:, 2]; low = ease(1.62 - z, 0, .16)[..., None].astype(np.float32) # silver all the way down: the scan's lengths had gone brown and dark
-        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.18 + mu + 3 + 9 * low, lab[..., 1:] * (.75 - .30 * low) + np.array([.0, .8], np.float32)], 2); C = np.clip(cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1); print(tag, 'mean L', mu, 'cover', m.mean()); C = fill(C, m)
+        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.30 + mu + 15 + 7 * low, lab[..., 1:] * (.75 - .30 * low) + np.array([.0, .8], np.float32)], 2); red_ = np.clip((lab[..., 1:2] - 4) / 6, 0, 1); lab = lab * (1 - red_) + red_ * np.concatenate([np.minimum(lab[..., :1] * .9, 58), np.minimum(lab[..., 1:2], 3.5), np.minimum(lab[..., 2:], 9)], 2) # at the hairline skin shines through in the scan
+        C = np.clip(cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1); print(tag, 'mean L', mu, 'cover', m.mean()); C = fill(C, m)
         NM = tangent_normal(V, F, U, ids, bc, m, H, C, .9, 3.2e-5)
         for n, a, q, z_ in (('hair_color', C * 255, 84, S), ('hair_normal', NM, 82, Sn)): Image.fromarray(np.clip(cv2.resize(a, (z_, z_), interpolation=cv2.INTER_AREA) if z_ != B else a, 0, 255).astype(np.uint8)).save(f'{out}{n}_{tag}.webp', quality=q, method=4)
         if tag == 'high': cv2.imwrite(D + 'a.jpg', np.hstack([view([(V, F, U, C)], [0, 0, 1.55], a, 0, 1.6, 20, 620, cull=False) for a in (0, 50, 180)])[..., ::-1])
 class Solid:
     """Shirt and neck filled up, as a field of distances (metres, below zero inside): hair is laid over this, not over single sheets of cloth."""
-    def __init__(s, meshes, lo, hi, step=.003, axis=(0, .02)):
+    def __init__(s, meshes, lo, hi, step=.003, axis=(0, .02), sweep=22):
         from scipy.ndimage import distance_transform_edt as edt, gaussian_filter as blur; import trimesh
         s.lo, s.h = np.array(lo, float), step; n = np.ceil((np.array(hi) - lo) / step).astype(int); V = np.concatenate([m[0] for m in meshes]); o = 0; F = []
         for v, f in meshes: F.append(f + o); o += len(v)
         m = trimesh.Trimesh(V, np.concatenate(F), process=False); az = np.radians(np.arange(0, 360, 1.5)); zs = lo[2] + (np.arange(n[2]) + .5) * step; O = np.array([[axis[0], axis[1], z] for z in zs for a in az]); Dn = np.array([[np.cos(a), np.sin(a), 0] for z in zs for a in az])
         loc, ray, _ = m.ray.intersects_location(O, Dn, multiple_hits=True); R = np.zeros(len(O)); np.maximum.at(R, ray, np.hypot(loc[:, 0] - axis[0], loc[:, 1] - axis[1])); R = R.reshape(len(zs), len(az))
+        # the open collar ends in two free edges: hair must lie before them, not half inside. So the form reaches on past an edge, and eases off
+        from scipy.ndimage import maximum_filter1d as mx, gaussian_filter as gf; hi_ = (zs > 1.40)[:, None]; Rc = np.minimum(R, .112); wide_ = gf(mx(mx(Rc, 2 * int(sweep / 1.5) + 1, axis=1, mode='wrap'), 7, axis=0), (3, 4), mode=('nearest', 'wrap')); near_ = np.minimum(wide_, R + .055); R = np.where(hi_, np.maximum(R, near_), R)
         X, Y = np.meshgrid(lo[0] + (np.arange(n[0]) + .5) * step, lo[1] + (np.arange(n[1]) + .5) * step, indexing='ij'); r = np.hypot(X - axis[0], Y - axis[1]); j = (np.degrees(np.arctan2(Y - axis[1], X - axis[0])) % 360 / 1.5).astype(int) % len(az); ins = np.stack([r < R[k][j] for k in range(len(zs))], 2)
         s.d = blur((edt(~ins) - edt(ins)) * step, 1.2); s.g = np.stack(np.gradient(s.d, step), 3)
     def at(s, P):

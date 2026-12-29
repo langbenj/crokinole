@@ -40,8 +40,14 @@ def seat(P):
         r = rim[np.linalg.norm(V[rim] - C, axis=1) < .02]; v = P[r] - C; n = np.linalg.norm(v, axis=1, keepdims=True); tgt = C + v / n * (RE + .0006); near = np.clip(1 - (n - RE - .0006) / .004, 0, 1); P[r] = P[r] * (1 - near) + tgt * near
     return P
 V1 = seat(V1)
+sock = ov[np.min([np.linalg.norm(V[ov] - C, axis=1) for C in eyes.values()], 0) < .03]; sock = np.setdiff1d(sock, rim)
+def under(P): # what lies behind the lids stays behind the ball, or it shows as dark splinters on lid and corner
+    if WHO:
+        for C in eyes.values(): v = P[sock] - C; n = np.linalg.norm(v, axis=1, keepdims=True); near = n[:, 0] < .03; P[sock[near]] = C + (v / n * np.minimum(n, RE * .90))[near] + [0, .0012, 0]
+    return P
+V1 = under(V1)
 for i in range(1, 12):
-    P = seat(fixall(V + Dv[i])); Dv[i] = P - V1
+    P = under(seat(fixall(V + Dv[i]))); Dv[i] = P - V1
 # lips meet in the neutral face: the two margins are drawn together with a hair of overlap
 islow = np.load(D + 'islow.npy'); mr = rim[(V1[rim, 2] < 1.61) & (np.abs(V1[rim, 0]) < .05)]; up_, lo_ = mr[~islow[mr]], mr[islow[mr]]; print('lip margin', len(up_), len(lo_)); own = np.zeros(len(V1), bool); own[mv] = own[ov] = True
 for A_, B_, sg in ((up_, lo_, -1), (lo_, up_, 1)):

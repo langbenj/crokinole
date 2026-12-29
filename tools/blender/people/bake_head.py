@@ -23,12 +23,18 @@ srgb = lambda n: cv2.imread(n)[..., ::-1].astype(np.float32) / 255
 # --- the photo, flattened: large-scale shading is divided out in luminance, local colour and detail stay
 ph = srgb(SRC['face']); lab = cv2.cvtColor(ph, cv2.COLOR_RGB2LAB); lp = np.load(D + 'photo_lm.npy')[:468, :2]
 hull = np.zeros((2048, 2048), np.uint8); cv2.fillConvexPoly(hull, cv2.convexHull(lp.astype(np.float32)).astype(int), 255)
-Y, X = np.mgrid[0:2048, 0:2048]; skin = ((lab[..., 1] > 13) & (lab[..., 0] > 38)).astype(np.float32); skin = cv2.morphologyEx(cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((9, 9))), cv2.MORPH_CLOSE, np.ones((41, 41)))
+Y, X = np.mgrid[0:2048, 0:2048]; skin = ((lab[..., 1] > (8.5 if WHO == 'vera' else 13)) & (lab[..., 0] > 38)).astype(np.float32); skin = cv2.morphologyEx(cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((9, 9))), cv2.MORPH_CLOSE, np.ones((41, 41)))
 box = cv2.dilate(hull, np.ones((3, 3)), iterations=1); reach = np.zeros_like(hull); cv2.ellipse(reach, (1020, 1040), (560, 830), 0, 0, 360, 255, -1); face = skin * (reach > 0)
 bk = blur(face, 45) + 1e-3; low = blur(lab[..., 0] * face, 45) / bk; ref = np.median(low[(hull > 0)]); lab2 = lab.copy(); lab2[..., 0] = lab[..., 0] + (ref - low) * .72 * np.clip(bk * 1.5, 0, 1)
 # specular glints of the studio light: clamp highlights above the local skin
 loc = blur(lab2[..., 0] * face, 14) / (blur(face, 14) + 1e-3); hi = lab2[..., 0] - loc; lab2[..., 0] = np.where((face > 0) & (hi > 3), loc + 3 + (hi - 3) * .4, lab2[..., 0])
-flat = np.clip(cv2.cvtColor(lab2, cv2.COLOR_LAB2RGB), 0, 1); cv2.imwrite(D + 'face_flat.jpg', flat[..., ::-1] * 255)
+flat = np.clip(cv2.cvtColor(lab2, cv2.COLOR_LAB2RGB), 0, 1)
+if WHO == 'vera': # painted lashes and the open eye itself would be drawn out over the lid when it closes: plain lid skin there; the lashes are modelled
+    mk = np.zeros((2048, 2048), np.uint8); sh_ = np.zeros((2048, 2048), np.float32)
+    for up, lo in (([33, 246, 161, 160, 159, 158, 157, 173, 133], [155, 154, 153, 145, 144, 163, 7]), ([263, 466, 388, 387, 386, 385, 384, 398, 362], [382, 381, 380, 374, 373, 390, 249])):
+        cv2.fillPoly(mk, [lp[up + lo].astype(np.int32)], 255); cv2.polylines(mk, [(lp[up] - [0, 11]).astype(np.int32)], False, 255, 24); cv2.polylines(mk, [(lp[[up[0]] + lo[::-1]] + [0, 3]).astype(np.int32)], False, 255, 9); cv2.polylines(sh_, [lp[up].astype(np.int32)], False, 1., 8)
+    y_, x_ = np.nonzero(mk); b_ = np.s_[y_.min() - 60:y_.max() + 60, x_.min() - 60:x_.max() + 60]; im_ = (flat[b_] * 255).astype(np.uint8).copy(); im_ = cv2.inpaint(im_, mk[b_], 14, cv2.INPAINT_TELEA).astype(np.float32) / 255; gr = np.random.default_rng(2).normal(size=im_.shape[:2]).astype(np.float32); im_ = im_ * (1 + cv2.GaussianBlur(gr, (0, 0), 1.6)[..., None] * .10 * (mk[b_] > 0)[..., None]) * (1 - .22 * np.clip(cv2.GaussianBlur(sh_, (0, 0), 5)[b_], 0, 1)[..., None] * np.array([.8, 1, 1.05])); s_ = cv2.GaussianBlur((mk[b_] > 0).astype(np.float32), (0, 0), 2)[..., None]; flat[b_] = flat[b_] * (1 - s_) + im_ * s_
+cv2.imwrite(D + 'face_flat.jpg', flat[..., ::-1] * 255)
 up = lambda a: cv2.resize(a, (S, S), interpolation=cv2.INTER_CUBIC)
 S2 = 2048; i2, _, b2 = uvras(S2); m2 = i2 >= 0; T2 = lambda a: interp(i2, b2, a[F[ff]].astype(np.float32))
 P2, N2 = T2(V), T2(N); N2 /= np.linalg.norm(N2, axis=2, keepdims=True) + 1e-9
@@ -36,7 +42,9 @@ q = w['q']; lt = w['Lt'][w['ok']]; pr = proj(q, lt); fix = RBFInterpolator(pr, l
 pv = proj(q, V); pv = pv + fix(np.clip(pv, lp.min(0), lp.max(0))); vd = w['cam'] - P2; vd /= np.linalg.norm(vd, axis=2, keepdims=True) + 1e-9; fc = (vd * N2).sum(2); del vd
 ids, _z, bc = uvras(S); del _z; m = ids >= 0; pt = interp(ids, bc, pv[F[ff]].astype(np.float32)); del bc; gc.collect()
 Cp = np.clip(cv2.remap(flat.astype(np.float32), pt[..., 0] - .5, pt[..., 1] - .5, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1); pt2 = cv2.resize(pt, (S2, S2), interpolation=cv2.INTER_NEAREST); del pt
-wp = np.clip((fc - .30) / .34, 0, 1) * cv2.remap(blur(np.maximum(cv2.erode(face, np.ones((15, 15))), cv2.dilate(face, np.ones((9, 9)), iterations=14) * (np.mgrid[0:2048, 0:2048][0] < 820) * (cv2.dilate((lab[..., 0] < (90 if WHO == 'vera' else 56)).astype(np.uint8), np.ones((3, 3))) > 0)), 9), pt2[..., 0], pt2[..., 1], cv2.INTER_LINEAR); wp = wp * wp * (3 - 2 * wp); wp[~m2] = 0; wp = wp.astype(np.float32)
+wp = np.clip((fc - .30) / .34, 0, 1) * cv2.remap(blur(np.maximum(cv2.erode(face, np.ones((15, 15))), cv2.dilate(face, np.ones((9, 9)), iterations=14) * (np.mgrid[0:2048, 0:2048][0] < 820) * (cv2.dilate((lab[..., 0] < (90 if WHO == 'vera' else 56)).astype(np.uint8), np.ones((3, 3))) > 0)), 9), pt2[..., 0], pt2[..., 1], cv2.INTER_LINEAR); wp = wp * wp * (3 - 2 * wp); wp[~m2] = 0
+if WHO == 'vera': lid_ = np.max([np.exp(-(np.maximum(0, np.linalg.norm(P2 - C, axis=2) - .021) / .003) ** 2) for C in np.load(D + 'prep.npz')['eyes']], 0) * np.clip((fc - .02) / .10, 0, 1); wp = np.maximum(wp, lid_ * m2) # the lids, steep as they are, only from the photograph
+wp = wp.astype(np.float32)
 # --- the scan for sides, ears, neck and scalp
 s = np.load(D + 'head_src.npz'); sv, sf, su = s['v'], s['f'], s['uv']; himg = srgb(D + 'hhead_Image_0.png'); sN = normals(sv, sf); p2, n2 = P2[m2], N2[m2]
 if WHO == 'vera': from longhair import bust; b_ = bust(D); c_ = b_[5]; ok_ = (~b_[4] | (sv[sf][..., 2].mean(1) > 1.655)) & ((c_ @ [.3, .59, .11]) > .16); sf, su = sf[ok_], su[ok_] # neck and what lies behind the ears take their colour from skin, not from the hair before them

@@ -11,6 +11,6 @@ os.makedirs(TEX, exist_ok=True); os.makedirs(D, exist_ok=True)
 if WHO and os.path.exists(D + 'face.png'): SRC['face'] = D + 'face.png' # the photograph moved and scaled so that the eyes lie where they lie in Ray's: raw/frame.py
 # body scan (metres) -> the size everything is built at: eyes 1.642 m over the floor, like Ray's
 # assemble.py: head, breadth between the shoulders and the whole person, from work size to life size (the generated heads and shoulders run a little large)
-SIZE = dict(vera=(.94, .90, .9447)).get(WHO, (.95, .93, 1.))
+SIZE = dict(vera=(.94, .97, .9447)).get(WHO, (.95, .93, 1.))
 K0 = dict(vera=1.0585).get(WHO, 1.)
 Y0 = dict(vera=0.).get(WHO, 0.) # and as far forward

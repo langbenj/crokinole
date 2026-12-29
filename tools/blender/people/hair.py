@@ -31,7 +31,7 @@ def main():
         flow0 = flow; _, jn = tree.query(P, 40); dn = PN[jn] - PN[jn].mean(1, keepdims=True); C_ = np.einsum('nki,nkj->nij', dn, dn) + 3. * np.einsum('ni,nj->nij', mn, mn); T_ = np.linalg.eigh(C_)[1][:, :, 0]; rough = (lambda p, n: flow0(p, n) if p[2] > 1.70 else np.array([0, .10, -1.])) if WHO == 'vera' else flow
         R_ = np.array([rough(e, n) for e, n in zip(env, mn)]); T_ *= np.sign((T_ * R_).sum(1, keepdims=True) + 1e-9)
         for _ in range(3): T_ = T_[jn].mean(1) + .15 * R_; T_ -= mn * (T_ * mn).sum(1, keepdims=True); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9
-        def flow(p, n): t = T_[tree.query(p)[1]]; t = t - n * (t @ n); return t / (np.linalg.norm(t) + 1e-9)
+        def flow(p, n): t = T_[tree.query(p)[1]] + (np.array([0, 0, -.9]) * np.clip((1.60 - p[2]) / .06, 0, 1) if WHO == 'vera' else 0); t = t - n * (t @ n); return t / (np.linalg.norm(t) + 1e-9)
     def walk(p, ln, seg, lift):
         pts, nn = [], []; q = p.copy()
         for i in range(seg + 1):
@@ -53,12 +53,12 @@ def main():
             sk = sv[skinv[st.query(p, 12)[1]]].mean(0); away = sk - p; away /= np.linalg.norm(away) + 1e-9
             for _ in range(3): card(p + away * rg.uniform(-.004, .007) + rg.normal(size=3) * .001, rg.uniform(.022, .040), rg.uniform(.005, .009), (.0002, rg.uniform(.0005, .0025)), rg.uniform(.9, 1.3), rg.integers(0, 5))
         for p in low:
-            if p[1] > .10 and rg.random() < .5: continue
+            if (p[1] > .10 and rg.random() < .5) or (abs(p[0]) > .118 and p[2] > 1.36): continue
             card(p + rg.normal(size=3) * .003 - [0, 0, -.03], rg.uniform(.05, .085), rg.uniform(.007, .013), (.0004, rg.uniform(.000, .005)), rg.uniform(.8, 1.15), rg.integers(0, 8), 5)
         pick = rg.permutation(len(P))
-        for sel, n, ln, wd, lift in ((lambda p: p[2] > 1.725, 200, (.035, .06), (.006, .011), (.001, .004)), (lambda p: (p[2] < 1.72) & (p[2] > 1.40) & (p[1] < .09), 420, (.05, .10), (.007, .013), (.0008, .004))):
+        for sel, n, ln, wd, lift in ((lambda p: p[2] > 1.725, 200, (.035, .06), (.006, .011), (.001, .004)), (lambda p: (p[2] < 1.72) & (p[2] > 1.40) & (p[1] < .09), 420, (.05, .10), (.007, .013), (.0008, .004)), (lambda p: (p[2] < 1.60) & (p[2] > 1.42) & (p[1] < .045), 380, (.08, .13), (.011, .019), (.001, .006))):
             for i in [i for i in pick if sel(env[i])][:n]: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0004, rg.uniform(*lift)), rg.uniform(.85, 1.25), rg.integers(1, 8), 5)
-        np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C)); print('cards', len(V), 'tris', len(F)); return
+        np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C), K=np.concatenate([np.full(len(x), i) for i, x in enumerate(V)])); print('cards', len(V), 'tris', len(F)); return
     # hairline: open border of the strand mesh that looks at the face, sampled evenly and stepped a little onto the skin
     e = np.sort(np.r_[full[:, [0, 1]], full[:, [1, 2]], full[:, [2, 0]]], 1); ue, cn = np.unique(e, axis=0, return_counts=True); b = ue[cn == 1]; m = sv[b].mean(1); skinv = np.setdiff1d(np.unique(hs['f']), used); st = cKDTree(sv[skinv]); near = st.query(m)[0] < .015; m = m[near & (m[:, 2] > 1.60)]; keep = []
     t2 = None

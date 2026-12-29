@@ -25,13 +25,15 @@ def hair():
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array([42.5, 8.5, 17.]) # sandy ginger-brown read off the photos
     c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * 1.15 + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)
 def cloth():
+    if WHO == 'vera': # a rim of skin came along inside the cuffs and at the collar: plum
+        a = rd(D + 'scan_Image_0.png').astype(np.float32); m = blur(((a[..., 0] - a[..., 1] > 24) & (a[..., 0] > 128)).astype(np.float32), 3)[..., None]; m = np.clip(m * 2.5, 0, 1); a = a * (1 - m) + np.array([88, 45, 74.]) * m; b = L(a); b[..., 0] = b[..., 0] * 1.10 + 3 * np.clip(b[..., 1] / 10, 0, 1); save('cloth_color', pad(UL(b), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84); return
     save('cloth_color', pad(rd(D + 'scan_Image_0.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84)
 def eye():
     """Iris fibres from the CC0 eye, graded to the slate blue-grey of the photo; whites with faint veins, warmer toward the corners. uv covers the ball's front, +-13 mm."""
     S = 1024; a = rd(MD + 'eyes/materials/grey_eye.png').astype(np.float32); cx, cy, ri = 302, 718, 117; yy, xx = np.mgrid[0:S, 0:S].astype(np.float32); u, v = (xx + .5) / S * 2 - 1, (yy + .5) / S * 2 - 1; r = np.hypot(u, v); RI = .0064 / .0130; t = r / RI
     k = ri / RI; src = cv2.remap(a, cx + u * k * .98, cy + v * k * .98, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT); lum = src.mean(2); f = lum - blur(lum, 26)
     stops = np.array([0, .27, .30, .36, .55, .80, .93, 1.0]); cols = np.array([[8, 8, 9], [8, 8, 9], [40, 40, 40], [118, 118, 106], [122, 138, 146], [104, 122, 136], [62, 74, 86], [44, 52, 62]], float)
-    if WHO == 'vera': cols = np.array([[8, 8, 8], [8, 8, 8], [58, 40, 20], [128, 92, 44], [122, 104, 56], [96, 92, 54], [58, 58, 38], [36, 36, 28]], float) # hazel: amber round the pupil, olive outside
+    if WHO == 'vera': cols = np.array([[8, 8, 8], [8, 8, 8], [44, 29, 16], [98, 68, 34], [92, 74, 42], [76, 68, 42], [48, 45, 30], [30, 28, 22]], float) # hazel: amber round the pupil, olive outside
     ir = np.stack([np.interp(t, stops, cols[:, i]) for i in range(3)], 2) + (f * np.clip((t - .30) / .06, 0, 1) * np.clip((1.0 - t) / .1, 0, 1) * 1.0)[..., None]
     rg = np.random.default_rng(4); sc = np.array([208, 197, 188.]) - (np.clip((r - .50) / .42, 0, 1) ** 1.2)[..., None] * np.array([58, 80, 80]); n = blur(rg.normal(size=(S, S)).astype(np.float32), 18); sc = sc + (n / n.std() * 2.5)[..., None]; vein = np.zeros((S, S), np.float32)
     for _ in range(46):
