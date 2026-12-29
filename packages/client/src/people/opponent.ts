@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HEAD_REST, headTransform, seatEffort, type AimPreview, type Pose } from '@crok/shared';
 import type { Mood, PersonView, Quality } from '../contracts.ts';
 import { Arm, bend, EASY, REACH, SHAPES, mix, type Curl, type Ground, type HandShape, type Limits, type Thumb } from './arm.ts';
-import { between, carryPose, discAt, FLICK, flickPose, shotDir } from './aimpose.ts';
+import { between, carryPose, DIP, discAt, FLICK, flickPose, shotDir } from './aimpose.ts';
 import { FINGERS, type BoneMap } from './bonemap.ts';
 import { Face } from './face.ts';
 import { loadPerson } from './load.ts';
@@ -48,7 +48,7 @@ class RestSpring {
 /** What one arm is up to. `on` runs from 0 (resting) to 1 (hand behind the disc). */
 class Hand {
   readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false; /** last answer of the fingertips, and pictures since */ felt: number[] | null = null; wait = 0;
-  /** seconds into his last flick, kept until the hand is back so that the open hand never snaps shut; `old` fades out when he aims again before that */ t = -1; last: HandShape = SHAPES.relaxed; old: HandShape | null = null; readonly fade = new Spring(0, 12); readonly clear = new Spring(0, 7);
+  /** seconds into his last flick, kept until the hand is back so that the open hand never snaps shut; `old` fades out when he aims again before that */ t = -1; last: HandShape = SHAPES.relaxed; old: HandShape | null = null; readonly fade = new Spring(0, 12); readonly clear = new Spring(0, 7); /** how much further down the hand points so that the nail comes to the disc though the palm lies over the rail, and what is still missing (metres) */ readonly dip = new Spring(0, 9); high = 0;
   /** the place this hand is at; it stays there while the other hand goes elsewhere */ readonly place = new Spring(0, 14); readonly aim = new Spring(0, 16); readonly drag = new Spring(0, 22); readonly x = new Spring(0, 15); readonly z = new Spring(0, 15);
   constructor(readonly side: 'l' | 'r', readonly arm: Arm, readonly m: number) {}
 }
@@ -135,9 +135,9 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     if (lay < 0.5) { mover.shaking(sd, shaken); const q = 1 - 2 * lay; w.x += m * shaken[0] * q; w.y += shaken[1] * q; w.z += shaken[2] * q; }
     const fq = A.orient(v(m * R.fwd[0], R.fwd[1], R.fwd[2]).normalize(), v(m * R.back[0], R.back[1], R.back[2]).normalize()); if (hd > 0.001) fq.premultiply(q().slerp(headQ, hd));
     const restQ = (l: THREE.Vector3) => lay > 0.999 ? lying(A, m, l, R.turn + drift(time, 11 + m) * 0.02, 0.05) : fq.clone().slerp(lying(A, m, l, R.turn, 0.05), lay);
-    const gr = smooth(H.grip.x), f = k > 0.001 ? between(A, flickPose(A, { place: H.place.x, aim: H.aim.x, drag: H.drag.x }, H.t, S), gr > 0.001 ? carryPose(A, heldAt, S) : null!, gr) : null; let base = f ? mix(R.shape, f.shape, k) : R.shape; const gone = H.fade.step(0, dt); if (H.old && gone > 0.002) base = mix(base, H.old, gone); H.last = base;
+    const gr = smooth(H.grip.x), f = k > 0.001 ? between(A, flickPose(A, { place: H.place.x, aim: H.aim.x, drag: H.drag.x }, H.t, S, FLICK.strike, 0.022, H.dip.x), gr > 0.001 ? carryPose(A, heldAt, S) : null!, gr) : null; let base = f ? mix(R.shape, f.shape, k) : R.shape; const gone = H.fade.step(0, dt); if (H.old && gone > 0.002) base = mix(base, H.old, gone); H.last = base;
     const bent: HandShape = { ...base }; const tap = mover.hand === sd ? mover.drum * lay * (1 - k) : 0; FINGERS.forEach((n, i) => { bent[n] = bend(base[n], H.fingers[i]!.x - (tap > 0 ? 11 * tap * Math.max(0, Math.sin(2 * Math.PI * (time * 1.9 + i * 0.17))) ** 2 : 0)); }); const cloud = A.cloud(bent), palm = [0, 1], all = [0, 1, 2, 3, 4, 5], hop = clamp(H.rest.speed * 0.075, 0, 0.032) * (1 - k);
-    const seat = w.clone(); let top = -9; // how high the wrist must be for the skin to clear or touch what is under it
+    if (!f) H.dip.snap(0); else if (H.t < 0) H.dip.step(k > 0.5 && gr < 0.5 ? clamp(H.dip.x + H.high * DIP.gain, 0, DIP.most * (1 - smooth((Math.abs(H.aim.x) - 0.75) / 0.35))) : 0, dt); const seat = w.clone(); let top = -9; // how high the wrist must be for the skin to clear or touch what is under it
     const at = (h: THREE.Quaternion): THREE.Vector3 => {
       const p = w.clone(); if (lay > 0.001) { const c = p.y + A.lift(cloud, h, p, under, palm); seat.copy(p).setY(c + 0.0022); p.y = lerp(p.y, seat.y, lay); }
       if (f) { p.lerp(f.at(h), k); p.y += 0.055 * Math.sin(Math.PI * k) + 0.03 * k * gone; } p.y += hop;
@@ -146,6 +146,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     };
     const lim: Limits = { ...EASY }; for (const n in lim) lim[n as keyof Limits] = lerp(EASY[n as keyof Limits], REACH[n as keyof Limits], Math.max(k, 1 - lay));
     const el = v(m * R.elbow[0], R.elbow[1], R.elbow[2]), Q = A.pose((l) => (f ? restQ(l).slerp(f.q, k) : restQ(l)), at, bent, dt, torso, lim, el, smooth((clamp(R.head) - 0.7) / 0.3) * (1 - lay) * (1 - k));
+    H.high = f ? A.wrist.y + A.reach(bent, 'index', Q).y - 0.0135 : 0;
     // rises at once, sinks softly; fingers find the surface by bending at the knuckle
     if (top > H.up.x) { H.up.step(top, dt, 32); H.up.x = Math.max(H.up.x, top - 0.004); } else H.up.step(top, dt, 14);
     const find = lay * (1 - k) * clamp(1 - H.rest.speed * 3), feel = find > 0.01 && (!H.felt || H.rest.speed > 0.004 || ++H.wait >= (m > 0 ? 5 : 6)); if (feel) { H.wait = 0; H.felt = A.drape(base, Q, seat, under); } if (find <= 0.01) H.felt = null; const want = H.felt ?? [0, 0, 0, 0]; /* a hand that lies still feels the table a dozen times a second, not at every picture */ H.fingers.forEach((s, i) => (H.started ? s.step(want[i]! * find, dt) : s.snap(want[i]! * find))); H.started = true;
