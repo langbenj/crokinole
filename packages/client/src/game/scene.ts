@@ -354,7 +354,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let roomIn = () => {}; const firstRoom = new Promise<void>((ok) => { roomIn = ok; });
   let roomAsk = 0, wantSkin: SkinId = 'pond';
   let discWish: [DiscId, DiscId] = ['board', 'board']; let discTurn = false;
-  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat, discTurn); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
+  async function putBoard(skin: SkinId) { const b = await loadBoard(skin, o.quality); if (disposed) { b.dispose(); return; } board = b; b.setDiscs?.(discWish, seat, discTurn); b.setClear?.(o.clearPieces); scene.add(b.root); buildTrays(); layOut(boardNow); guides.setBlocks(boardNow, seat); syncTally(); setShooter(); }
   /** The man and the player's hand carry their own soft light: match it to the room and to the side of the table they sit on. */
   let roomEnv: EnvironmentId = 'bar';
   function lightPeople(): void {
@@ -508,7 +508,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     pet() { if (!film || view.kind === 'boards') return; controls.cancel(); film.fetch(); petWish = 12; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
-    setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
+    setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,

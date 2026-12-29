@@ -10,6 +10,8 @@ export interface BoardView {
   setSkin(skin: SkinId): Promise<void>;
   /** The discs each seat has chosen. Two that look alike are told apart. */
   setDiscs?(ids: [DiscId, DiscId], mine?: Seat, /** the seats are swapped: owner 0 is the game's seat 1, and keeps that seat's colour */ turned?: boolean): void;
+  /** The option clearPieces: a hair line on the edge of every disc. */
+  setClear?(on: boolean): void;
   /** A disc mesh, origin at its centre, lying flat with its underside at y = -DISC.h/2. Seat picks the colour. */
   makeDisc(owner: Seat): THREE.Object3D;
   dispose(): void;

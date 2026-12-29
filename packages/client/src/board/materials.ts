@@ -2,9 +2,11 @@
  * Surface shaders. Regulation lines, contact shadows and the soft reflections of pegs and discs are computed in the
  * shader from the shared constants, so they stay sharp at any distance and can never drift from the physics.
  */
-import { Color, DataTexture, DoubleSide, Matrix4, MeshPhysicalMaterial, RepeatWrapping, Vector4, type IUniform, type Texture } from 'three';
+import { Color, DataTexture, DoubleSide, Matrix4, MeshPhysicalMaterial, RepeatWrapping, ShaderMaterial, Vector4, type IUniform, type Texture } from 'three';
 import { BOARD, DISC } from '@crok/shared';
-import { DISC_GROOVE, DITCH_Y, LINE_WIDTH, RAIL_IN } from './geometry';
+import { DISC_GROOVE, DITCH_Y, HOLE_CHAMFER, LINE_WIDTH, RAIL_IN } from './geometry';
+import { EDGE, type edgeFor } from './discs';
+import type { DiscLook } from './skins';
 import { WATER_COLOR, WATER_PARS, WATER_SHINE } from './water';
 import { GLASS_EXT, ROSE_COLOR, ROSE_PARS, ROSE_ROUGH, SPILL, SPILL_ADD, glassLight } from './glass';
 
@@ -54,7 +56,7 @@ function build(uniforms: Uniforms, h: Hooks, key: string, defines: Record<string
     r('lights_physical_fragment', `#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n${h.coat ?? ''}\nmaterial.clearcoatRoughness = clamp(material.clearcoatRoughness, .045, 1.);\n#endif`);
     r('aomap_fragment', h.after);
   };
-  m.customProgramCacheKey = () => key;
+  m.customProgramCacheKey = () => key; m.userData.uniforms = uniforms;
   return m;
 }
 const OCCLUDE = /* glsl */ `
@@ -90,7 +92,7 @@ export function surfaceUniforms(): Uniforms {
     uBump: { value: 0 }, uTint: { value: new Color(1, 1, 1) },
     uLineCol: { value: [new Color(), new Color(), new Color(), new Color()] },
     uLine: { value: new Vector4() },            // rough, metal, glow, wear
-    uLineDepth: { value: 0 }, uShade: { value: 0 },
+    uLineDepth: { value: 0 }, uShade: { value: 0 }, uVeil: { value: new Vector4() }, uVeilIn: { value: 0 },      // veil: colour, amount at the lines; amount in the middle
     uWear: { value: new Vector4() },            // scratch, dust, inner amount, inner depth
     uDustCol: { value: new Color() },
     uPegCol: { value: new Color() }, uPegGlow: { value: [new Color(0, 0, 0), new Color(0, 0, 0)] }, uGlowOn: { value: 0 },
@@ -104,7 +106,7 @@ export function surfaceMaterial(u: Uniforms, high: boolean): MeshPhysicalMateria
   return build(u, {
     pars: /* glsl */ `
 uniform sampler2D uAlbedo, uHeight, uRough, uInner, uScratch, uDust;
-uniform float uBump, uLineDepth, uGlowOn, uShade; uniform vec3 uTint, uDustCol, uPegCol; uniform vec3 uLineCol[4]; uniform vec4 uLine, uWear;
+uniform float uBump, uLineDepth, uGlowOn, uShade, uVeilIn; uniform vec4 uVeil; uniform vec3 uTint, uDustCol, uPegCol; uniform vec3 uLineCol[4]; uniform vec4 uLine, uWear;
 uniform vec3 uPegGlow[2]; uniform vec4 uDiscs[${MAX_DISCS}]; uniform int uDiscN; uniform vec3 uDiscCol[2];
 const float HW = ${f(LINE_WIDTH / 2)};
 // Share of the pixel that a line covers. w = pixel footprint across the line.
@@ -128,15 +130,15 @@ ${WATER_PARS}`,
     color: /* glsl */ `
 vec2 P = vP.xz; float R = length(P); vec2 Pd = P / max(R, 1e-5), Px = dFdx(P), Py = dFdy(P);
 float up = smoothstep(.5, .95, vN.y), flat0 = up * step(-.0004, vP.y);
-float fr = abs(dot(Pd, Px)) + abs(dot(Pd, Py));
+float fr = length(vec2(dot(Pd, Px), dot(Pd, Py))) * 1.15;     // the true width of a pixel across the ring, whichever way the ring runs: the lines have the same soft edge all round
 vec2 q = abs(P); float dd = (q.x - q.y) * .70710678; vec2 dg = vec2(sign(P.x), -sign(P.y)) * .70710678;
-float fd = abs(dot(dg, Px)) + abs(dot(dg, Py)), fa = max(fr, 1e-6);
+float fd = length(vec2(dot(dg, Px), dot(dg, Py))) * 1.15, fa = max(fr, 1e-6);
 vec3 dr = vec3(R - ${f(BOARD.line15R)}, R - ${f(BOARD.line10R)}, R - ${f(BOARD.outerLineR)});
 vec2 wuv = P / .36 + .13; float dust = texture2D(uDust, P * mat2(.94, .34, -.34, .94) / .55).r;
 float frayed = HW * (1. + uLine.w * .35 * (dust - .5));
 float span = clamp((R - ${f(BOARD.line10R)}) / fa + .5, 0., 1.) * clamp((${f(BOARD.outerLineR)} - R) / fa + .5, 0., 1.);
-float seen = max(frayed, fr * .6);                               // never thinner than a pixel, so far or small lines stay readable
-vec4 lc = vec4(cover(dr.x, fr, seen), cover(dr.y, fr, seen), cover(dr.z, fr, seen), cover(dd, fd, max(frayed, fd * .6)) * span) * flat0;
+float seen = max(frayed, fr * .7);                               // never thinner than a pixel, so far or small lines stay readable
+vec4 lc = vec4(cover(dr.x, fr, seen), cover(dr.y, fr, seen), cover(dr.z, fr, seen), cover(dd, fd, max(frayed, fd * .7)) * span) * flat0;
 float line = max(max(lc.x, lc.y), max(lc.z, lc.w));
 vec3 lineCol = (uLineCol[0] * lc.x + uLineCol[1] * lc.y + uLineCol[2] * lc.z + uLineCol[3] * lc.w * (1. - max(lc.y, lc.z))) / max(lc.x + lc.y + lc.z + lc.w * (1. - max(lc.y, lc.z)), 1e-3);
 vec3 base = texture2D(uAlbedo, vT).rgb * uTint;
@@ -156,6 +158,11 @@ if (uShade > 0. && came < .5) {                                             // a
   vec4 sd = vec4(cover(dr.x, fr, HW * 1.9), cover(dr.y, fr, HW * 1.9), cover(dr.z, fr, HW * 1.9), cover(dd, fd, HW * 1.9) * span) * flat0;
   base *= 1. - uShade * max(max(sd.x, sd.y), max(sd.z, sd.w));
 }
+// the artwork is quieter close to the lines and round the hole, as if rubbed there: one wash of colour, the drawing still shows through
+float beside = min(min(abs(dr.x), abs(dr.y)), min(abs(dr.z), length(vec2(dd, max(max(${f(BOARD.line10R)} - R, R - ${f(BOARD.outerLineR)}), 0.)))));
+float veil = max(uVeil.w * (1. - smoothstep(.0012, .0085, beside)), uVeilIn * (1. - smoothstep(${f(BOARD.line15R - 0.02)}, ${f(BOARD.line15R)}, R))) * flat0;
+base = mix(base, uVeil.rgb, veil * (1. - came)); roseGlow *= 1. - veil;
+base *= 1. - .34 * smoothstep(.0032, .0004, abs(R - ${f(BOARD.holeR + HOLE_CHAMFER)})) * up;      // the lip of the hole, dark from hands and discs
 base = mix(base, lineCol, line * lineKeep);
 roseGlow *= 1. - line * lineKeep;
 float powder = uWear.y * smoothstep(.42, .9, dust) * up;
@@ -168,7 +175,7 @@ vec2 dH = toScreen(grad(uHeight, vT), vT) * uBump * (1. - line * .8);
 float e = max(.00012, max(fr, fd) * .7);
 if (uLineDepth > 0. && flat0 > .5) {
   vec2 g = Pd * (groove(dr.x, e) + groove(dr.y, e) + groove(dr.z, e)) + dg * groove(dd, e) * span;
-  dH -= vec2(dot(g, Px), dot(g, Py)) * uLineDepth;
+  dH -= vec2(dot(g, Px), dot(g, Py)) * uLineDepth * clamp(HW / e, 0., 1.);       // lips narrower than a pixel only tore the line in two
 }
 vec2 sH = toScreen(grad(uScratch, wuv), wuv) * uWear.x * 3.2e-5, rH = vec2(dot(roseG, Px), dot(roseG, Py)) * (1. - line);
 dH = dH * (1. - max(pane, came)) + rH;
@@ -186,6 +193,7 @@ if (uLine.z > 0.) {
   vec4 halo = (exp(-a / .0016) * .22 + exp(-a / .007) * .055) * up;
   vec4 core = lc;
   for (int i = 0; i < 4; i++) totalEmissiveRadiance += uLineCol[i] * uLine.z * (core[i] + halo[i]) + vec3(.55) * uLine.z * core[i] * .35;
+  totalEmissiveRadiance += mix(uLineCol[0], uLineCol[1], smoothstep(-.012, .012, P.x)) * uLine.z * .14 * smoothstep(.0011, .0002, abs(R - ${f(BOARD.holeR + HOLE_CHAMFER)})) * step(-.002, vP.y);      // the lip, or nobody finds the hole on a black board
   if (vP.y < -.0003 && R < .03) totalEmissiveRadiance += mix(uLineCol[0], uLineCol[1], smoothstep(-.012, .012, P.x)) * uLine.z * .10 * (1. + vP.y / ${f(BOARD.holeDepth)});
 }`,
     after: /* glsl */ `
@@ -199,7 +207,8 @@ if (vP.y < -.0004) {
 for (int i = 0; i < uDiscN; i++) {
   vec2 c = uDiscs[i].xy - P; float d = length(c) - ${f(DISC.r)};
   if (vP.y > -.001 && uDiscs[i].z > -.001) under *= 1. - 1.35 * post(d + .0002, ${f(DISC.r)}, .0095) * (1. - smoothstep(0., .02, uDiscs[i].z));
-  if (vP.y > -.001 && abs(uDiscs[i].z) < .001) touch = max(touch, 1. - smoothstep(-.0012, .0010, d));
+  if (vP.y > -.001 && abs(uDiscs[i].z) < .001) touch = max(touch, max(1. - smoothstep(-.0012, .0010, d), .62 * exp(-max(d, 0.) / .0020)));
+  if (uGlowOn > .5 && vP.y > -.001) totalEmissiveRadiance *= 1. - .8 * exp(-max(d, 0.) / .0022) * (1. - smoothstep(0., .006, uDiscs[i].z));       // a disc stands in the light of the tubes: a dark gap between the two
 }
 under = max(under, .15); if (wet > .01) under = mix(under, sqrt(under), wet); ao *= under; reflectedLight.directDiffuse *= mix(1., under, .5);
 totalEmissiveRadiance *= mix(1., mix(1., ao, .8) * (1. - .8 * touch), pane);      // much of the glow is the room's own light sent back up, so what stands on the glass still shades it
@@ -297,6 +306,8 @@ export function discUniforms(): Uniforms {
     uD: { value: new Vector4() },               // wear, glow, owner, tone
     uSeed: { value: new Vector4() },            // cos, sin, offset, offset
     uArt: { value: 0 },                         // drawing on the face, ART in discs.ts
+    uRim: { value: new Vector4() },             // stain on the edge: colour, amount
+    uLineA: { value: new Vector4() }, uLineB: { value: new Color() },   // 'clearer pieces': outer line and on/off, the line within it
     uBand: { value: 0 },                        // half width of a ring of the inlay's colour let into the bead, metres; 0 = none
     ...glassLight,
   };
@@ -304,7 +315,7 @@ export function discUniforms(): Uniforms {
 
 export function discMaterial(u: Uniforms, high: boolean): MeshPhysicalMaterial {
   return build(u, {
-    pars: /* glsl */ `uniform sampler2D uGrain, uScratch; uniform vec3 uLight, uDark, uMark, uWorn; uniform vec4 uD, uSeed; uniform float uBand, uArt;
+    pars: /* glsl */ `uniform sampler2D uGrain, uScratch; uniform vec3 uLight, uDark, uMark, uWorn; uniform vec4 uD, uSeed; uniform float uBand, uArt; uniform vec4 uRim, uLineA; uniform vec3 uLineB; float stain = 0., hair = 0.;
 ${SPILL}
 float grainAt(vec3 g, vec3 n) {
   float l = texture2D(uGrain, vec2(.25 + (g.x / .08 + uSeed.z) * .5, .5 + (abs(n.y) > .7 ? g.z : g.y + sign(g.z) * .02) / .08 + uSeed.w)).r;
@@ -325,21 +336,29 @@ if (uBand > 0.) base = mix(base, uMark * (.8 + .3 * gr), clamp(.5 - (abs(R - ${f
 float md = uArt > .5 ? 1. : uD.z < .5 ? R - .0023 : abs(R - .0031) - .00055, mk = clamp(.5 - md / px, 0., 1.) * face;
 base = mix(base, uMark * (.8 + .3 * gr), mk); base *= 1. - .25 * clamp(1. - abs(md) / max(px, .00012), 0., 1.) * face;
 if (uArt > .5) {                                                // inlays and drawings; d: metres outside the shape
-  vec2 q = rot * vP.xz; float an = atan(q.y, q.x), d = 1., d2 = 1., tone2 = 1.;
+  vec2 q = rot * vP.xz; float an = atan(q.y, q.x), d = 1., d2 = 1., tone2 = 1., few = 1.;
   if (uArt < 1.5) { float k = ${f(Math.PI / 4)}, i = floor(an / k + .5), t = an - i * k, far = mix(.0078, .0108, step(mod(abs(i), 2.), .5)), w = abs(t), h = k * .5, nn = .0044; float edgeR = far * nn * sin(h) / (far * sin(w) + nn * sin(h - w)); d = (R - edgeR) * .45; tone2 = t > 0. ? 1. : .74; }
   else if (uArt < 2.5) { float s = sin(an * 6.) * R / 6.; d = max(-s, .0030 - R); d2 = abs(R - .0030) - .00035; }
   else if (uArt < 3.5) { vec2 p = q + vec2(0., .0004); d = (length((p - vec2(0., -.0024)) / vec2(1.25, 1.)) - .0036); d = min(d, (length((vec2(abs(p.x), p.y) - vec2(.0022, .0045)) / vec2(.82, 1.15)) - .0017)); d = min(d, (length((vec2(abs(p.x), p.y) - vec2(.0060, .0017)) / vec2(.82, 1.1)) - .0016)); }
   else if (uArt < 4.5) { vec2 p = q * 210. + uSeed.zw * 40.; float n = sin(p.x + 1.7 * sin(p.y * .9 + 1.3 * sin(p.x * .7))) + .5 * sin(p.y * 2.1 + 2. * sin(p.x * 1.3 + uSeed.z * 9.)); float v = exp(-abs(n) * 7.) * (.35 + .65 * smoothstep(-.6, .8, sin(p.x * .6 - p.y * .4))); vec3 deepc = mix(uDark, uLight, .5 + .5 * sin(n * 2.2)); base = mix(deepc, uMark, v * .75) * uD.w; }
-  else if (uArt < 5.5) { float c = abs(cos(an * 3.)); d = (R - .0024 - .0076 * sqrt(c)) * .6; d2 = R - .0022; tone2 = .8 + .2 * smoothstep(.002, .009, R); }
-  else if (uArt < 6.5) { float g1 = abs(fract(R / .0019) - .5) * .0019; d = g1 - .00016; d = max(d, R - .0112); tone2 = 1.2; }
-  else { d = abs(R - .0072) - .0009; d = min(d, R - .0024); }
-  float on = clamp(.5 - d / px, 0., 1.) * face; base = mix(base, uMark * (.82 + .26 * gr) * tone2, on);
-  float cut = clamp(1. - abs(d) / max(px, .00012), 0., 1.) * face; base *= 1. - .22 * cut;
+  else if (uArt < 5.5) { float c = abs(cos(an * 3.)); d = (R - .0022 - .0060 * c) * .6; d2 = R - .0022; tone2 = .8 + .2 * smoothstep(.002, .009, R); }
+  // grooves finer than a pixel count for their share of it, or the whole face went dark
+  else if (uArt < 6.5) { float g1 = abs(fract(R / .0019) - .5) * .0019; d = g1 - .00016; d = max(d, R - .0112); tone2 = 1.2; few = mix(1., .3, smoothstep(.0003, .0008, px)); }
+  else { d = abs(R - .0072) - .0006; d = min(d, R - .0021); }
+  float on = clamp(.5 - d / px, 0., 1.) * face * few; base = mix(base, uMark * (.82 + .26 * gr) * tone2, on);
+  float cut = clamp(1. - abs(d) / max(px, .00012), 0., 1.) * face * few; base *= 1. - .22 * cut;
   if (d2 < .9) base = mix(base, uArt < 3. ? uLight : uDark, clamp(.5 - d2 / px, 0., 1.) * face);
   mk = max(mk, on);
 }
+base *= mix(1., .8, (1. - smoothstep(.3, .7, abs(vN.y))) * (1. - uD.y));       // end grain drinks the oil: the side is a shade darker than the face
+stain = uRim.a * clamp(.5 + (R - ${f(DISC.r)} + clamp(px * 2.4, .0034, .0052)) / px, 0., 1.); base = mix(base, uRim.rgb * (.7 + .5 * gr) * mix(2.4, .6, smoothstep(.1, .7, abs(vN.y))), stain);      // the side stands in the shade: the stain is thinner there, or it would be black. Far off the ring is a little wider: under two pixels it only greyed the face
+if (uLineA.a > .5) {                                            // clearer pieces: a hair line at the turn of the edge, and its opposite just within
+  float hw = max(.00042, px * .55), b = clamp(.5 + (hw - abs(R - ${f(DISC.r - 0.0030)})) / px, 0., 1.) * face, a = smoothstep(-px, px, R - ${f(DISC.r - 0.0022)}) * smoothstep(.0008, .0014, vP.y);
+  base = mix(mix(base, uLineB, b * .9), uLineA.rgb, a * .92); hair = max(a, b); stain = max(stain, hair);
+}
 diffuseColor.rgb = base; `,
-    rough: `roughnessFactor = clamp(roughness + (.5 - gr) * .18 + sc * .15, .06, 1.);`,
+    metal: `metalnessFactor *= 1. - stain;`,
+    rough: `roughnessFactor = clamp(roughness + (.5 - gr) * .18 + sc * .15 - edge * .12, .06, 1.);`,
     normal: /* glsl */ `
 float turn = cos(R * ${f((Math.PI * 2) / 0.00062)}) * .5 + cos(R * ${f((Math.PI * 2) / 0.00171)} + uSeed.z * 9.) * .5;       // tool marks from the lathe
 float fade = clamp(1.4 - px / .00032, 0., 1.); vec2 dh = vec2(dFdx(R), dFdy(R)) * turn * .035 * fade * face * (1. - uD.y);
@@ -353,9 +372,24 @@ if (uD.y > 0.) {                                                // dyed acrylic 
   float band = .35 + 1.5 * pow(abs(h01 * 2. - 1.), 2.5) + .5 * h01;                 // caught at the rolled edges, clearer between
   totalEmissiveRadiance += uLight * uD.y * (.38 + 1.7 * rim * rim * face + 1.25 * sidev * band * (.45 + .75 * nv)) + uMark * mk * .35;
   totalEmissiveRadiance += (uLight * .6 + .12) * uD.y * smoothstep(.0009, .0, abs(R - .0142)) * face;
+  totalEmissiveRadiance *= 1. - .85 * hair;
 }`,
-    after: `float ao = mix(.45, 1., smoothstep(${f(-DISC.h / 2)}, ${f(-DISC.h / 2 + 0.006)}, vP.y)), touch = 0.; ${OCCLUDE} ${BOUNCE(1)} ${SPILL_ADD(1)}`,
+    after: `float ao = mix(.45, 1., smoothstep(${f(-DISC.h / 2)}, ${f(-DISC.h / 2 + 0.006)}, vP.y)), touch = 0.; ${OCCLUDE} ${BOUNCE(1)} ${SPILL_ADD(1)}
+float bevel = smoothstep(.99, .9, abs(vN.y)) * (1. - metalnessFactor);      // the turned edge shines in the lamps only. The pale sheen of the whole room on it made the far edge melt into the board
+reflectedLight.indirectSpecular *= 1. - .75 * bevel;
+#ifdef USE_CLEARCOAT
+clearcoatSpecularIndirect *= 1. - .8 * bevel;
+#endif`,
   }, 'crok-disc' + high, {}, true);
+}
+
+/** Puts a set of discs on a material: colours, drawing, stained edge, and the hair line of 'clearer pieces'. */
+export function dressDisc(u: Uniforms, m: MeshPhysicalMaterial, d: DiscLook, e: ReturnType<typeof edgeFor>, owner: number, tone: number, clear: boolean): void {
+  const c = (x: IUniform, hex: number) => (x.value as Color).set(hex), four = (x: IUniform, hex: number, w: number) => { const q = new Color(hex); (x.value as Vector4).set(q.r, q.g, q.b, w); };
+  c(u.uLight!, d.light); c(u.uDark!, d.dark); c(u.uMark!, d.mark); c(u.uWorn!, d.worn); u.uArt!.value = d.art ?? 0; u.uBand!.value = d.band ?? 0; u.uD!.value.set(d.wear, d.glow ?? 0, owner, d.glow ? 1 : tone);
+  four(u.uRim!, EDGE[e.tone], e.amount); four(u.uLineA!, EDGE[e.tone], clear ? 1 : 0); c(u.uLineB!, EDGE[e.tone === 'dark' ? 'pale' : 'dark']);
+  m.roughness = d.rough; m.metalness = d.metal ?? 0; m.clearcoat = d.coat; m.clearcoatRoughness = d.glow ? 0.06 : 0.28;
+  m.opacity = d.opacity ?? 1; const see = m.opacity < 1; if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
 }
 
 /* ---------------------------------------------------------------- pegs */
@@ -370,3 +404,17 @@ export function pegMaterial(u: Uniforms): MeshPhysicalMaterial {
 if (uGlass.x > 0.) reflectedLight.indirectSpecular += material.specularColorBlended * .5 * glassSpill(vP, inverseTransformDirection(geometryNormal, viewMatrix));`,
   }, 'crok-peg', {}, true);
 }
+
+/* ---------------------------------------------------------------- discs beside the board */
+
+/**
+ * Soft contact shadows under the discs in the ditch, in the trays and on the table; those on the playing surface are in its own shader.
+ * One draw call: flat squares, placed by a list of uniforms. What stands in the way (walls, the discs themselves) hides the rest of a square.
+ */
+export const MAX_LOW = 24, LOW_HALF = DISC.r + 0.014;
+export function lowUniforms(): Uniforms { return { uLow: { value: Array.from({ length: MAX_LOW }, () => new Vector4()) } }; } // x, height of the floor, z, strength
+export const lowMaterial = (uniforms: Uniforms) => new ShaderMaterial({
+  uniforms, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  vertexShader: `uniform vec4 uLow[${MAX_LOW}]; varying vec2 q; varying float k; void main(){ vec4 d = uLow[gl_InstanceID]; q = position.xz; k = d.w; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + d.xyz, 1.); }`,
+  fragmentShader: `varying vec2 q; varying float k; void main(){ float l = length(q), d = max(l - ${f(DISC.r)}, 0.); gl_FragColor = vec4(0., 0., 0., k * (.5 * exp(-d / .0016) + .38 * exp(-d / .0055)) * (1. - smoothstep(.008, .0135, d))); }`,
+});
