@@ -33,14 +33,16 @@ export const apartness = (a: DiscLook, b: DiscLook) => 0.5 * apart(lab(ground(a)
 /** Whether two sets can be told apart at a glance on the table. */
 export const alike = (a: DiscLook, b: DiscLook) => a === b || apartness(a, b) < 31;
 
-/** Stained nearly black, or left pale: what a turner has for the edge of a disc. */
-export const EDGE = { dark: 0x2c1a0f, pale: 0xf3e3c2 } as const;
+/** Stained nearly black, or left as pale wood: what a turner has for the edge of a disc. Honey, not cream: with a cream edge a dark disc looked like an ivory one from afar. */
+export const EDGE = { dark: 0x2c1a0f, pale: 0xdcab68 } as const;
 const ramp = (x: number, a: number, b: number) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 /** The edge of a disc on a board: the tone that stands out from both, and how strongly it is stained. Nothing where the disc shows up by itself. */
-export function edgeFor(d: DiscLook, skin: keyof typeof SKINS): { tone: keyof typeof EDGE; amount: number } {
+export function edgeFor(d: DiscLook, skin: keyof typeof SKINS): { tone: keyof typeof EDGE; amount: number; /** for 'clearer pieces': the tone that stands out from this board, whatever the disc */ line: keyof typeof EDGE } {
   const own = lab(ground(d)), under = SKINS[skin].ground.map((h) => lab(new Color(h))), near = (l: Lab) => Math.min(...under.map((u) => apart(l, u)));
   const worth = (t: keyof typeof EDGE) => { const l = lab(new Color(EDGE[t])); return Math.min(apart(l, own), near(l)); }, tone = worth('dark') >= worth('pale') ? 'dark' : 'pale';
-  return { tone, amount: d.glow ? 0 : 0.92 * (1 - ramp(tone === 'dark' ? Math.min(near(own), near(lab(wide(d)))) : near(own), 26, 46)) * ramp(worth(tone), 6, 20) };
+  const need = (l: Lab) => 1 - ramp(near(l), 26, 46), lost = Math.max(need(own), tone === 'dark' ? 0.5 * need(lab(wide(d))) : 0);      // a pale drawing can hide a dark disc on a pale board too
+  const far = (t: keyof typeof EDGE) => near(lab(new Color(EDGE[t])));
+  return { tone, line: far('dark') >= far('pale') ? 'dark' : 'pale', amount: d.glow ? 0 : 0.92 * lost * ramp(worth(tone), 6, 20) };
 }
 /** The two looks in play. keep: the player whose own choice always stands; the other gets something else if they cannot be told apart. */
 export function pairLooks(ids: readonly [DiscId, DiscId], skin: keyof typeof SKINS, keep: Seat): [DiscLook, DiscLook] {
