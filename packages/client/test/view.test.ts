@@ -19,7 +19,7 @@ function board(v: View, w: number, h: number) {
 const TURN: Array<[number, Partial<Play>]> = [[3, { mine: true, id: 1 }], [1.6, { mine: true, id: 1, loading: true }], [1.4, { mine: true, id: 1, running: true }], [2.9, { id: 2 }], [0.7, { id: 2, power: true }], [1.5, { id: 2, running: true }], [0.62, { id: 2, spent: true }], [3, { mine: true, id: 3 }]];
 
 describe('the board while he plays', () => {
-  for (const [w, h, lo, hi] of [[960, 540, 0.6, 0.7], [1920, 1080, 0.6, 0.7], [1024, 768, 0.6, 0.76], [800, 800, 0.6, 0.8], [768, 1024, 0.6, 0.8], [390, 760, 0.68, 0.8], [2560, 1080, 0.4, 0.6]] as const) test(`${w} x ${h}`, () => {
+  for (const [w, h, lo, hi] of [[960, 540, 0.52, 0.7], [1920, 1080, 0.52, 0.7], [1024, 768, 0.55, 0.76], [800, 800, 0.55, 0.8], [768, 1024, 0.55, 0.8], [390, 760, 0.68, 0.8], [2560, 1080, 0.36, 0.6]] as const) test(`${w} x ${h}`, () => {
     const { v } = film(w, h, 30, [[2, { mine: true }], [5, { id: 2 }]]), b = board(v, w, h); expect(v.station).toBe('play'); expect(b.inside).toBe(true); expect(b.share).toBeGreaterThan(lo); expect(b.share).toBeLessThan(hi); expect(b.middle).toBeCloseTo(0.5, 6);
     const eyes = v.project(0, 0.49, -0.55); expect(eyes.y).toBeGreaterThan(0); // his eyes, measured in a picture
     if (process.env.SHOW) console.log(`${w}x${h}: board ${(b.share * 100).toFixed(1)}% of the width`);

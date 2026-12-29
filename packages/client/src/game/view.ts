@@ -20,7 +20,7 @@ const ZOOM = 0.33, ZOOM_WIDE = 0.2; // on a wide screen the player's tray beside
 const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 
 /** The board view while he plays: sitting back at about my own eye height, the lowest from which the discs still read and the farthest the rooms allow, or his eyes would be out at the top; the board this share of a 16:9 picture's width and never more than most. */
-const CLOSE = { y: 0.48, z: 1.45, share: 0.61, most: 0.66 };
+const CLOSE = { y: 0.57, z: 1.06, share: 0.525, most: 0.62 }; // wider (0.61) is only to be had from lower down, with his eyes still in the picture, and then the discs hide behind each other
 
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
