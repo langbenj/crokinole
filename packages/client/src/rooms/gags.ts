@@ -105,6 +105,7 @@ export class GagScheduler {
 
   /** May run beside what is running now. */
   private goes(g: Gag): boolean {
+    if (g.answer) return this.running.filter((r) => r.gag.answer).length < 2 && !this.running.some((r) => r.gag.uses?.some((u) => g.uses?.includes(u))) && (g.ready?.() ?? true); // whoever is not in the joke may look up from it
     if (this.told.has(g.id) || this.running.length >= SIDE_BY_SIDE[this.level]) return false;
     if (this.running.length && (!g.uses || this.running.some((r) => !r.gag.uses || r.gag.uses.some((u) => g.uses!.includes(u))))) return false;
     return g.ready?.() ?? true;

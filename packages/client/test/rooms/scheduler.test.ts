@@ -61,6 +61,7 @@ describe('answers', () => {
   const mk = (id: string, cue: 'twenty' | 'miss', more: Partial<G> = {}): G & { n: number } => { const g = { id, duration: 5, side: 0 as const, cues: [cue], uses: [id], answer: true as const, n: 0, play(t: number) { if (t === 0) g.n++; }, reset() {}, ...more }; return g; };
   const run = (s: Sched, sec: number) => { for (let i = 0; i < sec * 20; i++) s.update(0.05, { calm: false, gags: 'full' }); };
   it('nobody claps for nothing', () => { let k = 0; const a = mk('clap', 'twenty'), s = new Sched([a], () => (k = (k + 0.37) % 1)); run(s, 300); expect(a.n).toBe(0); });
+  it('a joke that is on does not keep the others from clapping', () => { const a = mk('clap', 'twenty'), j: G = { id: 'banner', duration: 60, side: 0, play() {}, reset() {} }, s = new Sched([a, j], () => 0.1); s.start('banner'); run(s, 1); s.cue('twenty'); run(s, 0.3); expect(a.n).toBe(1); });
   it('they answer at once, every time, two at most, and only what they are for', () => {
     const a = mk('clap', 'twenty'), b = mk('nod', 'twenty'), c = mk('hop', 'twenty'), w = mk('wince', 'miss'), s = new Sched([a, b, c, w], () => 0.1); s.once = true;
     for (let i = 0; i < 4; i++) { s.cue('twenty'); run(s, 0.2); expect(s.running.length).toBe(1); run(s, 1); expect(s.running.length).toBe(2); run(s, 8); expect(s.running.length).toBe(0); }
