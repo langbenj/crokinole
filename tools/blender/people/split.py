@@ -34,14 +34,25 @@ keep = ~skin; cid = comps(f[keep], len(v)); u, n = np.unique(cid, return_counts=
 low = cen[:, 2] < .80; out = {}
 for nm, s, r in (('cloth', ~low, .54), ('legs', low, .15)): out[nm] = thin(nm, v, f[s], uv[s], r)
 out['clothlo'], out['legslo'] = thin('clothlo', v, f[~low], uv[~low], .22), thin('legslo', v, f[low], uv[low], .06)
-h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]
-if WHO == 'vera': grey = (c.max(1) - c.min(1) < .17) & (lum > .14); lum = np.where(grey, 0., 1.)
-brow = (cen[:, 1] < -.075) & (cen[:, 2] < 1.70); hair = (lum < .47) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > 1.70)); 
-for _ in range(3): n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], hair) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; hair = ((n / np.maximum(k, 1))[f].mean(1) > .5) & ~brow
-# the strands start a little behind the painted hairline; cards and the photo's own hair carry the edge
-from mathutils import kdtree
-sk = np.unique(f[(~hair) & (cen[:, 2] > 1.58) & (cen[:, 1] < .03)]); kd = kdtree.KDTree(len(sk)); [kd.insert(v[k], i) for i, k in enumerate(sk)]; kd.balance(); front = hair & (cen[:, 1] < .0) & (cen[:, 2] > 1.60); d = np.zeros(len(f)); idx = np.nonzero(front)[0]; d[idx] = [kd.find(cen[i])[2] for i in idx]; hair[idx] = d[idx] > .0095
-cid = comps(f[hair], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 200]); hf, hu = f[hair][big], uv[hair][big]; print('hair faces', len(hf), 'mean colour', c[hair].mean(0))
-out['hair'] = thin('hair', v, hf, hu, min(1, 14500 / len(hf))); out['hairlo'] = thin('hairlo', v, hf, hu, 7000 / len(hf)); 
-out['hairfull'] = dict(F=hf)
+def short():
+    h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]
+    brow = (cen[:, 1] < -.075) & (cen[:, 2] < 1.70); hair = (lum < .47) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > 1.70)); 
+    for _ in range(3): n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], hair) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; hair = ((n / np.maximum(k, 1))[f].mean(1) > .5) & ~brow
+    # the strands start a little behind the painted hairline; cards and the photo's own hair carry the edge
+    from mathutils import kdtree
+    sk = np.unique(f[(~hair) & (cen[:, 2] > 1.58) & (cen[:, 1] < .03)]); kd = kdtree.KDTree(len(sk)); [kd.insert(v[k], i) for i, k in enumerate(sk)]; kd.balance(); front = hair & (cen[:, 1] < .0) & (cen[:, 2] > 1.60); d = np.zeros(len(f)); idx = np.nonzero(front)[0]; d[idx] = [kd.find(cen[i])[2] for i in idx]; hair[idx] = d[idx] > .0095
+    cid = comps(f[hair], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 200]); hf, hu = f[hair][big], uv[hair][big]; print('hair faces', len(hf), 'mean colour', c[hair].mean(0))
+    out['hair'] = thin('hair', v, hf, hu, min(1, 14500 / len(hf))); out['hairlo'] = thin('hairlo', v, hf, hu, 7000 / len(hf)); 
+    out['hairfull'] = dict(F=hf)
+def long(): # longhair.py cut it out already; thinned without regard to the scan's thousand islands of uv, then unwrapped afresh (longhair.py bakes onto that)
+    import subprocess; h = np.load(D + 'head_src.npz'); me = bpy.data.meshes.new('b'); me.from_pydata(h['v'].tolist(), [], h['f'].tolist()); o = bpy.data.objects.new('b', me); bpy.context.collection.objects.link(o); r = o.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = .0022; q = o.modifiers.new('s', 'SMOOTH'); q.factor = .5; q.iterations = 14; o.modifiers.new('t', 'TRIANGULATE')
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); V = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', V); F = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', F); print('one skin', len(F) // 3); np.savez(D + 'hairmesh.npz', v=V.reshape(-1, 3), f=F.reshape(-1, 3)); bpy.data.objects.remove(o); subprocess.run([os.environ.get('P', '/tmp/crok-people/mpv/bin/python'), _R + 'longhair.py', 'cut'], check=True)
+    h = np.load(D + 'haircut.npz'); v, hf = h['v'], h['f']; u = np.unique(hf); m = -np.ones(len(v), int); m[u] = np.arange(len(u))
+    for nm, n in (('hair', 20000), ('hairlo', 7000)):
+        me = bpy.data.meshes.new(nm); me.from_pydata(v[u].tolist(), [], m[hf].tolist()); o = bpy.data.objects.new(nm, me); bpy.context.collection.objects.link(o); bpy.context.view_layer.objects.active = o; o.select_set(True)
+        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = n / len(hf); bpy.ops.object.modifier_apply(modifier='d')
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.25, island_margin=.0015, area_weight=.3); bpy.ops.object.mode_set(mode='OBJECT'); me = o.data; me.calc_loop_triangles(); k = len(me.loop_triangles)
+        V = np.zeros(len(me.vertices) * 3); me.vertices.foreach_get('co', V); F = np.zeros(k * 3, int); me.loop_triangles.foreach_get('vertices', F); L = np.zeros(k * 3, int); me.loop_triangles.foreach_get('loops', L); U = np.zeros(len(me.loops) * 2); me.uv_layers[0].data.foreach_get('uv', U); U = U.reshape(-1, 2)[L].reshape(-1, 3, 2); out[nm] = dict(V=V.reshape(-1, 3), F=F.reshape(-1, 3), U=U); print(nm, len(hf), '->', k, 'corners', len(np.unique(np.c_[F, np.round(U.reshape(-1, 2), 5)], axis=0))); o.select_set(False)
+    out['hairfull'] = dict(F=h['full'])
+long() if WHO == 'vera' else short()
 np.savez(D + 'split.npz', **{f'{k}_{a}': x for k, d in out.items() for a, x in d.items()})

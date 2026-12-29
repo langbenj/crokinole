@@ -28,7 +28,7 @@ def main():
         x, y, z = p; top = np.clip((z - 1.715) / .03, 0, 1); sd = np.array([np.sign(x) * .05, .50, -.85]); 
         t = np.array([-.92, .10, .15]) if x < PART else np.array([.9, .25, -.35]); fr = np.clip((-.045 - y) / .03, 0, 1); t = t * (1 - fr) + np.array([-.62 if x < PART else .5, .42, .62]) * fr; d = sd * (1 - top) + t * top; d = d - n * (d @ n); return d / (np.linalg.norm(d) + 1e-9)
     if WHO: # the strands themselves say how the hair lies: along them the surface turns least. Which way is forward follows from a rough idea of the cut
-        _, jn = tree.query(P, 40); dn = PN[jn] - PN[jn].mean(1, keepdims=True); C_ = np.einsum('nki,nkj->nij', dn, dn) + 3. * np.einsum('ni,nj->nij', mn, mn); T_ = np.linalg.eigh(C_)[1][:, :, 0]; rough = flow
+        flow0 = flow; _, jn = tree.query(P, 40); dn = PN[jn] - PN[jn].mean(1, keepdims=True); C_ = np.einsum('nki,nkj->nij', dn, dn) + 3. * np.einsum('ni,nj->nij', mn, mn); T_ = np.linalg.eigh(C_)[1][:, :, 0]; rough = (lambda p, n: flow0(p, n) if p[2] > 1.70 else np.array([0, .10, -1.])) if WHO == 'vera' else flow
         R_ = np.array([rough(e, n) for e, n in zip(env, mn)]); T_ *= np.sign((T_ * R_).sum(1, keepdims=True) + 1e-9)
         for _ in range(3): T_ = T_[jn].mean(1) + .15 * R_; T_ -= mn * (T_ * mn).sum(1, keepdims=True); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9
         def flow(p, n): t = T_[tree.query(p)[1]]; t = t - n * (t @ n); return t / (np.linalg.norm(t) + 1e-9)
@@ -44,6 +44,21 @@ def main():
         V.append(np.concatenate([pts - sd * wd / 2, pts + sd * wd / 2])); NN.append(np.concatenate([nn, nn])); u0, u1 = (tx + .03) / 4, (tx + .97) / 4; v0 = 1 - (ty + 1) / 2 + .004; U.append(np.stack([np.r_[np.full(seg + 1, u0), np.full(seg + 1, u1)], np.r_[v0 + t * .49, v0 + t * .49]], 1)); C.append(np.full(2 * seg + 2, shade)); n = seg + 1
         for i in range(seg): F.extend([[o + i, o + n + i, o + n + i + 1], [o + i, o + n + i + 1, o + i + 1]])
         o += 2 * n
+    if WHO == 'vera': # long hair: fine cards along the hairline, over the crown, and long ones that carry every lower edge and tip past the shell
+        cu = np.load(D + 'haircut.npz'); cv, cf = cu['v'], cu['f']; e = np.sort(np.r_[cf[:, [0, 1]], cf[:, [1, 2]], cf[:, [2, 0]]], 1); ue, cn = np.unique(e, axis=0, return_counts=True); m = cv[ue[cn == 1]].mean(1); keep = []
+        for i in rg.permutation(len(m)):
+            if not keep or np.min(np.linalg.norm(np.array(keep) - m[i], axis=1)) > .0026: keep.append(m[i])
+        line = np.array(keep); top = line[(line[:, 2] > 1.655) & (line[:, 1] < .02)]; low = line[line[:, 2] < 1.62]; print('edge', len(line), 'hairline', len(top), 'lower', len(low)); skinv = np.setdiff1d(np.unique(hs['f']), used); st = cKDTree(sv[skinv])
+        for p in top:
+            sk = sv[skinv[st.query(p, 12)[1]]].mean(0); away = sk - p; away /= np.linalg.norm(away) + 1e-9
+            for _ in range(3): card(p + away * rg.uniform(-.004, .007) + rg.normal(size=3) * .001, rg.uniform(.022, .040), rg.uniform(.005, .009), (.0002, rg.uniform(.0005, .0025)), rg.uniform(.9, 1.3), rg.integers(0, 5))
+        for p in low:
+            if p[1] > .10 and rg.random() < .5: continue
+            card(p + rg.normal(size=3) * .003 - [0, 0, -.03], rg.uniform(.05, .085), rg.uniform(.007, .013), (.0004, rg.uniform(.000, .005)), rg.uniform(.8, 1.15), rg.integers(0, 8), 5)
+        pick = rg.permutation(len(P))
+        for sel, n, ln, wd, lift in ((lambda p: p[2] > 1.725, 200, (.035, .06), (.006, .011), (.001, .004)), (lambda p: (p[2] < 1.72) & (p[2] > 1.40) & (p[1] < .09), 420, (.05, .10), (.007, .013), (.0008, .004))):
+            for i in [i for i in pick if sel(env[i])][:n]: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0004, rg.uniform(*lift)), rg.uniform(.85, 1.25), rg.integers(1, 8), 5)
+        np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C)); print('cards', len(V), 'tris', len(F)); return
     # hairline: open border of the strand mesh that looks at the face, sampled evenly and stepped a little onto the skin
     e = np.sort(np.r_[full[:, [0, 1]], full[:, [1, 2]], full[:, [2, 0]]], 1); ue, cn = np.unique(e, axis=0, return_counts=True); b = ue[cn == 1]; m = sv[b].mean(1); skinv = np.setdiff1d(np.unique(hs['f']), used); st = cKDTree(sv[skinv]); near = st.query(m)[0] < .015; m = m[near & (m[:, 2] > 1.60)]; keep = []
     t2 = None

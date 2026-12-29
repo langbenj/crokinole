@@ -8,8 +8,20 @@ Plan for the bust scan:
  4. cards (hair.py): along the hairline and temples as for the others; along the open lower edge and the two front borders long thin ones, so that no edge of the shell is ever seen as an edge.
  5. weights(): below, for shell and cards alike. After skinning in the game's leaned, nodded and turned poses: measure() for stretch and for depth under the shirt.
 """
-import numpy as np
+import sys, os, numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D, TEX
 ease = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+def grey(c, cen):
+    """Which faces of the bust are hair, by their colour (n x 3, 0..1) and place. Skin is much redder than blue, the t-shirt nearly black and bluish."""
+    hi, lo = c.max(1), c.min(1); lum = c @ [.3, .59, .11]; brow = (cen[:, 1] < -.068) & (cen[:, 2] < 1.695) & (cen[:, 2] > 1.52) & (np.abs(cen[:, 0]) < .066)
+    return ((hi - lo) < .30 * hi + .012) & ~((lum < .17) & (c[:, 2] > c[:, 0] - .012)) & ~brow
+def bust(D):
+    """head_src.npz with its hair told from its skin: v, f, uv, hair (per face)."""
+    import cv2; from ras import tex
+    h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255., uv.mean(1)); g0 = grey(c, v[f].mean(1)); g = g0
+    for _ in range(3): n, k = np.zeros(len(v)), np.zeros(len(v)); [np.add.at(n, f[:, i], g) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; g = (n / np.maximum(k, 1))[f].mean(1) > .5
+    red = (c[:, 0] - c[:, 2]) > .24 * c[:, 0] + .10; dark = (c @ [.3, .59, .11] < .15) & (c[:, 2] > c[:, 0] - .012)
+    return v, f, uv, g & ~red & ~(dark & (v[f][..., 2].mean(1) < 1.50)), g, c
 def weights(P, J):
     """Columns head, neck_01, spine_03. By height alone at any one place round the head, so a lock shears a little and never tears. Behind the neck it lets go of the head sooner: there a nod would lift it off the back."""
     H, N = np.asarray(J['head'], float), np.asarray(J['neck_01'], float); z = P[:, 2]; behind = ease(P[:, 1], H[1] - .01, H[1] + .07)[:, None]
@@ -25,7 +37,48 @@ def measure(P, Q, E): a = np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1); b = n
 def clear(P, trimesh_body, gap=.004, reach=.03):
     """Lifts points that lie in or too near the clothes to `gap` over them."""
     import trimesh; p, d, t = trimesh.proximity.closest_point(trimesh_body, P); n = trimesh_body.face_normals[t]; s = ((P - p) * n).sum(1); need = np.where(d < reach, np.maximum(0, gap - s), 0); return P + n * need[:, None]
-if __name__ == '__main__': # a curtain of the right size, through every way she can hold her head
+def cut(D):
+    """split.py has made one even skin of the whole bust (hairmesh.npz: every groove between strands closed); here the hair is told from the rest and single hairs, now wires, are left out."""
+    from scipy.spatial import cKDTree; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    v, f, uv, _, _, _ = B_ = bust(D); g = B_[3]; h = np.load(D + 'hairmesh.npz'); V, F = h['v'], h['f']; j = cKDTree(v[f].mean(1)).query(V[F].mean(1), 9)[1]; k = g[j].mean(1) > .4; import trimesh; m0 = trimesh.Trimesh(v, f, process=False); ix = np.nonzero(k)[0]; k[ix] = g[trimesh.proximity.closest_point(m0, V[F[ix]].mean(1))[2]] # skin and t-shirt have big faces: ask the surface, not the nearest middle
+    for _ in range(3): n, c = np.zeros(len(V)), np.zeros(len(V)); [np.add.at(n, F[:, i], k) for i in range(3)]; [np.add.at(c, F[:, i], 1) for i in range(3)]; k = (n / np.maximum(c, 1))[F].mean(1) > .5
+    n = np.array([len(x) for x in cKDTree(V).query_ball_point(V, .009)]); lone = n[F].mean(1) < .62 * np.median(n); print('wires', (lone & k).sum(), 'of', k.sum()); k &= ~lone
+    e = np.r_[F[k][:, [0, 1]], F[k][:, [1, 2]]]; c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(V), len(V))), directed=False)[1][F[:, 0]]; u, m = np.unique(c[k], return_counts=True); k &= np.isin(c, u[m > 600]); print('hair faces', k.sum(), 'parts', np.sort(m)[::-1][:6]); np.savez(D + 'haircut.npz', v=V, f=F[k], full=f[g])
+def bake(D, out):
+    """Colour and strands of the bust onto the new, orderly unwrapping of both thinned shells."""
+    import cv2; from PIL import Image; from ras import raster, interp, tex, normals, view; from bake_util import fill, closest, tangent_normal
+    h, s = np.load(D + 'head_src.npz'), np.load(D + 'split.npz'); im, nm = (cv2.imread(D + n)[..., ::-1].astype(np.float32) / 255 for n in ('hhead_Image_0.png', 'hhead_normal.png')); k0 = bust(D); keep = k0[3]; f0, u0 = h['f'][keep], h['uv'][keep]; n0 = normals(h['v'], h['f'])
+    for k, tag, S, Sn in (('hair', 'high', 2048, 2048), ('hairlo', 'low', 1024, 512)):
+        V, F, U = s[k + '_V'], s[k + '_F'], s[k + '_U']; B = 2048; ids, _, bc = raster(np.stack([U[..., 0] * B, (1 - U[..., 1]) * B], 2), np.zeros((len(F), 3)), B, B); m = ids >= 0; T = lambda a: interp(ids, bc, a[F].astype(np.float32)); P, N = T(V)[m].astype(float), T(normals(V, F))[m].astype(float); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+        uv, hn = closest(h['v'], f0, u0, n0, P, N)
+        import trimesh; tm = trimesh.Trimesh(h['v'], f0, process=False); tr, ry, lo_ = tm.ray.intersects_id(P + N * .009, -N, multiple_hits=False, return_locations=True); ok = np.linalg.norm(lo_ - P[ry], axis=1) < .016; tr, ry, lo_ = tr[ok], ry[ok], lo_[ok]; bb = trimesh.triangles.points_to_barycentric(tm.triangles[tr], lo_)[..., None]; uv[ry] = (u0[tr] * bb).sum(1); hn[ry] = (n0[f0[tr]] * bb).sum(1); print('seen from outside', len(ry) / len(P)) # the outermost strand, as an eye would see it
+        C = np.zeros((B, B, 3), np.float32); C[m] = tex(im, uv); H = np.zeros((B, B, 3), np.float32); H[m] = hn
+        lab = cv2.cvtColor(C, cv2.COLOR_RGB2LAB); z = np.zeros((B, B), np.float32); z[m] = P[:, 2]; low = ease(1.62 - z, 0, .16)[..., None].astype(np.float32) # silver all the way down: the scan's lengths had gone brown and dark
+        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.18 + mu + 3 + 9 * low, lab[..., 1:] * (.75 - .30 * low) + np.array([.0, .8], np.float32)], 2); C = np.clip(cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1); print(tag, 'mean L', mu, 'cover', m.mean()); C = fill(C, m)
+        NM = tangent_normal(V, F, U, ids, bc, m, H, C, .9, 3.2e-5)
+        for n, a, q, z_ in (('hair_color', C * 255, 84, S), ('hair_normal', NM, 82, Sn)): Image.fromarray(np.clip(cv2.resize(a, (z_, z_), interpolation=cv2.INTER_AREA) if z_ != B else a, 0, 255).astype(np.uint8)).save(f'{out}{n}_{tag}.webp', quality=q, method=4)
+        if tag == 'high': cv2.imwrite(D + 'a.jpg', np.hstack([view([(V, F, U, C)], [0, 0, 1.55], a, 0, 1.6, 20, 620, cull=False) for a in (0, 50, 180)])[..., ::-1])
+class Solid:
+    """Shirt and neck filled up, as a field of distances (metres, below zero inside): hair is laid over this, not over single sheets of cloth."""
+    def __init__(s, meshes, lo, hi, step=.003, axis=(0, .02)):
+        from scipy.ndimage import distance_transform_edt as edt, gaussian_filter as blur; import trimesh
+        s.lo, s.h = np.array(lo, float), step; n = np.ceil((np.array(hi) - lo) / step).astype(int); V = np.concatenate([m[0] for m in meshes]); o = 0; F = []
+        for v, f in meshes: F.append(f + o); o += len(v)
+        m = trimesh.Trimesh(V, np.concatenate(F), process=False); az = np.radians(np.arange(0, 360, 1.5)); zs = lo[2] + (np.arange(n[2]) + .5) * step; O = np.array([[axis[0], axis[1], z] for z in zs for a in az]); Dn = np.array([[np.cos(a), np.sin(a), 0] for z in zs for a in az])
+        loc, ray, _ = m.ray.intersects_location(O, Dn, multiple_hits=True); R = np.zeros(len(O)); np.maximum.at(R, ray, np.hypot(loc[:, 0] - axis[0], loc[:, 1] - axis[1])); R = R.reshape(len(zs), len(az))
+        X, Y = np.meshgrid(lo[0] + (np.arange(n[0]) + .5) * step, lo[1] + (np.arange(n[1]) + .5) * step, indexing='ij'); r = np.hypot(X - axis[0], Y - axis[1]); j = (np.degrees(np.arctan2(Y - axis[1], X - axis[0])) % 360 / 1.5).astype(int) % len(az); ins = np.stack([r < R[k][j] for k in range(len(zs))], 2)
+        s.d = blur((edt(~ins) - edt(ins)) * step, 1.2); s.g = np.stack(np.gradient(s.d, step), 3)
+    def at(s, P):
+        from scipy.ndimage import map_coordinates as mc; c = ((P - s.lo) / s.h - .5).T; top = np.array(s.d.shape) - 1; d = mc(s.d, c, order=1, mode='nearest'); out = ((c < 0) | (c > top[:, None])).any(0); g = np.stack([mc(s.g[..., i], c, order=1, mode='nearest') for i in range(3)], 1); d[out] = 1; return d, g / (np.linalg.norm(g, axis=1, keepdims=True) + 1e-9)
+    def over(s, P, gap, soft=.016, it=10):
+        """P moved so that nothing is nearer than gap; neighbours come along, so locks keep their shape."""
+        from scipy.spatial import cKDTree; Q = P.copy(); t = cKDTree(P); dd, jj = t.query(P, 40, distance_upper_bound=.05); jj = np.minimum(jj, len(P) - 1); w = np.where(np.isfinite(dd), np.exp(-(np.where(np.isfinite(dd), dd, 0) / soft) ** 2), 0); w /= w.sum(1, keepdims=True)
+        for _ in range(it): d, g = s.at(Q); M = g * np.maximum(0, gap - d)[:, None]; A = (M[jj] * w[..., None]).sum(1); Q = Q + np.where(np.linalg.norm(A, axis=1, keepdims=True) > np.linalg.norm(M, axis=1, keepdims=True), A, M) * .8
+        for _ in range(3): d, g = s.at(Q); Q = Q + g * np.maximum(0, gap - d)[:, None]
+        return Q
+if __name__ == '__main__' and sys.argv[1:] == ['cut']: cut(D)
+elif __name__ == '__main__' and sys.argv[1:] == ['bake']: bake(D, TEX)
+elif __name__ == '__main__': # a curtain of the right size, through every way she can hold her head
     from scipy.spatial.transform import Rotation as R
     J = dict(head=[0, 0, 1.598], neck_01=[0, .046, 1.476]); nz, na = 40, 60; z = np.linspace(1.68, 1.28, nz); a = np.radians(np.linspace(35, 325, na)); P = np.array([[np.sin(t) * (.085 + .02 * ease(1.6 - q, 0, .25)), -np.cos(t) * (.095 + .02 * ease(1.6 - q, 0, .25)) + .02, q] for q in z for t in a])
     E = np.array([(i * na + j, i * na + na + j) for i in range(nz - 1) for j in range(na)] + [(i * na + j, i * na + j + 1) for i in range(nz) for j in range(na - 1)]); W = weights(P, J)

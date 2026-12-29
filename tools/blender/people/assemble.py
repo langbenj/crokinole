@@ -62,8 +62,8 @@ parts = []
 def split_uv(P, F, U, extra):
     """One vertex per position+uv pair."""
     key = np.concatenate([F.reshape(-1, 1).astype(float), np.round(U.reshape(-1, 2), 6)], 1); k, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vi = F.reshape(-1)[first]; return P[vi], inv.reshape(-1, 3), U.reshape(-1, 2)[first], [e[vi] for e in extra]
-def add(name, P, F, U, Wt, morphs=None, uv1=None, color=None, N=None):
-    morphs = {k: true_size(P, Wt, x) for k, x in (morphs or {}).items()}; P = true_size(P, Wt)
+def add(name, P, F, U, Wt, morphs=None, uv1=None, color=None, N=None, sized=False):
+    morphs = {k: true_size(P, Wt, x) for k, x in (morphs or {}).items()}; P = P if sized else true_size(P, Wt)
     if ALL != 1: P, morphs = P * ALL, {k: x * ALL for k, x in morphs.items()}
     N = normals(P, F) if N is None else N; mk = list(morphs or {}); mN = [normals(P + morphs[k], F) - N for k in mk]
     ex = [N, Wt] + [morphs[k] for k in mk] + mN + ([uv1] if uv1 is not None else []) + ([color] if color is not None else [])
@@ -83,7 +83,7 @@ QD, inn = hs['Q'], hs['inner']; tri = lambda q: np.r_[q[:, [0, 1, 2]], q[:, [0, 
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
 fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
 for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] - .0065) # sockets behind the balls are never seen
-_h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < .025) & (_sd > .030) & (fc[:, 2] > 1.55) # scalp far under the hair
+_h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < (.05 if WHO == 'vera' else .025)) & (_sd > .030) & (fc[:, 2] > 1.55) # scalp far under the hair
 for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep)):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith('blink')}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
@@ -142,10 +142,12 @@ add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, colo
 def settle(P): c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * (.0015 if WHO else .0060) * k * k * (3 - 2 * k)
 _h = np.load(D + 'head_src.npz'); st_skin = cKDTree(_h['v'][np.setdiff1d(np.unique(_h['f']), np.unique(s['hairfull_F']))])
 # --- hair follows the skull; the nape moves a little with the neck
-hk = 'hair' if HI else 'hairlo'; hv = settle(s[hk + '_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; add('hair', hv, s[hk + '_F'], s[hk + '_U'], hw)
+hk = 'hair' if HI else 'hairlo'; 
+if WHO != 'vera': hv = settle(s[hk + '_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; add('hair', hv, s[hk + '_F'], s[hk + '_U'], hw)
 # --- clothes
 for nm, it in (('cloth', 14), ('legs', 10)):
-    kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; add(nm, P, F, s[kq + '_U'], tomain(transfer(P, F, it), bn, P))
+    kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; Wc = tomain(transfer(P, F, it), bn, P); add(nm, P, F, s[kq + '_U'], Wc)
+    if nm == 'cloth': cloth_ = (true_size(P, Wc), F)
 # --- a knitted neckband closes the t-shirt's cut edge; its line is a smooth curve through the opening
 P_, F0_ = s['cloth_V'], s['cloth_F']; e_ = np.sort(np.r_[F0_[:, [0, 1]], F0_[:, [1, 2]], F0_[:, [2, 0]]], 1); ue_, cn_ = np.unique(e_, axis=0, return_counts=True); bp = P_[np.unique(ue_[cn_ == 1])]; bp = bp[(bp[:, 2] > 1.43) & (np.abs(bp[:, 0]) < .09)] if WHO != 'vera' else bp[(bp[:, 2] > 1.42) & (bp[:, 2] < 1.495) & (np.abs(bp[:, 0]) < .095) & (bp[:, 1] < .03)]; cy_ = .022; an = np.arctan2(bp[:, 0], -(bp[:, 1] - cy_)); fr_ = np.abs(an) < 1.75
 Ba = lambda a: np.stack([np.ones_like(a), np.cos(a), np.cos(2 * a), np.sin(a), np.cos(3 * a)], 1); rr_ = np.hypot(bp[:, 0], bp[:, 1] - cy_); fit_ = lambda y: np.linalg.lstsq(np.r_[Ba(an[fr_]), .15 * np.eye(5)], np.r_[y[fr_] - y[fr_].mean(), np.zeros(5)], rcond=None)[0]; cr, cz_ = fit_(rr_), fit_(bp[:, 2]); m1, m2_ = rr_[fr_].mean(), bp[fr_, 2].mean()
@@ -192,7 +194,14 @@ at_ = lambda ry, back=0: np.array([.0035 + LIP[0], ytip + back + ry, LIP[2]])
 (U1, UF, UC), (L1, LF2, LC) = tt_.row(*tt_.UPPER, .0285, .044, 1.5712, 1, HI, 3), tt_.row(*tt_.LOWER, .0262, .0405, 1.5722, -1, HI, 4); U1, L1 = U1 + at_(.044), L1 + at_(.0405, .0028); TP, TF, TC = np.r_[U1, L1], np.r_[UF, LF2 + len(U1)], np.r_[UC, LC]; add('teeth', TP, TF, z(TF), one(len(TP), 'head'), jawd(TP, np.arange(len(TP)) >= len(U1)), color=TC[:, None])
 (G1, GF), (G2, GF2) = tt_.gum(.0272, .0424, 1.5712 + .0128, 1), tt_.gum(.0250, .0390, 1.5722 - .0118, -1); G1, G2 = G1 + at_(.044), G2 + at_(.0405, .0028); GP, GFa = np.r_[G1, G2], np.r_[GF, GF2 + len(G1)]; add('gum', GP, GFa, z(GFa), one(len(GP), 'head'), jawd(GP, np.arange(len(GP)) >= len(G1)))
 V0 = np.load(D + 'mhface.npz')['V']; p = Proxy('tongue/tongue01', 'tongue01'); q = p.fit(np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10); P = np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1) * .1; P = (P - [0, P[:, 1].min(), P[:, 2].max()]) * [.9, .9, .8] + [.0035 + LIP[0], ytip + .010, 1.5650 + LIP[2]]; F = tri(p.f); add('tongue', P, F, p.uv[tri(p.fuv)], one(len(P), 'head'), jawd(P, np.ones(len(P), bool)))
-c = np.load(D + 'cards.npz'); cF = c['F'] if HI else c['F'][(np.arange(len(c['F'])) // 6) % 3 == 0]; add('haircard', settle(c['V']), cF, c['U'][cF], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
+if WHO != 'vera': c = np.load(D + 'cards.npz'); cF = c['F'] if HI else c['F'][(np.arange(len(c['F'])) // 6) % 3 == 0]; add('haircard', settle(c['V']), cF, c['U'][cF], one(len(c['V']), 'head'), color=c['C'][:, None], N=c['N'])
+else: # long hair hangs from the head and lies on neck and chest; it is laid over the shirt at true size, where both are what they will be
+    import longhair as lh
+    def hang(P):
+        w, O = lh.weights(P, J0), np.zeros((len(P), len(names))); O[:, [ni['head'], ni['neck_01'], ni['spine_03']]] = w; return O
+    nk = HF[~fi]; nk = nk[(HV[nk][..., 2].max(1) < 1.56) & (HV[nk][..., 2].min(1) > 1.40) & (np.hypot(HV[nk][..., 0], HV[nk][..., 1] - .02).max(1) < .10)]; body_ = lh.Solid([cloth_, (true_size(HV, HW), nk)], (-.33, -.24, 1.12), (.33, .27, 1.545))
+    for nm, P, F, U, ex, gap in ((('hair',) + tuple(s[hk + x] for x in ('_V', '_F', '_U')) + ({}, .0045)), ('haircard',) + (lambda c, cF: (c['V'], cF, c['U'][cF], dict(color=c['C'][:, None], N=c['N']), .0062))(*(lambda c: (c, c['F'] if HI else c['F'][(np.arange(len(c['F'])) // 10) % 3 == 0]))(np.load(D + 'cards.npz')))):
+        w = hang(P); Q_ = true_size(P, w); d_ = body_.at(Q_)[0]; Q2 = body_.over(Q_, gap); print(nm, 'in the shirt', (d_ < 0).sum(), 'deepest mm', -d_.min() * 1e3, 'after', -body_.at(Q2)[0].min() * 1e3, 'moved at most mm', np.linalg.norm(Q2 - Q_, axis=1).max() * 1e3); add(nm, Q2, F, U, w, sized=True, **ex)
 hh = [p for p in parts if p['name'] == 'hands']; parts = [p for p in parts if p['name'] != 'hands']; o_ = len(hh[0]['P']); parts.append(dict(name='hands', P=np.r_[hh[0]['P'], hh[1]['P']], F=np.r_[hh[0]['F'], hh[1]['F'] + o_], U=np.r_[hh[0]['U'], hh[1]['U']], N=np.r_[hh[0]['N'], hh[1]['N']], W=np.r_[hh[0]['W'], hh[1]['W']], M={}, MN={}, uv1=None, col=None))
 J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] * ALL for k in names}; J.update(J1); print('shoulder joints', J['upperarm_l'][0] - J['upperarm_r'][0])
 from glb import glb

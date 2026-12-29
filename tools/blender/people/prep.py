@@ -55,6 +55,8 @@ for i in range(1, 12): Dv[i][bag[fr]] = lu.solve(-L_[fr][:, fx] @ Dv[i][bag[fx]]
 # the skull is smaller than the hair that covers it
 hh = np.load(D + 'split.npz')['hairfull_F']; hsv = np.load(D + 'head_src.npz')['v']; ht = cKDTree(hsv[np.unique(hh)]); sk0 = np.setdiff1d(np.unique(np.load(D + 'head_src.npz')['f']), np.unique(hh)); st = cKDTree(hsv[sk0]); up = mv[V1[mv, 2] > 1.53]
 dh, ds = ht.query(V1[up])[0], st.query(V1[up])[0]; cov = np.clip((ds - .004) / .022, 0, 1) * (dh < .02); cov = cov * cov * (3 - 2 * cov); cen = np.array([0, .02, 1.655]); r = cen - V1[up]; V1[up] += r / np.linalg.norm(r, axis=1, keepdims=True) * (cov * .0095)[:, None]; print('scalp vertices tucked', (cov > .1).sum())
+if WHO == 'vera': # and wherever hair lies outside it, the scalp stays well under that
+    hm = trimesh.Trimesh(hsv, hh, process=False); d_ = V1[up] - cen; l_ = np.linalg.norm(d_, axis=1); lo_, ry, _ = hm.ray.intersects_location(np.tile(cen, (len(up), 1)), d_ / l_[:, None], multiple_hits=False); far = np.full(len(up), 9.); far[ry] = np.linalg.norm(lo_ - cen, axis=1); k_ = np.where((far < 9) & (st.query(V1[up])[0] > .006), np.minimum(1, (far - .007) / l_), 1); V1[up] = cen + d_ * k_[:, None]; print('scalp pushed in', (k_ < 1).sum())
 # neck and shoulders go inside the body scan's t-shirt
 b = np.load(D + 'scan.npz'); body = trimesh.Trimesh(b['v'], b['f'], process=False)
 low = mv[(V1[mv, 2] < 1.50)]; import trimesh.proximity as px

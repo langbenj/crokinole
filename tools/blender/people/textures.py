@@ -21,7 +21,7 @@ def pad(img, npz, key='uv'):
 def head():
     save('head_color', rd(D + 'head_color.png'), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
 def hair():
-    if WHO == 'vera': save('hair_color', pad(rd(D + 'hhead_Image_0.png'), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84); return
+    if WHO == 'vera': return # longhair.py bakes hers
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array([42.5, 8.5, 17.]) # sandy ginger-brown read off the photos
     c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * 1.15 + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)
 def cloth():

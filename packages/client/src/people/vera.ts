@@ -1,7 +1,7 @@
 /**
  * Vera, across the table: see cast.ts for what each entry means. County champion, late fifties, has seen it all. She wastes nothing: where Ray acts a thing out, she
  * moves one brow. She looks at you longer than he does and at her own shots less. A good shot of yours gets a real nod; a laugh has to be earned, and then it is a real one.
- * Until her files are built she borrows Ray's body.
+
  */
 import { RAY, type Character } from './cast.ts';
 import type { Script } from './face.ts';
@@ -216,6 +216,7 @@ export const VERA_MOVES: Record<string, Move> = {
 
 export const VERA: Character = {
   ...RAY, id: 'vera', name: 'Vera',
+  file: 'vera', dir: 'vera/',
   colors: { haircard: 0xb4b3af, lash: 0x3b302b, neckband: 0x2d2e32, sheen: [0.42, 0.3, 0.4] }, arms: { hair: 0, veins: 0.2, muscle: 0.12, size: 0.93 },
   scripts: VERA_SCRIPTS, moves: VERA_MOVES,
   moods: {

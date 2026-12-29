@@ -1,6 +1,6 @@
 """Wraps the clean MakeHuman head topology (lids, mouth bag, ears) onto the high-detail head of the approved man.
 Writes wrap.npz: all hm08 vertices in body space (metres, Blender axes) plus the camera that took man_face.png."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.interpolate import RBFInterpolator
@@ -18,6 +18,7 @@ def proj(q, X):
 
 def main():
     h = np.load(D + 'head_src.npz'); sv, sf, suv, Ls = h['v'], h['f'], h['uv'], h['lm']
+    if WHO == 'vera': from longhair import bust; b_ = bust(D); sf_, suv_ = sf, suv; sf, suv = sf[~b_[4]], suv[~b_[4]] # only skin: the skull under all that hair keeps its own shape
     V0 = np.load(D + 'mhface.npz')['V']; _, T, F, FT, G = load_base()
     body = [i for i, g in enumerate(G) if g == 'body']
     Ft = np.array([t for i in body for t in ((F[i][0], F[i][1], F[i][2]), (F[i][0], F[i][2], F[i][3]))])
