@@ -7,28 +7,38 @@ from who import D, own
 job = sys.argv[1]; TAGS = ('hair', 'hairlo')
 if job == 'see':
     from ras import raster; from scipy.spatial import cKDTree
-    s = dict(np.load(D + 'split.npz')); V, F, U = s['hair_V'], s['hair_F'], s['hair_U']; seen = np.zeros(len(F), int); h = np.load(D + 'head_src.npz'); hf = h['f']; own_ = {tuple(t) for t in np.sort(F, 1)}; rest = np.array([tuple(t) not in own_ for t in np.sort(hf, 1)]); A = np.r_[F, hf[rest]] # the head itself hides hair too
+    s = dict(np.load(D + 'split.npz')); V, F, U = s['hair_V'], s['hair_F'], s['hair_U']; seen = np.zeros(len(F), int); front = np.zeros(len(F), int); h = np.load(D + 'head_src.npz'); hf = h['f']; own_ = {tuple(t) for t in np.sort(F, 1)}; rest = np.array([tuple(t) not in own_ for t in np.sort(hf, 1)]); A = np.r_[F, hf[rest]] # the head itself hides hair too
     for el in (-25, 0, 25, 50, 75):
         for az in range(-120, 121, 20):
-            a, e = np.radians(az), np.radians(el); back = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); right = np.array([np.cos(a), np.sin(a), 0]); up = np.cross(back, right); q = V - [0, -.02, 1.68]; p = np.stack([700 + 4600 * (q @ right), 700 - 4600 * (q @ up)], 1); ids = raster(p[A], -(q @ back)[A], 1400, 1400)[0]; i = ids[(ids >= 0) & (ids < len(F))]; seen += np.bincount(i, minlength=len(F))
-    keep = seen > 1; print('hair faces somebody can see', keep.sum(), 'of', len(F)); F, U = F[keep], U[keep]; u = np.unique(F); m = -np.ones(len(V), int); m[u] = np.arange(len(u)); V = V[u]; F = m[F]
+            a, e = np.radians(az), np.radians(el); back = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); right = np.array([np.cos(a), np.sin(a), 0]); up = np.cross(back, right); q = V - [0, -.02, 1.68]; p = np.stack([700 + 4600 * (q @ right), 700 - 4600 * (q @ up)], 1); ids = raster(p[A], -(q @ back)[A], 1400, 1400)[0]; i = ids[(ids >= 0) & (ids < len(F))]; n_ = np.bincount(i, minlength=len(F)); seen += n_; front += n_ * (abs(az) <= 60 and -10 < el < 60)
+    keep = seen > 1; print('hair faces somebody can see', keep.sum(), 'of', len(F)); F, U, front = F[keep], U[keep], front[keep]; u = np.unique(F); m = -np.ones(len(V), int); m[u] = np.arange(len(u)); V = V[u]; F = m[F]
     # the front and the crown keep more points than the back
-    w = np.clip((V[:, 1] + .01) / .06, 0, 1) * np.clip((1.76 - V[:, 2]) / .04, 0, 1); np.savez(D + 'curls_src.npz', V=V, F=F, U=U, w=w)
+    w = np.clip((V[:, 1] + .01) / .06, 0, 1) * np.clip((1.76 - V[:, 2]) / .04, 0, 1); np.savez(D + 'curls_src.npz', V=V, F=F, U=U, w=w, lo=front > 6); print('for the small model', (front > 6).sum())
 elif job == 'thin':
     import bpy; s = np.load(D + 'curls_src.npz'); V, F = s['V'], s['F']; out = {}
     for tag, n in zip(TAGS, own('CURLS')):
-        me = bpy.data.meshes.new('c'); me.from_pydata(V.tolist(), [], F.tolist()); o = bpy.data.objects.new('c', me); bpy.context.collection.objects.link(o); g = o.vertex_groups.new(name='k'); [g.add([i], float(x) * .9 + .1, 'REPLACE') for i, x in enumerate(s['w'])]
-        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, n / len(F)); d.vertex_group = 'k'; d.vertex_group_factor = .6 if tag == 'hair' else .15; o.modifiers.new('t', 'TRIANGULATE'); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', v); f = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', f); out[tag + '_V'], out[tag + '_F'] = v.reshape(-1, 3), f.reshape(-1, 3); print(tag, len(F), '->', len(f) // 3)
+        me = bpy.data.meshes.new('c'); F_ = F if tag == 'hair' else F[s['lo']]; u_ = np.unique(F_); m_ = -np.ones(len(V), int); m_[u_] = np.arange(len(u_)); me.from_pydata(V[u_].tolist(), [], m_[F_].tolist()); o = bpy.data.objects.new('c', me); bpy.context.collection.objects.link(o); g = o.vertex_groups.new(name='k'); [g.add([i], float(x) * .9 + .1, 'REPLACE') for i, x in enumerate(s['w'][u_])]
+        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, n / len(F_)); d.vertex_group = 'k'; d.vertex_group_factor = .6 if tag == 'hair' else .15; o.modifiers.new('t', 'TRIANGULATE'); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', v); f = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', f); out[tag + '_V'], out[tag + '_F'] = v.reshape(-1, 3), f.reshape(-1, 3); print(tag, len(F_), '->', len(f) // 3)
     np.savez(D + 'curls_thin.npz', **out)
 elif job == 'paint':
-    from ras import normals; from scipy.spatial import cKDTree
-    s = np.load(D + 'curls_src.npz'); t = np.load(D + 'curls_thin.npz'); V, F, U = s['V'], s['F'], s['U']; mid = V[F].mean(1); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); ln = np.linalg.norm(fn, axis=1, keepdims=True); fn /= ln + 1e-15; ok = ln[:, 0] > 2e-9; tree = cKDTree(mid[ok]); at = np.nonzero(ok)[0]; out = dict(np.load(D + 'split.npz'))
+    from ras import normals, tex; from scipy.spatial import cKDTree; import cv2
+    def places(V, F, U, P, Q, most):
+        """Picture places for the corners of the faces Q on P, each carried on from the face of the dense mesh under its middle; and that face."""
+        mid = V[F].mean(1); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); ln = np.linalg.norm(fn, axis=1, keepdims=True); fn /= ln + 1e-15; ok = ln[:, 0] > 2e-9; at = np.nonzero(ok)[0]
+        c = P[Q].mean(1); n = np.cross(P[Q[:, 1]] - P[Q[:, 0]], P[Q[:, 2]] - P[Q[:, 0]]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-15; d, j = cKDTree(mid[ok]).query(c, 12); j = at[j]; j = j[np.arange(len(Q)), (d + .004 * (1 - (fn[j] * n[:, None]).sum(2)) + .0015 * (ln[j][..., 0] < 1e-6)).argmin(1)]
+        e1, e2 = V[F[j, 1]] - V[F[j, 0]], V[F[j, 2]] - V[F[j, 0]]; u1, u2 = U[j][:, 1] - U[j][:, 0], U[j][:, 2] - U[j][:, 0]; d11, d12, d22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); den = d11 * d22 - d12 ** 2 + 1e-24; uc = U[j].mean(1); mc = V[F[j]].mean(1); K = []
+        for k in range(3): q = P[Q[:, k]] - mc; x, y = (q * e1).sum(1), (q * e2).sum(1); b, w = (d22 * x - d12 * y) / den, (d11 * y - d12 * x) / den; du = u1 * b[:, None] + u2 * w[:, None]; r = np.linalg.norm(du, axis=1, keepdims=True); K.append(uc + du * np.minimum(1, most / (r + 1e-9))) # never far out of its island
+        return np.clip(np.stack(K, 1), .001, .999), j
+    s = np.load(D + 'curls_src.npz'); t = np.load(D + 'curls_thin.npz'); out = dict(np.load(D + 'split.npz'))
     for tag in TAGS:
-        P, Q = t[tag + '_V'], t[tag + '_F']; c = P[Q].mean(1); n = np.cross(P[Q[:, 1]] - P[Q[:, 0]], P[Q[:, 2]] - P[Q[:, 0]]); g = np.linalg.norm(n, axis=1) > 1e-12; Q, c, n = Q[g], c[g], n[g]; n /= np.linalg.norm(n, axis=1, keepdims=True)
-        d, j = tree.query(c, 12); j = at[j]; j = j[np.arange(len(Q)), (d + .004 * (1 - (fn[j] * n[:, None]).sum(2)) + .0015 * (ln[j][..., 0] < 1e-6)).argmin(1)]
-        a, e1, e2 = V[F[j, 0]], V[F[j, 1]] - V[F[j, 0]], V[F[j, 2]] - V[F[j, 0]]; u1, u2 = U[j][:, 1] - U[j][:, 0], U[j][:, 2] - U[j][:, 0]; d11, d12, d22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); den = d11 * d22 - d12 ** 2 + 1e-24; uc = U[j].mean(1); mc = V[F[j]].mean(1); K = []
-        for k in range(3): q = P[Q[:, k]] - mc; x, y = (q * e1).sum(1), (q * e2).sum(1); b, w = (d22 * x - d12 * y) / den, (d11 * y - d12 * x) / den; du = u1 * b[:, None] + u2 * w[:, None]; r = np.linalg.norm(du, axis=1, keepdims=True); K.append(uc + du * np.minimum(1, .02 / (r + 1e-9))) # never far out of its island
-        out[tag + '_V'], out[tag + '_F'], out[tag + '_U'] = P, Q, np.clip(np.stack(K, 1), .001, .999); print(tag, len(Q))
+        P, Q = t[tag + '_V'], t[tag + '_F']; Q = Q[np.linalg.norm(np.cross(P[Q[:, 1]] - P[Q[:, 0]], P[Q[:, 2]] - P[Q[:, 0]]), axis=1) > 1e-12]; out[tag + '_V'], out[tag + '_F'], out[tag + '_U'] = P, Q, places(s['V'], s['F'], s['U'], P, Q, .02)[0]; print(tag, len(Q))
+    # the clothes keep the places the thinner gave them, except where a face now lies across two islands and shows a third thing
+    im = cv2.imread(D + 'scan_Image_0.png')[..., ::-1] / 255.; spots = np.array([(.34, .33, .33), (.7, .15, .15), (.15, .7, .15), (.15, .15, .7), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45), (.92, .04, .04), (.04, .92, .04), (.04, .04, .92)])
+    for tag in ('cloth', 'clothlo'):
+        P, Q, W_ = out[tag + '_V'], out[tag + '_F'], out[tag + '_U'].copy(); src = cKDTree(out['clothfull_V'][out['clothfull_F']].mean(1)); cs = tex(im, out['clothfull_U'].mean(1)); want = [cs[src.query((P[Q] * a[None, :, None]).sum(1), 3)[1]] for a in spots]
+        wrong = lambda X: np.max([np.abs(w - tex(im, (X * a[None, :, None]).sum(1))[:, None]).max(2).min(1) for w, a in zip(want, spots)], 0); err = wrong(W_); n0 = (err > .2).sum()
+        for most in (.03, .012, .004, .001): K = places(out['clothfull_V'], out['clothfull_F'], out['clothfull_U'], P, Q, most)[0]; e = wrong(K); bad = (err > .2) & (e < err - .05); W_[bad] = K[bad]; err[bad] = e[bad] # a smaller and smaller piece of the right island
+        out[tag + '_U'] = W_; print(tag, 'faces that showed something else', n0, 'and now', (err > .2).sum())
     np.savez(D + 'split.npz', **out)
 if job == 'cards':
     from ras import normals; from scipy.spatial import cKDTree

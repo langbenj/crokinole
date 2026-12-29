@@ -31,6 +31,7 @@ for _ in range(6):
 keep = ~skin; cid = comps(f[keep], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 250]); f, uv = f[keep][big], uv[keep][big]; cen = v[f].mean(1); print('cloth faces', len(f), 'parts', n[n > 250])
 low = cen[:, 2] < own('WAIST', .80); out = {}
 for nm, s, r in (('cloth', ~low, .54), ('legs', low, .15)): out[nm] = thin(nm, v, f[s], uv[s], r)
+if own('CURLS'): out['clothfull'] = dict(V=v, F=f, U=uv) # curls.py looks after the thinned picture places
 out['clothlo'], out['legslo'] = thin('clothlo', v, f[~low], uv[~low], .22), thin('legslo', v, f[low], uv[low], .06)
 h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]
 brow = (cen[:, 1] < -.075) & (cen[:, 2] < own('FRINGE', 1.70)); hair = (lum < own('HAIR_LUM', .47)) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > own('FRINGE', 1.70))); 

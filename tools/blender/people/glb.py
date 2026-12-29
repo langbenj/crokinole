@@ -23,11 +23,12 @@ def glb(path, parts, names, par, J, name='man'):
         return i
     y = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1).astype(np.float32) # blender -> glTF
     q8 = lambda N: np.hstack([np.round(np.clip(y(N), -1, 1) * 127), np.zeros((len(N), 1))]).astype(np.int8)
+    place = lambda u: put(np.round(u * 65535).astype(np.uint16), 5123, 'VEC2', True, 34962) if own('TIGHT') and u.min() >= 0 and u.max() <= 1 else put(u.astype(np.float32), 5126, 'VEC2', target=34962) # places in a picture
     for p in parts:
         W_ = p['W'].copy(); ix = np.argsort(-W_, 1)[:, :4]; w4 = np.take_along_axis(W_, ix, 1); w4 /= w4.sum(1, keepdims=True); w8 = np.floor(w4 * 255 + .5); w8[:, 0] += 255 - w8.sum(1)
-        at = dict(POSITION=put(y(p['P']), 5126, 'VEC3', mm_=True, target=34962), NORMAL=put(q8(p['N']), 5120, 'VEC3', True, 34962), TEXCOORD_0=put(np.stack([p['U'][:, 0], 1 - p['U'][:, 1]], 1).astype(np.float32), 5126, 'VEC2', target=34962), JOINTS_0=put(ix.astype(np.uint8), 5121, 'VEC4', target=34962), WEIGHTS_0=put(w8.clip(0, 255).astype(np.uint8), 5121, 'VEC4', True, 34962))
+        at = dict(POSITION=put(y(p['P']), 5126, 'VEC3', mm_=True, target=34962), NORMAL=put(q8(p['N']), 5120, 'VEC3', True, 34962), TEXCOORD_0=place(np.stack([p['U'][:, 0], 1 - p['U'][:, 1]], 1)), JOINTS_0=put(ix.astype(np.uint8), 5121, 'VEC4', target=34962), WEIGHTS_0=put(w8.clip(0, 255).astype(np.uint8), 5121, 'VEC4', True, 34962))
         views[acc[at['NORMAL']]['bufferView']]['byteStride'] = 4
-        if p['uv1'] is not None: at['TEXCOORD_1'] = put(p['uv1'].astype(np.float32), 5126, 'VEC2', target=34962)
+        if p['uv1'] is not None: at['TEXCOORD_1'] = place(p['uv1'])
         if p['col'] is not None: at['_SHADE'] = put(p['col'].astype(np.float32).reshape(-1), 5126, 'SCALAR')
         tg = []
         for k in p['M']:

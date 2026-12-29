@@ -2,6 +2,7 @@
 import sys, os, numpy as np, bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mh import load_base, rig, SRC
+from who import own
 D = SRC + '/'
 LV = int(sys.argv[1]) if len(sys.argv) > 1 else 1; TAG = 'head_sub.npz' if LV else 'head_sub_low.npz'
 p, w = np.load(D + 'prep.npz'), np.load(D + 'wrap.npz'); V, Dv = p['V'], p['D']
@@ -13,7 +14,7 @@ quads = [i for i in body if len(cnt.get(i, [])) == 2]; first = [cnt[i][0] for i 
 isl = w['isl'][first]; outer = w['comp'][first]; face_c = int(w['face_c'])
 # drop what the clothes always hide, keep the neck
 zc = np.array([V[F[i], 2].mean() for i in quads]); rad = np.array([np.hypot(V[F[i], 0].mean(), V[F[i], 1].mean() - .03) for i in quads])
-keep = [k for k in range(len(quads)) if zc[k] > 1.40 and (isl[k] == face_c or not outer[k] or rad[k] < .125)]
+keep = [k for k in range(len(quads)) if zc[k] > own('NECK_CUT', 1.40) and (isl[k] == face_c or not outer[k] or rad[k] < .125)]
 Q = np.array([F[quads[k]] for k in keep]); QT = np.array([FT[quads[k]] for k in keep]); inner = ~outer[keep]; fi = isl[keep] == face_c
 uv = T[QT].copy()
 uv[fi] = (uv[fi] - [.641, .149]) / [.353, .669] * [.988, .81] + [.006, .184]

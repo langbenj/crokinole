@@ -9,7 +9,7 @@ for q in ('high', 'low'):
     path = f'{OUT}/{FILE}_{q}.glb'; raw = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + n]); base = 28 + n
     def place(i): a = g['accessors'][i]; v = g['bufferViews'][a['bufferView']]; return a, base + v.get('byteOffset', 0) + a.get('byteOffset', 0), NC[a['type']]
     def get(i): a, o, c = place(i); return np.frombuffer(raw, TY[a['componentType']], c * a['count'], o).reshape(-1, c).copy()
-    A = next(m for m in g['meshes'] if m['name'] == 'hands')['primitives'][0]['attributes']; P, U = get(A['POSITION']).astype(float), get(A['TEXCOORD_0'])
+    A = next(m for m in g['meshes'] if m['name'] == 'hands')['primitives'][0]['attributes']; P, U = get(A['POSITION']).astype(float), get(A['TEXCOORD_0']); k_ = 1. if U.dtype.kind == 'f' else 65535.; U = U.astype(np.float32) / k_
     s = g['skins'][0]; names = [g['nodes'][j]['name'] for j in s['joints']]; J = {k: np.linalg.inv(m.reshape(4, 4).T)[:3, 3] for k, m in zip(names, get(s['inverseBindMatrices']).astype(float))}
     done = 0
     for sd in 'lr':
@@ -22,4 +22,4 @@ for q in ('high', 'low'):
             for i in x[1:]:
                 near = skin[np.argsort(((t[skin] - (2 * t[b] - t[i])) / .02) ** 2 + (np.linalg.norm(rad[skin] - rad[b], axis=1) / .35) ** 2 + (np.linalg.norm(U[skin] - U[b], axis=1) / .12) ** 2)[:4]]
                 d = np.abs(t[near] - (2 * t[b] - t[i])) + .03 * np.linalg.norm(rad[near] - rad[b], axis=1) + 1e-4; k = 1 / d ** 2; keep = np.linalg.norm(U[near] - U[near[0]], axis=1) < .06; U[i] = (U[near] * (k * keep)[:, None]).sum(0) / (k * keep).sum(); done += 1
-    a, o, c = place(A['TEXCOORD_0']); raw[o:o + U.nbytes] = U.astype('<f4').tobytes(); lo, hi = U.min(0), U.max(0); open(path, 'wb').write(raw); print(q, 'points given new picture places:', done, lo, hi)
+    a, o, c = place(A['TEXCOORD_0']); R_ = U.astype('<f4') if k_ == 1 else np.round(np.clip(U, 0, 1) * k_).astype('<u2'); raw[o:o + R_.nbytes] = R_.tobytes(); lo, hi = U.min(0), U.max(0); open(path, 'wb').write(raw); print(q, 'points given new picture places:', done, lo, hi)
