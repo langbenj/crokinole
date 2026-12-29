@@ -1,13 +1,13 @@
 const LET_GO = 'Let go to shoot.', AGAIN = 'Right-click to aim again.';
 /** By what the controls say is going on: step, then method or what the player is using. */
 const TEXT: Record<string, string> = {
-  'float.mouse': 'Move the mouse to choose a spot. Click to set your disc down.', 'float.touch': 'Slide your disc along the line. Let go to set it down.', 'float.keys': 'A and D move your disc. Enter sets it down.',
-  'set.mouse': 'Click the disc to put your hand on it. Right-click lifts it again.', 'set.touch': 'Tap the disc to aim, or pull back from it. Hold it to pick it up.', 'set.keys': 'Enter puts your hand on the disc. Escape picks it up again.',
+  'float.mouse': 'Move the mouse to choose a spot. Click to set your disc down.', 'float.touch': 'Tap where you want your disc. Slide to move it.', 'float.keys': 'A and D move your disc. Enter sets it down.',
+  'set.mouse': 'Click the disc to put your hand on it. Right-click lifts it again.', 'set.touch': 'Drag back and let go to shoot. Or flick forward.', 'set.keys': 'Enter puts your hand on the disc. Escape picks it up again.',
   'aim.lock': 'Point at what you want to hit, then click.', 'load.lock': `Pull the mouse back for power. Click to shoot. ${AGAIN}`,
   'aim.point': 'Point at what you want to hit. Hold the button for power. Right-click picks the disc up.', 'load.point': `${LET_GO} ${AGAIN}`,
   'aim.meter': 'Point at what you want to hit, then click.', 'load.meter': `Click to stop the power and shoot. ${AGAIN}`,
-  'aim.touch': 'Pull back from the disc to shoot. Or slide a finger to turn your hand, then hold Power.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
-  'armed.mouse': 'Move the mouse back to build power. Click to shoot.', 'pull.mouse': 'Click to shoot. Right-click takes your hand off.', 'armed.touch': 'Pull back from the disc, then let go to shoot.', 'pull.touch': 'Let go to shoot. Return to the disc to cancel.',
+  'aim.touch': 'Drag back and let go to shoot. Or flick forward.', 'load.touch': LET_GO, 'aim.keys': 'Left and right aim. Hold Space for power, let go to shoot.', 'load.keys': LET_GO,
+  'armed.mouse': 'Move the mouse back to build power. Click to shoot.', 'pull.mouse': 'Click to shoot. Right-click takes your hand off.', 'armed.touch': 'Drag back and let go to shoot. Or flick forward.', 'pull.touch': 'Let go to shoot. Slide back to cancel.',
   'powder.rub': 'Tap the powder in the gutter to rub your disc in it.', 'powder.ready': 'Powdered: this disc slides further, so shoot softer.',
   'armed.flick': 'Press behind the disc and swipe through it.', 'pull.flick': 'Swipe through the disc.',
 };

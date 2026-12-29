@@ -51,11 +51,21 @@ describe('pointing methods', () => {
   const spot = (t: T, x: number, z: number) => { const q = t.view.project(x, DISC.h / 2, z), d = placePosition(0, t.c.place); return { x: q.x, y: q.y, aim: Math.atan2(x - d.x, d.z - z) + t.c.place }; };
   const still = (t: T, x: number, y: number, s = 0.3) => t.go(x, y, x, y, s);
   test('point and hold is what everybody gets', () => { const t = table({}); on(t); expect(t.c.say).toBe('aim.point'); });
-  test('a finger that sets the disc down has the line at once, and can pull back, tap or hold it up again', () => {
-    const t = table({}); t.step(1); let [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, 'touch'); t.go(x, y, x + 30, y, 0.2, 'touch'); t.ev('pointerup', x + 30, y, 0, 'touch'); t.step(0.6); expect(t.c.stage).toBe('armed'); expect(t.c.say).toBe('aim.touch');
-    [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, 'touch'); t.ev('pointerup', x, y, 0, 'touch'); t.step(0.1); expect(t.c.say).toBe('aim.touch'); expect(t.shots).toEqual([]);
-    [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, 'touch'); t.go(x, y, x, y + 60, 0.3, 'touch'); t.go(x, y + 60, x, y, 0.3, 'touch'); t.ev('pointerup', x, y, 0, 'touch'); t.step(0.1); expect(t.shots).toEqual([]); expect(t.c.say).toBe('aim.touch');
-    t.ev('pointerdown', x, y, 0, 'touch'); t.go(x, y, x - 10, y + 80, 0.4, 'touch'); t.ev('pointerup', x - 10, y + 80, 0, 'touch'); expect(t.shots.length).toBe(1);
+  const T = 'touch', tap = (t: T, x: number, y: number) => { t.ev('pointerdown', x, y, 0, T); t.step(0.05); t.ev('pointerup', x, y, 0, T); t.step(0.6); };
+  test('a finger: one tap sets the disc down where it is, and the line stands', () => { const t = table({}); t.step(1); tap(t, 560, 650); expect(t.c.stage).toBe('armed'); expect(t.c.say).toBe('aim.touch'); expect(Math.abs(t.disc()[0] - 560)).toBeLessThan(12); expect(t.shots).toEqual([]); });
+  test('a finger: drag back and let go shoots, back to the start does not, a long hold does nothing', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.step(1.5); t.ev('pointerup', x, y, 0, T); expect(t.c.stage).toBe('armed'); expect(t.shots).toEqual([]);
+    t.ev('pointerdown', x, y, 0, T); t.go(x, y, x, y + 60, 0.3, T); expect(t.c.power!).toBeGreaterThan(0.1); t.go(x, y + 60, x, y - 14, 0.6, T); t.ev('pointerup', x, y - 14, 0, T); t.step(0.1); expect(t.shots).toEqual([]); expect(t.c.say).toBe('aim.touch');
+    t.ev('pointerdown', 300, 500, 0, T); t.go(300, 500, 290, 590, 0.4, T); t.ev('pointerup', 290, 590, 0, T); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeGreaterThan(0.05); // from anywhere, not only from the disc
+  });
+  test('a finger: pushed forward it flicks, the way it goes and as hard as it goes', () => {
+    const flick = (dx: number, dy: number, s: number, back = 0) => { const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); if (back) t.go(x, y, x, y + back, 0.3, T); t.go(x, y + back, x + dx, y + dy, s, T); t.ev('pointerup', x + dx, y + dy, 0, T); t.step(0.1); expect(t.shots.length).toBe(1); return t.shots[0]!; };
+    const soft = flick(0, -100, 0.25), hard = flick(0, -160, 0.08); expect(Math.abs(soft.aim)).toBeLessThan(0.03); expect(soft.power).toBeLessThan(0.33); expect(hard.power).toBeGreaterThan(soft.power + 0.2);
+    expect(flick(40, -120, 0.15).aim).toBeGreaterThan(0.1); expect(flick(-40, -120, 0.15).aim).toBeLessThan(-0.1); expect(flick(0, -120, 0.12, 50).power).toBeGreaterThan(0.2);
+  });
+  test('a finger: sideways slides the disc, a tap on the line moves it', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); let [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.go(x, y, x + 90, y + 4, 0.3, T); t.ev('pointerup', x + 90, y + 4, 0, T); t.step(0.6); expect(t.shots).toEqual([]); expect(t.c.stage).toBe('armed'); expect(t.disc()[0]).toBeGreaterThan(x + 50);
+    const a = t.c.place; [x, y] = t.disc(); const p = placePosition(0, a - 0.4), q = t.view.project(p.x, 0, p.z); tap(t, q.x, q.y); expect(t.c.place).toBeCloseTo(a - 0.4, 1); expect(t.shots).toEqual([]);
   });
   test('the keyboard aims after one Enter', () => { const t = table({}); t.step(0.5); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); expect(t.c.say).toBe('aim.keys'); t.key('keydown', 'Escape'); expect(t.c.stage).toBe('float'); });
   test('lock: point at a thing, click, pull back, click', () => {
@@ -75,10 +85,6 @@ describe('pointing methods', () => {
   test('the camera stands still from the hand on the disc to the shot', () => { for (const control of ['lock', 'point', 'meter'] as const) { const t = table({ control }), [x, y] = on(t), px = t.c.peer.x; t.go(x, y, 1270, 20); t.step(3); expect(t.c.peer.x).toBe(px); } });
   test('another method chosen in the middle of it takes the hand off, and the next click uses the new one', () => { const o: { control: MethodId } = { control: 'lock' }, t = table(o); on(t); o.control = 'point'; t.step(0.1); expect(t.c.stage).toBe('set'); });
   test('the same from the other chair', () => { const t = table({ control: 'lock' }, 1), [x, y] = on(t), q = t.view.project(0, DISC.h / 2, 0); t.go(x, y, q.x, q.y); still(t, q.x, q.y); expect(t.c.aim).toBeCloseTo(0, 3); t.go(q.x, q.y, q.x + 80, q.y); expect(t.c.aim).toBeGreaterThan(0.1); });
-  test('finger: tap the disc, slide to turn, hold Power', () => {
-    const t = table({}), [x, y] = t.down(); t.ev('pointerdown', x, y, 0, 'touch'); t.ev('pointerup', x, y, 0, 'touch'); expect(t.c.led).toBe('touch'); t.ev('pointerdown', 300, 500, 0, 'touch'); t.go(300, 500, 340, 500, 0.4, 'touch'); t.ev('pointerup', 340, 500, 0, 'touch'); expect(t.c.aim).toBeGreaterThan(0.02); expect(t.c.led).toBe('touch'); expect(t.shots).toEqual([]);
-    const b = (t.c as unknown as { button: EventTarget }).button, send = (type: string) => { const e = Object.assign(new Event(type), { pointerId: 9, clientX: 0, clientY: 0 }); Object.defineProperty(e, 'timeStamp', { value: clock() }); b.dispatchEvent(e); }; send('pointerdown'); t.step(0.7); send('pointerup'); expect(t.shots.length).toBe(1); expect(t.shots[0]!.power).toBeGreaterThan(0.3);
-  });
   test('keyboard only, with any method', () => { for (const control of ['lock', 'pull'] as const) {
     const t = table({ control }); t.step(0.5); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); expect(t.c.led).toBe('keys'); expect(t.shots).toEqual([]); t.key('keydown', 'ArrowRight'); t.step(0.5); t.key('keyup', 'ArrowRight'); const aim = t.c.aim; expect(aim).toBeGreaterThan(0.01); t.key('keydown', ' '); t.step(0.7); expect(t.c.power!).toBeGreaterThan(0.3); t.key('keyup', ' '); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(aim, 6);
   } });

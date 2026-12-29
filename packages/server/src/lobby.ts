@@ -59,7 +59,7 @@ export class Lobby {
   }
 
   connect(peer: Peer): void {
-    this.sessions.set(peer, { name: 'Guest', skin: 'maple', disc: 'board', env: 'bar', greeted: false, queued: false, probing: false, at: null });
+    this.sessions.set(peer, { name: 'Guest', skin: 'pond', disc: 'board', env: 'bar', greeted: false, queued: false, probing: false, at: null });
   }
 
   disconnect(peer: Peer): void {

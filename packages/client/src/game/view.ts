@@ -100,7 +100,7 @@ export class View {
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
     }
     const bk = ss(this.back) * (1 - this.close); if (bk > 0) {
-      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); x += (x * 0.5 + 0.06 + 0.16 * tall - x) * bk; y += (0.64 + 0.51 * tall - y) * bk; z += (1.10 - 0.15 * tall - z) * bk; yaw += (yaw * 0.5 + 0.07 + 0.03 * tall - yaw) * bk; pitch += (0.33 + 0.225 * tall - pitch) * bk; // an upright phone looks from higher up, so that the table and not the floor fills the foot of the picture
+      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); const side = 1 - tall; x += (x * 0.5 + 0.06 * side - x) * bk; y += (0.64 + (0.75 - 0.64) * tall - y) * bk; z += (1.10 + (0.94 - 1.10) * tall - z) * bk; yaw += (yaw * 0.5 + 0.07 * side - yaw) * bk; pitch += (0.33 + (0.36 - 0.33) * tall - pitch) * bk; // an upright phone looks straight on, from the player's own chair, and from higher up, so that the table and not the floor fills the foot of the picture
     }
     if (this.close > 0) {
       const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;

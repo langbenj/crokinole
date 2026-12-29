@@ -16,7 +16,7 @@ addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 /** Extras the real interface offers on top of the contract. */
 type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void; askName?(go: () => void): void };
 let joining = false;
-let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'maple', env: null };
+let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'pond', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
 const url = (p: string) => { if (location.pathname !== p) history.replaceState(null, '', p + location.search); };
 

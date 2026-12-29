@@ -26,6 +26,8 @@ export const FEEL = {
   /** Real flick: swipe speed for no power and full power, screen pixels per second, so a thumb on a phone and a mouse on a desk feel alike. */
   swipeMin: 150,
   swipeMax: 2600,
+  /** The softest a finger pushed forward can shoot: just short of the ring. An ordinary flick (1000 px/s) gives 0.4, 3800 px/s everything. */
+  flickLeast: 0.24,
 } as const;
 
 export type Vec2 = { u: number; v: number };
@@ -163,6 +165,32 @@ export class SwipeAim {
     return { place: this.place, aim: clamp(wrap(heading + this.place) + this.fine, -FEEL.maxAim, FEEL.maxAim), power: clamp((sp - FEEL.swipeMin) / (FEEL.swipeMax - FEEL.swipeMin), 0, 1) };
   }
   cancel() { this.active = false; this.power = null; }
+}
+
+/**
+ * A finger pushed forward. x and y are screen pixels, u and v the same point in board metres, v toward the player. It shoots by itself when the
+ * swipe is over (slowing down, or long enough), otherwise when the finger comes up; the fastest part of it gives the power, its whole length the direction.
+ */
+export class FlickAim {
+  active = false; aim = 0; private pts: Array<Vec2 & { x: number; y: number; t: number }> = []; private place = 0; private peak = 0;
+  /** From the disc, or out of a pull: the swipe starts where the finger was farthest back. */
+  begin(place: number, pts: Array<Vec2 & { x: number; y: number; t: number }>) { this.active = true; this.place = place; let far = 0; pts.forEach((q, i) => { if (q.v >= pts[far]!.v) far = i; }); this.pts = pts.slice(far); this.peak = 0; this.aim = 0; }
+  /** Pixels per second over the last 60 ms. Never over less than 45: a phone holds the first few pixels back and then sends them all at once. */
+  static speed(pts: ReadonlyArray<{ x: number; y: number; t: number }>) {
+    const e = pts[pts.length - 1]; if (!e) return 0; let a = e; for (let i = pts.length - 1; i >= 0; i--) { a = pts[i]!; if (e.t - a.t >= 60) break; }
+    return (Math.hypot(e.x - a.x, e.y - a.y) / Math.max(45, e.t - a.t)) * 1000;
+  }
+  static power(px: number) { return clamp(0.19 + px * 0.00021, FEEL.flickLeast, 1); }
+  get power() { return FlickAim.power(this.peak); }
+  move(p: Vec2 & { x: number; y: number; t: number }): Shot | null {
+    if (!this.active || !Number.isFinite(p.u) || !Number.isFinite(p.v)) return null; const a = this.pts[0]!; this.pts.push(p);
+    const go = Math.hypot(p.x - a.x, p.y - a.y), sp = FlickAim.speed(this.pts); this.peak = Math.max(this.peak, sp);
+    if (go > 10 && p.v < a.v) this.aim = clamp(wrap(Math.atan2(p.u - a.u, a.v - p.v) + this.place), -FEEL.maxAim, FEEL.maxAim);
+    return this.peak > 450 && ((go > 60 && sp < this.peak * 0.7) || go > 170) ? this.release() : null;
+  }
+  /** Null if the finger went back to where it began. */
+  release(): Shot | null { if (!this.active) return null; this.active = false; const a = this.pts[0]!, e = this.pts[this.pts.length - 1]!; return e.v < a.v && Math.hypot(e.x - a.x, e.y - a.y) >= 14 ? { place: this.place, aim: this.aim, power: this.power } : null; }
+  cancel() { this.active = false; }
 }
 
 /** Seat frame <-> board. Seat 1 is seat 0 turned half round the centre hole: the same table, the other chair. */
