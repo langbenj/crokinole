@@ -18,7 +18,7 @@ export interface TabletopApi {
   rack(on: boolean): void;
 }
 
-const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = Math.asin(Math.min(0.6, DISC.h / STEP));
+const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = (k: number) => Math.asin(Math.min(0.65, DISC.h / (STEP * k)));
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
 const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Play'], false], ['online', ['Play', 'online'], true]];
 /** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
@@ -26,6 +26,17 @@ const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['bo
 const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'howto', 'settings']);
 const DR = 0.056, DT = 0.017;
 type Ctx = CanvasRenderingContext2D;
+
+/** Where the player's tray lies on a screen of this shape, seat frame, and how large it is: clear of the board's rim, and on his own turn whole inside the picture (test/tray.test.ts). On long low screens there is room for a larger one. */
+const PLACES: Array<[number, number, number, number]> = [[0.82, -0.136, 0.444, 0.87], [1.2, -0.224, 0.424, 0.87], [1.333, -0.248, 0.416, 0.9], [1.4999, -0.292, 0.4, 0.95], [1.5, -0.278, 0.396, 0.87], [1.6, -0.296, 0.392, 0.92], [1.7, -0.312, 0.39, 1], [1.778, -0.336, 0.378, 1], [2, -0.372, 0.368, 1.2], [2.16, -0.42, 0.34, 1.3], [2.4, -0.48, 0.34, 1.3]];
+export function trayPlace(a: number): { x: number; z: number; k: number } {
+  if (a < 0.8) { const u = trayUp(a); return { x: -0.063 + 0.027 * u, z: 0.489 - 0.031 * u, k: 1 }; }
+  const n = PLACES.length, i = Math.max(1, PLACES.findIndex((p) => p[0] >= a)), j = a >= PLACES[n - 1]![0] ? n - 1 : i, p = PLACES[j - 1]!, q = PLACES[j]!, u = Math.min(1, Math.max(0, (a - p[0]) / (q[0] - p[0]))), mix = (c: 1 | 2 | 3) => p[c] + (q[c] - p[c]) * u; return { x: mix(1), z: mix(2), k: mix(3) };
+}
+/** 0..1: an upright phone whose browser keeps its bars has less height, so everything before the board moves up to the rim. */
+const trayUp = (a: number) => Math.min(1, Math.max(0, (a - 0.5) / 0.087));
+/** Outer size of the tray, metres, at size 1. */
+export const TRAY = { w: TW, d: TD, h: TH, y: TABLE };
 
 function sheet(w: number, h: number) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -55,7 +66,7 @@ export class Tabletop implements TabletopApi {
   spots: Partial<Record<SpotId, HTMLElement>> = {};
   /** Called when the tray has moved, so the discs in it can follow. */
   moved: () => void = () => {};
-  private score = sheet(512, 160); private turn = sheet(384, 160); private keep: Array<{ dispose(): void }> = [];
+  private score = sheet(512, 176); private turn = sheet(384, 176); private keep: Array<{ dispose(): void }> = [];
   private turnMat!: THREE.MeshStandardMaterial; private at = new Map<SpotId, { o: THREE.Object3D; r: number; hx: number; hz: number; y0: number; press: number }>();
   private text: TableText | null = null; private pw: number | null = null; private pwShown = -1;
   private rackOn = false; private rackZ = 0; private rackU = 1; private trayU = 1; private glow = 0; private key = ''; private seen = ''; private wood = new Map<string, HTMLImageElement>(); private woodT: THREE.Texture;
@@ -100,13 +111,15 @@ export class Tabletop implements TabletopApi {
     const t = this.tray, wood = this.woodMat(0xffe2c8), gz = TD / 2 - 0.0275, half = (STEP * 7) / 2 + DISC.r + 0.004, r = DISC.r + 0.003;
     const hole = new THREE.Path(), y = -gz; hole.moveTo(-half + r, y - r); hole.lineTo(half - r, y - r); hole.absarc(half - r, y, r, -Math.PI / 2, Math.PI / 2, false); hole.lineTo(-half + r, y + r); hole.absarc(-half + r, y, r, Math.PI / 2, Math.PI * 1.5, false);
     this.mesh(this.block(TW, TH, TD, 0.007, 0.0016, [hole]), wood, t); this.mesh(new THREE.BoxGeometry(TW - 0.006, FLOOR, TD - 0.006).translate(0, FLOOR / 2, 0), this.woodMat(0x8d7464), t); this.shade(t, TW, TD);
-    const a = this.plate(this.score, 0.094, 0.0265), b = this.plate(this.turn, 0.069, 0.0265, { emissive: 0xffc168, emissiveIntensity: 0, emissiveMap: this.turn.t }); this.turnMat = b.face;
-    a.g.position.set(-TW / 2 + 0.006 + 0.047, TH, -TD / 2 + 0.0185); b.g.position.set(TW / 2 - 0.006 - 0.0345, TH, -TD / 2 + 0.0185); t.add(a.g, b.g);
+    const a = this.plate(this.score, 0.1, 0.034), b = this.plate(this.turn, 0.0735, 0.034, { emissive: 0xffc168, emissiveIntensity: 0, emissiveMap: this.turn.t }); this.turnMat = b.face;
+    a.g.position.set(-TW / 2 + 0.0042 + 0.05, TH, -TD / 2 + 0.0205); b.g.position.set(TW / 2 - 0.0042 - 0.03675, TH, -TD / 2 + 0.0205); t.add(a.g, b.g);
   }
   /** Where disc i of those left lies in the tray, seat frame, and how it leans on its neighbour. */
   slot(i: number, out: THREE.Vector3): number {
-    const a = this.tray.rotation.y, x = -(STEP * 7) / 2 + i * STEP, z = TD / 2 - 0.0275, p = this.tray.position; out.set(p.x + x * Math.cos(a) + z * Math.sin(a), TABLE + FLOOR + DISC.h * 0.5 + Math.sin(TILT) * DISC.r * 0.98 + 0.0004, p.z - x * Math.sin(a) + z * Math.cos(a)); return TILT;
+    const a = this.tray.rotation.y, k = this.tray.scale.x, tilt = TILT(k), x = (-(STEP * 7) / 2 + i * STEP) * k, z = (TD / 2 - 0.0275) * k, p = this.tray.position; out.set(p.x + x * Math.cos(a) + z * Math.sin(a), this.trayFloor + DISC.h * 0.5 + Math.sin(tilt) * DISC.r * 0.98 + 0.0004, p.z - x * Math.sin(a) + z * Math.cos(a)); return tilt;
   }
+  /** Height of the tray's floor. The tray may be larger or smaller, the discs in it never are. */
+  get trayFloor() { return TABLE + FLOOR * this.tray.scale.x; }
   get trayTurn() { return this.tray.rotation.y; }
   /** Slid out of sight while the start screen is up. */
   get trayAway() { return this.trayU > 0.6; }
@@ -160,13 +173,13 @@ export class Tabletop implements TabletopApi {
   rack(on: boolean) { this.rackOn = on; }
   private paint() {
     const k = JSON.stringify(this.text); if (k === this.seen) return; this.seen = k; const x = this.text;
-    brass(this.score, (g) => { engrave(g, `YOU ${x?.mine ?? 0}  ·  ${(x?.them ?? 'Walt').toUpperCase()} ${x?.theirs ?? 0}`, 76, 470, 256, 60, 2); engrave(g, (x?.round ?? '').toUpperCase(), 42, 420, 256, 122, 1); }); this.paintTurn();
+    brass(this.score, (g) => { engrave(g, `YOU ${x?.mine ?? 0}  ·  ${(x?.them ?? 'Walt').toUpperCase()} ${x?.theirs ?? 0}`, 88, 488, 256, 62, 3); engrave(g, (x?.round ?? '').toUpperCase(), 54, 470, 256, 134, 2); }); this.paintTurn();
   }
   private paintTurn() {
     const x = this.text, p = this.pw; if (!this.turnMat) return;
     brass(this.turn, (g) => {
-      if (p !== null) { g.lineWidth = 6; g.strokeRect(34, 98, 316, 32); g.fillRect(34, 98, 316 * p, 32); engrave(g, `POWER ${Math.round(p * 100)}`, 62, 330, 192, 54, 2); return; }
-      const t = !x || !x.turn ? 'ROUND OVER' : x.turn === 'me' ? (x.clock !== null && x.clock <= 20 ? `YOUR TURN ${x.clock}` : 'YOUR TURN') : `${x.them.toUpperCase()}’S TURN`; engrave(g, t, 72, 352, 192, 84, 3);
+      if (p !== null) { g.lineWidth = 6; g.strokeRect(24, 108, 336, 42); g.fillRect(24, 108, 336 * p, 42); engrave(g, `POWER ${Math.round(p * 100)}`, 74, 352, 192, 58, 3); return; }
+      const t = !x || !x.turn ? 'ROUND OVER' : x.turn === 'me' ? (x.clock !== null && x.clock <= 20 ? `YOUR TURN ${x.clock}` : 'YOUR TURN') : `${x.them.toUpperCase()}’S TURN`; engrave(g, t, 86, 366, 192, 91, 3);
     });
   }
 
@@ -176,9 +189,10 @@ export class Tabletop implements TabletopApi {
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
     // Tall: between the rim and the table's near edge. Wide: beside the board, the slate and the buttons halfway along so they show on both players' turns.
-    if (tall) { put(this.tray, -0.076, 0.489); put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158, 0.411); }
-    else if (wide) { put(this.tray, -0.334, 0.392, 0.16); coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); this.powder.dish.position.set(this.lefty ? -0.462 : 0.462, y, 0.1); }
-    else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); this.powder.dish.position.set(this.lefty ? -0.44 : 0.44, y, 0.16); }
+    const tp = trayPlace(a), up = trayUp(a); this.tray.scale.setScalar(tp.k); put(this.tray, tp.x, tp.z);
+    if (tall) { put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158 - 0.008 * up, 0.411 - 0.007 * up); }
+    else if (wide) { coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); this.powder.dish.position.set(this.lefty ? -0.462 : 0.462, y, 0.1); }
+    else { coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); this.powder.dish.position.set(this.lefty ? -0.44 : 0.44, y, 0.16); }
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
     this.homeTall = tall; this.petSeat.copy(this.at.get('pet')!.o.position); const k2 = tall ? 0.92 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);

@@ -137,7 +137,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function setSpare(s: Seat, i: number, m: THREE.Object3D) {
     if (s !== seat) { m.position.copy(spareSpot(s, i)); m.rotation.set(0, i * 1.7 + s, 0); m.visible = true; return; }
     const t = tabletop.slot(i, slotAt), k = turn(s), y = tabletop.trayTurn + (s === 0 ? 0 : Math.PI); m.position.set(slotAt.x * k, slotAt.y, (slotAt.z + tabletop.traySlide) * k); m.visible = !tabletop.trayAway;
-    m.quaternion.setFromAxisAngle(UPRIGHT, y).multiply(tiltQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), i === 0 ? 0 : t)).multiply(turnQ.setFromAxisAngle(UPRIGHT, i * 1.7)); if (i === 0) m.position.y = TABLE + 0.0054 + TOP;
+    m.quaternion.setFromAxisAngle(UPRIGHT, y).multiply(tiltQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), i === 0 ? 0 : t)).multiply(turnQ.setFromAxisAngle(UPRIGHT, i * 1.7)); if (i === 0) m.position.y = tabletop.trayFloor + 0.0004 + TOP;
   }
   tabletop.moved = () => spare[seat].forEach((m, i) => setSpare(seat, i, m));
   function syncTally(animate = false) {
@@ -267,7 +267,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       else { marks.on(p.mesh); toDitch(p.mesh, ang, 'hand', MARK + Math.min(0.24, wait)); wait += 0.12; }
     }
     layOut(r.ruling.board); boardNow = r.ruling.board; guides.setBlocks(boardNow, seat);
-    const pause = animate && wait > 0 && r.ruling.valid ? 620 : 0; // after a bad shot game/table.ts says who has to wait if (pause) setTimeout(r.done, pause); else r.done();
+    const pause = animate && wait > 0 && r.ruling.valid ? 620 : 0; /* after a bad shot game/table.ts says who has to wait */ if (pause) setTimeout(r.done, pause); else r.done();
   }
 
   // --- resize and resolution -----------------------------------------------------------------------------------------------

@@ -13,7 +13,7 @@ const TEXT: Record<string, string> = {
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */
 export class Hint {
-  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.top = t ? 'calc(82px + env(safe-area-inset-top))' : 'auto'; this.el.style.bottom = t ? 'auto' : 'max(8px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? '84%' : 'max(200px,calc(100% - 372px))'; };
+  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.top = t ? 'calc(82px + env(safe-area-inset-top))' : 'auto'; this.el.style.bottom = t ? 'auto' : 'max(8px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? '84%' : '46%'; };
   /** The power button is under the left thumb. */
   private lefty = false;
   private el = document.createElement('div'); private now: string | null = null; private seen: Record<string, number> = {}; private key = '';
