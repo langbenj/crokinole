@@ -39,7 +39,7 @@ export const TRAY = { w: TW, d: TD, h: TH, y: TABLE };
 const LIP = 0.35, TILT_SIGN = 36 * Math.PI / 180, PLATE = 2.85, TURN_W = 9.6;
 /** Its two forms, w along, d up the slope: the plates side by side for the strip below the board on an upright phone, one above the other for the corner between the board and the edge of the table. plates: middle along, middle up, width. */
 export const SIGNS = {
-  row: { w: 18.3, d: 3.1, plates: [[-4.9, 1.55, 8.2], [4.2, 1.55, TURN_W]] },
+  row: { w: 18.3, d: 3.1, plates: [[4.9, 1.55, 8.2], [-4.2, 1.55, TURN_W]] }, // the power outermost: the arm that shoots comes in from the other side and would lie over it
   block: { w: 9.9, d: 6.05, plates: [[0, 4.5, TURN_W], [0, 1.55, TURN_W]] },
 } as const;
 export type Form = keyof typeof SIGNS;
@@ -197,7 +197,7 @@ export class Tabletop implements TabletopApi {
     s.moveTo(e, e); s.lineTo(m(d) * cosT - e, e); s.lineTo(m(d) * cosT - e, m(d) * sinT + m(LIP) * cosT - e); s.lineTo(e, m(LIP) - e); s.closePath();
     this.mesh(new THREE.ExtrudeGeometry(s, { depth: m(w) - 2 * e, bevelEnabled: true, bevelSize: e, bevelThickness: e, bevelSegments: 2 }).rotateY(Math.PI / 2).translate(-m(w) / 2 + e, 0, 0), this.woodMat(0xffe2c8), to); this.shade(to, m(w), m(d), false, 0.55).position.z = -m(d) / 2;
     const slope = new THREE.Group(); slope.rotation.x = TILT_SIGN; slope.position.y = m(LIP); to.add(slope);
-    plates.forEach(([x, u, long], i) => { const q = this.plate(i ? this.turn : this.score, m(long), m(PLATE), { metalness: 0.12, roughness: 0.62, emissive: 0xffd9a0, emissiveIntensity: OWN, emissiveMap: (i ? this.turn : this.score).t }); /* no bare metal, and a little light of its own: against a window or under a dim lamp the plates went as dark as their letters */ if (i) this.turnMats.push(q.face); q.g.position.set(m(x), 0, -m(u)); slope.add(q.g); });
+    plates.forEach(([x, u, long], i) => { const q = this.plate(i ? this.turn : this.score, m(long), m(PLATE), { metalness: 0.12, roughness: 0.62, emissive: 0xffd9a0, emissiveIntensity: OWN, emissiveMap: (i ? this.turn : this.score).t }); /* no bare metal, and a little light of its own: against a window or under a dim lamp the plates went as dark as their letters */ if (i) this.turnMats.push(q.face); q.g.position.set(m(x), 0, -m(u)); if (form === 'row') this.sides.push([q.g, m(x)]); slope.add(q.g); });
   }
   /** Where disc i of those left lies in the tray, seat frame, and how it leans on its neighbour. */
   slot(i: number, out: THREE.Vector3): number {
@@ -278,6 +278,8 @@ export class Tabletop implements TabletopApi {
   }
 
   // --- where things lie ----------------------------------------------------------------------------------------------------
+  /** The two plates of the row, and where they lie for the right hand. */
+  private sides: Array<[THREE.Object3D, number]> = [];
   private mineAt: Desk = { form: 'block', sign: { x: 0, z: 0.5, k: 0.01 }, tx: 0, tz: 0.5, turn: 0, cap: 13, part: 1 }; private hisAt = this.mineAt; private mirror = 1; private probe: HTMLElement | null = null; private edge: Insets = { l: 0, r: 0, b: 0 };
   /** What the phone keeps for itself along the edges. */
   private insets(): Insets {
@@ -301,7 +303,7 @@ export class Tabletop implements TabletopApi {
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
     // Tall: between the rim and the table's near edge. Wide: beside the board, the slate and the buttons halfway along so they show on both players' turns.
-    const up = Math.min(1, Math.max(0, (a - 0.5) / 0.087)); /* an upright phone whose browser keeps its bars has less height, so the dish moves up to the rim */ this.edge = this.insets(); [this.mineAt, this.hisAt] = desk(w, h, this.edge); this.mirror = m; this.pts = things(this.mineAt, m); this.free = frame(this.mineAt, w, h, this.edge); this.homeTall = tall; this.spreadAt = -1; this.form = this.mineAt.form; for (const f of ['row', 'block'] as const) this.signs[f].visible = f === this.form; this.size();
+    const up = Math.min(1, Math.max(0, (a - 0.5) / 0.087)); /* an upright phone whose browser keeps its bars has less height, so the dish moves up to the rim */ this.edge = this.insets(); [this.mineAt, this.hisAt] = desk(w, h, this.edge); this.mirror = m; for (const [g, x] of this.sides) g.position.x = x * m; this.pts = things(this.mineAt, m); this.free = frame(this.mineAt, w, h, this.edge); this.homeTall = tall; this.spreadAt = -1; this.form = this.mineAt.form; for (const f of ['row', 'block'] as const) this.signs[f].visible = f === this.form; this.size();
     if (tall) { put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158 - 0.008 * up - (a > 0.65 ? 0.006 : 0), 0.411 - 0.007 * up - (a > 0.65 ? 0.005 : 0)); }
     this.dishAt = { x: this.powder.dish.position.x, z: this.powder.dish.position.z, away: 0 };
     if (tall) this.dishAt.away = a > 0.65 ? 0.036 : 0; else if (wide) { coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); this.powder.dish.position.set(this.lefty ? -0.462 : 0.462, y, 0.1); }
