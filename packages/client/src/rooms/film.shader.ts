@@ -21,6 +21,11 @@ vec4 look(sampler2D t, float s, float h, vec2 d) {
   float m = clamp((c.a - choke.x) / (choke.y - choke.x), 0., 1.);
   c.rgb = mix(c.rgb, clamp((c.rgb - key * (1. - c.a)) / max(c.a, .15), 0., 1.), edge.x);
   c.g = mix(c.g, min(c.g, max(c.r, c.b)), edge.y);
+  #ifdef FEATHER
+  // Cut out with scissors he does not belong to the room: the last few of the screen's pixels thin out toward the outline. Told by the slope of the matte, which is nothing in the middle of a chair's leg, so thin things stay.
+  if (m > .004) { vec2 near = vec2(0.), wide = vec2(0.); for (int i = 0; i < 6; i++) { float q = 1.0472 * float(i); vec2 n = vec2(cos(q), sin(q)), o = vec2(sin(q + .2618 * 5.), -cos(q + .2618 * 5.)); near += n * tap(t, s, h, vUv + d * n * 3.2).a; wide += o * tap(t, s, h, vUv + d * o * 7.).a; }
+    m *= 1. - .5 * min(1., length(near) / 1.9) - .34 * min(1., length(wide) / 1.9); }
+  #endif
   return vec4(c.rgb * m, m);
 }
 vec4 both() { vec2 d = fwidth(vUv) * soft; vec4 c = fade < 1. ? look(a, still.x, rows.x, d) : vec4(0.); if (fade > 0.) c = mix(c, look(b, still.y, rows.y, d), fade);
@@ -34,6 +39,7 @@ const mat3 OUT_ = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.0
 vec3 filmed(vec3 c) { c = clamp(c, 0., 1.); c = max(c - grade.x, 0.) / (1. - grade.x); c = clamp(mix(vec3(dot(c, vec3(.3, .6, .1))), c, grade.y), 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
   return max(vec3(0.), inverse(IN_) * unfit(inverse(OUT_) * c)) * .6 / max(expo, .01) * tint; }`;
 const COLOUR = `#define TAPS 2
+#define FEATHER
 ${PICK}
 ${FILMED}
 void main() {
