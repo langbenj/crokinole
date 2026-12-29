@@ -1,12 +1,10 @@
 import { RULES, applyShot, chooseShot, clampPose, newGame, nearestFreePlace, nextRound, speedToPower, type AimPreview, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type Seat, type ServerMsg, type Shot, type SkinId } from './game/core.ts';
 import type { Session } from './net.ts';
+import { WHO_NAMES, type WhoId } from './people/who.ts';
 
 export type Level = 'easy' | 'medium' | 'hard';
 const ME: Seat = 0, BOT: Seat = 1;
 const ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-/** Who plays at which strength: people/cast.ts. */
-export const SITS = { easy: 'milo', medium: 'ray', hard: 'vera' } as const;
-export const BOT_NAMES: Record<Level, string> = { easy: 'Milo', medium: 'Ray', hard: 'Vera' };
 
 /** The other chair without a server: same messages, no shot clock. */
 export class Practice implements Session {
@@ -18,14 +16,14 @@ export class Practice implements Session {
   private clock() { return (this.stopped || performance.now()) - this.lost; }
   pause(on: boolean) { if (on === !!this.stopped) return; if (on) this.stopped = performance.now(); else { this.lost += performance.now() - this.stopped; this.stopped = 0; for (const f of this.wake.splice(0)) f(); } }
   private async wait(ms: number): Promise<void> { const end = this.clock() + ms; for (;;) { if (this.stopped && !this.dead) await new Promise<void>((ok) => this.wake.push(ok)); const left = end - this.clock(); if (left <= 0 || this.dead) return; await new Promise((r) => setTimeout(r, left)); } }
-  constructor(private level: Level, private out: (m: ServerMsg) => void, private me: { name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId; disc2?: DiscId }) {
+  constructor(private level: Level, private out: (m: ServerMsg) => void, private me: { name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId; disc2?: DiscId; who: WhoId }) {
     try { this.worker = new Worker(new URL('./game/bot.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<{ n: number; shot: Shot | null }>) => { this.ask.get(e.data.n)?.(e.data.shot); this.ask.delete(e.data.n); };
       this.worker.onerror = () => { this.worker = null; for (const f of this.ask.values()) f(null); this.ask.clear(); };
     } catch { this.worker = null; }
   }
   start() {
-    this.say({ t: 'room', code: '', seat: ME, token: '', skin: this.me.skin, env: this.me.env, players: [{ name: this.me.name, connected: true, disc: this.me.disc ?? 'board' }, { name: BOT_NAMES[this.level], connected: true, disc: this.me.disc2 ?? 'board' }] }); this.fresh();
+    this.say({ t: 'room', code: '', seat: ME, token: '', skin: this.me.skin, env: this.me.env, players: [{ name: this.me.name, connected: true, disc: this.me.disc ?? 'board' }, { name: WHO_NAMES[this.me.who], connected: true, disc: this.me.disc2 ?? 'board' }] }); this.fresh();
   }
   private fresh() { this.state = newGame(this.starter); this.starter = this.starter === 0 ? 1 : 0; this.snapshot(); }
   /** Never inside the caller's own call: a real server cannot answer that fast either. */

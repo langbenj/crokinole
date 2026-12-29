@@ -222,7 +222,7 @@ vec3 crokAmbient(vec3 viewN) {
      * panoramas rendered from the two seated eyes (tools/blender/rooms-a/panolib.py) and thrown back onto it.
      * Unlit: every light, shadow and reflection is already in the picture. Returns one mesh per half and layer.
      */
-    async projected(root: THREE.Object3D, glbPath: string, dir: string, o: { lon?: [number, number]; lat?: [number, number]; glare?: { near: { value: THREE.Color }; far: { value: THREE.Color } }; /** cloth in the picture that moves in the air: where it hangs (left, top, right, bottom of the picture, 0 to 1 from the top) and the seconds */ air?: { layer: string; boxes: [THREE.Vector4, THREE.Vector4, THREE.Vector4, THREE.Vector4]; t: { value: number } } } = {}): Promise<Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>> {
+    async projected(root: THREE.Object3D, glbPath: string, dir: string, o: { /** metres after which the floor's pattern comes again */ again?: number; lon?: [number, number]; lat?: [number, number]; glare?: { near: { value: THREE.Color }; far: { value: THREE.Color } }; /** cloth in the picture that moves in the air: where it hangs (left, top, right, bottom of the picture, 0 to 1 from the top) and the seconds */ air?: { layer: string; boxes: [THREE.Vector4, THREE.Vector4, THREE.Vector4, THREE.Vector4]; t: { value: number } } } = {}): Promise<Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>> {
       // glare: soft light round the neon (<half>-glare.webp), added to every layer behind it and scaled by a colour the room can flicker
       const glow = o.glare ? { near: await kit.texture(`${dir}/near-glare.webp`), far: await kit.texture(`${dir}/far-glare.webp`) } : null;
       const out = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>();
@@ -242,23 +242,26 @@ vec3 crokAmbient(vec3 viewN) {
             glare: { value: glow ? (near ? glow.near : glow.far) : null }, glow: (near ? o.glare?.near : o.glare?.far) ?? { value: new THREE.Color(0) },
             boxes: { value: o.air?.boxes ?? null }, air: o.air?.t ?? { value: 0 }, map: { value: map }, gain: { value: new THREE.Color(1, 1, 1) },
             eye: { value: new THREE.Vector3(0, HEAD_REST.y, near ? HEAD_REST.z : -HEAD_REST.z) },
-            dir: { value: near ? 1 : -1 },
+            dir: { value: near ? 1 : -1 }, again: { value: o.again ?? 1.83 },
             range: { value: new THREE.Vector4(lon[0] * rad, lon[1] * rad, lat[0] * rad, lat[1] * rad) },
           },
           vertexShader: 'varying vec3 vW;\nvoid main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-          fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform sampler2D glare; uniform vec3 eye, gain, glow; uniform float dir; uniform vec4 range;
+          fragmentShader: `varying vec3 vW; uniform sampler2D map; uniform sampler2D glare; uniform vec3 eye, gain, glow; uniform float dir, again; uniform vec4 range;
+vec2 look(vec3 p){ vec3 d = (p - eye) * vec3(dir, 1., dir); return vec2(atan(d.x, -d.z), atan(d.y, length(d.xz))); }
+vec2 onto(vec2 a){ return vec2((a.x - range.x) / (range.y - range.x), (range.w - a.y) / (range.w - range.z)); }
 #ifdef AIR
 uniform vec4 boxes[4]; uniform float air;
 float hangs(vec4 b, vec2 p){ vec2 q = (p - b.xy) / (b.zw - b.xy); return smoothstep(0., .12, q.x) * smoothstep(1., .88, q.x) * smoothstep(.15, .8, q.y) * smoothstep(1.06, .97, q.y); } // held at the rod, free at the hem
 #endif
 void main(){
-  vec3 d = (vW - eye) * vec3(dir, 1., dir);
-  vec2 a = vec2(atan(d.x, -d.z), atan(d.y, length(d.xz)));
-  vec2 uv = vec2((a.x - range.x) / (range.y - range.x), (range.w - a.y) / (range.w - range.z));
+  vec2 a = look(vW), uv = onto(a);
   #ifdef AIR
   float gust = .45 + .55 * sin(air * .23) * sin(air * .11 + 1.); uv.x += .0021 * gust * (sin(air * .9 + uv.y * 22. + uv.x * 9.) + .5 * sin(air * 1.63 + uv.x * 70.)) * (hangs(boxes[0], uv) + hangs(boxes[1], uv) + hangs(boxes[2], uv) + hangs(boxes[3], uv));
   #endif
   vec3 e = texture2D(map, uv).rgb;
+  float gone = smoothstep(range.z + .07, range.z + .015, a.y); // the floor below the edge of the picture, behind the table as the player sat: the same floor from farther out, a whole number of tiles or boards on
+  if (gone > 0.) e = mix(e, textureLod(map, onto(look(vW - vec3(0., 0., dir * again))), 0.).rgb, gone);
+  if (vW.y < -.75) { vec2 t = abs(vW.xz); e *= 1. - .38 * smoothstep(.72, .3, max(t.x, t.y)); } // the table's own shade
   gl_FragColor = vec4(e / max(1. - e, .02) * gain, 1.);
   #ifdef GLARE
   vec3 g = texture2D(glare, uv).rgb; gl_FragColor.rgb += g / max(1. - g, .02) * glow;

@@ -11,7 +11,7 @@ import { Peer } from './peer.ts';
 import { HEAP, Powder } from './powder.ts';
 import { EDGE, View } from './view.ts';
 
-export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'boards' | 'pieces' | 'places' | 'howto' | 'settings';
+export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'boards' | 'pieces' | 'places' | 'people' | 'howto' | 'settings';
 export interface TableText { them: string; theirs: number; mine: number; round: string; twenties: [number, number]; turn: 'me' | 'them' | null; clock: number | null; hurry: boolean }
 /** What the interface may do with the table. */
 export interface TabletopApi {
@@ -25,8 +25,8 @@ const TABLE = -0.052, TW = 0.176, TD = 0.0405, TH = 0.0125, FLOOR = 0.005, STEP 
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
 const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Play'], false], ['online', ['Play', 'online'], true]];
 /** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
-const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.404], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.443], [0, 0.518]], ['places', 'Locations', [-0.262, 0.482], [0.108, 0.518]], ['howto', 'How to play', [0.262, 0.43], [-0.108, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0, 0.551]]];
-const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'howto', 'settings']);
+const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.369], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.407], [0, 0.518]], ['places', 'Locations', [-0.262, 0.445], [0.108, 0.518]], ['people', 'Character', [-0.262, 0.483], [-0.108, 0.551]], ['howto', 'How to play', [0.262, 0.43], [0, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0.108, 0.551]]];
+const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'people', 'howto', 'settings']);
 /** Metres to a capital's height as the sign is built: near its real size, so the grain and the edges are too. */
 const U = 0.0055;
 /** The light the plates have of their own. */
@@ -239,9 +239,9 @@ export class Tabletop implements TabletopApi {
       const paint = () => this.token(s, words, dark, i); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o: c, r: DR, hx: DR, hz: DR, y0: 0, press: 0, v: 0 });
     });
     TILES.forEach(([id, words], i) => {
-      const o = new THREE.Group(), w = 0.112, d = 0.034, s = sheet(560, 170), side = this.mat({ color: i < 3 ? 0x7a4c2c : 0xcf9f62, roughness: 0.5 }), face = this.mat({ map: s.t, roughness: 0.95, envMapIntensity: 0.45, emissive: 0xffd49a, emissiveIntensity: 0, emissiveMap: s.t }); this.keep.push(s.t); g.add(o); o.position.y = TABLE; o.rotation.y = [0.02, -0.015, 0.012, 0.03, -0.025][i]!;
+      const o = new THREE.Group(), w = 0.112, d = 0.034, s = sheet(560, 170), side = this.mat({ color: i < 4 ? 0x7a4c2c : 0xcf9f62, roughness: 0.5 }), face = this.mat({ map: s.t, roughness: 0.95, envMapIntensity: 0.45, emissive: 0xffd49a, emissiveIntensity: 0, emissiveMap: s.t }); this.keep.push(s.t); g.add(o); o.position.y = TABLE; o.rotation.y = [0.02, -0.015, 0.012, -0.02, 0.03, -0.025][i]!;
       this.mesh(this.block(w, 0.009, d, 0.004), side, o); const f = this.mesh(new THREE.PlaneGeometry(w - 0.004, d - 0.004).rotateX(-Math.PI / 2), face, o, 0, 0.0099, 0); f.castShadow = false; this.shade(o, w, d);
-      const paint = () => this.grain(s, i < 3, i + 5, (q) => { fit(q, words, SERIF, i < 3 ? 86 : 74, 480); q.fillText(words, 280, 88); }); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o, r: w / 2, hx: w / 2, hz: d / 2, y0: TABLE, press: 0, v: 0 });
+      const paint = () => this.grain(s, i < 4, i + 5, (q) => { fit(q, words, SERIF, i < 4 ? 86 : 74, 480); q.fillText(words, 280, 88); }); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o, r: w / 2, hx: w / 2, hz: d / 2, y0: TABLE, press: 0, v: 0 });
     });
   }
   private grain(s: Sheet, dark: boolean, seed: number, letters: (g: Ctx) => void) {

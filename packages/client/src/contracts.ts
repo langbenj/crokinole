@@ -104,12 +104,12 @@ export interface SceneEvents {
 }
 
 /** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */
-export interface Settings extends SceneOptions { /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; /** effects */ volume: number; /** the sounds of the room */ ambience: number }
+export interface Settings extends SceneOptions { /** the character across the table */ who: import('./people/who.ts').WhoId; /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; /** effects */ volume: number; /** the sounds of the room */ ambience: number }
 export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   practice(level: 'easy' | 'medium' | 'hard'): void;
   leave(): void; /** The pause menu is open: against the computer the game stands still. */ hold(on: boolean): void; rematch(): void; react(r: Reaction): void; pet(): void; /** Pinch of powder from the dish into the gutter. */ pour(): void; /** Rub the disc in it. */ rub(): void;
-  settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place'): void;
+  settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place' | 'person'): void;
   /** The discs being counted at the end of a round. */ light?(l: Lit | null): void; /** Start the next round now; false if that is not this player's to decide. */ goOn?(): boolean;
 }
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
