@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 /** The picture on my own turn, before the mouse or a finger has moved it. */
 function myTurn(w: number, h: number) {
-  const v = new View(), lean = new Lean(), peer = new Peer(); v.resize(w, h); v.focusTo = v.closeTo = 1; peer.begin(); lean.set(peer.pose()); v.look = peer.look();
+  const v = new View(), lean = new Lean(), peer = new Peer(); v.resize(w, h); v.closeTo = 1; v.play = { mine: true, id: 1, running: false, spent: false, power: false, loading: false, remark: false }; peer.begin(); lean.set(peer.pose()); v.look = peer.look();
   for (let i = 0; i < 300; i++) { v.closeTo = 1; v.update(1 / 30, lean.update(1 / 30)); } return v;
 }
 const corners = (a: number) => { const p = trayPlace(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => [p.x + x! * TRAY.w / 2 * p.k, TRAY.y + TRAY.h * p.k, p.z + z! * TRAY.d / 2 * p.k] as const); };

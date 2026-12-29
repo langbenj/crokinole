@@ -58,8 +58,8 @@ const states: Record<string, () => void> = {
 function howto(n: number) { ui.show('home'); click('How to play'); for (let i = 0; i < n; i++) click('Next'); }
 
 /** Where the real camera puts the things the interface must not cover. */
-function zones(focus = 0) {
-  const v = new View(); v.resize(innerWidth, innerHeight); v.focus = focus; v.apply({ side: 0, forward: 0, rise: 0, yaw: 0 });
+function zones() {
+  const v = new View(); v.resize(innerWidth, innerHeight); v.update(0, { side: 0, forward: 0, rise: 0, yaw: 0 });
   const ring: Array<[number, number]> = []; const R = BOARD.outerLineR; for (let i = 0; i < 48; i++) { const t = (i / 48) * Math.PI * 2, p = v.project(Math.sin(t) * R, 0, Math.cos(t) * R); ring.push([p.x, p.y]); }
   const box = (cx: number, cy: number, cz: number, rx: number, ry: number) => { const p = v.project(cx - rx, cy - ry, cz), q = v.project(cx + rx, cy + ry, cz); return [Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y)]; };
   const d = v.project(0, 0, BOARD.outerLineR);

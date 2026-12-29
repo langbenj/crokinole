@@ -10,30 +10,59 @@ const D = Math.PI / 180;
 const FOV = 66 * D;
 /** Gaze while watching: the opponent's whole head, the room behind him, most of the board. */
 const WATCH = 14 * D, WATCH_TALL = 20 * D;
-/** Gaze while placing and aiming: at least this far down, and never so far that his hairline leaves the top. */
-const AIM_MIN = 24 * D, HAIRLINE = 4.2 * D;
 /** Half width of the board (with a little air) over its distance along the view: what a tall screen has to fit. */
 const HALF_W = 0.6;
-/** How much narrower the view gets on my turn. */
 /** Half the height of the filmed petting at one metre (people/petfilm.ts). */
 const PET_REEL = 0.348;
+/** How much narrower the view gets on my turn. */
 const ZOOM = 0.33, ZOOM_WIDE = 0.2; // on a wide screen the player's tray beside the board has to stay in the picture
 /** Start screen: standing a little behind the chair, the rack of discs at the foot of the picture and the man at the top. */
 const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 
+/** The board view while he plays: sitting back at about my own eye height, the lowest from which the discs still read and the farthest the rooms allow, or his eyes would be out at the top; the board this share of a 16:9 picture's width and never more than most. */
+const CLOSE = { y: 0.48, z: 1.45, share: 0.61, most: 0.66 };
+
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
+/**
+ * Where the eyes can be in a match, all on the line through the middle of my own chair:
+ *   seat  my turn (and until my own disc has come to rest)
+ *   room  the first look when a match begins: him and the room
+ *   look  a glance at him before he plays, after something remarkable, and when the match is over
+ *   play  close over the board while he aims and the discs run. An upright phone sees him and the whole board at once, so look, room and play are one there.
+ */
+export type Station = 'seat' | 'room' | 'look' | 'play';
+/** Seconds. hold: nobody looks away the moment a disc stops. look, more, room: how long before the eyes move on. The rest: how long a move takes. */
+export const PACE = { hold: 0.45, look: 1.3, more: 0.6, room: 1.6, glance: 0.8, play: 1.0, power: 0.5, seat: 0.9, hurry: 0.25, last: 0.3 } as const;
+/** What the match is doing, told by the scene for every picture. id: the disc whose turn it is, null between rounds. power: he draws back. loading: I do. remark: the shot that is running is worth a look at him. */
+export interface Play { mine: boolean; id: number | null; running: boolean; spent: boolean; power: boolean; loading: boolean; remark: boolean }
+/** Eyes and gaze in the seat's own frame; t: half the picture's height at one metre. */
+interface Rig { x: number; y: number; z: number; pitch: number; yaw: number; t: number }
+const RIG = ['x', 'y', 'z', 'pitch', 'yaw', 't'] as const;
+/** The board with its rim and side, as far as it has to be in the picture: radius and height. */
+export const EDGE = [[0.401, 0.022], [0.405, -0.05]] as const;
+const soft = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
+const slide = (v: number, to: number, by: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), by);
+/** From these eyes: the gaze and the picture height that make the board this wide (share of the width) with its near side just above the foot of the picture. */
+export function fit(y: number, z: number, aspect: number, share: number): { pitch: number; t: number } {
+  let lo = 0, hi = 1.3, t = 0.4; const foot = 0.985;
+  for (let i = 0; i < 30; i++) {
+    const p = (lo + hi) / 2, c = Math.cos(p), s = Math.sin(p); let w = 0, low = 0;
+    for (const [r, h] of EDGE) for (let a = 0; a <= 48; a++) { const n = (a / 48) * Math.PI, Z = z - r * Math.cos(n), d = Z * c + (y - h) * s; if (d < 0.05) continue; w = Math.max(w, (r * Math.sin(n)) / d); low = Math.min(low, ((h - y) * c + Z * s) / d); }
+    t = w / (aspect * share); if (low < -foot * t) lo = p; else hi = p;
+  }
+  return { pitch: (lo + hi) / 2, t };
+}
+
 export interface Head { x: number; y: number; z: number; pitch: number; yaw: number }
 
 const EU = new THREE.Euler();
 export class View {
   readonly cam = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
   private w = 1; private h = 1; private fov = FOV;
-  /** 0 = looking up at the table and the opponent, 1 = looking down at the disc. */
-  focus = 0; focusTo = 0; private focusV = 0;
   private over = 0; overTo = 0; private boards = 0; kind: ViewKind = 'match';
-  private kick = 0; private kickT = 0; private t = 0;
-  /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. Never used in a match. */
+  private t = 0;
+  /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. In a match only between rounds and at the end: never while somebody plays. */
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
   reduced = false; seat: Seat = 0;
   /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
@@ -41,69 +70,111 @@ export class View {
   /** Turning to the dog beside the chair: 0..1, and where his head is, seat frame. */
   pet = 0; petTo = 0; petAt = { x: 0.5, y: -0.05, z: 0.75 }; /** He sits this much further out: a wide table. */ petOut = 0;
 
-  /** 1 = sitting back while the other player shoots: far enough for the dog beside the chair to be in the picture. */
-  back = 0; backTo = 0;
+  /** What the scene says of the match. */
+  play: Play = { mine: false, id: null, running: false, spent: false, power: false, loading: false, remark: false };
+  /** Where the eyes are, or are going; every move runs along a fixed curve in a fixed time and ends exactly there. */
+  station: Station = 'seat'; private from: Rig | null = null; private speed: Rig | null = null; private held: Rig | null = null; private still = false; private pose: Pose = { side: 0, forward: 0, rise: 0, yaw: 0 }; private u = 1; private span = 1; private now: Rig = { x: 0, y: HEAD_REST.y, z: HEAD_REST.z, pitch: 0, yaw: 0, t: 0.6 };
+  private turnKey = ''; private turnFor = 0; private quiet = 9; private lookFor = 0; private begin = true; private told = false; private away0 = 0;
+  private spots: Record<'room' | 'look' | 'play', Rig> = {} as Record<'room' | 'look' | 'play', Rig>;
 
   resize(w: number, h: number) {
     this.w = Math.max(1, w); this.h = Math.max(1, h); const aspect = this.w / this.h;
     this.fov = 2 * Math.atan(Math.max(Math.tan(FOV / 2), HALF_W / aspect));
     this.zoom = aspect >= 1.5 ? ZOOM_WIDE : aspect > 0.8 ? 0.13 : ZOOM; this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
+    const tall = Math.min(1, Math.max(0, (1.5 - aspect) / 0.8)), half = Math.tan(this.fov / 2), mix = (a: number, b: number) => a + (b - a) * tall;
+    // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one.
+    const phone = { y: 0.75, z: 0.94, pitch: 0.36, t: Math.max(half * 0.82, 0.77) /* the near side of the board stays in */ }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
+    const up = Math.min(1, Math.max(0, (0.8 - aspect) / 0.2)), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
+    this.spots = { room: at(0.78, 1.5, 0.29, half), look: at(0.6, 1.1, 0.28, half * 0.86), play: { x: 0, yaw: 0, y, z, pitch: f.pitch + (phone.pitch - f.pitch) * up, t: f.t + (phone.t - f.t) * up } };
   }
 
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */
   head(pose: Pose): Head {
-    const p = headTransform(clampPose(pose)), half = Math.tan(this.fov / 2);
-    const tall = Math.min(1, Math.max(0, (this.fov - FOV) / (30 * D))), restDisc = Math.atan2(HEAD_REST.y, HEAD_REST.z - BOARD.outerLineR);
-    const room = Math.min(210, Math.max(130, this.h * 0.2)), low = Math.max(0.2, 1 - (2 * room) / this.h);
-    const watch = WATCH + (WATCH_TALL - WATCH) * tall, aim = Math.max(AIM_MIN, Math.min(this.fov / 2 - HAIRLINE, restDisc - Math.atan(low * half)));
-    // Leaning keeps the eyes on the same spot, so the gaze turns with the body.
-    const track = (rest: number) => { const spot = HEAD_REST.z - HEAD_REST.y / Math.tan(rest); return Math.atan2(p.y, Math.max(0.05, p.z - spot)); };
-    const disc = Math.atan2(p.y, Math.max(0.02, p.z - BOARD.outerLineR)), up = track(watch), down = Math.max(track(aim), disc - Math.atan(0.82 * half));
-    const f = this.focus;
-    return { x: p.x, y: p.y, z: p.z, pitch: up + (down - up) * f, yaw: p.yaw };
+    const p = headTransform(clampPose(pose)), tall = Math.min(1, Math.max(0, (this.fov - FOV) / (30 * D)));
+    const watch = WATCH + (WATCH_TALL - WATCH) * tall, spot = HEAD_REST.z - HEAD_REST.y / Math.tan(watch); // leaning keeps the eyes on the same spot, so the gaze turns with the body
+    return { x: p.x, y: p.y, z: p.z, pitch: Math.atan2(p.y, Math.max(0.05, p.z - spot)), yaw: p.yaw };
   }
-
-  impact(speed: number) { if (!this.reduced) { this.kick = Math.min(1, Math.max(this.kick, speed / 3)); this.kickT = 0; } }
 
   update(dt: number, pose: Pose) {
     this.t += dt;
-    const w = 9.5, e = Math.exp(-w * dt), x = this.focus - this.focusTo, c = this.focusV + w * x;
-    this.focus = this.focusTo + (x + c * dt) * e; this.focusV = (this.focusV - w * c * dt) * e;
-    const go = (v: number, to: number, s: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s);
+    const go = (v: number, to: number, s: number) => slide(v, to, dt / s);
     this.over = go(this.over, this.overTo, this.reduced ? 0.01 : 1.1); this.boards = go(this.boards, this.kind === 'boards' ? 1 : 0, this.reduced ? 0.01 : 0.9);
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
-    this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); this.back = go(this.back, this.kind === 'match' ? this.backTo : 0, this.reduced ? 0.01 : 1.15); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
+    this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); const cl = this.reduced || this.station !== 'seat' /* nobody sees it */ ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const dn = this.denU(), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = half * (1 - this.zoom * this.close) * (1 - 0.18 * Math.min(1, Math.max(0, (1.5 - this.cam.aspect) / 0.8)) * this.back * (1 - this.close)) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
-    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
+    this.pose = pose; this.direct(dt);
+    const dn = this.denU(), ovr = 1 - (1 - soft(this.over)) * (1 - soft(this.boards)) * (1 - soft(this.wide)), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = (this.now.t + (half - this.now.t) * ovr) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), so = this.play.id === null ? soft(this.over) : 0, low = this.covered.bottom / 2, wx = m && this.play.id !== null ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? (this.play.id === null ? low * so + Math.min(low, this.h * 0.17) * (1 - so) : 0) : Math.min(low, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
-    this.apply(pose);
+    this.apply();
   }
 
-  private denU() { const v = this.den; return v * v * v * (v * (v * 6 - 15) + 10); }
+  /** The view from my own chair as it is at this moment: bent over the board by as much as I am. */
+  private seated(pose: Pose): Rig {
+    const h = this.head(pose), c = this.close, dx = this.lookNow.x - h.x, dz = h.z - this.lookNow.z;
+    return { x: h.x, y: h.y, z: h.z, yaw: h.yaw + (Math.atan2(dx, dz) - h.yaw) * c, pitch: h.pitch + (Math.atan2(h.y, Math.hypot(dx, dz)) - h.pitch) * c, t: Math.tan(this.fov / 2) * (1 - this.zoom * c) };
+  }
+  /** My own view follows my head only while I am free to move it: not while I give power, not while discs run, not once the turn is over. */
+  private goal(to = this.station): Rig { if (to !== 'seat') return this.spots[to]; if (this.held && this.still) return this.held; return (this.held = this.seated(this.pose)); }
+  /** Set off for another station, or for the same one faster, from wherever the eyes are and at the speed they have: a turn cut short never makes them jump. */
+  private go(to: Station, span: number, again = false) {
+    const u = this.u, f = this.from, V = this.speed, moving = u < 1 && !!f && !!V; if (to === this.station && !again && (!moving || (1 - u) * this.span <= span)) return;
+    const w = this.weight(), was = this.goal(), now = moving ? this.along(was) : { ...this.now }, next = this.goal(to), T = this.reduced ? 0.001 : span, v = {} as Rig;
+    for (const k of RIG) { // the speed now; what would carry the eyes past their end is taken off it
+      const s = moving ? ((was[k] - f[k]) * 30 * u * u * (1 - u) ** 2 + V[k] * this.span * (1 - u) ** 2 * (1 + 2 * u - 15 * u * u)) / this.span : 0, most = (2.5 * Math.abs(next[k] - now[k])) / T; v[k] = s * (next[k] - now[k]) > 0 ? Math.sign(s) * Math.min(Math.abs(s), most) : s;
+    }
+    this.away0 = w; this.from = now; this.speed = v; this.station = to; this.span = T; this.u = 0;
+  }
+  /** On the way: the smoothest curve that starts with the speed there was and ends at rest. */
+  private along(to: Rig): Rig { const u = this.u, h = soft(u), q = u * (1 - u) ** 3 * (1 + 3 * u) * this.span, o = {} as Rig; for (const k of RIG) o[k] = this.from![k] + (to[k] - this.from![k]) * h + this.speed![k] * q; return o; }
+  /** 0 = in my own chair, 1 = away from it. */
+  private weight() { const to = this.station === 'seat' ? 0 : 1; return this.u >= 1 ? to : this.away0 + (to - this.away0) * soft(this.u); }
+  /** The player reaches for the disc or a key: he need not wait for the eyes. */
+  hurry() { const p = this.play; if (this.kind === 'match' && p.mine && p.id !== null && !p.running && !p.spent) { this.begin = this.told = false; this.lookFor = 0; this.quiet = 9; this.turnKey = `me${p.id}`; this.go('seat', PACE.hurry); } }
+  get moving() { return this.u < 1; }
+  /** Time goes by in pieces that end where a move begins, so the picture is the same at any number of pictures a second. */
+  private direct(dt: number) {
+    const p = this.play, still = p.running || p.spent || p.loading || !p.mine; if (this.still && !still && this.station === 'seat' && this.u >= 1) { this.still = false; this.go('seat', PACE.hurry, true); } this.still = still;
+    if (this.kind === 'home') { this.begin = true; this.turnKey = ''; this.station = 'room'; this.u = 1; }
+    let rest = this.kind === 'match' ? dt : 0; if (this.kind !== 'match') this.u = Math.min(1, this.u + dt / this.span);
+    for (let i = 0; rest > 0 && i < 8; i++) {
+      const wait = this.decide(p), left = (1 - this.u) * this.span, d = Math.min(rest, Math.max(1e-6, wait)); this.u = d >= left - 1e-9 ? 1 : this.u + d / this.span;
+      this.turnFor += p.running || this.quiet < PACE.hold ? 0 : d; this.quiet = p.running ? 0 : Math.min(9, this.quiet + d); rest -= d;
+    }
+    const g = this.goal(); if (this.u >= 1 || !this.from) { this.from = this.speed = null; this.now = { ...g }; } else this.now = this.along(g);
+  }
+  /** Which way to look now; the answer is how long nothing else can happen. */
+  private decide(p: Play): number {
+    if (p.running) { if (p.remark) this.told = true; if (this.u < 1) this.go(this.station, PACE.last); return Infinity; } // the discs run: whatever still moves comes to rest at once, and stays
+    if (this.quiet < PACE.hold) return PACE.hold - this.quiet;
+    if (p.spent || p.loading) return Infinity;
+    const key = p.id === null ? 'none' : `${p.mine ? 'me' : 'him'}${p.id}`;
+    if (key !== this.turnKey) { // glance: at him first, unless that would be one cut more for somebody who wants no movement
+      const more = this.told ? PACE.more : 0; this.turnKey = key; this.turnFor = 0; this.told = false;
+      this.lookFor = this.begin ? PACE.room : this.reduced ? 0 : p.mine ? (more ? PACE.glance + more : 0) : PACE.look + more; if (p.id !== null && !this.begin && this.lookFor) this.go('look', PACE.glance);
+    }
+    if (p.id === null) { if (!this.begin) this.go('look', PACE.play); return Infinity; }
+    if (!p.mine && p.power) { this.begin = false; this.go('play', PACE.power); return Infinity; } // he draws back: be there before he lets go
+    if (this.turnFor < this.lookFor - 1e-9) return this.lookFor - this.turnFor;
+    this.begin = false; this.go(p.mine ? 'seat' : 'play', p.mine ? PACE.seat : PACE.play); return Infinity;
+  }
+
+  private denU() { return soft(this.den); }
   /** Half the start screen's picture height at one metre: tall screens need more of it to fit the rack's width. */
   private startTan() { return Math.max(0.74, 0.425 / Math.max(0.3, (this.w - this.covered.left) / this.h)); }
-  apply(pose: Pose) {
-    const s = this.seat === 0 ? 1 : -1, h = this.head(pose), cam = this.cam, ss = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
-    this.kickT += 1 / 60; this.kick *= 0.86; if (this.kick < 0.002) this.kick = 0;
-    const k = this.kick * 0.0016; // a tenth of a degree: felt in the table, never moves the head itself
-    let { x, y, z, pitch, yaw } = h;
-    pitch += k * Math.sin(this.kickT * 95);
+  private apply() {
+    const s = this.seat === 0 ? 1 : -1, cam = this.cam, ss = soft;
+    let { x, y, z, pitch, yaw } = this.now;
     if (this.kind === 'home' && !this.reduced) { yaw += 0.012 * Math.sin(this.t * 0.21); pitch += 0.006 * Math.sin(this.t * 0.17); }
     const free = this.kind === 'boards' ? (this.w - this.covered.left) / Math.max(1, this.h) : cam.aspect, far = Math.max(1, 0.47 / (Math.tan(this.fov / 2) * Math.min(1, free)));
     const b = ss(this.boards), o = ss(this.over), dn = this.denU(); if (dn > 0) { x *= 1 - dn; y += (START.y - y) * dn; z += (START.z - z) * dn; pitch += ((this.w > this.h * 0.8 ? START.lowWide : START.low) - Math.atan(this.startTan()) + (this.reduced ? 0 : 0.004 * Math.sin(this.t * 0.17)) - pitch) * dn; }
     if (b > 0) { x *= 1 - b; yaw *= 1 - b; y += (0.68 * Math.max(1, far * 0.9) - y) * b; z += (0.46 - z) * b; pitch += (Math.atan2(y, z - 0.02) - pitch) * b; }
-    if (o > 0) { x *= 1 - o; yaw *= 1 - o; y += (far * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
+    if (o > 0) { // straight over the board, all of it in the part of the picture that the score leaves free
+      const up = Math.max(1, 0.47 / (Math.tan(this.fov / 2) * Math.min(this.w - this.covered.left, this.h - this.covered.bottom) / this.h)); x *= 1 - o; yaw *= 1 - o; y += (up * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
     const w = ss(this.wide); let roll = 0;
     if (w > 0) { // a slow look from side to side; further back or aside than this the rooms show their edges
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
-    }
-    const bk = ss(this.back) * (1 - this.close); if (bk > 0) {
-      const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); const side = 1 - tall; x += (x * 0.5 + 0.06 * side - x) * bk; y += (0.64 + (0.75 - 0.64) * tall - y) * bk; z += (1.10 + (0.94 - 1.10) * tall - z) * bk; yaw += (yaw * 0.5 + 0.07 * side - yaw) * bk; pitch += (0.33 + (0.36 - 0.33) * tall - pitch) * bk; // an upright phone looks straight on, from the player's own chair, and from higher up, so that the table and not the floor fills the foot of the picture
-    }
-    if (this.close > 0) {
-      const c = this.close, dx = this.lookNow.x - x, dz = z - this.lookNow.z; yaw += (Math.atan2(dx, dz) - yaw) * c; pitch += (Math.atan2(y, Math.hypot(dx, dz)) - pitch) * c;
     }
     if (this.pet > 0) { const p = ss(this.pet), t = this.petAt, sx = Math.sign(t.x); x += (sx * (0.36 + this.petOut) - x) * p; y += (0.55 - y) * p; z += (0.60 - z) * p; const dx = t.x - x, dz = z - t.z; yaw += (Math.atan2(dx, dz) - yaw) * p; pitch += (Math.atan2(y - t.y, Math.hypot(dx, dz)) - pitch) * p; }
     cam.position.set(x * s, y, z * s);
@@ -122,7 +193,7 @@ export class View {
   }
   get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.den > 0 || this.pet > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
-  get apart() { return (this.wide > 0.01 || this.den > 0.01 || this.back > 0.12) && this.pet < 0.35; }
+  get apart() { return (this.wide > 0.01 || this.den > 0.01 || this.over > 0.1 || this.weight() > 0.015) && this.pet < 0.35; }
 
   /** Screen position (CSS pixels) of a board point. */
   project(x: number, y: number, z: number) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }

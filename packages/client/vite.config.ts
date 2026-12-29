@@ -19,6 +19,7 @@ export default defineConfig({
   plugins: [missingParts],
   ...(process.env.CROK_CACHE ? { cacheDir: process.env.CROK_CACHE } : {}),
   server: { port: Number(process.env.CROK_PORT ?? 5173), strictPort: !!process.env.CROK_PORT, hmr: !process.env.CROK_PORT, proxy: { '/ws': { target: server, ws: true } } },
+  define: { __STAMP__: JSON.stringify(Date.now().toString(36)) }, // so that a new version never reads the last one's lists
   worker: { format: 'es' },
   build: { target: 'es2022', outDir: 'dist', chunkSizeWarningLimit: 1500, rolldownOptions: { shimMissingExports: true } },
 });
