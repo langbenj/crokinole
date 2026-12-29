@@ -284,7 +284,7 @@ export class Face {
       // shapes that open or narrow the eye give way as the lids close, so shut lids always meet
       const eyes = 1 - Math.max(this.lids[0], this.lids[1]);
       for (let i = 0; i < EXPR.length; i++) { const e = EXPR[i]!; if (i !== s) { const opens = e === 'breath' || e === 'pout' || e === 'brow' || e === 'down'; set(`${e}_U`, x.wU.value[i]! * (opens ? 0.25 + 0.75 * eyes : 0.45 + 0.55 * eyes)); set(`${e}_L`, x.wL.value[i]!); } }
-      set('shut_U', Math.min(1, x.wU.value[s]! + 0.6 * (1 - eyes) ** 2)); set('shut_L', x.wL.value[s]!); set('blink_l', close(this.lids[0])); set('blink_r', close(this.lids[1]));
+      set('shut_U', Math.min(1, x.wU.value[s]! + 0.6 * (1 - eyes) ** 2)); set('shut_L', x.wL.value[s]!); set('blink_l', close(this.lids[0])); set('blink_r', close(this.lids[1])); for (const [i, sd] of [[0, 'l'], [1, 'r']] as const) { const x = Math.min(1, close(this.lids[i]) / 1.4); set(`half_${sd}`, 4 * x * (1 - x)); } /* a lid runs round the eyeball: tools/blender/people/prep.py; who has no such shape is left alone */
     }
   }
 }

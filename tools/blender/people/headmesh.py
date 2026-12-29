@@ -34,12 +34,12 @@ def sub(P, first=False):
         pp = [np.zeros(nv, np.float32) for _ in range(2)]; [e.attributes['p%d' % i].data.foreach_get('value', pp[i]) for i in range(2)]; r += [f.reshape(-1, 4), u.reshape(-1, 4, 2), inn.astype(bool), np.stack(pp, 1)]
     bpy.data.objects.remove(o); return r
 b, f, u, inn, uv1 = sub(V, True)
-E = np.stack([sub(V + Dv[i])[0] - b for i in range(12)])
+E = np.stack([sub(V + Dv[i])[0] - b for i in range(12)]); half = sub(V + p['HALF'])[0] - b if 'HALF' in p.files else b * 0
 # skin weights are interpolated the same way by pushing them through the subdivision as positions
 bones, bn, W = rig(np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10); act = [k for k in range(len(bn)) if W[used][:, k].max() > .01]
 cols = []
 for a in range(0, len(act), 3):
     P = np.zeros((len(V), 3)); ch = act[a:a + 3]; P[:, :len(ch)] = W[:, ch]; cols.append(sub(P)[0][:, :len(ch)])
 Ws = np.clip(np.hstack(cols), 0, 1); Ws /= Ws.sum(1, keepdims=True)
-np.savez(D + TAG, V=b, Q=f, uv=u, inner=inn, uvp=uv1, E=E, W=Ws, wn=np.array([bn[k] for k in act]))
+np.savez(D + TAG, V=b, Q=f, uv=u, inner=inn, uvp=uv1, E=E, half=half, W=Ws, wn=np.array([bn[k] for k in act]))
 print('head verts', len(b), 'quads', len(f), 'inner quads', inn.sum())

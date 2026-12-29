@@ -12,8 +12,20 @@ if job == 'see':
         for az in range(-120, 121, 20):
             a, e = np.radians(az), np.radians(el); back = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); right = np.array([np.cos(a), np.sin(a), 0]); up = np.cross(back, right); q = V - [0, -.02, 1.68]; p = np.stack([700 + 4600 * (q @ right), 700 - 4600 * (q @ up)], 1); ids = raster(p[A], -(q @ back)[A], 1400, 1400)[0]; i = ids[(ids >= 0) & (ids < len(F))]; n_ = np.bincount(i, minlength=len(F)); seen += n_; front += n_ * (abs(az) <= 60 and -10 < el < 60)
     keep = seen > 1; print('hair faces somebody can see', keep.sum(), 'of', len(F)); F, U, front = F[keep], U[keep], front[keep]; u = np.unique(F); m = -np.ones(len(V), int); m[u] = np.arange(len(u)); V = V[u]; F = m[F]
+    # the last few millimetres of the fringe's locks were thick ribbons with a cut end: away with them, fine hairs go on from there (cards)
+    c_ = V[F].mean(1); ar_ = np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1) / 2; zone = (c_[:, 1] < -.045) & (c_[:, 2] < 1.742) & (c_[:, 2] > 1.66); iz = np.nonzero(zone)[0]; tr = cKDTree(c_); a_ = np.array([ar_[tr.query_ball_point(c_[i], .0042)].sum() for i in iz]) * 1e6; print('lock area mm2 within 4.2 mm', np.percentile(a_, [2, 5, 10, 25, 50]).round())
+    thin_ = iz[a_ < own('TIPS', 0)]; cut = np.zeros(len(F), bool); cut[thin_] = True; ends, dirs = [], []
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    kf = np.nonzero(~cut)[0]; _, lab_ = connected_components(coo_matrix((np.ones(2 * len(kf)), (np.r_[F[kf, 0], F[kf, 1]], np.r_[F[kf, 1], F[kf, 2]])), (len(V), len(V))), directed=False); n_ = np.bincount(lab_[F[kf, 0]], minlength=lab_.max() + 1); crumb = (n_[lab_[F[kf, 0]]] < 400) & zone[kf]; cut[kf[crumb]] = True # what hung on a cut lock goes with it
+    left = list(thin_[np.argsort(a_[a_ < own('TIPS', 0)])])
+    while left:
+        i = left[0]; q = [j for j in left if np.linalg.norm(c_[j] - c_[i]) < .006]; left = [j for j in left if j not in set(q)]; root = tr.query_ball_point(c_[i], .012); root = [j for j in root if not cut[j]]
+        if len(root) < 5: continue
+        if np.linalg.norm(c_[root] - c_[i], axis=1).min() > .006: continue
+        d_ = c_[i] - c_[root].mean(0); near_ = np.array(root)[np.argsort(np.linalg.norm(c_[root] - c_[i], axis=1))[:12]]; ends.append(c_[near_].mean(0)); dirs.append(d_ / np.linalg.norm(d_))
+    print('tips softened', len(ends), 'faces', cut.sum()); F, U, front = F[~cut], U[~cut], front[~cut]; u = np.unique(F); m = -np.ones(len(V), int); m[u] = np.arange(len(u)); V = V[u]; F = m[F]
     # the front and the crown keep more points than the back
-    w = np.clip((V[:, 1] + .01) / .06, 0, 1) * np.clip((1.76 - V[:, 2]) / .04, 0, 1); np.savez(D + 'curls_src.npz', V=V, F=F, U=U, w=w, lo=front > 6); print('for the small model', (front > 6).sum())
+    w = np.clip((V[:, 1] + .01) / .06, 0, 1) * np.clip((1.76 - V[:, 2]) / .04, 0, 1); np.savez(D + 'curls_src.npz', V=V, F=F, U=U, w=w, lo=front > 6, ends=np.array(ends).reshape(-1, 3), dirs=np.array(dirs).reshape(-1, 3)); print('for the small model', (front > 6).sum())
 elif job == 'thin':
     import bpy; s = np.load(D + 'curls_src.npz'); V, F = s['V'], s['F']; out = {}
     for tag, n in zip(TAGS, own('CURLS')):
@@ -71,4 +83,16 @@ if job == 'cards':
         print('cards', got)
     a, b = own('LOOSE', (420, 260)); front = lambda p: p[1] < .03
     scatter(lambda p, n: front(p) and p[2] > 1.70, a, (.018, .036), (.004, .008), (.0004, .004), (1, 8)); scatter(lambda p, n: p[2] <= 1.72 and p[2] > 1.58 and p[1] < .05, b, (.012, .024), (.003, .006), (.0004, .0025), (0, 5)); scatter(lambda p, n: p[2] > 1.755, 90, (.022, .045), (.003, .006), (.004, .014), (0, 3)); scatter(lambda p, n: abs(p[0]) > .085 and p[2] > 1.64, 60, (.014, .03), (.003, .005), (.003, .010), (0, 3))
+    th = np.load(D + 'curls_thin.npz'); hp_ = th['hair_V'][th['hair_F']]; hp_ = np.concatenate([hp_.mean(1), hp_[:, 0], hp_[:, 1], (hp_[:, 0] + hp_[:, 1]) / 2, (hp_[:, 1] + hp_[:, 2]) / 2]); ht_ = cKDTree(hp_); pairs = []
+    for e_, d_ in zip(s['ends'], s['dirs']): # they start inside what the thinning left of the lock, or not at all
+        k = ht_.query(e_ + d_ * .002, 6); q = hp_[k[1]].mean(0)
+        if k[0][0] < .0022 and d_[2] < -.1: pairs.append((q, d_))
+    print('locks carried on', len(pairs), 'of', len(s['ends']))
+    for e_, d_ in pairs: # a dozen hairs carry each cut lock to its end, close together at the root and parting toward the tip
+        for _ in range(own('TIP_CARDS', 10)):
+            seg = 5; n = np.array([0, -1., .15]); d0 = d_ - n * (d_ @ n) * .7; d0 /= np.linalg.norm(d0); side = np.cross(d0, n); side /= np.linalg.norm(side); t = np.linspace(0, 1, seg + 1); ln = rg.uniform(.012, .022); off = rg.normal() * .0010; sp_ = -off * .5 + rg.normal() * .0009; cu = rg.normal() * .0016
+            pts = e_ - d0 * .007 + np.outer(t * ln, d0) + np.outer(off + sp_ * t + cu * t * t, side) + np.outer(-.0012 + rg.uniform(0, .0010) + .0016 * np.minimum(1, t * 2.5) - .0008 * t, n); w = (rg.uniform(.0018, .0030) * (1 - .75 * t))[:, None]; tile = rg.integers(4, 8); ty, tx = divmod(int(tile), 4); v0 = 1 - (ty + 1) / 2 + .004; k = seg + 1
+            O['V'].append(np.r_[pts - side * w / 2, pts + side * w / 2]); O['N'].append(np.tile(n / np.linalg.norm(n), (2 * k, 1))); O['U'].append(np.stack([np.r_[np.full(k, (tx + .03) / 4), np.full(k, (tx + .97) / 4)], np.r_[v0 + t * .49, v0 + t * .49]], 1)); O['C'].append(np.full(2 * k, rg.uniform(.8, 1.2)))
+            for i in range(seg): O['F'].extend([[o + i, o + k + i, o + k + i + 1], [o + i, o + k + i + 1, o + i + 1]])
+            o += 2 * k
     np.savez(D + 'cards.npz', V=np.concatenate(O['V']), F=np.array(O['F']), U=np.concatenate(O['U']), N=np.concatenate(O['N']), C=np.concatenate(O['C'])); print('tris', len(O['F']))

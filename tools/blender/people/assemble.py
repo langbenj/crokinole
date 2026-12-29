@@ -78,14 +78,16 @@ def layered(E, uvp):
     for i in range(1, 12):
         if i == 8: continue
         m[NAMES[i] + '_U'] = E[i] * u; m[NAMES[i] + '_L'] = E[i] * (1 - u)
-    lid = lambda x: np.exp(-(np.maximum(0, np.hypot((uvp[:, 0] - x) / 62, (uvp[:, 1] - 494) / 40) - .75) / .30) ** 2)[:, None]; m['blink_l'] = E[8] * lid(698.5); m['blink_r'] = E[8] * lid(465.6); m['shut_U'] = E[8] * u * (1 - np.maximum(lid(698.5), lid(465.6))); m['shut_L'] = E[8] * (1 - u); return m
+    lid = lambda x: np.exp(-(np.maximum(0, np.hypot((uvp[:, 0] - x) / 62, (uvp[:, 1] - 494) / 40) - .75) / .30) ** 2)[:, None]; m['blink_l'] = E[8] * lid(698.5); m['blink_r'] = E[8] * lid(465.6); m['shut_U'] = E[8] * u * (1 - np.maximum(lid(698.5), lid(465.6))); m['shut_L'] = E[8] * (1 - u)
+    if own('LIDS'): m['half_l'], m['half_r'] = (hs['half'] * lid(x) for x in (698.5, 465.6)) # see prep.py; face.ts brings them in half way
+    return m
 QD, inn = hs['Q'], hs['inner']; tri = lambda q: np.r_[q[:, [0, 1, 2]], q[:, [0, 2, 3]]]; HV = hs['V']; HM = layered(hs['E'], hs['uvp']); HW = tomain(hs['W'], list(hs['wn']), HV); HU = np.r_[hs['uv'][:, [0, 1, 2]], hs['uv'][:, [0, 2, 3]]]; HF = tri(QD); fi = np.r_[inn, inn]; HN = normals(HV, HF)
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
 fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
 for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] - .0065) # sockets behind the balls are never seen
-_h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < .025) & (_sd > .030) & (fc[:, 2] > 1.55) # scalp far under the hair
+_h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < .025) & (_sd > .030) & (fc[:, 2] > 1.55) & (not own('CURLS')) # scalp far under the hair
 for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep)):
-    u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith('blink')}, uv1=hs['uvp'][u] / 1168)
+    u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith(('blink', 'half'))}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
 RE = float(pr['RE']); one = lambda n, k: np.eye(len(names))[[ni[k]] * n]
 def ringmesh(prof, seg=24 if HI else 16):
@@ -121,7 +123,10 @@ for sd, cx in (('l', 698.5), ('r', 465.6)):
         return [[o + a_ * n + i, o + a_ * n + (i + 1) % n, o + (a_ + 1) * n + i] for a_ in range(nr - 1) for i in range(n)] + [[o + a_ * n + (i + 1) % n, o + (a_ + 1) * n + (i + 1) % n, o + (a_ + 1) * n + i] for a_ in range(nr - 1) for i in range(n)]
     B0 = bands(R0, (.0012, .0028, .0050), .00012); OP.append(B0); OF += strip(0, 4, oo); up_ = np.clip((zl - np.interp(xl, [xl.min(), xl.max()], [zl[i0], zl[i1]])) / .004, -1, 1); base = .30 + .32 * np.clip(up_, 0, 1); OC.append(np.concatenate([base, base * .62, base * .24, base * 0])); OW.append(one(4 * n, 'head')); oo += 4 * n
     B1 = bands(R0, (.0004, .0008), .00035); WP.append(B1); WF += strip(0, 3, wo); WW.append(one(3 * n, 'head')); wo += 3 * n
-    for k in HM: R = R0 + HM[k][r]; OM[k].append(bands(R, (.0012, .0028, .0050), .00012) - B0); WM[k].append(bands(R, (.0004, .0008), .00035) - B1)
+    def way(f, k, zero): # how something that rides on the lid edge changes with shape k; for the half-way shapes: what is missing there once the straight way has been gone
+        if not k.startswith('half'): return f(R0 + HM[k][r]) - zero
+        h = .5 * own('LIDS'); bk = HM['blink' + k[4:]][r]; return f(R0 + h * bk + HM[k][r]) - zero - h * (f(R0 + bk) - zero)
+    for k in HM: OM[k].append(way(lambda R: bands(R, (.0012, .0028, .0050), .00012), k, B0)); WM[k].append(way(lambda R: bands(R, (.0004, .0008), .00035), k, B1))
     # lashes: curved tapered hairs rooted on the margin, turning with the lid as it closes
     gap0 = np.ptp(zl)
     for up, cnt in ((True, 110), (False, 46)) if HI else ((True, 45), (False, 0)):
@@ -133,8 +138,8 @@ for sd, cx in (('l', 698.5), ('r', 465.6)):
                 d = np.array([0, -1., 0]) + side * .55 + [0, 0, lift] + wob; d /= np.linalg.norm(d); curl = np.array([0, 0, .55 if up else -.2]); p = [root + d * ln * s_ + curl * ln * s_ * s_ * .8 for s_ in (0, .5, 1)]; wv = np.cross(d, [0, -.3, 1.]); wv /= np.linalg.norm(wv)
                 return np.array([p[0] + wv * wid, p[0] - wv * wid, p[1] + wv * wid * .7, p[1] - wv * wid * .7, p[2]])
             h0 = hair(R0); LP.append(h0); LF += [[no, no + 1, no + 2], [no + 1, no + 3, no + 2], [no + 2, no + 3, no + 4]]; no += 5
-            for k in HM: LM[k].append(hair(R0 + HM[k][r]) - h0)
-eyeM = [k for k in HM if k.endswith('_U') or k.startswith('blink')]; z = lambda F: np.zeros((len(F), 3, 2)); cat = np.concatenate
+            for k in HM: LM[k].append(way(hair, k, h0))
+eyeM = [k for k in HM if k.endswith('_U') or k.startswith(('blink', 'half'))]; z = lambda F: np.zeros((len(F), 3, 2)); cat = np.concatenate
 LF, OF, WF = np.array(LF), np.array(OF), np.array(WF)
 add('lash', cat(LP), LF, z(LF), one(no, 'head'), {k: cat(LM[k]) for k in eyeM}, N=np.tile([0, -1., 0], (no, 1)))
 add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, color=cat(OC)[:, None]); add('wet', cat(WP), WF, z(WF), cat(WW), {k: cat(WM[k]) for k in eyeM})
