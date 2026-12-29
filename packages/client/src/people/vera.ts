@@ -216,7 +216,7 @@ export const VERA: Character = {
   ...RAY, id: 'vera', name: 'Vera',
   file: 'vera', dir: 'vera/',
   colors: { hairRough: 0.5, twists: true, haircard: 0x1a1412, lash: 0x0b0706, neckband: 0xd8cbb6, sheen: [0.45, 0.24, 0.18] }, arms: { hair: 0, veins: 0, muscle: 0.08, size: [1, 0.92] },
-  face: { ...RAY.face, lids: [0.16, 1.15, 0.6] }, build: { hipH: 0.09, cheek: 0.135, seatUp: 0, head: [-0.02, 0], reach: 0.478, hem: 0.41 }, shirt: { x: 0.188, top: 1.383, foot: 1.155, up: 0.08, in: 0.02 },
+  face: { ...RAY.face, open: 0.75, lids: [0.16, 1.15, 0.6] }, build: { hipH: 0.09, cheek: 0.135, seatUp: 0, head: [-0.02, 0], reach: 0.478, hem: 0.41 }, shirt: { x: 0.188, top: 1.383, foot: 1.155, up: 0.08, in: 0.02 },
   rests: { folded: { r: foldR, l: foldL }, apart: { r: sideR, l: sideL } }, scripts: VERA_SCRIPTS, moves: VERA_MOVES,
   moods: {
     waiting: { u: { smile: 0.15 }, l: { smile: 0.28 } }, aiming: { u: { concentrate: 0.4, down: 0.12 }, l: { sag: 0.06 }, body: { breath: 0.5 } }, watching: { u: { concentrate: 0.12, brow: 0.08 }, l: { smile: 0.12 } },

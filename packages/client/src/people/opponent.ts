@@ -9,6 +9,7 @@ import { between, carryPose, DIP, discAt, FLICK, flickPose, shotDir } from './ai
 import { FINGERS, type BoneMap } from './bonemap.ts';
 import { RAY, type Character } from './cast.ts';
 import { Face, type Body } from './face.ts';
+import { Lids } from './lids.ts';
 import { Gaze, type Seen } from './gaze.ts';
 import { loadPerson } from './load.ts';
 import { manMaterials, type ExprUniforms, type FaceLight } from './materials.ts';
@@ -71,7 +72,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   model.rotation.y = Math.PI; root.add(model); // files face +z
   const rig = new Rig(root, model, o.bones);
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
-  const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(who.scripts, who.moods, who.tense, who.face.lids?.[2]), rand = rng(7);
+  const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(who.scripts, who.moods, who.tense, who.face.lids?.[2], new Lids(meshes, rig, who.face.iris), who.face.open), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
   sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); } if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
@@ -240,9 +241,9 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());
     eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -EYES_UP, 0.55), dt, eyePitch.x > 0.12 && loc.y > 0 ? 24 : 75);
-    const verge = Math.atan(apart / Math.max(0.3, loc.length())) + (who.face.inward ?? 0.03); // each eye turns in to meet the other on the target; the visual axis sits a little inside the pupil's
+    const verge = Math.atan(apart / Math.max(0.3, loc.length())) + (who.face.inward ?? -0.012); // each eye turns in to meet the other on the target; the pupil itself points a little outward of what one looks at
     for (const [n, m] of [['eye_l', 1], ['eye_r', -1]] as const) rig.set(n, q().copy(headQ).multiply(tq.setFromAxisAngle(AY, -eyeYaw.x - m * verge)).multiply(tq.setFromAxisAngle(AX, -eyePitch.x)));
-    rig.commit(); face.apply(meshes, look.expr);
+    rig.commit(); face.apply(meshes, look.expr, [-eyePitch.x, -eyePitch.x]);
   }
 
   /** Reduced motion: only a quarter of what the body does goes with the face. */
