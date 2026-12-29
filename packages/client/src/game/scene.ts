@@ -138,12 +138,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function slideTrays(dt: number) {
     trays.children.forEach((g, s) => { const to = tray[s as Seat].length ? 1 : 0, u = (trayOut[s as Seat] = o.reducedMotion ? to : trayOut[s as Seat] + Math.sign(to - trayOut[s as Seat]) * Math.min(Math.abs(to - trayOut[s as Seat]), dt / 0.45)), in_ = -0.1 * (1 - smooth(u)) * turn(s as Seat); g.visible = u > 0; g.position.x = Math.sin(A) * in_; g.position.z = Math.cos(A) * in_; });
   }
-  const slotAt = new THREE.Vector3(), UPRIGHT = new THREE.Vector3(0, 1, 0), tiltQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion();
+  const slotAt = new THREE.Vector3(), UPRIGHT = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, 1), tiltQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion();
   /** My own discs lie fanned out in my tray; his stay stacked beside the board. */
   function setSpare(s: Seat, i: number, m: THREE.Object3D) {
-    if (s !== seat) { m.position.copy(spareSpot(s, i)); m.rotation.set(0, i * 1.7 + s, 0); m.visible = true; return; }
-    const t = tabletop.slot(i, slotAt), k = turn(s), y = tabletop.trayTurn + (s === 0 ? 0 : Math.PI); m.position.set(slotAt.x * k, slotAt.y, (slotAt.z + tabletop.traySlide) * k); m.visible = !tabletop.trayAway;
-    m.quaternion.setFromAxisAngle(UPRIGHT, y).multiply(tiltQ.setFromAxisAngle(new THREE.Vector3(0, 0, 1), i === 0 ? 0 : t)).multiply(turnQ.setFromAxisAngle(UPRIGHT, i * 1.7)); if (i === 0) m.position.y = tabletop.trayFloor + 0.0004 + TOP;
+    if (s !== seat) { m.scale.setScalar(1); m.position.copy(spareSpot(s, i)); m.rotation.set(0, i * 1.7 + s, 0); m.visible = true; return; }
+    const t = tabletop.slot(i, slotAt), k = turn(s), y = tabletop.trayTurn + (s === 0 ? 0 : Math.PI); if (i === 0) slotAt.y = tabletop.trayFloor + 0.0004 + TOP; tabletop.carry(slotAt); m.scale.setScalar(tabletop.carried); m.position.set(slotAt.x * k, slotAt.y, (slotAt.z + tabletop.traySlide) * k); m.visible = !tabletop.trayAway;
+    m.quaternion.setFromAxisAngle(UPRIGHT, y).multiply(tiltQ.setFromAxisAngle(AHEAD, i === 0 ? 0 : t)).multiply(turnQ.setFromAxisAngle(UPRIGHT, i * 1.7));
   }
   tabletop.moved = () => spare[seat].forEach((m, i) => setSpare(seat, i, m));
   function syncTally(animate = false) {
