@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 vi.mock('../../src/people/materials.ts', async () => ({ handMaterials: (await import('./node-man.ts')).manMaterials }));
 vi.mock('../../src/people/load.ts', () => import('./node-man.ts'));
 import * as THREE from 'three';
-import { BOARD, DISC } from '@crok/shared';
+import { BOARD, DISC, powerToSpeed } from '@crok/shared';
 import type { PlayerHand } from '../../src/people/hand.ts';
 
 const DEG = 180 / Math.PI, on = (pl: number, y = 0.031) => ({ x: Math.sin(pl) * BOARD.outerLineR, y, z: Math.cos(pl) * BOARD.outerLineR });
@@ -34,5 +34,11 @@ describe('own hand', () => {
     H.setCarry(null); for (const line of [-0.5, 0, 0.6]) for (const drag of [0.1, 0.5, 1]) {
       H.setIdle(); H.setAim({ place: 0, aim: line, drag }); H.settle(1); H.flick(); H.setAim(null); const t = H.strikeAt(); for (let i = 0; i < 40; i++) H.update(t / 40);
       const p = tip('index').sub(new THREE.Vector3(0, 0, BOARD.outerLineR)), far = p.x * Math.sin(line) - p.z * Math.cos(line); expect(far, `${line} ${drag}`).toBeGreaterThan(-DISC.r - 0.016); expect(far, `${line} ${drag}`).toBeLessThan(-DISC.r + 0.006); expect(p.y).toBeLessThan(0.03); }
+  });
+  test('more power: the finger is wound tighter and further back; let go, it follows the disc and never runs through it', { timeout: 60_000 }, () => {
+    const bent = () => { const d = (n: string) => H.rig.delta(n), a = new THREE.Vector3(0, 1, 0); return a.clone().applyQuaternion(d('index3_r')).angleTo(a.clone().applyQuaternion(d('hand_r'))); }; let far0 = 0, bend0 = 0;
+    for (const drag of [0.1, 0.3, 0.6, 1]) {
+      H.setIdle(); H.setAim({ place: 0, aim: 0, drag }); H.settle(1); const far = () => BOARD.outerLineR - tip('index').z, wound = -far(), b = bent(); expect(wound).toBeGreaterThan(far0 + 0.005); expect(b).toBeGreaterThan(bend0 + 0.02); far0 = wound; bend0 = b;
+      H.flick(); H.setAim(null); const T = H.strikeAt(), v = powerToSpeed(drag); expect(T).toBeLessThan(0.055); for (let t = 0; t < T + 0.12; t += 1 / 240) { H.update(1 / 240); const rear = Math.max(0, t + 1 / 240 - T) * v - DISC.r; expect(far(), `${drag} at ${t.toFixed(3)}`).toBeLessThan(rear + 0.001); } }
   });
 });

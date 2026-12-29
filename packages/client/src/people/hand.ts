@@ -39,7 +39,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
   arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
-  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, snap = 1, salt: number | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
+  const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, strike: number = FLICK.strike, salt: number | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
   let aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, flickT = -1, clearAim = false, time = 0, lean = headTransform({ side: 0, forward: 0, rise: 0, yaw: 0 });
   /** Relaxed on the table, right of the board and clear of the rail. */
   const rest = { pos: v(0.318, TABLE_TOP + 0.034, 0.478), fwd: v(-0.45, -0.05, -0.89).normalize(), back: v(0.04, 0.99, -0.08).normalize(), shape: SHAPES.drape };
@@ -60,7 +60,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
 
   function update(dt: number): void {
     dt = clamp(dt, 0, 0.1); time += dt; if (salt !== null) salted = salt; salting.step(salt !== null ? 1 : 0, dt);
-    if (flickT >= 0) { flickT += dt * snap; if (flickT > FLICK.back) { flickT = -1; if (clearAim) { aim = null; clearAim = false; } } }
+    if (flickT >= 0) { flickT += dt; if (flickT > FLICK.back) { flickT = -1; if (clearAim) { aim = null; clearAim = false; } } }
     if (aim) last = aim;
     const act = !!aim || carrying || flickT >= 0; if (carrying) last = { place: Math.atan2(held.x, held.z), aim: 0, drag: 0 };
     if (!act && on.x < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
@@ -75,7 +75,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
       const a: AimPreview = { place: x, aim: as.aim.x, drag: as.drag.x }, D = discAt(x), at = gr > 0.001 ? held : D, home = shoulderAt(), far = smooth((Math.hypot(at.x - home.x, at.z - home.z) - 0.47) / 0.13);
       // near by the elbow is out to the side; the further he reaches, the more the whole arm lies in one line from the shoulder
       straight = far * k; const carryAt = lerp(CARRY + 0.15 * x, Math.atan2(at.x - home.x, home.z - at.z) - 0.1, far);
-      let h = carryAt, flick: FlickPose | null = null; if (gr < 0.999) { const most = Math.min(FROM_LEFT, Math.atan2(D.x - home.x, home.z - D.z) + ACROSS - 0.2 * smooth((-x - 0.15) / 0.55)); /* a right arm comes from the right shoulder: for a shot to the right the hand turns, the elbow never goes round to the left of him */ let g = clamp(as.aim.x - x, FROM_RIGHT, most); for (let i = 0; i < 3; i++) { flick = flickPose(arm, a, flickT, from(g, D)); g = clamp(Math.atan2(flick.fwd.x, -flick.fwd.z), FROM_RIGHT, most); } h = g + (carryAt - g) * gr; }
+      let h = carryAt, flick: FlickPose | null = null; if (gr < 0.999) { const most = Math.min(FROM_LEFT, Math.atan2(D.x - home.x, home.z - D.z) + ACROSS - 0.2 * smooth((-x - 0.15) / 0.55)); /* a right arm comes from the right shoulder: for a shot to the right the hand turns, the elbow never goes round to the left of him */ let g = clamp(as.aim.x - x, FROM_RIGHT, most); for (let i = 0; i < 3; i++) { flick = flickPose(arm, a, flickT, from(g, D), strike); g = clamp(Math.atan2(flick.fwd.x, -flick.fwd.z), FROM_RIGHT, most); } h = g + (carryAt - g) * gr; }
       const sa = smooth(salting.x), disc = gr > 0.001 && sa < 0.999 ? carryPose(arm, held, from(carryAt, held), null) : null, pinch = gr > 0.001 && sa > 0.001 ? carryPose(arm, held, from(carryAt, held), salted) : null, hold = !pinch ? disc : !disc ? pinch : between(arm, disc, pinch, sa); f = !flick ? hold! : !hold ? flick : between(arm, flick, hold, gr);
       fw.lerp(f.fwd, k).normalize(); bk.lerp(f.back, k).normalize(); shape = mix(shape, f.shape, k); load = k * f.load; way.step(REST + (h - REST) * k, dt);
     } else way.step(REST, dt);
@@ -100,11 +100,11 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const view: PlayerHand = {
     root, light: look.light, rig, arm,
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
-    flick() { flickT = 0; snap = 0.55 + 0.45 * Math.sqrt(clamp(as.drag.x)); if (!aim) { aim = { ...last }; clearAim = true; } },
+    flick() { flickT = -1; strike = view.strikeAt(); flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
     /** The disc in his fingers, seat frame, or null when it is out of them. */
     setPinch(o) { salt = o; },
     setCarry(p) { carrying = !!p; if (p) { held.set(p.x, p.y, p.z); } },
-    setIdle() { aim = null; flickT = -1; clearAim = false; }, setLean(p) { lean = headTransform(p); }, update, strikeAt: () => (0.017 + 0.013 * clamp(as.drag.x) + 0.004 * smooth((as.aim.x - as.place.x - 0.1) / 0.5)) / snap,
+    setIdle() { aim = null; flickT = -1; clearAim = false; }, setLean(p) { lean = headTransform(p); }, update, strikeAt: () => (flickT >= 0 ? strike : 0.052 - 0.018 * Math.sqrt(clamp(as.drag.x))),
     settle(seconds = 1.5) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
     dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton?.dispose(); } for (const m of Object.values(look.byName)) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
   };

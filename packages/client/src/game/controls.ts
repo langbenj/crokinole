@@ -71,6 +71,7 @@ export class Controls {
     on(c, 'pointercancel', (e: PointerEvent) => this.lost(e.pointerId));
     on(c, 'lostpointercapture', (e: PointerEvent) => this.lost(e.pointerId));
     on(c, 'contextmenu', (e: Event) => e.preventDefault());
+    on(window, 'contextmenu', (e: Event) => { if (e.target !== c) this.dropAll(); }); // the menu key opens one over the page, and the key that comes up under it is never seen
     on(c, 'dragstart', (e: Event) => e.preventDefault());
     on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); if (this.aiming) this.nudge(-Math.sign(e.deltaY || e.deltaX) * Math.max(1, Math.min(5, Math.round(Math.abs(e.deltaY || e.deltaX) / 100))) * FEEL.notch);  }, { passive: false });
     on(c, 'pointerleave', () => { if (!this.drags.size) this.peer.settle(); });
@@ -197,7 +198,7 @@ export class Controls {
     if (e.button === 2 && this.stage === 'armed' && this.h.ready()) { if (this.m?.undo()) return; this.handOff(); this.h.canvas.style.cursor = 'default'; if (this.direct && this.pickUp()) this.h.canvas.style.cursor = 'grabbing'; return; }
     if (this.led && e.button === 0) {
       if (!this.h.ready()) return;
-      if (this.led === 'mouse' && !touch) { if (this.m) { this.by0 = e.pointerId; this.press(e.timeStamp, p.y); } else this.shootNow(e.timeStamp); return; }
+      if (this.led === 'mouse' && !touch) { if (this.m) { if (this.m.phase === 'load' && this.m instanceof HoldMethod) return; /* a held key is giving power */ this.by0 = e.pointerId; this.press(e.timeStamp, p.y); } else this.shootNow(e.timeStamp); return; }
             if (!touch && this.method !== 'pull' && this.method !== 'flick') { this.start(makeMethod(this.method), 'mouse', e.timeStamp, this.aim); return; }
       this.cancel(); if (this.pick(p.x, p.y, touch) === 'disc') { this.take(e, p, touch); return; } // another hand takes over
     }
@@ -239,6 +240,8 @@ export class Controls {
 
   private move(e: PointerEvent) {
     if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+    // The button came up where no event could tell us, outside the window: a mouse that moves with nothing pressed has let go long ago, and that is no shot.
+    if (e.pointerType === 'mouse' && e.type === 'pointermove' && e.buttons === 0) this.lost(e.pointerId);
     const d = this.drags.get(e.pointerId), p = this.at(e);
     if (e.pointerType === 'mouse') { this.mouse = p; this.touch = false; this.keyed = false; }
     if (!d) {
@@ -325,7 +328,8 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
     if (d.kind === 'flick') this.cancel(); if (d.kind === 'aim') { if (!d.touch && this.pull.active) this.led = 'mouse'; else this.cancel(); } // a lost mouse keeps its last aim
     this.drags.delete(id); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false);
   }
-  private fire(s: Shot) { this.cancel(); this.h.shoot(s); }
+  /** The clock may have run out, or a menu come up, between the pull and the letting go: then nothing is shot. */
+  private fire(s: Shot) { const ok = this.h.ready(); this.cancel(); if (ok) this.h.shoot(s); }
   private nudge(r: number) { if (this.m?.active) { this.m.nudge(r, performance.now()); this.aim = this.m.aim; } else if (this.pull.active) { this.pull.nudge(r); this.aim = this.pull.aim; } else if (this.swipe.active) { this.swipe.nudge(r); this.aim = this.swipe.aim; } }
 
   setPlace(want: number) { const p = nearestFreePlace(this.h.board(), this.h.seat(), clampPlace(want)); if (Math.abs(p - this.place) < 0.05 && Math.abs(this.shown - this.place) < 0.002) this.shown = p; this.place = p; this.aim = 0; }
@@ -344,7 +348,7 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
   private leanKeys() { for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) if (this.keys.has(k)) return true; return false; }
   private key(e: KeyboardEvent, on: boolean) {
     const k = e.key?.length === 1 ? e.key.toLowerCase() : e.key; if (!k) return;
-    if (!on) { if ((k === 'Enter' || k === ' ') && this.keys.has(k)) this.letGo(e.timeStamp); this.keys.delete(k); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false); return; }
+    if (!on) { if ((k === 'Enter' || k === ' ') && this.keys.has(k) && this.by0 < 0) this.letGo(e.timeStamp); this.keys.delete(k); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.matches?.(TYPING)) return;
     if (k === 'Escape') { if (this.back()) e.preventDefault(); return; }
     if ((k === 'Enter' || k === ' ') && !e.repeat && (e.target === document.body || e.target === this.h.canvas)) { if (this.stage === 'armed' && this.method !== 'flick') { e.preventDefault(); this.keyLoad(e.timeStamp); this.keys.add(k); } else if (this.next()) { this.keyed = true; e.preventDefault(); } return; }
@@ -357,7 +361,7 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
   }
 
   /** Space or Enter with the hand on the disc: power for as long as it is held, whatever the method of the mouse is. */
-  private keyLoad(t: number) { if (!this.h.ready()) return; if (!(this.m instanceof HoldMethod)) this.start(new HoldMethod(), 'keys', t, this.aim); if (this.m!.phase === 'point') { this.m!.press(t, 0); this.aim = this.m!.aim; } }
+  private keyLoad(t: number) { if (!this.h.ready() || this.by0 >= 0) return; if (!(this.m instanceof HoldMethod)) this.start(new HoldMethod(), 'keys', t, this.aim); if (this.m!.phase === 'point') { this.m!.press(t, 0); this.aim = this.m!.aim; } }
 
   update(dt: number) {
     if (this.stage === 'armed' && !this.m && !this.aiming && !this.drags.size && this.direct && this.h.ready()) this.begin(performance.now()); // whatever interrupted it is over

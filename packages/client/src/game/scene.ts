@@ -203,7 +203,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const hint = new Hint(canvas.parentElement ?? document.body);
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
-    shoot: (s) => { emit('power', null); safely('hand.flick', () => hand?.flick()); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
+    shoot: (s) => { emit('power', null); const f = side(); guides.aim(seat, s.place, s.aim, s.power, o.leftHanded); // what fades out, and where the finger goes, is the shot itself
+      safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: s.power }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
 
   let poseAt = 0, poseKey = '', powerWas: number | null = null, handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
@@ -310,9 +311,9 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
-    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming) && (controls.touch || (controls.power ?? 0) < 0.01) /* a finger turns the line while it pulls */, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), show && controls.power !== null, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
-    if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power);
+    if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power, o.leftHanded);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
