@@ -251,6 +251,7 @@ export class Face {
     const t = this.tense.step(this.tension, dt, this.tension > this.tense.x ? 6 : 3);
     if (t > 0.01) { for (let i = 0; i < u.length; i++) { u[i]! *= 1 - 0.7 * t; l[i]! *= 1 - 0.7 * t; } put(u, this.suspense.u, smooth(t)); put(l, this.suspense.l, smooth(t)); b.breath *= 1 - t; b.lean += 0.03 * t; b.pitch += 0.05 * t; b.shrug += 0.008 * t; }
     const cap = (a: number[]) => { const s = a.reduce((x, y) => x + Math.max(0, y), 0); if (s > 1.12) for (let i = 0; i < a.length; i++) a[i]! *= 1.12 / s; }; cap(u); cap(l);
+    const low = clamp((down - 0.3) / 0.3); u[1]! *= 1 - 0.65 * low; // eyes that look down are never wide open, whatever he feels: the lid goes with them
     // brows and eyes lead, the mouth follows; coming back is slower than arriving
     for (let i = 0; i < EXPR.length; i++) { this.U[i]!.step(u[i]!, dt, Math.abs(u[i]!) > Math.abs(this.U[i]!.x) ? 13 : 5); this.L[i]!.step(l[i]!, dt, Math.abs(l[i]!) > Math.abs(this.L[i]!.x) ? 9.5 : 4.2); }
     for (const k in this.bs) { const key = k as keyof Body; this.body[key] = this.bs[key].step(b[key], dt, key === 'breath' ? 5 : 7); }
@@ -265,7 +266,7 @@ export class Face {
     let bl = 0;
     if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.34 ? smooth(this.blinkT / 0.34) : this.blinkT < 0.52 ? 1 : smooth((1.45 - this.blinkT) / 0.93); if (this.blinkT > 1.45) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
     // lids ride low by nature, follow the gaze down, and narrow when he is amused
-    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - this.stare * clamp(wide * 1.2)));
+    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - this.stare * clamp(wide * 1.2) * (1 - low)));
     this.lid[0]!.step(shut, dt, 16); this.lid[1]!.step(shut, dt, 15);
     this.lids[0] = clamp(Math.max(bl, this.lid[0]!.x)); this.lids[1] = clamp(Math.max(bl * 0.98, this.lid[1]!.x));
   }
