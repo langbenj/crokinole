@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { RoomCtx } from './index.ts';
 import { FLOOR, type AmbientCube } from './kit.ts';
 import { Busy, clamp01, easeBack, easeIn, easeOut, mix, smooth, track, type Cue, type Gag } from './gags.ts';
-import { Actor, blend, type ActorPose } from './people.ts';
+import { Actor, blend, ghost, gone, type ActorPose } from './people.ts';
 import { Beast, contact, loadBeast, part, trot, add } from './beast.ts';
 import { during, inHand, laughing, listen, mouth, Person, planWalk, seeded, standing, talk, wander, type Place, type V3 } from './life.ts';
 import { Drops, Marks } from './bar.street.drops.ts';
@@ -21,7 +21,7 @@ export async function cottageLife(ctx: RoomCtx, probe: Probe, sunDir: THREE.Vect
   // each player sees one half only: the other half is not drawn
   root.visible = back.visible = false; ctx.root.add(root, back); const watcher = new THREE.Mesh(kit.keep(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))), kit.keep(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }))); watcher.frustumCulled = false; let side = 1, turned = false;
   watcher.onBeforeRender = (_r, _s, c) => { const z = V.setFromMatrixPosition(c.matrixWorld).z, f = -c.matrixWorld.elements[10]!; side = f < 0 ? 1 : -1; turned = Math.abs(f) < 0.35 || Math.abs(z) < 0.15; }; ctx.root.add(watcher);
-  const someone = async (file: string, at: Place, y: number, seed: number, cube: AmbientCube): Promise<Person> => { const g = await kit.glb(`${dir}${file}${/swimmer|rolf/.test(file) ? '-low' : low}.glb`); kit.ambient(g.scene, cube, 0.45); const a = new Actor(file.split('/').pop()!, g.scene); a.root.position.y = y; a.root.visible = false; root.add(a.root); return new Person(a, at, seed); };
+  const someone = async (file: string, at: Place, y: number, seed: number, cube: AmbientCube): Promise<Person> => { const make = async () => { const g = await kit.glb(`${dir}${file}${/swimmer|rolf/.test(file) ? '-low' : low}.glb`); kit.ambient(g.scene, cube, 0.45); return new Actor(file.split('/').pop()!, g.scene); }, a = gone('cottage', file) ? await ghost(kit, file.split('/').pop()!) : await make(); a.root.position.y = y; a.root.visible = false; root.add(a.root); return new Person(a, at, seed); };
   const A0: Place = { x: 6.90, z: -9.68, yaw: -PI / 2 - 0.22 }, OFF: Place = { x: 11.2, z: -10.45, yaw: -PI / 2 }, OH: Place = { x: -0.90, z: -3.70, yaw: -1.15 }, PH: Place = { x: -2.06, z: -3.70, yaw: 1.10 }, AWAY: Place = { x: -4.5, z: -3.15, yaw: PI / 2 }, GR: Place = { x: 1.98, z: 4.32, yaw: PI + 0.5 };
   const [props, goose, coons, angler, boy, swimmer, rolf, otis, paula, bert] = await Promise.all([
     kit.glb(`${dir}cottage/props${low}.glb`), loadBeast(kit, `${dir}cottage/goose`, ['footL', 'footR'], LAKE), loadBeast(kit, `${dir}cottage/raccoon`, ['pawL', 'pawR', 'footL', 'footR'], PORCH),

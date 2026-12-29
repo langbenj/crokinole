@@ -67,6 +67,16 @@ export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], l
   g0.dispose(); mesh.geometry = g;
 }
 
+/** Skin that is well inside the sleeve is never seen, except where a sharply bent elbow pushes it out through the cloth: away with it. */
+export function trimForearms(mesh: THREE.SkinnedMesh, cloth: THREE.SkinnedMesh, rig: Rig, arms: Arm[], deep = 0.022): void {
+  const inv = new THREE.Matrix4().copy(rig.root.matrixWorld).invert(), v = new THREE.Vector3(), toS = inv.clone().multiply(mesh.matrixWorld), toC = inv.clone().multiply(cloth.matrixWorld), F = arms.map((a) => frame(rig, a)), Pc = cloth.geometry.attributes.position!, Ps = mesh.geometry.attributes.position!;
+  /** Along the forearm from the elbow, metres; null: not on this arm. */
+  const along = (f: Frame): number | null => { if (v.x * f.side < 0) return null; v.sub(f.E); const s = v.dot(f.along); return v.addScaledVector(f.along, -s).length() < 0.085 && s > -0.12 ? s : null; };
+  const cuff = F.map((f) => { const all: number[] = []; for (let i = 0; i < Pc.count; i++) { v.fromBufferAttribute(Pc, i).applyMatrix4(toC); const s = along(f); if (s !== null) all.push(s); } all.sort((a, b) => b - a); return all.length > 20 ? all[4]! : -9; });
+  const hidden = new Uint8Array(Ps.count); for (let i = 0; i < Ps.count; i++) for (let k = 0; k < F.length; k++) { v.fromBufferAttribute(Ps, i).applyMatrix4(toS); if (v.x * F[k]!.side < 0) continue; const s = v.clone().sub(F[k]!.E).dot(F[k]!.along); if (s < cuff[k]! - deep) hidden[i] = 1; }
+  const ix = mesh.geometry.index!, keep: number[] = []; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); if (!(hidden[a] && hidden[b] && hidden[c])) keep.push(a, b, c); } mesh.geometry.setIndex(keep);
+}
+
 /** Fragment code: what makes it skin and not wax. Needs `varying vec4 vArm`. */
 export const ARM_HEAD = /* glsl */ `
 varying vec4 vArm;

@@ -214,10 +214,10 @@ export class Actor {
  * a figure nobody can see, so whatever leans on them still stands.
  */
 export const GONE: Record<string, { people: string[]; jokes: string[] }> = {
-  bar: { people: ['customer', 'darter', 'nana'], jokes: ['dart-ceiling', 'crooked-picture', 'pint-slide'] },
-  hall: { people: ['rolf', 'paula', 'bert', 'tom', 'lena', 'ines', 'otis', 'rosa', 'dev', 'jan', 'theo'], jokes: ['nap', 'urn', 'referee-cheek'] },
-  cafe: { people: ['waiter', 'theo', 'nadia', 'emil', 'hugo'], jokes: ['waiter-stack', 'rulebook', 'lost-die', 'window-mirror', 'more-foam', 'everybody-stops'] },
-  kitchen: { people: [], jokes: [] }, cottage: { people: [], jokes: [] },
+  bar: { people: ['customer', 'darter', 'nana', 'bartender', 'rolf', 'paula', 'ines'], jokes: ['dart-ceiling', 'crooked-picture', 'pint-slide'] },
+  hall: { people: ['rolf', 'paula', 'bert', 'tom', 'lena', 'ines', 'otis', 'rosa', 'dev', 'jan', 'theo', 'olga', 'walt', 'gus', 'referee', 'hall-caretaker', 'hall-organiser', 'hall-girl'], jokes: ['nap', 'urn', 'referee-cheek', 'cookies'] },
+  cafe: { people: ['waiter', 'theo', 'nadia', 'emil', 'hugo', 'chessman', 'mira', 'kofi', 'sol', 'greta'], jokes: ['chess-dog', 'missing-bishop', 'waiter-stack', 'rulebook', 'lost-die', 'window-mirror', 'more-foam', 'everybody-stops'] },
+  kitchen: { people: ['grandma', 'pip', 'opa'], jokes: ['grandma-pie', 'fridge-drawing', 'pot-lid'] }, cottage: { people: ['wader', 'lake-angler', 'lake-boy', 'lake-swimmer', 'rolf', 'otis', 'paula', 'bert'], jokes: ['raccoon-window', 'goose-block', 'flare-up'] },
 };
 export const gone = (env: string, file: string) => !!GONE[env]?.people.includes(file.split('/').pop()!.replace(/-low$/, ''));
 export async function ghost(kit: Kit, name: string): Promise<Actor> {

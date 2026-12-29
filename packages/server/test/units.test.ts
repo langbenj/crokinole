@@ -99,7 +99,7 @@ describe('files', () => {
     expect(r.headers).toMatchObject({ 'cache-control': 'public, max-age=31536000, immutable', 'content-encoding': 'gzip', vary: 'Accept-Encoding' });
     expect(gunzipSync(r.body).toString()).toBe(js);
     expect((await get('/assets/index-B4x9_kQz.js', { 'accept-encoding': 'gzip;q=0' })).body.toString()).toBe(js);
-    expect((await get('/assets/oak-material.js')).headers['cache-control']).toBe('public, max-age=3600');
+    expect((await get('/assets/oak-material.js')).headers['cache-control']).toBe('public, max-age=3600, stale-while-revalidate=604800');
     const again = await get('/assets/index-B4x9_kQz.js', { 'accept-encoding': 'gzip', 'if-none-match': r.headers.etag! });
     expect(again.status).toBe(304);
   });

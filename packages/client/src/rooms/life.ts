@@ -221,7 +221,7 @@ export class Person {
 
   // ---- every frame
   update(dt: number, t: number): void {
-    if (this.held) return;
+    if (this.held || this.actor.absent) return;
     let guard = 0;
     while ((!this.act || this.u >= this.act.dur || (this.act.home && this.queue.length > 0)) && guard++ < 8) {
       const over = this.act ? Math.max(0, Math.min(0.1, this.u - this.act.dur)) : 0; if (this.act && !this.act.home) this.act.done?.();

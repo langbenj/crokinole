@@ -218,7 +218,10 @@ export class Arm {
   each(f: (x: number, y: number, z: number) => void): void {
     const t = v(); for (const { part, p } of this.top) { const o = this.rig.at(part), d = this.rig.delta(part); for (let j = 0; j < p.length; j += 3) { t.set(p[j]!, p[j + 1]!, p[j + 2]!).applyQuaternion(d).add(o); f(t.x, t.y, t.z); } }
   }
-  cloud(shape: HandShape): Cloud { return [0, 1, 2, 3, 4, 5].map((k) => this.digitCloud(shape, k)); }
+  cloud(shape: HandShape): Cloud { // fingers that have not moved by a tenth of a degree keep their points
+    return [0, 1, 2, 3, 4, 5].map((k) => { if (!k) return this.digitCloud(shape, 0); const now = k === 1 ? shape.thumb.flat() : [...shape[DIGITS[k - 1] as Finger]], old = this.kept[k]; if (old && now.every((x, i) => Math.abs(x - old.at[i]!) < (k === 1 ? 0.002 : 0.1))) return old.cloud; const cloud = this.digitCloud(shape, k); this.kept[k] = { at: now, cloud }; return cloud; });
+  }
+  private kept: ({ at: number[]; cloud: Float32Array } | undefined)[] = [];
   /** How far the skin must rise (or, below 0, may sink) at this wrist place until it just touches the ground. */
   lift(c: Cloud, hand: THREE.Quaternion, wrist: THREE.Vector3, ground: Ground, digits: number[] = [0, 1, 2, 3, 4, 5]): number {
     let up = -9; const t = v(); for (const k of digits) { const s = c[k]!; for (let j = 0; j < s.length; j += 3) { t.set(s[j]!, s[j + 1]!, s[j + 2]!).applyQuaternion(hand); up = Math.max(up, ground(t.x + wrist.x, t.z + wrist.z) - t.y - wrist.y); } } return up;
@@ -246,7 +249,7 @@ export class Arm {
    * Like solve, but the hand is asked for as a wish and the arm gives what it can: `hand` proposes an orientation for a forearm
    * direction, `at` says where the wrist must be for the orientation it really gets, so that a fingertip still meets its mark.
    */
-  pose(hand: (l: THREE.Vector3) => THREE.Quaternion, at: (h: THREE.Quaternion) => THREE.Vector3, shape: HandShape, dt: number, trunk: THREE.Vector3[], k: Limits, prefer: THREE.Vector3): THREE.Quaternion {
+  pose(hand: (l: THREE.Vector3) => THREE.Quaternion, at: (h: THREE.Quaternion) => THREE.Vector3, shape: HandShape, dt: number, trunk: THREE.Vector3[], k: Limits, prefer: THREE.Vector3, /** 1: the hand is up at the head, so the elbow may go as high as it likes and keeps to where it is wanted */ raised = 0): THREE.Quaternion {
     const rig = this.rig, S = rig.at(this.n('upperarm')).clone(), W = this.wrist, E = v(), P = v(), n = v(), e1 = v(), e2 = v(), C = v(), u = v(), l = v(), hinge = v(), over = { x: 0 }, m = this.side === 'r' ? 1 : -1; let h = 0;
     const aim = (w: THREE.Vector3) => {
       W.copy(w); const d = v().subVectors(W, S); d.clampLength(0.14, (this.L1 + this.L2) * 0.992); W.copy(S).add(d); const dist = d.length(); n.copy(d).normalize();
@@ -257,8 +260,8 @@ export class Arm {
       place(w); let c = 0;
       for (let i = 0; i <= 6; i++) { const t = i / 6; P.lerpVectors(E, W, t); c += Math.max(0, solidAt(P.x, P.z) + lerp(0.05, 0.034, t) - P.y) * 80; }
       for (let i = 3; i <= 10; i++) { if (i <= 5) P.lerpVectors(S, E, i / 5); else P.lerpVectors(E, W, (i - 5) / 5); const y = inTrunk(P); c += Math.max(0, y) * (i < 5 ? 10 : 45); }
-      c += Math.max(0, E.y - S.y + 0.03) * 20 + Math.max(0, (S.x - E.x) * m - 0.02) * 8; // elbow never above the shoulder, nor across the chest
-      this.limit(hand(l), hinge, u, l, k, over); return c + over.x * 6 + (1 - Math.cos(w)) * 0.35;
+      c += Math.max(0, E.y - S.y + 0.03) * 20 * (1 - raised) + Math.max(0, (S.x - E.x) * m - 0.02) * 8; // elbow never above the shoulder, nor across the chest
+      this.limit(hand(l), hinge, u, l, k, over); return c + over.x * (6 - 4 * raised) + (1 - Math.cos(w)) * (0.35 + 2.6 * raised);
     };
     const inTrunk = (p: THREE.Vector3): number => { let i = 0; while (i < trunk.length - 2 && p.y > trunk[i + 1]!.y) i++; const a = trunk[i]!, b = trunk[i + 1]!, t = clamp((p.y - a.y) / (b.y - a.y || 1)), x = p.x - lerp(a.x, b.x, t), z = p.z - lerp(a.z, b.z, t); return 0.215 - Math.hypot(x, z); };
     if (!this.started) aim(at(hand(v(0, -0.3, -1).normalize()))); else aim(at(this.given));

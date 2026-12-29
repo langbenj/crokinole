@@ -17,7 +17,7 @@ vec4 tap(sampler2D t, float s, float h, vec2 u) {
 /** Clear matte, no rim of the old background; premultiplied, still in screen colours. */
 vec4 look(sampler2D t, float s, float h, vec2 d) {
   // A clip has several of its pixels in one of the screen's. Twenty-five samples under a bell a little wider than that pixel: thin things (a chair's legs, a broom) neither sparkle nor step, and he is a touch out of focus like the room behind him.
-  vec4 c = vec4(0.); float w = 0.; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { float k = exp(-.32 * float(x * x + y * y)); c += k * tap(t, s, h, vUv + d * vec2(x, y)); w += k; } c /= w;
+  vec4 c = vec4(0.); float w = 0.; for (int y = -TAPS; y <= TAPS; y++) for (int x = -TAPS; x <= TAPS; x++) { float k = exp(-.32 * float(x * x + y * y)); c += k * tap(t, s, h, vUv + d * vec2(x, y) * (2. / float(TAPS))); w += k; } c /= w;
   float m = clamp((c.a - choke.x) / (choke.y - choke.x), 0., 1.);
   c.rgb = mix(c.rgb, clamp((c.rgb - key * (1. - c.a)) / max(c.a, .15), 0., 1.), edge.x);
   c.g = mix(c.g, min(c.g, max(c.r, c.b)), edge.y);
@@ -33,7 +33,8 @@ vec3 unfit(vec3 y) { y = clamp(y, 0., .95); vec3 A = 1. - .983729 * y, B = .0245
 const mat3 OUT_ = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602), IN_ = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777);
 vec3 filmed(vec3 c) { c = clamp(c, 0., 1.); c = max(c - grade.x, 0.) / (1. - grade.x); c = clamp(mix(vec3(dot(c, vec3(.3, .6, .1))), c, grade.y), 0., 1.); c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
   return max(vec3(0.), inverse(IN_) * unfit(inverse(OUT_) * c)) * .6 / max(expo, .01) * tint; }`;
-const COLOUR = `${PICK}
+const COLOUR = `#define TAPS 2
+${PICK}
 ${FILMED}
 void main() {
   vec4 p = both(); if (p.a < .004) discard;
@@ -45,7 +46,8 @@ void main() {
   gl_FragColor = vec4(gl_FragColor.rgb * p.a, p.a);
 }`;
 /** A second, invisible drawing writes how far away the solid part is, for the soft focus and for whatever clear things are drawn later. */
-const DEPTH = `${PICK} void main() { if (both().a < .5) discard; gl_FragColor = vec4(1.); }`;
+const DEPTH = `#define TAPS 1
+${PICK} void main() { if (both().a < .5) discard; gl_FragColor = vec4(1.); }`;
 
 export type FilmUniforms = Record<'a' | 'b' | 'still' | 'rows' | 'fade' | 'choke' | 'key' | 'edge' | 'grade' | 'tint' | 'expo' | 'show' | 'below' | 'legs' | 'legN' | 'soft', { value: unknown }>;
 export function filmMaterials(l: FilmLight): { colour: THREE.ShaderMaterial; depth: THREE.ShaderMaterial; uniforms: FilmUniforms } {

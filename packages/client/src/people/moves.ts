@@ -27,7 +27,7 @@ const UP = SHAPES;
 const chin = free([0.055, 0.262, 0.622], [-0.28, 0.93, 0.12], [0.12, 0.12, -0.98], SHAPES.chin, 1, [0.8, -0.6, -0.55]);
 const beside = (y = 0.36): Rest => free([0.27, y, 0.66], [-0.25, 0.9, 0.1], [0.75, 0.2, -0.5], UP.relaxed, 0.6, [1, -0.5, -0.2]);
 const nape = free([0.15, 0.405, 0.78], [-0.78, 0.12, 0.6], [0.55, 0.15, 0.8], UP.drape, 1, [1, -0.15, -0.35]);
-const crown = free([0.15, 0.47, 0.835], [-0.85, 0.32, 0.4], [0.4, 0.05, 0.9], UP.flat, 1, [1, 0.15, -0.2]);
+const crown = free([0.125, 0.475, 0.875], [-0.93, 0.2, 0.2], [0.2, 0.1, 0.97], UP.drape, 1, [1, 0.12, 0.25]);
 const temple = free([0.165, 0.43, 0.735], [-0.32, 0.92, 0.2], [0.9, 0.3, -0.2], UP.relaxed, 1, [1, -0.5, -0.35]);
 const brow = free([0.035, 0.375, 0.585], [-0.12, 0.96, 0.22], [0.05, 0.2, -0.97], UP.flat, 1, [0.8, -0.6, -0.5]);
 const palms = (y: number, z: number, x = 0.034): Rest => free([x, y, z], [-0.12, 0.42, -0.9], [0.98, 0.1, 0], UP.flat, 0, [0.9, -0.7, 0.1]);
@@ -43,7 +43,7 @@ export const MOVES: Record<string, Move> = {
   // strokes his chin
   stroke: { len: 6.4, often: 1.2, keys: [{ at: 0, r: chin, l: lie(0.05, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]), body: { pitch: 0.04, roll: 0.03 } }, { at: 1.1, shake: { by: [0.004, 0.011, 0.003], hz: 0.9 }, body: { roll: 0.07, yaw: 0.05, z: -0.02 } }, { at: 3.4, body: { roll: -0.03, yaw: -0.08, pitch: 0.02 } }, { at: 5.4, shake: { by: [0, 0, 0], hz: 1 }, r: apartR, l: apartL, body: {} }] },
   // leans back, hands behind his head
-  recline: { len: 8, often: 0.8, pace: 5, keys: [{ at: 0, r: beside(0.34), l: beside(0.34), body: { z: 0.03, shrug: 0.004 } }, { at: 0.8, r: crown, l: crown, body: { z: 0.075, y: -0.012, pitch: -0.08 } }, { at: 2.6, body: { z: 0.085, y: -0.016, pitch: -0.02, yaw: 0.07, turn: 0.06 }, look: [0.7, 0.3, 0.2] }, { at: 4.6, body: { z: 0.08, y: -0.014, pitch: -0.05, yaw: -0.06 }, look: [0, 0.6, -1.1] }, { at: 6, r: beside(0.32), l: beside(0.32), body: { z: 0.03 } }, { at: 6.6, r: apartR, l: apartL, body: {} }] },
+  recline: { len: 8, often: 0.8, pace: 5, keys: [{ at: 0, r: beside(0.34), body: { z: 0.03, shrug: 0.004, roll: 0.03 } }, { at: 0.35, l: beside(0.34) }, { at: 0.75, r: crown, body: { z: 0.06, y: -0.006 } }, { at: 1.1, l: crown, body: { z: 0.075, y: -0.012, pitch: -0.08 } }, { at: 2.8, body: { z: 0.085, y: -0.016, pitch: -0.03 }, look: [0.5, 0.3, -0.6] }, { at: 4.6, body: { z: 0.08, y: -0.014, pitch: -0.05 }, look: [0, 0.6, -1.1] }, { at: 6, r: beside(0.32), l: beside(0.32), body: { z: 0.03 } }, { at: 6.6, r: apartR, l: apartL, body: {} }] },
   // warms his hands
   rub: { len: 3.8, often: 1, keys: [{ at: 0, r: palms(0.075, 0.57), l: palms(0.075, 0.57), body: { z: 0.01 } }, { at: 0.7, shake: { by: [0, 0.01, 0.026], hz: 2.7, off: 0.5 }, body: { z: -0.012, shrug: 0.008, pitch: 0.03 } }, { at: 2.5, shake: { by: [0, 0, 0], hz: 2 }, body: { shrug: 0 } }, { at: 2.8, r: apartR, l: apartL }] },
   // drums with his fingers

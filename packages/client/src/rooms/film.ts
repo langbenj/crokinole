@@ -101,7 +101,8 @@ export class Film {
   /** Asked for a performance: he goes before those who only idle. */
   get wanted(): boolean { return this.asked !== null; }
   /** Has anything still to play. */
-  get lives(): boolean { return !this.kept && (this.spec.idle.length > 0 || this.asked !== null || this.clip !== 'idle' || this.next !== null); } // a still that has a performance in it needs no decoder until then
+  private get canIdle(): boolean { return this.spec.idle.some((s) => this.urls.has(s)); }
+  get lives(): boolean { return !this.kept && (this.canIdle || this.asked !== null || this.clip !== 'idle' || this.next !== null); } // a still that has a performance in it needs no decoder until then
   get able(): boolean { return this.has; }
   get gag(): boolean { return this.clip !== 'idle' || (this.next !== null && this.coming !== 'idle'); }
   get plays(): boolean { return this.reels.some((r) => r.plays); }
@@ -133,7 +134,7 @@ export class Film {
     }
     if (this.next === null) {
       const r = this.on >= 0 ? this.reels[this.on]! : null; let what: 'idle' | FilmGag | null = null;
-      if (!r || !r.url) { if (this.asked && !calm) { what = this.asked.gag; this.asked = null; } else if (T > this.retry && this.spec.idle.length) what = 'idle'; } // from the still, or awake again: every clip begins as the still
+      if (!r || !r.url) { if (this.asked && !calm) { what = this.asked.gag; this.asked = null; } else if (T > this.retry && this.canIdle) what = 'idle'; } // from the still, or awake again: every clip begins as the still
       else if (r.broken) { this.fail(T); return; }
       else if (this.clip !== 'idle' && this.clip.stay) { if (r.left > 0.05) r.resume(); else { r.pause(); this.kept = true; } return; }
       else { const over = r.left <= FADE + LEAD, g = this.asked; if (g && !calm && this.clip === 'idle' && (over || g.gag.anywhere)) { what = g.gag; this.asked = null; } else if (!over) r.resume(); else if (T > this.retry) what = 'idle'; }
@@ -145,7 +146,7 @@ export class Film {
       this.k = Math.min(1, this.k + Math.min(dt, 0.05) / FADE); this.u.fade.value = this.k * this.k * (3 - 2 * this.k);
       if (this.k >= 1) {
         const old = this.on >= 0 ? this.reels[this.on]! : null; this.show(this.next); this.next = null; this.clip = this.coming; this.misses = 0;
-        const then = this.asked ? this.urls.get(this.asked.gag.src) : this.spec.idle.length ? this.urls.get(this.idle()) : undefined; if (old) { old.pause(); if (then) old.load(then); } // the other reel winds on to what comes next
+        const then = this.asked ? this.urls.get(this.asked.gag.src) : this.canIdle ? this.urls.get(this.idle()) : undefined; if (old) { old.pause(); if (then) old.load(then); } // the other reel winds on to what comes next
       }
     }
   }
@@ -155,7 +156,7 @@ export class Film {
     this.next = null; this.k = 0; this.u.fade.value = 0; this.asked = null; this.clip = 'idle'; bad.free(); this.retry = T + (++this.misses > 3 ? 1e9 : 4 * this.misses); if (this.poster && this.on >= 0) this.show(-1);
   }
   /** Inside a tap: the one moment when a browser that refused will allow it. */
-  bless(): void { if (!this.blocked || !this.spec.idle.length) return; this.blocked = false; this.retry = this.misses = 0; for (const r of this.reels) { if (!r.url) r.load(this.urls.get(this.idle())!); const p = r.el.play(); p.then(() => { if (this.on < 0 || this.reels[this.on] !== r) r.pause(); }, () => {}); } }
+  bless(): void { if (!this.blocked || !this.canIdle) return; this.blocked = false; this.retry = this.misses = 0; for (const r of this.reels) { if (!r.url) r.load(this.urls.get(this.idle())!); const p = r.el.play(); p.then(() => { if (this.on < 0 || this.reels[this.on] !== r) r.pause(); }, () => {}); } }
   doze(): void { for (const r of this.reels) r.pause(); if (this.next !== null) { this.next = null; this.k = 0; this.u.fade.value = 0; } }
   sleep(): void { this.doze(); if (this.kept) { for (const r of this.reels) r.free(); return; } this.asked = null; this.clip = 'idle'; if (this.poster && this.has) this.show(-1); for (const r of this.reels) r.free(); }
   dispose(): void { for (const r of this.reels) r.dispose(); this.geo.dispose(); for (const m of this.mats) m.dispose(); this.root.removeFromParent(); }
@@ -206,8 +207,11 @@ export async function loadFilms(env: string, kit: Kit, root: THREE.Object3D, ali
   const blobs: string[] = [], clip = async (src: string): Promise<string | null> => { const r = await get(src), b = r && (await r.arrayBuffer().catch(() => null)); if (!b?.byteLength || !alive()) return null; const u = URL.createObjectURL(new Blob([b], { type: 'video/mp4' })); blobs.push(u); return u; }; // whole in memory: a clip never waits for the network
   let turn: Promise<unknown> = Promise.resolve(); // clips are tried one after another: a phone would choke on all of them at once
   const made = await Promise.all(list.map(async (spec) => {
-    const urls = new Map<string, string>(), [poster, ...idles] = await Promise.all([spec.poster ? get(spec.poster).then(async (r) => (r ? kit.texture(`films/${spec.poster}`, { srgb: false, flipY: true }) : null)).catch(() => null) : null, ...spec.idle.map(async (s) => { const u = await clip(s); if (u) urls.set(s, u); return u; })]);
-    if (!alive() || (spec.idle.length ? !idles.some(Boolean) : !poster)) return null; const f = new Film(spec, kit, box, urls, poster); if (most && spec.idle.length) await (turn = turn.then(() => alive() && f.rehearse())); if (!f.able) { console.warn(`films: ${spec.id} cannot play and has no still`); f.dispose(); return null; }
+    const urls = new Map<string, string>(), film = Promise.all(spec.idle.map(async (q) => { const u = await clip(q); if (u) urls.set(q, u); return !!u; })).then((all) => all.some(Boolean));
+    const poster = spec.poster ? await get(spec.poster).then(async (r) => (r ? kit.texture(`films/${spec.poster}`, { srgb: false, flipY: true }) : null)).catch(() => null) : null;
+    // A slow line: he sits there as a still, and starts to move when his clip has come. Every clip begins as the still.
+    const come = spec.idle.length ? await Promise.race([film, ...(poster ? [new Promise<'later'>((ok) => setTimeout(() => ok('later'), 4000))] : [])]) : false;
+    if (!alive() || (!come && !poster)) return null; const f = new Film(spec, kit, box, urls, poster); if (most && come === true) await (turn = turn.then(() => alive() && f.rehearse())); if (!f.able) { console.warn(`films: ${spec.id} cannot play and has no still`); f.dispose(); return null; }
     return f;
   }));
   const actors = made.filter((f): f is Film => !!f); if (!alive() || !actors.length) { for (const f of actors) f.dispose(); box.remove(); for (const b of blobs) URL.revokeObjectURL(b); return null; }

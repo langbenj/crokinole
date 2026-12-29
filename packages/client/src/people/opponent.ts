@@ -1,5 +1,5 @@
 /** The man across the table. Seat-0 frame: he sits at +z on x = 0 and faces -z; the scene turns him round for the far chair. */
-import { sculptForearms } from './forearm.ts';
+import { sculptForearms, trimForearms } from './forearm.ts';
 import * as THREE from 'three';
 import { HEAD_REST, headTransform, seatEffort, type AimPreview, type Pose } from '@crok/shared';
 import type { Mood, PersonView, Quality } from '../contracts.ts';
@@ -48,7 +48,7 @@ class RestSpring {
 }
 /** What one arm is up to. `on` runs from 0 (resting) to 1 (hand behind the disc). */
 class Hand {
-  readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false;
+  readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false; /** last answer of the fingertips, and pictures since */ felt: number[] | null = null; wait = 0;
   /** seconds into his last flick, kept until the hand is back so that the open hand never snaps shut; `old` fades out when he aims again before that */ t = -1; last: HandShape = SHAPES.relaxed; old: HandShape | null = null; readonly fade = new Spring(0, 12); readonly clear = new Spring(0, 7);
   /** the place this hand is at; it stays there while the other hand goes elsewhere */ readonly place = new Spring(0, 14); readonly aim = new Spring(0, 16); readonly drag = new Spring(0, 22); readonly x = new Spring(0, 15); readonly z = new Spring(0, 15);
   constructor(readonly side: 'l' | 'r', readonly arm: Arm, readonly m: number) {}
@@ -66,7 +66,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
   const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
-  sculptForearms(skin, rig, [arms.r, arms.l], 0); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2); // the few points are enough to know where they touch
+  sculptForearms(skin, rig, [arms.r, arms.l], 0); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
   for (const a of [arms.r, arms.l]) a.roll = { upper: 0, lower: 0.42, twist: 0.88 };
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
@@ -77,7 +77,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   let flickT = -1, time = 0, target: THREE.Vector3 | null = null, clearAim = false, held: THREE.Vector3 | null = null; const heldAt = v(0, 0.03, 0.3);
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
-  const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true;
+  const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true, coverAge = 99; const covered = v(9, 9, 9);
   const mover = new Mover(rng(41)), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
   const eye = v(), s = { a: 0.2, c: 0.35, r: 0 };
@@ -146,10 +146,10 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
       return p.setY(H.started ? Math.max(p.y, H.up.x, top - 0.004) : Math.max(p.y, top));
     };
     const lim: Limits = { ...EASY }; for (const n in lim) lim[n as keyof Limits] = lerp(EASY[n as keyof Limits], REACH[n as keyof Limits], Math.max(k, 1 - lay));
-    const el = v(m * R.elbow[0], R.elbow[1], R.elbow[2]), Q = A.pose((l) => (f ? restQ(l).slerp(f.q, k) : restQ(l)), at, bent, dt, torso, lim, el);
+    const el = v(m * R.elbow[0], R.elbow[1], R.elbow[2]), Q = A.pose((l) => (f ? restQ(l).slerp(f.q, k) : restQ(l)), at, bent, dt, torso, lim, el, smooth((clamp(R.head) - 0.7) / 0.3) * (1 - lay) * (1 - k));
     // rises at once, sinks softly; fingers find the surface by bending at the knuckle
     if (top > H.up.x) { H.up.step(top, dt, 32); H.up.x = Math.max(H.up.x, top - 0.004); } else H.up.step(top, dt, 14);
-    const find = lay * (1 - k) * clamp(1 - H.rest.speed * 3), want = find > 0.01 ? A.drape(base, Q, seat, under) : [0, 0, 0, 0]; H.fingers.forEach((s, i) => (H.started ? s.step(want[i]! * find, dt) : s.snap(want[i]! * find))); H.started = true;
+    const find = lay * (1 - k) * clamp(1 - H.rest.speed * 3), feel = find > 0.01 && (!H.felt || H.rest.speed > 0.004 || ++H.wait >= (m > 0 ? 5 : 6)); if (feel) { H.wait = 0; H.felt = A.drape(base, Q, seat, under); } if (find <= 0.01) H.felt = null; const want = H.felt ?? [0, 0, 0, 0]; /* a hand that lies still feels the table a dozen times a second, not at every picture */ H.fingers.forEach((s, i) => (H.started ? s.step(want[i]! * find, dt) : s.snap(want[i]! * find))); H.started = true;
     H.reach.step(clamp((S.distanceTo(A.wrist) - 0.45) * 8) * Math.max(k, lay), dt);
   }
 
@@ -212,9 +212,8 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
 
     // --- arms: the left hand first, since the right one may lie on it
     const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : B.shrug > 0.022 ? 'open' : mood === 'thinking' ? 'chin' : rest), hold = RESTS[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
-    ground.clear(); 
     const near = (g: Ground): Ground => (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < TABLE_HALF + 0.03 ? g(x, z) : FLOOR);
-    moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && (below ? arms.l.wrist.y < TABLE_TOP + 0.13 : arms.l.wrist.y < TABLE_TOP + 0.075 && (arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3)) /* never slipped in under a hand that is already down: that threw it up */; if (below) ground.cover(rig, 'l', arms.l); moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
+    moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && (below ? arms.l.wrist.y < TABLE_TOP + 0.13 : arms.l.wrist.y < TABLE_TOP + 0.075 && (arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3)) /* never slipped in under a hand that is already down: that threw it up */; { const w = arms.l.wrist, still = below && covered.distanceTo(w) < 0.0008 && ++coverAge < 8; if (!still) { ground.clear(); coverAge = 0; if (below) { ground.cover(rig, 'l', arms.l); covered.copy(w); } else covered.set(9, 9, 9); } } moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
 
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());

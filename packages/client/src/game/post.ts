@@ -19,7 +19,7 @@ export class Post {
   /** Light hanging in the air over a board lit from underneath, 0 = none. Radius: how far from the middle the board is lit. */
   glow = 0; private camW = new THREE.Matrix4();
   private frame = 0; private invP = new THREE.Matrix4(); private nf = new THREE.Vector2();
-  aoOn = true; dofOn = true;
+  aoOn = true; dofOn = true; /** soft focus at full size; the first thing to go on a slow machine */ fine = true;
   /** Distance from the eye where the room starts to go soft, and where it is fully soft. */
   focus = new THREE.Vector2(2, 7.2);
 
@@ -74,7 +74,7 @@ export class Post {
   setSize(w: number, h: number) {
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.hdr.setSize(w, h); this.ldr.setSize(w, h); this.aa.setSize(w, h); this.smaa.setSize(w, h);
-    for (const t of [this.ao, this.aoB]) t.setSize(hw, hh); this.blur.setSize(w, h); // the soft room at full size: at half size every edge in it stepped and swam
+    for (const t of [this.ao, this.aoB]) t.setSize(hw, hh); if (this.fine) this.blur.setSize(w, h); else this.blur.setSize(hw, hh); // the soft room at full size: at half size every edge in it stepped and swam
     for (const t of this.haze) t.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); (this.mPick.uniforms.px!.value as THREE.Vector2).set(1 / w, 1 / h);
     for (const m of [this.mAo, this.mAoB]) (m.uniforms.px!.value as THREE.Vector2).set(1 / hw, 1 / hh);
     (this.mDof.uniforms.px!.value as THREE.Vector2).set(1 / w, 1 / h);

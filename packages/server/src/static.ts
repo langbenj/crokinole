@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -44,7 +45,14 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
 };
-const GZIP = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.txt', '.md', '.xml', '.svg', '.wasm', '.gltf']);
+/** Named after what is in the file, not when it was written: a new release does not make players fetch every film and model again. */
+const tags = new Map<string, { stamp: string; tag: Promise<string> }>();
+function contentTag(file: string, st: { size: number; mtimeMs: number }): Promise<string> {
+  const stamp = `${st.size}-${st.mtimeMs}`, hit = tags.get(file); if (hit?.stamp === stamp) return hit.tag;
+  const tag = new Promise<string>((ok, no) => { const h = createHash('sha1'); createReadStream(file).on('data', (d) => h.update(d)).on('error', no).on('end', () => ok(`"${h.digest('base64url').slice(0, 20)}"`)); });
+  tag.catch(() => tags.delete(file)); tags.set(file, { stamp, tag }); return tag;
+}
+const GZIP = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.txt', '.md', '.xml', '.svg', '.wasm', '.gltf', '.glb', '.bin', '.hdr']);
 const GZIP_MAX = 16 * 1024 * 1024;
 
 /** Vite puts files with a content hash flat into /assets/. Asking for a capital or digit keeps names like "x-material.js" out. */
@@ -104,11 +112,11 @@ export function createStatic(root: string): StaticHandler {
     }
 
     const ext = extname(file).toLowerCase();
-    const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const etag = await contentTag(file, st);
     res.setHeader('Content-Type', TYPES[ext] ?? 'application/octet-stream');
     res.setHeader(
       'Cache-Control',
-      ext === '.html' ? 'no-cache' : HASHED.test(urlPath) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+      ext === '.html' ? 'no-cache' : HASHED.test(urlPath) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600, stale-while-revalidate=604800',
     );
 
     const canZip = GZIP.has(ext) && st.size > 512 && st.size < GZIP_MAX;

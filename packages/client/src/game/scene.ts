@@ -278,7 +278,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (controls.aiming || tuned < 900) return;
     slow = avg > target * 1.22 ? slow + ms : 0; quick = avg < target * 1.04 ? quick + ms : 0;
     // Effects go before sharpness: thin lines on the board matter more than soft corners.
-    if (slow > 500) { slow = 0; tuned = 0; avg = target; if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
+    if (slow > 500) { slow = 0; tuned = 0; avg = target; if (post?.fine) { post.fine = false; resize(true); } else if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
     // A good machine that had a bad moment gets its picture back, twice at most.
     else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = 1; renderer.shadowMap.autoUpdate = true; setQuality(); }
     else if (quick > 6000 && scale < 1) { quick = 0; tuned = 0; scale = Math.min(1, scale * 1.08); resize(true); }
@@ -450,7 +450,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   let film: PetFilm | null = null, petWas = false, petWish = 0; const petAnchor = new THREE.Matrix4();
   async function putDog() {
     await Promise.race([firstRoom, nap(60_000)]); if (disposed) return; const f = new PetFilm(import.meta.env.BASE_URL); f.light(roomEnv ?? 'bar'); await Promise.race([f.still, nap(8000)]);
-    if (disposed) { f.dispose(); return; } film = f; scene.add(f.root, f.shade); await warm(f.root);
+    if (disposed) { f.dispose(); return; } film = f; scene.add(f.root, f.shade); void ready.then(() => nap(2500)).then(() => { if (!disposed) f.fetch(); }); await warm(f.root);
   }
   /** How far the eyes have turned when the hand comes. */
   const PET_IN = 0.9;
@@ -505,7 +505,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setCovered(left, bottom) { view.covered = { left, bottom }; },
     pour() { if (view.kind !== 'match' || powder.job || view.pet > 0.2 || powder.left > 2) return; controls.cancel(); powder.start('pour', shooter && mine ? { x: inHand.x * side(), y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }, o.reducedMotion); },
     rub() { if (powder.job || !powder.left || waxed || !(mine && nextId !== null && !run && !spent && shooter)) return; controls.cancel(); rubFrom = powder.left; powder.start('rub', { x: inHand.x * side(), y: inHand.y, z: inHand.z }, o.reducedMotion); },
-    pet() { if (!film || view.kind === 'boards') return; controls.cancel(); petWish = 12; },
+    pet() { if (!film || view.kind === 'boards') return; controls.cancel(); film.fetch(); petWish = 12; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },

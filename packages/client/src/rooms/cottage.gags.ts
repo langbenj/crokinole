@@ -21,7 +21,7 @@ export async function cottageGags(ctx: RoomCtx, probe: Probe): Promise<Gag[]> {
     kit.glb(`${dir}props${kit.high ? '' : '-low'}.glb`),
     loadBeast(kit, `${dir}raccoon`, ['pawL', 'pawR', 'footL', 'footR'], probe('cooler')),
     loadBeast(kit, `${dir}goose`, ['footL', 'footR'], probe('deck')),
-    loadActor(kit, '../../cottage/wader', probe('lake')),
+    loadActor(kit, '../../cottage/wader', probe('lake'), 'cottage'),
   ]);
   const get = (n: string, p = 'cooler') => part(kit, props.scene, n, probe(p));
 

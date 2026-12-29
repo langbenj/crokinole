@@ -33,11 +33,13 @@ export class PetFilm {
     this.root.visible = false; this.root.matrixAutoUpdate = false; (this.u.still.value as THREE.Vector2).set(1, 0);
     this.still = new THREE.TextureLoader().loadAsync(`${base}films/dog/idle.webp`).then((t) => { t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; this.photo = t; if (!this.live) this.u.a.value = t; this.u.b.value ??= t; }, () => {});
     const reel = (t: string) => {
-      const el = document.createElement('video'); el.muted = el.defaultMuted = true; el.playsInline = true; el.preload = 'auto'; el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', ''); el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.append(el);
+      const el = document.createElement('video'); el.muted = el.defaultMuted = true; el.playsInline = true; el.preload = t.includes('idle') ? 'auto' : 'none'; el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', ''); el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.append(el);
       const tex = new THREE.VideoTexture(el); tex.colorSpace = THREE.NoColorSpace; const r = { el, tex, seen: false, bad: false, run: 0, held: false }; el.addEventListener('error', () => { r.bad = true; }); el.src = `${base}films/${t}`; return r;
     };
     this.sit = reel('dog/idle.mp4'); this.sit.el.loop = true; for (const t of TAKES) this.reels.push(reel(t));
   }
+  /** The two takes are fetched when the game stands, or as soon as somebody wants to pet him. */
+  fetch(): void { for (const r of this.reels) if (r.el.preload === 'none') { r.el.preload = 'auto'; r.el.load(); } }
   /** One of the takes has arrived far enough to be played through. */
   get able(): boolean { return this.reels.some((r) => !r.bad && r.el.readyState >= 3); }
   get active(): boolean { return this.asked > 0; }
