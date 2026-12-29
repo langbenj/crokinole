@@ -56,7 +56,7 @@ describe('while I lean', () => {
     for (const x of SPOTS) for (const y of SPOTS) {
       const v = leaning(w, h, x, y), o = k.keep(v.cam, 0, w, h, f, t), at = `${x} ${y}`, c = v.cam.position;
       for (const p of triples(t.hull)) { const q = v.project(...moved(o, t, p)); expect(q.x, at).toBeGreaterThan(f.l - 0.6); expect(q.x, at).toBeLessThan(f.r + 0.6); expect(q.y, at).toBeLessThan(f.b + 0.6); expect(q.y, at).toBeGreaterThan(0); }
-      const caps = triples(t.caps).map((p) => v.project(...moved(o, t, p))); for (let i = 0; i < caps.length; i += 2) expect(Math.hypot(caps[i]!.x - caps[i + 1]!.x, caps[i]!.y - caps[i + 1]!.y), at).toBeGreaterThan(y >= -0.25 ? 11.4 : 10.4);
+      const caps = triples(t.caps).map((p) => v.project(...moved(o, t, p))); for (let i = 0; i < caps.length; i += 2) expect(Math.hypot(caps[i]!.x - caps[i + 1]!.x, caps[i]!.y - caps[i + 1]!.y), at).toBeGreaterThan(y >= -0.25 ? 11.4 : 10.2);
       for (const p of triples(t.top)) { const [X, Y, Z] = moved(o, t, p), n = c.y / (c.y - Y); expect(Math.hypot(c.x + (X - c.x) * n, c.z + (Z - c.z) * n), at).toBeGreaterThan(line); } // the disc on its line is never covered
       for (const p of triples(t.foot)) { const [X, Y, Z] = moved(o, t, p); if (Math.hypot(X, Z) < EDGE[1][0] - 0.002) expect(Y, at).toBeGreaterThan(EDGE[0][1]); } // nothing sticks in the board
       if (x === 0 && y === 0) expect(Math.abs(o.x) + Math.abs(o.z)).toBe(0);

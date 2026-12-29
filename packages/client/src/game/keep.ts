@@ -38,7 +38,7 @@ export class Keeper {
     // No room beside the board: the letters go down to the size that is still easy to read. Where even so the sign would come near the shooting line (a finger dragging the look far up on a small phone) a little further.
     let tight = 0, last = 0;
     for (let i = 0; i < 8; i++) {
-      const g = Math.min(MOST, CAP / this.capital()); o.g = (g > 1 ? g : 1 - (1 - g) * tight) * (1 - 0.12 * last); for (let j = 0; j < 3; j++) if (this.inside(f)) break;
+      const g = Math.min(MOST, CAP / this.capital()); o.g = (g > 1 ? g : 1 - (1 - g) * tight) * (1 - 0.15 * last); for (let j = 0; j < 3; j++) if (this.inside(f)) break;
       const short = 0.002 - this.air(); if (i === 0) tight = Math.min(1, Math.max(0, short / 0.03)); if (i === 4) last = Math.min(1, Math.max(0, (short - 0.072) / 0.012)); if (short <= 0) continue; // over the rim: to the left, where it curves away, as far as the picture goes
       if (i < 7) { this.box(); this.slide(-Math.min(Math.max(0, this.x0 - f.l), short * h * 1.6), 0); }
     }
