@@ -57,3 +57,12 @@ describe('the other player', () => {
     q.say({ t: 'timeout', seq: 6, seat: 1, state: { ...r.state, turn: 0 } }); await settled(); expect(q.table.state!.turn).toBe(0); expect(q.aims.at(-1)).toBe(null);
   });
 });
+describe('the man across the table', () => {
+  test('is told how the round went, once, then again when the count is done, and how the match went', async () => {
+    const q = quiet(), told: unknown[] = []; (q.table as unknown as { scene: { setOpponent: unknown } }).scene.setOpponent = (o: { moment?: unknown }) => { if (o.moment) told.push(o.moment); };
+    const sc = { onBoard: [30, 25], twenties: [0, 0], total: [30, 25], points: [2, 0] }, over = { ...q.state, phase: 'round_end', history: [sc] }, lost = (kind: string, much: number) => ({ kind, own: false, much });
+    q.say({ t: 'state', seq: 5, state: over }); await settled(); q.say({ t: 'state', seq: 5, state: over }); await settled(); expect(told).toEqual([lost('round', 0.9)]);
+    q.say({ t: 'state', seq: 6, state: { ...q.state, round: 2, history: [sc] } }); await settled(); expect(told.at(-1)).toEqual(lost('after', 0.9));
+    q.say({ t: 'state', seq: 7, state: { ...over, phase: 'game_end', winner: 0 } }); await settled(); expect(told.length).toBe(3); expect(told.at(-1)).toEqual(lost('match', 1));
+  });
+});
