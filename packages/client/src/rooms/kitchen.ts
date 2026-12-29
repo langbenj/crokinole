@@ -31,14 +31,26 @@ function sunSlide(): THREE.Texture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** A thin wisp over the pie: one small upright card that always faces the chair. */
+function steam(kit: RoomCtx['kit'], t: { value: number }): THREE.Mesh {
+  const m = new THREE.Mesh(kit.keep(new THREE.PlaneGeometry(0.2, 0.34)), kit.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t },
+    vertexShader: 'varying vec2 u;\nvoid main(){ u = uv; vec4 w = modelMatrix * vec4(0., 0., 0., 1.); vec3 side = normalize(cross(vec3(0., 1., 0.), cameraPosition - w.xyz)); gl_Position = projectionMatrix * viewMatrix * vec4(w.xyz + side * position.x + vec3(0., position.y, 0.), 1.); }',
+    fragmentShader: `varying vec2 u; uniform float t;
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1., 0.), vec2(12.99, 78.23)), dot(i + vec2(0., 1.), vec2(12.99, 78.23)), dot(i + 1., vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+void main(){ float y = u.y, x = (u.x - .5) * 2. + (n(vec2(y * 2.2 - t * .22, t * .07)) - .5) * 1.1 * y; float w = .22 + .42 * y;
+  float a = exp(-x * x / (w * w)) * (.35 + .9 * n(vec2(x * 2.6, y * 3.4 - t * .42)) * n(vec2(x * 5. + 9., y * 5. - t * .6))) * smoothstep(0., .1, y) * smoothstep(1., .35, y) * smoothstep(1., .7, abs(u.x - .5) * 2.);
+  gl_FragColor = vec4(vec3(.95, .93, .88), a * .34);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }))) as THREE.Mesh; m.name = 'pie-steam'; m.position.set(-0.64, TOP + 0.21, -2.58); m.renderOrder = 3; return m;
+}
+
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
-  const { root, kit } = ctx, low = kit.high ? '' : '-low';
+  const { root, kit } = ctx, low = kit.high ? '' : '-low', air = { value: 0 }, box = (l: number, r: number) => new THREE.Vector4(l / 1500, 130 / 772, r / 1500, 335 / 772); // the four curtains in near-shell.webp
+  const wisp = steam(kit, air); root.add(wisp);
   const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
   cubes['cat'] = cubes['cat']!.map((c) => c.map((v) => v * 1.7)) as AmbientCube; // measured light, lifted: he stands against a bright window
   const prop = async (n: string, cube?: string, spec = 1) => { const o = (await kit.glb(`${DIR}/${n}.glb`)).scene; if (cube) kit.ambient(o, cubes[cube]!, spec); return o; };
   const warm = (k: string, up: number) => cubes[k]!.map((c) => c.map((v) => v * up)) as AmbientCube;
   const [, environment, table, grandma, cat, mug, toastA, fork, plate, sheet] = await Promise.all([
-    kit.projected(root, `${DIR}/room${low}.glb`, DIR),
+    kit.projected(root, `${DIR}/room${low}.glb`, DIR, { air: { layer: 'near-shell', t: air, boxes: [box(420, 474), box(580, 637), box(912, 950), box(1044, 1083)] } }),
     kit.environment(`${DIR}/env.hdr`),
     kit.tableSet({ table: `${DIR}/table${low}.glb`, chair: `${DIR}/chair${low}.glb` }),
     loadActor(kit, 'grandma', undefined, 'kitchen'),
@@ -240,7 +252,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
     },
     update(dt, t, calm, viewer) {
       if (viewer !== side) { side = viewer; lampGran(side > 0 ? 2.25 : 1.4); bakery.show(side > 0); puss.show(side > 0); cooker.show(side < 0); yard?.show(side > 0); fork.visible = plate.visible = side < 0; if (side < 0) farGrandma(); }
-      now = t; if (side < 0 && busy.by('grandma') !== 'gag:pot-lid') farGrandma(); rest(); if (side > 0) { bakery.update(dt, t, calm); puss.update(dt, t, calm); yard?.update(dt, t); } else { cooker.update(dt, t); bakery.update(dt, t, calm); }
+      now = t; air.value = t; wisp.visible = side > 0; if (side < 0 && busy.by('grandma') !== 'gag:pot-lid') farGrandma(); rest(); if (side > 0) { bakery.update(dt, t, calm); puss.update(dt, t, calm); yard?.update(dt, t); } else { cooker.update(dt, t); bakery.update(dt, t, calm); }
       for (let i = 0; i < N; i++) {
         const [a, b, c, d] = seed[i]!;
         dustPos[i * 3] = -1.3 + a * 1.9 + 0.06 * Math.sin(t * 0.13 + d * 9); dustPos[i * 3 + 1] = -0.02 + ((b + t * 0.004 * (0.4 + d)) % 1) * 1.0; dustPos[i * 3 + 2] = -2.4 + c * 2.3 + 0.05 * Math.sin(t * 0.17 + a * 9);
