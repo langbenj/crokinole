@@ -1,3 +1,4 @@
+import { fresh } from '../../files.ts';
 import type { EnvironmentId } from '@crok/shared';
 import { Bank, type BankKind } from './bank.ts';
 import { buzz } from './buzz.ts';
@@ -120,7 +121,7 @@ class Engine {
 
   private file(name: string): Promise<AudioBuffer | null> {
     let f = this.files.get(name); const ctx = this.ctx!;
-    if (!f) { f = fetch(`${import.meta.env.BASE_URL}audio/${name}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => ctx.decodeAudioData(b)).catch(() => { this.files.delete(name); return null; }); this.files.set(name, f); }
+    if (!f) { f = fetch(fresh(`${import.meta.env.BASE_URL}audio/${name}`)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => ctx.decodeAudioData(b)).catch(() => { this.files.delete(name); return null; }); this.files.set(name, f); }
     return f;
   }
   private tune(): Tune { return this.atTable ? LOOPS[this.track === 'random' ? this.drawn : this.track] : SONG; }
@@ -145,7 +146,7 @@ class Engine {
   /** Browsers only allow sound after a gesture. Safe to call more than once. */
   arm(): void {
     if (this.armed || typeof window === 'undefined') return;
-    this.armed = true; window.setTimeout(() => { if (!this.muted && this.music > 0) void fetch(`${import.meta.env.BASE_URL}audio/${SONG.file}`).then((r) => r.arrayBuffer()).catch(() => {}); /* waits in the browser's cache for the first tap */ }, 1200);
+    this.armed = true; window.setTimeout(() => { if (!this.muted && this.music > 0) void fetch(fresh(`${import.meta.env.BASE_URL}audio/${SONG.file}`)).then((r) => r.arrayBuffer()).catch(() => {}); /* waits in the browser's cache for the first tap */ }, 1200);
     const unlock = () => {
       if (!this.ctx) this.open();
       if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
@@ -202,7 +203,7 @@ class Engine {
     const ctx = this.ctx!, mix = this.mix!, serial = this.bedSerial;
     let p = this.beds.get(env);
     if (!p) {
-      p = fetch(`${import.meta.env.BASE_URL}audio/${env}.mp3`)
+      p = fetch(fresh(`${import.meta.env.BASE_URL}audio/${env}.mp3`))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((b) => ctx.decodeAudioData(b)).catch(() => { this.beds.delete(env); return null; });
       this.beds.set(env, p);

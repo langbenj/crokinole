@@ -2,6 +2,7 @@
  * Neighbourhood bar at night. Scenery: tools/blender/rooms-a/barscene.py, projected.
  * -z half: bar with bartender and customer, a couple and their dog by the wet window. +z half: darts, window, jukebox.
  */
+import { fresh } from '../files.ts';
 import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
 import { FLOOR, type AmbientCube } from './kit.ts';
@@ -23,7 +24,7 @@ const BAR = H(1.07);
 
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx, low = kit.high ? '' : '-low';
-  const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
+  const cubes = (await (await fetch(fresh(`${import.meta.env.BASE_URL}${DIR}/probes.json`))).json()) as Record<string, AmbientCube>;
   const person = async (n: string, x: number, z: number, yaw: number) => {
     // half a stop over the measured light, so the jokes read from across the room
     // half a stop over the measured light, so the jokes read from across the room; the customer sits in his own

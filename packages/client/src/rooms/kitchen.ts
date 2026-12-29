@@ -2,6 +2,7 @@
  * Grandma's kitchen, morning sun. Scenery: tools/blender/rooms-a/kitchenscene.py, projected.
  * -z half: sunny windows, cat with a mug, toaster. +z half: grandma with the pie, fridge, stove.
  */
+import { fresh } from '../files.ts';
 import * as THREE from 'three';
 import type { BuiltRoom, RoomCtx } from './index.ts';
 import { FLOOR, type AmbientCube } from './kit.ts';
@@ -45,7 +46,7 @@ void main(){ float y = u.y, x = (u.x - .5) * 2. + (n(vec2(y * 2.2 - t * .22, t *
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   const { root, kit } = ctx, low = kit.high ? '' : '-low', air = { value: 0 }, box = (l: number, r: number) => new THREE.Vector4(l / 1500, 130 / 772, r / 1500, 335 / 772); // the four curtains in near-shell.webp
   const wisp = steam(kit, air); root.add(wisp);
-  const cubes = (await (await fetch(`${import.meta.env.BASE_URL}${DIR}/probes.json`)).json()) as Record<string, AmbientCube>;
+  const cubes = (await (await fetch(fresh(`${import.meta.env.BASE_URL}${DIR}/probes.json`))).json()) as Record<string, AmbientCube>;
   cubes['cat'] = cubes['cat']!.map((c) => c.map((v) => v * 1.7)) as AmbientCube; // measured light, lifted: he stands against a bright window
   const prop = async (n: string, cube?: string, spec = 1) => { const o = (await kit.glb(`${DIR}/${n}.glb`)).scene; if (cube) kit.ambient(o, cubes[cube]!, spec); return o; };
   const warm = (k: string, up: number) => cubes[k]!.map((c) => c.map((v) => v * up)) as AmbientCube;

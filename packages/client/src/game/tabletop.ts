@@ -3,6 +3,7 @@
  * Everything is a real object in the room's own light. Buttons stay HTML: each lies, invisible, over the object it belongs to, so keys and screen readers work.
  * Positions are in the seat frame (the player at +z), metres.
  */
+import { fresh } from '../files.ts';
 import * as THREE from 'three';
 import { DISC, type Seat } from './core.ts';
 import { Keeper, type Frame, type Things } from './keep.ts';
@@ -163,7 +164,7 @@ export class Tabletop implements TabletopApi {
     this.buildTray(); this.buildSign('row'); this.buildSign('block'); this.buildButtons(); this.buildRack(); this.paint();
     const again = () => { this.cap = 0; this.size(); this.faces.forEach((f) => f()); };
     void Promise.all([document.fonts?.load('400 40px "Young Serif"'), document.fonts?.load('700 40px Cabin')]).then(again, again);
-    for (const n of ['maple-surface', 'walnut-surface']) { const i = new Image(); i.onload = () => { this.wood.set(n, i); this.faces.forEach((f) => f()); }; i.src = `${DIR}board/${n}.lo.webp`; }
+    for (const n of ['maple-surface', 'walnut-surface']) { const i = new Image(); i.onload = () => { this.wood.set(n, i); this.faces.forEach((f) => f()); }; i.src = fresh(`${DIR}board/${n}.lo.webp`); }
   }
 
   private mat(p: THREE.MeshStandardMaterialParameters) { const m = new THREE.MeshStandardMaterial(p); this.keep.push(m); return m; }

@@ -116,7 +116,7 @@ export function createStatic(root: string): StaticHandler {
     res.setHeader('Content-Type', TYPES[ext] ?? 'application/octet-stream');
     res.setHeader(
       'Cache-Control',
-      ext === '.html' ? 'no-cache' : HASHED.test(urlPath) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600, stale-while-revalidate=604800',
+      ext === '.html' ? 'no-cache' : HASHED.test(urlPath) || /[?&]v=[0-9a-f]{8}$/.test(req.url ?? '') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600, stale-while-revalidate=604800',
     );
 
     const canZip = GZIP.has(ext) && st.size > 512 && st.size < GZIP_MAX;

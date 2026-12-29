@@ -4,6 +4,7 @@
  * The picture hangs where his head is and turns to whoever looks; from the place of the petting it is exactly what was filmed.
  * Where no video will play he sits there as a photograph.
  */
+import { fresh } from '../files.ts';
 import * as THREE from 'three';
 import type { EnvironmentId } from '@crok/shared';
 import { FLOOR } from './motion.ts';
@@ -34,7 +35,7 @@ export class PetFilm {
     this.still = new THREE.TextureLoader().loadAsync(`${base}films/dog/idle.webp`).then((t) => { t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; this.photo = t; if (!this.live) this.u.a.value = t; this.u.b.value ??= t; }, () => {});
     const reel = (t: string) => {
       const el = document.createElement('video'); el.muted = el.defaultMuted = true; el.playsInline = true; el.preload = t.includes('idle') ? 'auto' : 'none'; el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', ''); el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.append(el);
-      const tex = new THREE.VideoTexture(el); tex.colorSpace = THREE.NoColorSpace; const r = { el, tex, seen: false, bad: false, run: 0, held: false }; el.addEventListener('error', () => { r.bad = true; }); el.src = `${base}films/${t}`; return r;
+      const tex = new THREE.VideoTexture(el); tex.colorSpace = THREE.NoColorSpace; const r = { el, tex, seen: false, bad: false, run: 0, held: false }; el.addEventListener('error', () => { r.bad = true; }); el.src = fresh(`${base}films/${t}`); return r;
     };
     this.sit = reel('dog/idle.mp4'); this.sit.el.loop = true; for (const t of TAKES) this.reels.push(reel(t)); for (const t of ['dog/happy.mp4', 'dog/sad.mp4']) this.moods.push(reel(t));
   }

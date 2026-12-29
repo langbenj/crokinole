@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fresh } from './files.ts';
 import { chooseShot, placePosition, type Disc, type DiscId, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
 import type { Settings, UiActions, UiApi } from './contracts.ts';
 import { safely, partStatus } from './game/parts.ts';
@@ -11,6 +12,7 @@ import { Net, type Session } from './net.ts';
 import { Practice } from './practice.ts';
 import { WHO_NAMES, type WhoId } from './people/who.ts';
 
+THREE.DefaultLoadingManager.setURLModifier(fresh);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, uiRoot = document.querySelector<HTMLElement>('#ui')!;
 const uiMods = import.meta.glob('./ui/index.ts') as Record<string, () => Promise<{ createUi(root: HTMLElement, a: UiActions): UiApi; playAmbience?(env: EnvironmentId | null): void }>>;
 let ambience: (env: EnvironmentId | null) => void = () => {};

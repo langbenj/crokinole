@@ -197,11 +197,12 @@ export class Films {
 }
 const TAPS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const; // different browsers count different ones as a tap
 
+import { fresh } from '../files.ts';
 declare const __STAMP__: string | undefined;
 /** Reads the room's manifest and fetches stills and idle clips; gags follow by themselves. Null = nothing to show, the 3D people stay. */
 export async function loadFilms(env: string, kit: Kit, root: THREE.Object3D, alive: () => boolean): Promise<Films | null> {
   const base = `${import.meta.env.BASE_URL ?? '/'}films/`, n = navigator as { deviceMemory?: number; hardwareConcurrency?: number; connection?: { saveData?: boolean } };
-  const get = async (p: string): Promise<Response | null> => { try { const r = await fetch(base + p); return r.ok && !/text\/html/.test(r.headers.get('content-type') ?? '') ? r : null; } catch { return null; } }; // a server may answer a missing file with the start page
+  const get = async (p: string): Promise<Response | null> => { try { const r = await fetch(fresh(base + p)); return r.ok && !/text\/html/.test(r.headers.get('content-type') ?? '') ? r : null; } catch { return null; } }; // a server may answer a missing file with the start page
   const list = readManifest(await (await get(`${env}.json?v=${typeof __STAMP__ === 'string' ? __STAMP__ : ''}`))?.json().catch(() => null), FLOOR); if (!list.length || !alive()) return null;
   const most = decoders({ low: !kit.high, touch: matchMedia?.('(pointer: coarse)').matches ?? false, memory: n.deviceMemory, cores: n.hardwareConcurrency, saveData: n.connection?.saveData });
   const box = document.createElement('div'); box.setAttribute('aria-hidden', 'true'); box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1'; document.body.append(box);

@@ -1,4 +1,5 @@
 /** The interface: everything that is not the 3D scene. Plain DOM over the canvas; only the panels take pointer events. */
+import { fresh } from '../files.ts';
 import { WHO_CARDS, WHO_LEVELS, WHO_NAMES, WHO_WORDS, type WhoId } from '../people/who.ts';
 import { DISC_IDS, ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type DiscId, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud, Screen, UiActions, UiApi } from '../contracts.ts';
@@ -42,13 +43,13 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const panel = el('main', { class: 'panel', tabindex: '-1' });
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet();
-  const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[now.skin]) : el('img', { class: 'chip', src: `${import.meta.env.BASE_URL}textures/discs/${i}.webp`, alt: '' }));
+  const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[now.skin]) : el('img', { class: 'chip', src: fresh(`${import.meta.env.BASE_URL}textures/discs/${i}.webp`), alt: '' }));
   const note = el('p', { class: 'lead', 'aria-live': 'polite' }), alone = () => !hudNow || hudNow.deadline === null;
   const choosing = (what: 'board' | 'place' | 'person') => ({ shown: (on: boolean) => { ui.classList.toggle('choosing', on); if (on) { setText(note, SKINS[now.skin].note); } actions.previewBoards(on && what); } });
   const boards = chooserSheet('Boards', 'boards', () => [{ name: 'skin', ids: SKIN_IDS, now: () => now.skin, label: (i) => SKINS[i as SkinId].name, art: (i) => skinChip(SKINS[i as SkinId]), pick: (i) => { apply({ skin: i as SkinId }); setText(note, SKINS[i as SkinId].note); } }], choosing('board'), note);
   const pieces = chooserSheet('Pieces', 'pieces', () => (['disc', 'disc2'] as const).map((k) => ({ legend: k === 'disc' ? 'Yours' : 'The other player’s', name: k, ids: DISC_IDS, now: () => s[k], label: (i: string) => DISC_NAMES[i as DiscId], art: (i: string) => discChip(i as DiscId), pick: (i: string) => apply({ [k]: i as DiscId }), when: () => k === 'disc' || alone() })), choosing('board'));
   const places = chooserSheet('Locations', 'places', () => [{ name: 'env', ids: ENVIRONMENT_IDS, now: () => now.env, label: (i) => PLACES[i as EnvironmentId], pick: (i) => apply({ env: i as EnvironmentId }) }], choosing('place'));
-  const face = (i: WhoId) => el('img', { class: 'chip face', src: `${import.meta.env.BASE_URL}textures/people/face-${i}.webp`, alt: '', width: '480', height: '600', decoding: 'async' });
+  const face = (i: WhoId) => el('img', { class: 'chip face', src: fresh(`${import.meta.env.BASE_URL}textures/people/face-${i}.webp`), alt: '', width: '480', height: '600', decoding: 'async' });
   const LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
   const people = chooserSheet('Opponent', 'people', () => [{ name: 'who', ids: WHO_CARDS, now: () => s.who, label: (i) => `${WHO_NAMES[i as WhoId]}, ${LEVEL[WHO_LEVELS[i as WhoId]].toLowerCase()}`, art: (i) => face(i as WhoId), pick: (i) => apply({ who: i as WhoId }) }], choosing('person'));
   const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()], ['Opponent', () => people.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
