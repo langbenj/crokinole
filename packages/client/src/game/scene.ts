@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { BOARD, DISC, RULES, clampPose, gradeShot, placePosition, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
+import { BOARD, DISC, RULES, clampPose, gradeShot, placePosition, powerToSpeed, type AimPreview, type Disc, type DiscId, type EnvironmentId, type GameState, type Pose, type Reaction, type RoundScore, type Ruling, type Seat, type ShotGrade, type SimResult, type SkinId } from './core.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
 import { PetFilm } from '../people/petfilm.ts';
+import { Lights } from './lights.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
 import { HEAP } from './powder.ts';
@@ -83,7 +84,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   if (o.quality === 'high' && !small) smoothShadows(16);
-  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, tabletop.root);
+  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), power: new Set(), sound: new Set() };
@@ -96,6 +97,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const tray: [THREE.Object3D[], THREE.Object3D[]] = [[], []], spare: [THREE.Object3D[], THREE.Object3D[]] = [[], []];
   let shooter: { mesh: THREE.Object3D; owner: Seat } | null = null;
   const discs = new THREE.Group(); scene.add(discs);
+  /** Left or right, as this player hears it: -1 to 1. */
+  const panOf = (x: number) => Math.max(-1, Math.min(1, (x * turn(seat)) / BOARD.surfaceR));
   const turn = (s: Seat) => (s === 0 ? 1 : -1);
 
   // --- discs ---------------------------------------------------------------------------------------------------------------
@@ -172,7 +175,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function floatDisc(dt: number) {
     const up = holding(); hoverT += dt; takeT += dt;
     if (up) { hover += (FLOAT + (o.reducedMotion ? 0 : Math.sin(hoverT * 2.6) * 0.0016) - hover) * (1 - Math.exp(-dt * 11)); landed = false; }
-    else if (hover > 0) { hover = Math.max(0, hover - dt * (0.12 + (FLOAT - Math.min(FLOAT, hover)) * 9)); if (!hover && !landed) { landed = true; if (!run) emit('sound', { kind: 'disc', speed: 0.3, pan: 0 }); } }
+    else if (hover > 0) { hover = Math.max(0, hover - dt * (0.12 + (FLOAT - Math.min(FLOAT, hover)) * 9)); if (!hover && !landed) { landed = true; if (!run) emit('sound', { kind: 'down', speed: 0.3, pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: mine }); } }
   }
   function placeShooter() {
     if (!shooter) return;
@@ -204,7 +207,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
     shoot: (s) => { emit('power', null); const f = side(); guides.aim(seat, s.place, s.aim, s.power, o.leftHanded); // what fades out, and where the finger goes, is the shot itself
-      safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: s.power }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: s.power, pan: 0 }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
+      safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: s.power }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: powerToSpeed(s.power), pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: true }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
 
   let poseAt = 0, poseKey = '', powerWas: number | null = null, handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
@@ -246,8 +249,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       const v = Math.hypot(dp.x - p.mesh.position.x, dp.z - p.mesh.position.z) / Math.max(dt, 1e-3); if (v > top && v < 8) { top = v; tx = dp.x; }
       ax.set(-dp.sx, 1, -dp.sz).normalize(); p.mesh.position.set(dp.x, dp.y, dp.z).addScaledVector(ax, TOP); qa.setFromUnitVectors(UP, ax); qb.setFromAxisAngle(UP, spinOf(id) + dp.spin); p.mesh.quaternion.multiplyQuaternions(qa, qb);
     }
-    const pan = (x: number) => Math.max(-1, Math.min(1, (x * turn(seat)) / BOARD.surfaceR));
-    for (const e = r.sim.events; r.ev < e.length && e[r.ev]!.t <= t; r.ev++) { const q = e[r.ev]!; emit('sound', { kind: q.kind, speed: q.speed, pan: pan(q.x) }); }
+    const pan = panOf, felt = r.seat === seat && r.ruling.valid && r.ruling.twenties[seat] > 0, first = r.sim.events[r.ev]?.t ?? 0;
+    for (const e = r.sim.events; r.ev < e.length && e[r.ev]!.t <= t; r.ev++) { const q = e[r.ev]!; emit('sound', { kind: q.kind, speed: q.speed, pan: pan(q.x), after: Math.min(0.04, q.t - first), feel: felt && q.kind === 'hole' }); }
     r.slide += dt; if (r.slide > 0.05) { r.slide = 0; emit('sound', { kind: 'slide', speed: t < r.play.length - 0.2 && top > 0.02 ? top : 0, pan: pan(tx) }); }
     suspense(r, dt); if (r.told !== -1 && r.t >= r.told) tell(r);
     if (r.t >= r.play.length) settle(r, true);
@@ -314,7 +317,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), show && controls.power !== null, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power, o.leftHanded);
-    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); slideTrays(dt);
+    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); board?.setDull?.(view.overhead); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
@@ -349,7 +352,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), TABLE_TOP = -0.052, TABLE_EDGE = 0.585; let hoverAt = 0;
   /** Is this spot of the screen on the dog? */
   function onDog(e: PointerEvent): boolean {
-    if (!film || view.kind === 'boards' || controls.loading || controls.placing) return false; const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    if (!film || view.kind === 'boards' || view.overTo || controls.loading || controls.placing) return false; const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     ray.setFromCamera(ndc, view.cam); const O = ray.ray.origin, Dn = ray.ray.direction, tt = (TABLE_TOP - O.y) / Dn.y; if (tt > 0 && Math.max(Math.abs(O.x + Dn.x * tt), Math.abs(O.z + Dn.z * tt)) < TABLE_EDGE) return false; // the table hides that part of him
     return film.covers(ndc.x, ndc.y, view.cam);
   }
@@ -507,7 +510,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
         if (wax) powder.coat(mesh); waxed = false; const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
         run = { play: new Playback(sim, ids), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
-        controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); emit('sound', { kind: 'flick', speed: 0.6, pan: 0 }); }
+        controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); const k = sim.trajectory.discs[discId]; emit('sound', { kind: 'flick', speed: k && k.length > 5 ? Math.hypot(k[3]! - k[0]!, k[4]! - k[1]!) * sim.trajectory.fps : 1.5, pan: panOf(mesh.position.x) }); }
       });
     },
     setTurn(m, id) { const fresh = spent || m !== mine || id !== nextId; spent = false; mine = m; nextId = id; if (fresh) { waxed = false; if (powder.job === 'rub') powder.stop(); controls.reset(); oppAim = oppShown = null; setShooter(); } },
@@ -516,16 +519,18 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
       if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
       if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
     },
-    async showScoring() { if (view.kind !== 'match') return; view.overTo = 1; await new Promise((r) => setTimeout(r, o.reducedMotion ? 2200 : 3600)); view.overTo = 0; await new Promise((r) => setTimeout(r, o.reducedMotion ? 60 : 1100)); },
+    showScoring() { if (view.kind === 'match') view.overTo = 1; },
+    endScoring() { view.overTo = 0; lights.set([]); },
+    light(l) { lights.set(!l ? [] : [...l.ids.flatMap((id) => pieces.get(id)?.mesh ?? []), ...([0, 1] as const).flatMap((s) => tray[s].slice(0, l.trays[s]))]); },
     setCovered(left, bottom) { view.covered = { left, bottom }; },
     pour() { if (view.kind !== 'match' || powder.job || view.pet > 0.2 || powder.left > 2) return; controls.cancel(); powder.start('pour', shooter && mine ? { x: inHand.x * side(), y: inHand.y, z: inHand.z } : { x: 0.16, y: 0.03, z: 0.42 }, o.reducedMotion); },
     rub() { if (powder.job || !powder.left || waxed || !(mine && nextId !== null && !run && !spent && shooter)) return; controls.cancel(); rubFrom = powder.left; powder.start('rub', { x: inHand.x * side(), y: inHand.y, z: inHand.z }, o.reducedMotion); },
     pet() { if (!film || view.kind === 'boards') return; controls.cancel(); film.fetch(); petWish = 12; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
-    setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
+    setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };

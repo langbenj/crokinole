@@ -101,10 +101,10 @@ export class Hud {
     const v = Math.max(0, Math.min(1, Number.isFinite(p) ? p : 0)); setText(this.pwN, String(Math.round(v * 100))); this.pwDisc.style.setProperty('--p', String(v));
   }
 
-  setSkin(s: SkinId): void { const [a, b] = SKINS[s].discs; this.root.style.setProperty('--seat0', a); this.root.style.setProperty('--seat1', b); }
+  setSkin(s: SkinId): void { const [a, b] = SKINS[s].discs; const on = this.root.parentElement ?? this.root; on.style.setProperty('--seat0', a); on.style.setProperty('--seat1', b); /* for the panels too */ }
 
   /** The discs really in play: each player's own set, or the board's. */
-  setDiscs(l: ReadonlyArray<{ light: number; dark: number; mark: number }>): void { const c = (n: number) => `#${n.toString(16).padStart(6, '0')}`; l.forEach((d, i) => { this.root.style.setProperty(`--disc${i}`, `radial-gradient(circle, ${c(d.mark)} 0 17%, #0000 21%), radial-gradient(circle at 36% 28%, ${c(d.light)}, ${c(d.dark)})`); }); }
+  setDiscs(l: ReadonlyArray<{ light: number; dark: number; mark: number }>, on: HTMLElement = this.root.parentElement ?? this.root): void { const c = (n: number) => `#${n.toString(16).padStart(6, '0')}`; l.forEach((d, i) => { on.style.setProperty(`--disc${i}`, `radial-gradient(circle, ${c(d.mark)} 0 17%, #0000 21%), radial-gradient(circle at 36% 28%, ${c(d.light)}, ${c(d.dark)})`); }); }
 
   private toggle(on = this.tray.hidden): void {
     this.tray.hidden = !on; this.react.setAttribute('aria-expanded', String(on)); clearTimeout(this.trayTimer);

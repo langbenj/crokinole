@@ -60,7 +60,7 @@ const EU = new THREE.Euler();
 export class View {
   readonly cam = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
   private w = 1; private h = 1; private fov = FOV;
-  private over = 0; overTo = 0; private boards = 0; kind: ViewKind = 'match';
+  private over = 0; overTo = 0; /** How far above the board the eyes have to be for all of it, trays too, to fit beside the count. */ private high = 0.75; private boards = 0; kind: ViewKind = 'match';
   private t = 0;
   /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. In a match only between rounds and at the end: never while somebody plays. */
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
@@ -104,9 +104,10 @@ export class View {
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
     this.pose = pose; this.direct(dt);
     const dn = this.denU(), ovr = 1 - (1 - soft(this.over)) * (1 - soft(this.boards)) * (1 - soft(this.wide)), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = (this.now.t + (half - this.now.t) * ovr) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
-    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), so = this.play.id === null ? soft(this.over) : 0, low = this.covered.bottom / 2, wx = m && this.play.id !== null ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? (this.play.id === null ? low * so + Math.min(low, this.h * 0.17) * (1 - so) : 0) : Math.min(low, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
+    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), busy = this.play.id !== null && !this.overTo, so = busy ? 0 : soft(this.over), low = this.covered.bottom / 2, wx = m && busy ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? (busy ? 0 : low * so + Math.min(low, this.h * 0.17) * (1 - so)) : Math.min(low, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
+    if (this.overTo) { const to = (0.485 * this.h) / (half * Math.max(120, Math.min(this.h - this.covered.bottom, this.w - this.covered.left))); this.high = this.over > 0.02 ? this.high + (to - this.high) * k : to; }
     this.apply();
   }
 
@@ -171,7 +172,7 @@ export class View {
     const b = ss(this.boards), o = ss(this.over), dn = this.denU(); if (dn > 0) { x *= 1 - dn; y += (START.y - y) * dn; z += (START.z - z) * dn; pitch += ((this.w > this.h * 0.8 ? START.lowWide : START.low) - Math.atan(this.startTan()) + (this.reduced ? 0 : 0.004 * Math.sin(this.t * 0.17)) - pitch) * dn; }
     if (b > 0) { x *= 1 - b; yaw *= 1 - b; y += (0.68 * Math.max(1, far * 0.9) - y) * b; z += (0.46 - z) * b; pitch += (Math.atan2(y, z - 0.02) - pitch) * b; }
     if (o > 0) { // straight over the board, all of it in the part of the picture that the score leaves free
-      const up = Math.max(1, 0.47 / (Math.tan(this.fov / 2) * Math.min(this.w - this.covered.left, this.h - this.covered.bottom) / this.h)); x *= 1 - o; yaw *= 1 - o; y += (up * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
+      x *= 1 - o; yaw *= 1 - o; y += (this.high - y) * o; z += (0.05 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
     const w = ss(this.wide); let roll = 0;
     if (w > 0) { // a slow look from side to side; further back or aside than this the rooms show their edges
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
@@ -191,6 +192,8 @@ export class View {
     const p = headTransform(pose), a = Math.SQRT1_2 * BOARD.outerLineR, pitch = Math.atan2(p.y, p.z - look.z), z = p.z - a, depth = z * Math.cos(pitch) + p.y * Math.sin(pitch);
     return a / (depth * Math.tan(this.fov / 2) * (1 - this.zoom) * (this.w / this.h));
   }
+  /** How far the eyes are above the board for the count, 0 to 1. */
+  get overhead() { return soft(this.over); }
   get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.den > 0 || this.pet > 0; }
   /** The room is being shown off, so the player's own arm stays out of it. */
   get apart() { return (this.wide > 0.01 || this.den > 0.01 || this.over > 0.1 || this.weight() > 0.015) && this.pet < 0.35; }

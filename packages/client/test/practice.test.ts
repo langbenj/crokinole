@@ -21,6 +21,16 @@ describe('the man across the table', () => {
   test('never loses a disc without shooting it', { timeout: 120_000 }, async () => { const his = (await watch(0.31, 30)).filter((m) => (m.t === 'shot' || m.t === 'timeout') && m.seat === 1); expect(his.length).toBeGreaterThan(20); expect(his.every((m) => m.t === 'shot')).toBe(true); });
 });
 
+describe('when the count has been read', () => {
+  test('the next round comes at once and only once; anywhere else asking for it changes nothing', { timeout: 60_000 }, async () => {
+    vi.stubGlobal('Worker', class { constructor() { throw new Error('none here'); } }); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    let last: Extract<ServerMsg, { t: 'state' | 'shot' }> | null = null; const p = new Practice('easy', (m) => { if (m.t === 'state' || m.t === 'shot') last = m; }, { name: 'Me', skin: 'maple', env: 'bar' }), now = () => last!; p.start();
+    for (let i = 0; i < 4000 && (!i || now().state.phase !== 'round_end'); i++) { await vi.advanceTimersByTimeAsync(100); if (now().state.phase === 'aiming') { expect(p.goOn()).toBe(false); if (now().state.turn === 0) p.shot(now().seq, { place: 0, aim: 0.02, power: 0.45 }); } }
+    const end = now().state; expect(end.phase).toBe('round_end'); expect(p.goOn()).toBe(true); expect(p.goOn()).toBe(false); await vi.advanceTimersByTimeAsync(1); expect(now().state).toMatchObject({ phase: 'aiming', round: 2, points: end.points }); const seq = now().seq;
+    if (now().state.turn === 0) { await vi.advanceTimersByTimeAsync(20_000); expect(now().seq).toBe(seq); } p.leave();
+  });
+});
+
 /** The real table on top of the real opponent, with a scene that only takes its time. */
 describe('a whole practice game', () => {
   test('is played to the end then again, and leaving in the middle leaves nothing running', { timeout: 240_000 }, async () => {

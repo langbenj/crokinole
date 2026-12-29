@@ -6,7 +6,9 @@
  * mode tables below are voiced by judgement to that picture, they are not measurements.
  */
 export type Rand = () => number;
-export type HitKind = 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick';
+export type HitKind = 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'down';
+/** What the interface sounds like: tap = a finger on a wooden button, count = a wooden bead pushed against the next one. */
+export type TickKind = 'tap' | 'count';
 type Mode = readonly [freq: number, decay: number, amp: number];
 
 const TAU = Math.PI * 2;
@@ -18,8 +20,8 @@ const DISC_MODES: Mode[] = [[1340, 0.017, 0.9], [2070, 0.013, 1], [3180, 0.0095,
 const PEG_MODES: Mode[] = [[164, 0.04, 0.4], [272, 0.036, 0.8], [455, 0.027, 1], [720, 0.017, 0.8], [1150, 0.009, 0.5]];
 const TROUGH_MODES: Mode[] = [[158, 0.06, 0.6], [262, 0.05, 0.9], [410, 0.038, 1], [640, 0.026, 0.8], [1040, 0.015, 0.6], [1720, 0.009, 0.45]];
 const RAIL_MODES: Mode[] = [[204, 0.06, 0.8], [392, 0.048, 1], [705, 0.032, 0.85], [1180, 0.022, 0.7], [1890, 0.014, 0.5], [3100, 0.008, 0.35]];
-/** The cup of the 20: warmer and a little more tuned than anything else on the board (root, fifth, octave, tenth). */
-const CUP_MODES: Mode[] = [[196, 0.11, 0.75], [294, 0.13, 1], [441, 0.1, 0.8], [588, 0.085, 0.6], [741, 0.05, 0.4], [1176, 0.036, 0.6], [1960, 0.018, 0.5], [3300, 0.009, 0.4]];
+/** The cup of the 20: warmer and a little more tuned than anything else on the board (root, fifth, octave, tenth). Short: a full, low knock and no ringing after it. */
+const CUP_MODES: Mode[] = [[196, 0.075, 1], [294, 0.07, 1], [441, 0.05, 0.75], [588, 0.04, 0.5], [741, 0.028, 0.35], [1176, 0.02, 0.5], [1960, 0.012, 0.45], [3300, 0.007, 0.35]];
 
 /** Magnitude of a unit half-sine pulse of length tau at frequency f. */
 function pulseGain(f: number, tau: number): number {
@@ -62,6 +64,12 @@ export const loudness = (speed: number) => Math.pow(clamp(speed, 0.02, 5) / 4.5,
 /** Contact time for wood on wood; exaggerates Hertz's v^-1/5 so soft touches read as soft. */
 const contact = (base: number, speed: number) => base * Math.pow(clamp(speed, 0.05, 5), -0.42);
 
+/** How strong a hit of this speed comes out, on each kind's own scale: what a rendered one has to be turned up or down by to stand for a slightly different speed. */
+export function strength(kind: HitKind, speed: number): number {
+  const v = clamp(Number.isFinite(speed) ? speed : 0, 0.02, 5), g = loudness(v);
+  return kind === 'ditch' ? 0.24 + 0.86 * g : kind === 'flick' ? 0.04 + 0.21 * g : kind === 'down' ? 0.35 + 1.2 * g : kind === 'hole' ? 0.62 + (0.38 * loudness(clamp(v, 0.25, 1.6))) / loudness(1.6) : g;
+}
+
 function finish(out: Float32Array, sr: number): Float32Array {
   // one-pole DC block, 3 ms fade at the end
   let x1 = 0, y1 = 0; const r = 1 - (TAU * 45) / sr;
@@ -97,8 +105,9 @@ export function renderHit(kind: HitKind, speed: number, sr: number, rand: Rand =
     case 'flick': {
       // nail leaving the thumb and meeting the edge of the disc
       const o = buf(0.25), tau = contact(0.00042, v);
+      // small speakers have nothing below 250 Hz, so the snap sits above it
       addContact(o, sr, 0, 0.0008, 0.06 + g * 0.2, rand);
-      addModes(o, sr, 0.004, [[148, 0.022, 0.8], [265, 0.016, 0.7], ...DISC_MODES.slice(0, 4)], tau, 0.03 + g * 0.17, pitch * 0.94, rand, 0.7);
+      addModes(o, sr, 0.004, [[148, 0.022, 0.45], [310, 0.017, 0.8], [720, 0.012, 0.9], ...DISC_MODES.slice(0, 4)], tau, 0.04 + g * 0.21, pitch * 0.94, rand, 0.7);
       addContact(o, sr, 0.004, tau * 0.6, 0.05 + g * 0.5, rand);
       return finish(o, sr);
     }
@@ -111,24 +120,30 @@ export function renderHit(kind: HitKind, speed: number, sr: number, rand: Rand =
       return finish(o, sr);
     }
     case 'hole': {
-      // edge tick, a 6 mm fall (about 36 ms), the round knock in the cup, then the disc rocking itself still
-      const o = buf(1.1), s = clamp(v, 0.25, 1.6), h = 0.62 + (0.38 * loudness(s)) / loudness(1.6), p = 1 + (rand() - 0.5) * 0.018;
+      // edge tick, a 6 mm fall (about 36 ms), the low knock in the cup, then the disc rocking itself still, over within a third of a second
+      const o = buf(0.55), h = strength(kind, v), p = 1 + (rand() - 0.5) * 0.03, t = 0.036;
       addModes(o, sr, 0, DISC_MODES, 0.00024, 0.05 * h, 0.92, rand); addContact(o, sr, 0, 0.0003, 0.1 * h, rand);
-      const t = 0.036;
-      addModes(o, sr, t, CUP_MODES, 0.00026, 0.21 * h, p, rand, 1.15);
-      addModes(o, sr, t, [[98, 0.075, 1]], 0.001, 0.1 * h, p, rand);
-      addContact(o, sr, t, 0.0002, 0.34 * h, rand);
-      let at = t, gap = 0.074, a = 0.33 * h;
-      for (let i = 0; i < 7; i++) {
-        at += gap * (0.93 + rand() * 0.14);
-        addModes(o, sr, at, CUP_MODES, 0.0002, 0.28 * a, p * (1.02 + i * 0.012), rand, 0.42);
-        addContact(o, sr, at, 0.00024, 0.22 * a, rand);
-        gap *= 0.7; a *= 0.64;
+      addModes(o, sr, t, CUP_MODES, 0.00026, 0.25 * h, p, rand);
+      addModes(o, sr, t, [[104, 0.06, 1], [147, 0.05, 0.7]], 0.001, 0.17 * h, p, rand);
+      addContact(o, sr, t, 0.0002, 0.3 * h, rand);
+      let at = t, gap = 0.07, a = 0.26 * h;
+      for (let i = 0; i < 4; i++) {
+        at += gap * (0.9 + rand() * 0.2);
+        addModes(o, sr, at, CUP_MODES, 0.0002, 0.28 * a, p * (1.02 + i * 0.012), rand, 0.5);
+        addContact(o, sr, at, 0.00024, 0.2 * a, rand);
+        gap *= 0.66; a *= 0.55;
       }
       return finish(o, sr);
     }
+    case 'down': {
+      // set down by hand: one edge first, then flat; the finger still on it, so it is dull and over at once
+      const o = buf(0.2), tau = contact(0.0011, v), k = strength(kind, v), t = 0.016 + rand() * 0.012;
+      addContact(o, sr, 0, 0.0007, 0.05 * k, rand); addModes(o, sr, 0, DISC_MODES.slice(0, 3), 0.0005, 0.035 * k, pitch * 0.86, rand, 0.6);
+      addModes(o, sr, t, BOARD_MODES, tau, 0.2 * k, pitch, rand, 0.8); addContact(o, sr, t, 0.0009, 0.08 * k, rand);
+      return finish(o, sr);
+    }
     case 'ditch': {
-      const o = buf(0.75), tau = contact(0.00048, 0.7 + v * 0.3), k = 0.45 + 0.55 * g;
+      const o = buf(0.55), tau = contact(0.00048, 0.7 + v * 0.3), k = strength(kind, v); // even a disc that barely tips over the edge falls 2 cm
       addModes(o, sr, 0, TROUGH_MODES, tau, 0.23 * k, pitch, rand); addContact(o, sr, 0, tau, 0.2 * k, rand);
       let at = 0, gap = 0.085 + rand() * 0.03, a = 0.45 * k;
       for (let i = 0; i < 4; i++) { at += gap; addModes(o, sr, at, TROUGH_MODES, tau * 0.8, 0.23 * a, pitch * (1.08 + rand() * 0.1), rand, 0.6); addContact(o, sr, at, tau * 0.7, 0.18 * a, rand); gap *= 0.62; a *= 0.55; }
@@ -142,10 +157,11 @@ export function renderHit(kind: HitKind, speed: number, sr: number, rand: Rand =
   }
 }
 
-/** Interface tick: a fingertip on wood. pitch 1 = neutral. */
-export function renderTick(sr: number, pitch = 1, rand: Rand = Math.random): Float32Array {
-  const o = new Float32Array(Math.ceil(sr * 0.09));
-  addModes(o, sr, 0, [[610, 0.012, 1], [1130, 0.008, 0.7], [2250, 0.004, 0.4]], 0.0004, 0.055, pitch, rand);
+/** The interface: struck by hand, so always much the same strength, never quite the same twice. */
+export function renderTick(kind: TickKind, sr: number, rand: Rand = Math.random): Float32Array {
+  const o = new Float32Array(Math.ceil(sr * 0.11)), pitch = 1 + (rand() - 0.5) * 0.05;
+  if (kind === 'tap') { addModes(o, sr, 0, [[330, 0.016, 0.7], [610, 0.013, 1], [1130, 0.008, 0.6], [2250, 0.004, 0.3]], 0.0005, 0.06, pitch, rand); addContact(o, sr, 0, 0.0006, 0.02, rand); }
+  else { addModes(o, sr, 0, [[860, 0.011, 0.8], [1720, 0.013, 1], [2790, 0.007, 0.6], [4300, 0.004, 0.3]], 0.00022, 0.075, pitch, rand); addContact(o, sr, 0, 0.00025, 0.045, rand); }
   return finish(o, sr);
 }
 

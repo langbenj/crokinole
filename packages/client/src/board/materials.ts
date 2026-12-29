@@ -39,14 +39,16 @@ vP = position; vN = normal; vT = uv; vA = aData; vEye = (inverse(modelMatrix) * 
 
 interface Hooks { pars: string; color: string; rough: string; metal?: string; normal: string; coatNormal?: string; emissive?: string; coat?: string; after: string }
 
+/** 1 = no light source is seen in the polish: looking straight down for the count, the lamp would hide the middle of the board. */
+export const DULL = { value: 0 };
 function build(uniforms: Uniforms, h: Hooks, key: string, defines: Record<string, unknown> = {}, thin = false): MeshPhysicalMaterial {
   const m = new MeshPhysicalMaterial({ clearcoat: 0.5, clearcoatRoughness: 0.2, roughness: 0.5, ...(thin ? { shadowSide: DoubleSide } : {}) });      // small parts cast from both faces, or light leaks under rolled edges
   Object.assign(m.defines!, defines);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, { uDull: DULL });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_BODY);
     const r = (chunk: string, code: string) => { s.fragmentShader = s.fragmentShader.replace(`#include <${chunk}>`, code); };
-    r('common', '#include <common>\n' + COMMON + h.pars);
+    r('common', '#include <common>\nuniform float uDull;\n' + COMMON + h.pars);
     r('map_fragment', h.color);
     r('roughnessmap_fragment', `float roughnessFactor = roughness;\n${h.rough}`);
     r('metalnessmap_fragment', `float metalnessFactor = metalness;\n${h.metal ?? ''}`);
@@ -54,7 +56,7 @@ function build(uniforms: Uniforms, h: Hooks, key: string, defines: Record<string
     r('clearcoat_normal_fragment_maps', `#ifdef USE_CLEARCOAT\n${h.coatNormal ?? ''}\n#endif`);
     r('emissivemap_fragment', h.emissive ?? '');
     r('lights_physical_fragment', `#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n${h.coat ?? ''}\nmaterial.clearcoatRoughness = clamp(material.clearcoatRoughness, .045, 1.);\n#endif`);
-    r('aomap_fragment', h.after);
+    r('aomap_fragment', `${h.after}\nreflectedLight.directSpecular *= 1. - uDull;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= 1. - uDull;\n#endif\n`);
   };
   m.customProgramCacheKey = () => key; m.userData.uniforms = uniforms;
   return m;

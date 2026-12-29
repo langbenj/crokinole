@@ -29,7 +29,7 @@ export class Table {
   private hand: AimPreview | null = null;
   constructor(private scene: GameScene, private ui: UiApi, readonly session: Session, private skew: () => number) {}
 
-  hud(): MatchHud { return { state: this.state!, me: this.me, names: this.names, deadline: this.deadline, clockSkew: this.skew(), connected: this.connected }; }
+  hud(): MatchHud { return { state: this.state!, me: this.me, names: this.names, deadline: this.deadline, clockSkew: this.skew(), connected: this.connected, online: this.session.online }; }
   /** The other player's line dropped or came back. While the one to move is away the server stops the clock and says no more about it. */
   peer(on: boolean) { this.connected = [...this.connected]; this.connected[this.me === 0 ? 1 : 0] = on; if (!on && this.state && this.state.turn !== this.me) this.deadline = null; this.refresh(); }
   refresh() { if (this.state && !this.closed) safely('ui.hud', () => this.ui.hud(this.hud())); }
@@ -74,7 +74,7 @@ export class Table {
     const st = m.state, was = this.state; this.state = st; this.seq = m.seq; this.deadline = m.deadline; this.scene.setTally(st.twenties, st.shotsLeft); this.scene.setBoard(st.board); this.arm();
     if (m.t === 'state' && (was?.phase === 'game_end' || !was)) this.rematch = [false, false];
     if (m.t === 'state' || !this.lastSaid) this.ui.ruling(null); else this.ui.ruling(...this.lastSaid); this.lastSaid = null; this.ui.show('match'); this.refresh();
-    if (st.phase === 'round_end' && was?.phase !== 'round_end') { const sc = st.history[st.history.length - 1] ?? scoreRound(st); this.ui.roundEnd(sc, this.hud()); void this.scene.showScoring(sc, st); }
+    if (st.phase === 'round_end' && was?.phase !== 'round_end') { const sc = st.history[st.history.length - 1] ?? scoreRound(st); this.ui.roundEnd(sc, this.hud()); this.scene.showScoring(sc, st); } else if (st.phase !== 'round_end') this.scene.endScoring?.();
     if (st.phase === 'game_end') this.finish();
   }
   private lastSaid: [string, Seat?] | null = null;

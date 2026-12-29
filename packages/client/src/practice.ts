@@ -36,6 +36,8 @@ export class Practice implements Session {
     const r = applyShot(this.state, shot); this.state = r.state; this.seq++;
     this.say({ t: 'shot', seq: this.seq, seat, shot, ruling: r.ruling, state: r.state, deadline: null, serverNow: Date.now() }); void this.next(r.sim.duration * 1000 + 900);
   }
+  /** The player has seen enough of the count: the next round, or the end, comes now and not after the pause. */
+  goOn(): boolean { if (this.dead || this.stopped || this.state.phase !== 'round_end') return false; this.state = nextRound(this.state); this.snapshot(); return true; }
   private async next(after: number) {
     const seq = this.seq; await this.wait(after); if (this.dead || seq !== this.seq) return;
     if (this.state.phase === 'round_end') { await this.wait(RULES.roundPauseMs); if (this.dead || seq !== this.seq) return; if (this.state.phase === 'round_end') { this.state = nextRound(this.state); this.snapshot(); } return; }

@@ -3,7 +3,7 @@ import { BOARD, DISC, type DiscId, type Seat, type SkinId } from '@crok/shared';
 import type { BoardView, Quality } from '../contracts';
 import { BASE_Y, DITCH_Y, RAIL_IN, RAIL_OUT, discGeometry, ditchGeometry, lowGeometry, pegGeometry, railGeometry, surfaceGeometry, triangles } from './geometry';
 import { darkTexture, glassLight } from './glass';
-import { LOW_HALF, MAX_DISCS, MAX_LOW, blankTexture, dressDisc, discMaterial, discUniforms, lowMaterial, lowUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
+import { DULL, LOW_HALF, MAX_DISCS, MAX_LOW, blankTexture, dressDisc, discMaterial, discUniforms, lowMaterial, lowUniforms, pegMaterial, pegUniforms, railMaterial, railUniforms, surfaceMaterial, surfaceUniforms } from './materials';
 import { edgeFor, pairLooks } from './discs';
 import { SKINS } from './skins';
 import { Water } from './water';
@@ -128,6 +128,7 @@ export async function createBoard(skin: SkinId, quality: Quality): Promise<Board
   return {
     root, setSkin,
     setDiscs(ids: [DiscId, DiscId], mine: Seat = 0, swapped = false) { picks = [...ids]; keep = mine; turned = swapped; dressDiscs(); },
+    setDull(k) { DULL.value = k; },
     setClear(on) { if (clear !== on) { clear = on; dressDiscs(); } },
     makeDisc(owner: Seat) {
       const m = new Mesh(discG, pool[owner]![made[owner]!++ % VARIANTS]!.m);

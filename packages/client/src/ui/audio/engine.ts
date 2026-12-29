@@ -1,7 +1,10 @@
 import type { EnvironmentId } from '@crok/shared';
-import { renderGrain, renderHit, renderPhrase, renderRoom, renderTick, type HitKind } from './dsp.ts';
+import { Bank, type BankKind } from './bank.ts';
+import { buzz } from './buzz.ts';
+import { renderGrain, renderPhrase, renderRoom, type HitKind, type TickKind } from './dsp.ts';
+import { VOICES, Voices } from './voices.ts';
 
-export interface SoundEvent { kind: HitKind | 'slide'; speed: number; pan: number }
+export interface SoundEvent { kind: HitKind | 'slide'; speed: number; pan: number; /** Seconds after the first of the hits that are handed over together. */ after?: number; /** The player's own hand did it: a phone that can, lets him feel it. */ feel?: boolean }
 /** The choice in the settings: one tune, or another one every round. */
 export type TrackId = 'random' | 'swing' | 'maple' | 'pegs' | 'accordion' | 'cool' | 'anthem';
 export type Phrase = 'win' | 'tie' | 'loss' | 'match';
@@ -27,7 +30,9 @@ export class Mixer {
   readonly fx: GainNode; readonly loud: GainNode; readonly air: GainNode; readonly bed: GainNode; readonly master: GainNode;
   private room: ConvolverNode; private send: GainNode;
   private hiss: BiquadFilterNode; private hissGain: GainNode; private body: GainNode; private slidePan: StereoPannerNode;
-  private live = 0;
+  /** One chain for every sound that may be heard at once, made once: while discs move, nothing is made but the source that plays. */
+  private chains: Array<{ gain: GainNode; tone: BiquadFilterNode; pan: StereoPannerNode; src: AudioBufferSourceNode | null }> = []; private voices = new Voices(); private phrases = new Map<Phrase, AudioBuffer>(); private saying: AudioBufferSourceNode | null = null;
+  readonly bank: Bank;
 
   constructor(readonly ctx: BaseAudioContext, volume: number, air = 1, master = 1) {
     this.master = ctx.createGain(); this.master.gain.value = master;
@@ -40,7 +45,8 @@ export class Mixer {
     this.master.connect(pre); pre.connect(lim); lim.connect(ctx.destination);
     this.room = ctx.createConvolver(); this.room.normalize = false; this.send = ctx.createGain();
     this.fx.connect(this.send); this.send.connect(this.room); this.room.connect(comp);
-    this.setRoom('bar');
+    this.setRoom('bar'); this.bank = new Bank(ctx);
+    for (let i = 0; i < VOICES; i++) { const gain = ctx.createGain(), tone = ctx.createBiquadFilter(), pan = ctx.createStereoPanner(); tone.type = 'highshelf'; tone.frequency.value = 2400; gain.connect(tone); tone.connect(pan); pan.connect(this.fx); this.chains.push({ gain, tone, pan, src: null }); }
 
     const grain = ctx.createBufferSource(); grain.buffer = this.mono(renderGrain(ctx.sampleRate)); grain.loop = true;
     this.hiss = ctx.createBiquadFilter(); this.hiss.type = 'bandpass'; this.hiss.Q.value = 0.55; this.hiss.frequency.value = 1500;
@@ -64,17 +70,18 @@ export class Mixer {
     this.room.buffer = b; this.send.gain.value = ROOM_SEND[env];
   }
 
-  private fire(data: Float32Array, pan: number, when: number, gain = 1): void {
-    if (this.live > 28) return;
-    const s = this.ctx.createBufferSource(), p = this.ctx.createStereoPanner(), g = this.ctx.createGain();
-    s.buffer = this.mono(data); p.pan.value = side(pan); g.gain.value = gain;
-    s.connect(g); g.connect(p); p.connect(this.fx); this.live++;
-    s.onended = () => { this.live--; p.disconnect(); }; s.start(when);
+  /** One of the rendered hits, a little higher or lower, brighter or duller, louder or softer each time. */
+  private fire(kind: BankKind, speed: number, pan: number, when: number, gain = 1, pitch = 1): void {
+    const hit = this.bank.pick(kind, speed), rate = pitch * (1 + (Math.random() - 0.5) * 0.06), loud = gain * hit.gain * (1 + (Math.random() - 0.5) * 0.2), at = Math.max(when, this.ctx.currentTime);
+    const got = this.voices.ask(kind, loud * hit.peak, at, hit.buffer.duration / rate); if (!got) return;
+    const c = this.chains[got.slot]!; if (c.src) { try { c.src.stop(got.cut); } catch { /* over already */ } }
+    const s = (c.src = this.ctx.createBufferSource()); s.buffer = hit.buffer; s.playbackRate.value = rate; c.gain.gain.setValueAtTime(loud, at); c.tone.gain.setValueAtTime(hit.tone + (Math.random() - 0.5) * 4, at); c.pan.pan.setValueAtTime(side(pan), at);
+    s.connect(c.gain); s.onended = () => s.disconnect(); s.start(at);
   }
 
   sound(e: SoundEvent, when = this.ctx.currentTime): void {
     if (e.kind === 'slide') return this.slide(e.speed, e.pan, when);
-    this.fire(renderHit(e.kind, e.speed, this.ctx.sampleRate), e.pan, when);
+    this.fire(e.kind, e.speed, e.pan, when + (e.after ?? 0));
   }
 
   /** Call as often as the disc moves; it fades by itself 0.12 s after the last call. */
@@ -87,8 +94,11 @@ export class Mixer {
     this.slidePan.pan.cancelScheduledValues(t); this.slidePan.pan.setTargetAtTime(side(pan), t, 0.03);
   }
 
-  tick(pitch = 1, gain = 1, when = this.ctx.currentTime): void { this.fire(renderTick(this.ctx.sampleRate, pitch), 0, when, gain); }
-  phrase(which: Phrase, when = this.ctx.currentTime): void { this.fire(renderPhrase(which, this.ctx.sampleRate), 0, when); }
+  tick(kind: TickKind, pitch = 1, gain = 1, when = this.ctx.currentTime): void { this.fire(kind, 1, 0, when, gain, pitch); }
+  private phraseOf(which: Phrase): AudioBuffer { let b = this.phrases.get(which); if (!b) { b = this.mono(renderPhrase(which, this.ctx.sampleRate)); this.phrases.set(which, b); } return b; }
+  phrase(which: Phrase, when = this.ctx.currentTime): void { try { this.saying?.stop(when); } catch { /* over already */ } const s = (this.saying = this.ctx.createBufferSource()); s.buffer = this.phraseOf(which); s.connect(this.fx); s.onended = () => s.disconnect(); s.start(when); }
+  /** Renders the next piece of what will be needed; false when all of it is there. */
+  prepare(): boolean { if (this.bank.next()) return true; for (const p of ['win', 'tie', 'loss', 'match'] as const) if (!this.phrases.has(p)) { this.phraseOf(p); return true; } return false; }
 }
 
 /** What plays: the song with its words over the menus, and in every round one of the loops. from..to is the part that goes round, in seconds; the files hold a little more on both sides. */
@@ -153,6 +163,7 @@ class Engine {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.mix = new Mixer(this.ctx, fxGain(this.volume), fxGain(this.roomy), this.muted ? 0 : 1);
       if (this.env) { this.mix.setRoom(this.env); this.startBed(this.env); }
+      const mix = this.mix, more = () => { if (this.mix === mix && mix.prepare()) window.setTimeout(more, 25); }; window.setTimeout(more, 25); // a hit takes a few ms to render on a phone, so one at a time while nothing moves yet
       this.playTune();
     } catch { this.ctx = null; this.mix = null; }
   }
@@ -166,8 +177,11 @@ class Engine {
     if (this.mix && this.ctx) for (const [g, x] of [[this.mix.loud, fxGain(effects)], [this.mix.air, fxGain(room)], [this.mix.master, muted ? 0 : 1]] as const) g.gain.setTargetAtTime(x, this.ctx.currentTime, 0.02);
     if (!muted) this.playTune();
   }
-  sound(e: SoundEvent): void { this.ready()?.sound(e); }
-  tick(pitch?: number, gain?: number): void { this.ready()?.tick(pitch, gain); }
+  sound(e: SoundEvent): void { if (e.feel && !this.muted && this.volume > 0) buzz(e.kind, e.speed); this.ready()?.sound(e); }
+  /** A finger on a wooden button. */
+  tick(pitch?: number, gain?: number): void { this.ready()?.tick('tap', pitch, gain); }
+  /** One more disc counted. */
+  count(pitch?: number, gain?: number): void { this.ready()?.tick('count', pitch, gain); }
   phrase(w: Phrase): void { this.ready()?.phrase(w); }
 
   ambience(env: EnvironmentId | null): void {
