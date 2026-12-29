@@ -12,13 +12,13 @@ function table(o: Partial<{ realFlick: boolean; control: MethodId }> = { control
   const view = new View(), lean = new Lean(), shots: Shot[] = []; view.resize(1280, 720); view.seat = seat; let now = 0; clock = () => now; let nothing = 0, mine = true;
   const c = new Controls({ canvas: canvas as never, view, lean, seat: () => seat, board: () => [], ready: () => mine, options: () => ({ realFlick: false, sensitivity: 1, leftHanded: false, ...o }), shoot: (s) => { shots.push(s); mine = false; }, nothing: () => { nothing++; } });
   const step = (s: number) => { for (let t = 0; t < s; t += 1 / 60) { now += 1000 / 60; c.engage(mine); c.update(1 / 60); if (c.close && !c.aiming) { lean.set(c.peer.pose()); view.look = c.peer.look(); } view.update(1 / 60, lean.update(1 / 60)); } };
-  const ev = (type: string, x: number, y: number, button = 0, pointerType = 'mouse') => { const e = Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, pointerType, button }); Object.defineProperty(e, 'timeStamp', { value: now }); canvas.dispatchEvent(e); };
+  const ev = (type: string, x: number, y: number, button = 0, pointerType = 'mouse', more: object = {}) => { const e = Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, pointerType, button, ...more }); Object.defineProperty(e, 'timeStamp', { value: now }); canvas.dispatchEvent(e); };
   const go = (x0: number, y0: number, x: number, y: number, s = 0.3, kind = 'mouse') => { const n = Math.ceil(s * 60); for (let i = 1; i <= n; i++) { ev('pointermove', x0 + (x - x0) * i / n, y0 + (y - y0) * i / n, 0, kind); step(1 / 60); } };
   const key = (type: string, k: string, repeat = false) => { const e = Object.assign(new Event(type), { key: k, repeat }); Object.defineProperty(e, 'target', { value: body }); Object.defineProperty(e, 'timeStamp', { value: now }); win.dispatchEvent(e); };
   const disc = () => { const p = placePosition(seat, c.place), q = view.project(p.x, DISC.h / 2, p.z); return [q.x, q.y] as const; };
   /** Set the disc down and bring the mouse over it. */
   const down = () => { step(1); go(640, 400, 660, 400); ev('pointerdown', 660, 400); ev('pointerup', 660, 400); for (let i = 0; i < 6; i++) { const d = disc(); go(d[0], d[1], d[0], d[1], 0.4); } return disc(); };
-  return { c, shots, view, opts: o, step, ev, go, key, disc, down, win, get nothing() { return nothing; } };
+  return { c, shots, view, opts: o, step, ev, go, key, disc, down, win, doc, endTurn: () => { mine = false; }, get nothing() { return nothing; } };
 }
 let clock = () => 0; beforeEach(() => { vi.stubGlobal('performance', { now: () => clock() }); }); afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -88,4 +88,33 @@ describe('pointing methods', () => {
   test('keyboard only, with any method', () => { for (const control of ['lock', 'pull'] as const) {
     const t = table({ control }); t.step(0.5); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); expect(t.c.led).toBe('keys'); expect(t.shots).toEqual([]); t.key('keydown', 'ArrowRight'); t.step(0.5); t.key('keyup', 'ArrowRight'); const aim = t.c.aim; expect(aim).toBeGreaterThan(0.01); t.key('keydown', ' '); t.step(0.7); expect(t.c.power!).toBeGreaterThan(0.3); t.key('keyup', ' '); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(aim, 6);
   } });
+});
+
+describe('nothing is ever shot by accident, and nothing sticks', () => {
+  type T = ReturnType<typeof table>; const F = 'touch';
+  const mouse = () => { const t = table({}); t.down(); t.step(0.6); t.go(640, 400, 640, 200); return t; };
+  const finger = () => { const t = table({}); t.step(1); t.ev('pointerdown', 640, 600, 0, F); t.step(0.05); t.ev('pointerup', 640, 600, 0, F); t.step(0.6); return t; };
+  /** Holding for power, one way or another. */
+  const LOAD: Record<string, () => { t: T; up: () => void }> = {
+    mouse: () => { const t = mouse(); t.ev('pointerdown', 640, 200); t.step(0.6); return { t, up: () => t.ev('pointerup', 640, 200) }; },
+    pull: () => { const t = finger(); t.ev('pointerdown', 640, 500, 0, F); t.go(640, 500, 640, 600, 0.4, F); return { t, up: () => t.ev('pointerup', 640, 600, 0, F) }; },
+    keys: () => { const t = table({}); t.step(0.5); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); t.key('keydown', ' '); t.step(0.6); return { t, up: () => t.key('keyup', ' ') }; },
+  };
+  const STOP: Record<string, (t: T) => void> = {
+    'lost focus': (t) => t.win.dispatchEvent(new Event('blur')),
+    'tab hidden': (t) => { t.doc.hidden = true; t.doc.dispatchEvent(new Event('visibilitychange')); t.doc.hidden = false; },
+    Escape: (t) => t.key('keydown', 'Escape'),
+    'a menu over the page': (t) => t.win.dispatchEvent(new Event('contextmenu')),
+    'the pointer taken away': (t) => { t.ev('pointercancel', 640, 300); t.key('keydown', 'Escape'); },
+    'the end of the turn': (t) => { t.endTurn(); t.c.reset(); },
+    'the end of the turn, not told yet': (t) => t.endTurn(),
+  };
+  for (const [how, load] of Object.entries(LOAD)) for (const [what, stop] of Object.entries(STOP)) test(`${how}: ${what}`, () => {
+    const { t, up } = load(); expect(t.c.power!, 'has power').toBeGreaterThan(0.1); stop(t); up(); t.step(0.4); expect(t.shots).toEqual([]); expect(t.c.power).toBeNull(); expect(t.c.loading).toBe(false);
+  });
+  test('after an interruption the next try works as ever', () => { for (const [how, load] of Object.entries(LOAD)) { const { t, up } = load(); t.win.dispatchEvent(new Event('blur')); up(); t.step(0.3);
+    if (how === 'mouse') { t.ev('pointerdown', 640, 200); t.step(0.6); } else if (how === 'pull') { t.ev('pointerdown', 640, 500, 0, F); t.go(640, 500, 640, 600, 0.4, F); } else { t.key('keydown', ' '); t.step(0.6); } up(); expect(t.shots.length, how).toBe(1); } });
+  test('the button let go outside the window, unseen: the mouse comes back with nothing pressed', () => { const { t } = LOAD.mouse!(); t.ev('pointermove', 700, 300, -1, 'mouse', { buttons: 0 }); t.step(0.1); expect(t.c.power).toBeNull(); expect(t.c.stage).toBe('armed'); t.ev('pointerup', 700, 300); expect(t.shots).toEqual([]); });
+  test('a second finger changes nothing', () => { const { t, up } = LOAD.pull!(), p = t.c.power, a = t.c.aim; t.ev('pointerdown', 200, 300, 0, F, { pointerId: 2 }); t.ev('pointermove', 260, 200, 0, F, { pointerId: 2 }); t.ev('pointerup', 260, 200, 0, F, { pointerId: 2 }); expect(t.c.power).toBe(p); expect(t.c.aim).toBe(a); expect(t.shots).toEqual([]); up(); expect(t.shots.length).toBe(1); });
+  test('mouse button and key together: never a shot from the wrong one', () => { const { t, up } = LOAD.mouse!(); t.key('keydown', ' '); t.step(0.1); t.key('keyup', ' '); expect(t.shots).toEqual([]); up(); expect(t.shots.length).toBe(1); const k = LOAD.keys!(); k.t.ev('pointerdown', 640, 200); k.t.ev('pointerup', 640, 200); expect(k.t.shots).toEqual([]); k.up(); expect(k.t.shots).toEqual([]); /* the mouse has taken over and only points */ expect(k.t.c.loading).toBe(false); });
 });
