@@ -48,7 +48,7 @@ if job == 'cards':
             if e is not None: d = d * .35 + e * .65; n = n * .4 + m * .6; k = tree.query(q)[1]; q = q + n * np.clip((fc[k] - q) @ n, -.002, .002)
             else: d = d + curl / seg + [0, 0, -.25 / seg]
             d /= np.linalg.norm(d); n = n - d * (n @ d); n /= np.linalg.norm(n) + 1e-12
-        pts, nn = np.array(pts), np.array(nn); d = np.gradient(pts, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9; sd = np.cross(d, nn); sd /= np.linalg.norm(sd, axis=1, keepdims=True) + 1e-9; tw = rg.normal() * .4; sd = sd * np.cos(tw) + nn * np.sin(tw); t = np.linspace(0, 1, seg + 1); ty, tx = divmod(tile, 4); w = wd * (1 - .55 * t)[:, None]; n = seg + 1
+        pts, nn = np.array(pts), np.array(nn); d = np.gradient(pts, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9; sd = np.cross(d, nn); sd /= np.linalg.norm(sd, axis=1, keepdims=True) + 1e-9; tw = rg.normal() * .4; sd = sd * np.cos(tw) + nn * np.sin(tw); t = np.linspace(0, 1, seg + 1); ty, tx = divmod(tile, 4); w = wd * (1 - .75 * t)[:, None]; n = seg + 1
         O['V'].append(np.r_[pts - sd * w / 2, pts + sd * w / 2]); O['N'].append(np.r_[nn, nn]); v0 = 1 - (ty + 1) / 2 + .004; O['U'].append(np.stack([np.r_[np.full(n, (tx + .03) / 4), np.full(n, (tx + .97) / 4)], np.r_[v0 + t * .49, v0 + t * .49]], 1)); O['C'].append(np.full(2 * n, shade))
         for i in range(seg): O['F'].extend([[o + i, o + n + i, o + n + i + 1], [o + i, o + n + i + 1, o + i + 1]])
         o += 2 * n; return True
