@@ -20,7 +20,7 @@ export interface TabletopApi {
 
 const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = Math.asin(Math.min(0.6, DISC.h / STEP));
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
-const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true]];
+const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Play'], false], ['online', ['Play', 'online'], true]];
 /** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
 const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.404], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.443], [0, 0.518]], ['places', 'Locations', [-0.262, 0.482], [0.108, 0.518]], ['howto', 'How to play', [0.262, 0.43], [-0.108, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0, 0.551]]];
 const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'howto', 'settings']);

@@ -17,7 +17,7 @@ export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
 export interface Ui extends UiApi { opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void }
 
-type View = 'loading' | 'home' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+type View = 'loading' | 'home' | 'play' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
@@ -100,10 +100,17 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Quick match', () => askName(() => actions.practice('easy'))), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); all[(all.indexOf(document.activeElement as HTMLButtonElement) + by + all.length) % all.length]!.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
+  }
+
+  /** Against the computer: how hard, and off it goes. */
+  function play(): void {
+    put('play', true, heading('Play'), el('p', { class: 'lead', text: 'How good should your opponent be?' }),
+      menu([['Easy', () => actions.practice('easy')], ['Medium', () => actions.practice('medium')], ['Hard', () => actions.practice('hard')]], 'Difficulty', true),
+      el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
   }
 
   function online(): void {
@@ -207,7 +214,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   }
 
   ui.addEventListener('keydown', (e) => {
-    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'online' || view === 'name') { home(true); } }
+    const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog')) { if (hud.closeTray()) { e.stopPropagation(); return; } if (!hud.root.hidden && !view) { e.stopPropagation(); e.preventDefault(); table.open(); return; } if (view === 'play' || view === 'online' || view === 'name') { home(true); } }
     if (t.closest('.panel, dialog, .tray')) e.stopPropagation(); // the scene listens on window for its own keys
   });
   const keys = (e: KeyboardEvent) => {
