@@ -108,7 +108,7 @@ if ( vArm.w > 0.01 ) {
   float blot = armN( m * 90.0 ) * 0.6 + armN( m * 260.0 ) * 0.4;
   vec3 c = diffuseColor.rgb; c *= mix( vec3( 1.06, 1.05, 1.05 ), vec3( 0.93, 0.87, 0.83 ), out_ ); c *= 1.0 + ( blot - 0.5 ) * vec3( 0.12, 0.24, 0.26 );
   c = mix( c, c * vec3( 0.80, 0.90, 1.0 ), armVeins( f, s ) * mix( 0.55, 0.30, out_ ) );
-  float spot = smoothstep( 0.80, 0.92, armN( m * 340.0 + 7.0 ) ) * out_; c *= 1.0 - spot * mix( 0.25, 1.0, uArm.x ) * vec3( 0.16, 0.26, 0.32 );
+  float spot = smoothstep( 0.80, 0.92, armN( m * 340.0 + 7.0 ) ) * out_; c *= 1.0 - spot * vec3( 0.16, 0.26, 0.32 ) * mix( 0.3, 1.0, uArm.x );
   float dense = mix( 0.10, 1.0, out_ ) * ( 0.55 + 0.6 * armN( m * 60.0 + 3.0 ) ) * ( 1.0 - 0.6 * smoothstep( 0.20, 0.26, s ) );
   float hair = max( armHair( m, 0.0 ), armHair( m + vec2( 0.0011, 0.0037 ), 19.0 ) * 0.85 ) * dense * uArm.x;
   c = mix( c, vec3( 0.105, 0.058, 0.030 ), clamp( hair, 0.0, 1.0 ) * 0.8 );

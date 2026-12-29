@@ -7,24 +7,25 @@ import scipy.sparse as sp, scipy.sparse.linalg as spl
 from mh import load_base, rig, apply
 from man import BODY
 from wrap import D
+from who import own
 from ras import *
-from who import WHO
 b = np.load(D + 'scan.npz'); sv, sf, suv = b['v'], b['f'], b['uv']; SB = dict(zip(b['bn'], b['bh']))
 V, T, F, FT, G = load_base(); V = apply(V, {**BODY, 'hands/r-hand-fingers-diameter-incr': .25, 'hands/l-hand-fingers-diameter-incr': .25})
-S = 1.78 / np.ptp(V[:13380, 1]); fl = V[:13380, 1].min(); M = lambda P: np.stack([P[..., 0] * S, -P[..., 2] * S, (P[..., 1] - fl) * S], -1)
+S = own('HEIGHT', 1.78) / np.ptp(V[:13380, 1]); fl = V[:13380, 1].min(); M = lambda P: np.stack([P[..., 0] * S, -P[..., 2] * S, (P[..., 1] - fl) * S], -1)
 bones, bn, W = rig(V); H = {k: M(x['head']) for k, x in bones.items()}; TL = {k: M(x['tail']) for k, x in bones.items()}; P = M(V); bi = {k: i for i, k in enumerate(bn)}
 wrapV = np.load(D + 'prep.npz')['V']
 # target joints
 J = dict(H); g = lambda n: np.array(SB[n])
 for s, B in (('l', 'Left'), ('r', 'Right')):
     J['upperarm_' + s] = g(B + 'Arm') + [0, 0, -.004]; J['lowerarm_' + s] = g(B + 'ForeArm'); J['hand_' + s] = g(B + 'Hand'); J['thigh_' + s] = g(B + 'UpLeg'); J['calf_' + s] = g(B + 'Leg'); J['foot_' + s] = g(B + 'Foot'); J['ball_' + s] = g(B + 'ToeBase')
-    J['clavicle_' + s] = np.array([.028 * (1 if s == 'l' else -1), .005, 1.425])
-dz = g('Hips')[2] - H['pelvis'][2]; J['pelvis'] = np.array([0, .025, g('Hips')[2] - .01])
+    J['clavicle_' + s] = np.array(own('COLLARBONE', (.028, .005, 1.425))) * [1 if s == 'l' else -1, 1, 1]
+dz = g('Hips')[2] - H['pelvis'][2]; J['pelvis'] = np.array([0, own('PELVIS_Y', .025), g('Hips')[2] - .01])
 _, Wb = None, W
 hb = {k: M_ for k, M_ in ()}
 bw = rig(np.stack([wrapV[:, 0], wrapV[:, 2], -wrapV[:, 1]], 1) * 10)[0]; un = lambda p: np.array([p[0], -p[2], p[1]]) * .1
 J['head'] = un(bw['head']['head']); J['neck_01'] = un(bw['neck_01']['head']); J['neck_01'][0] = 0
-if WHO == 'vera': J['neck_01'][1] = .046 # the wrapped neck runs out behind: over the shoulders, as in Ray
+for k, y_ in own('JOINT_Y', {}).items(): J[k][1] = y_
+for k, p in own('JOINTS', {}).items(): J[k] = np.array(p)
 print('head joint', J['head'], 'neck', J['neck_01'], 'mh', H['head'], H['neck_01'])
 a, c = J['pelvis'], J['neck_01']; sp0, sp1 = H['pelvis'], H['neck_01']
 for k in ('spine_01', 'spine_02', 'spine_03'): t = (H[k][2] - sp0[2]) / (sp1[2] - sp0[2]); J[k] = np.array([0, a[1] + (c[1] - a[1]) * t + (H[k][1] - (sp0[1] + (sp1[1] - sp0[1]) * t)), a[2] + (c[2] - a[2]) * t])
@@ -39,11 +40,11 @@ for k in bn:
     elif r == 'clavicle': c = 'upperarm' + s; A[k] = aff(H[k], H[c] - H[k], J[k], J[c] - J[k], np.linalg.norm(H[c] - H[k]), np.linalg.norm(J[c] - J[k]))
     else: A[k] = (np.eye(3), J[k] - H[k] if k in J else np.zeros(3))
 # hands: rigid fit of palm and fingers to the scan's hand, starting from the forearm's turn
-col = tex(cv2.imread(D + 'scan_Image_0.png')[..., ::-1] / 255., suv.mean(1)); skinf = (col[:, 0] - col[:, 2]) > .10; cen = sv[sf].mean(1)
+col = tex(cv2.imread(D + 'scan_Image_0.png')[..., ::-1] / 255., suv.mean(1)); skinf = ~own('CLOTH')(col) if own('CLOTH') else (col[:, 0] - col[:, 2]) > .10; cen = sv[sf].mean(1)
 hands = {}
 for s, sg in (('l', 1), ('r', -1)):
     fam = [k for k in bn if k.endswith('_' + s) and k.split('_')[0] in ('hand', 'index', 'middle', 'ring', 'pinky', 'thumb')]
-    vi = np.nonzero(W[:13380][:, [bi[k] for k in fam]].sum(1) > .5)[0]; tri = skinf & (cen[:, 0] * sg > .42) & (cen[:, 2] < 1.06); pts = trimesh.sample.sample_surface(trimesh.Trimesh(sv, sf[tri], process=False), 6000, seed=1)[0]
+    vi = np.nonzero(W[:13380][:, [bi[k] for k in fam]].sum(1) > .5)[0]; tri = skinf & (cen[:, 0] * sg > own('HAND_AT', (.42, 1.06))[0]) & (cen[:, 2] < own('HAND_AT', (.42, 1.06))[1]); pts = trimesh.sample.sample_surface(trimesh.Trimesh(sv, sf[tri], process=False), 6000, seed=1)[0]
     R0, t0 = A['lowerarm_' + s]; R0 = np.linalg.svd(R0); R0 = R0[0] @ R0[2]; X0 = P[vi]; best = None
     for tw in range(-60, 61, 20):
         ax = J['hand_' + s] - J['lowerarm_' + s]; R = Ro.from_rotvec(ax / np.linalg.norm(ax) * np.radians(tw)).as_matrix() @ R0; t = J['hand_' + s] - R @ H['hand_' + s]; tr = cKDTree(pts)

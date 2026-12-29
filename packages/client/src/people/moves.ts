@@ -20,7 +20,7 @@ export interface Sway { x: number; y: number; z: number; yaw: number; pitch: num
 export const NO_SWAY: Sway = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, shrug: 0, turn: 0 };
 /** Quick small motion of a hand on top of where it is: how far (metres) and how often a second. `off` shifts the left hand against the right one. */
 interface Shake { by: V3; hz: number; off?: number }
-interface Key { at: number; r?: Rest; l?: Rest; body?: Partial<Sway>; look?: V3; shake?: Shake; /** fingers drum on the table, 0..1 */ drum?: number; /** so many pats with all fingers */ pat?: number }
+interface Key { at: number; r?: Rest; l?: Rest; body?: Partial<Sway>; look?: V3; shake?: Shake; /** fingers drum on the table, 0..1 */ drum?: number; /** so many pats with all fingers */ pat?: number; /** up and down on the seat, metres, until told otherwise */ bounce?: number }
 export interface Move { len: number; keys: Key[]; /** how often, against the others; 0 = only as a gesture */ often: number; /** springs of the hands, per second */ pace?: number }
 
 const UP = SHAPES;
@@ -55,7 +55,7 @@ export const IDLE = Object.keys(MOVES).filter((k) => MOVES[k]!.often > 0);
 
 /** Plays one move at a time and says where hands and body should be now. */
 export class Mover {
-  name: string | null = null; r: Rest | null = null; l: Rest | null = null; body: Sway = { ...NO_SWAY }; look: V3 | null = null; drum = 0; /** 0..1: how far the fingers are lifted for a pat */ lift = 0; private pats = 0; private patT = 0; pace = 6.5; private shake: Shake | null = null;
+  name: string | null = null; r: Rest | null = null; l: Rest | null = null; body: Sway = { ...NO_SWAY }; look: V3 | null = null; drum = 0; bounce = 0; /** 0..1: how far the fingers are lifted for a pat */ lift = 0; private pats = 0; private patT = 0; pace = 6.5; private shake: Shake | null = null;
   private t = 0; private next = 0; private flip = false; private wait: number; private recent: string[] = [];
   private readonly idle: string[];
   /** moves: what this person can do; how often he does a thing of his own accord stands in each. */
@@ -69,7 +69,7 @@ export class Mover {
     if (up(this.r)) this.r = beside(0.3); if (up(this.l)) this.l = beside(0.3); this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.pace = 10; this.outT = 0.5;
   }
   play(name: string, flip = this.rand() < 0.4): void { const m = this.moves[name]; if (!m) return; this.leave(); if (this.leaving) { this.then = [name, flip]; return; } this.stop(); this.name = name; this.flip = flip; this.pace = m.pace ?? 6.5; this.recent = [...this.recent.slice(-3), name]; }
-  stop(): void { this.name = null; this.outT = 0; this.t = 0; this.next = 0; this.r = this.l = null; this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.lift = this.pats = 0; this.pace = 6.5; }
+  stop(): void { this.name = null; this.outT = 0; this.t = 0; this.next = 0; this.r = this.l = null; this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.bounce = 0; this.lift = this.pats = 0; this.pace = 6.5; }
   /** idle: nothing else is going on, so he may start something of his own. */
   update(dt: number, idle: boolean): void {
     if (!this.name) {
@@ -81,7 +81,7 @@ export class Mover {
     const m = this.moves[this.name!]!; this.t += dt; if (this.t > m.len) { this.stop(); return; }
     while (this.next < m.keys.length && m.keys[this.next]!.at <= this.t) {
       const k = m.keys[this.next++]!, s = this.flip ? -1 : 1, [r, l] = this.flip ? [k.l, k.r] : [k.r, k.l]; if (r) this.r = r; if (l) this.l = l;
-      if (k.body) { const b = { ...NO_SWAY, ...k.body }; b.x *= s; b.yaw *= s; b.roll *= s; b.turn *= s; this.body = b; } if (k.look) this.look = [k.look[0] * s, k.look[1], k.look[2]]; if (k.shake) this.shake = k.shake; if (k.drum !== undefined) this.drum = k.drum; if (k.pat) { this.pats = k.pat; this.patT = 0; }
+      if (k.body) { const b = { ...NO_SWAY, ...k.body }; b.x *= s; b.yaw *= s; b.roll *= s; b.turn *= s; this.body = b; } if (k.look) this.look = [k.look[0] * s, k.look[1], k.look[2]]; if (k.shake) this.shake = k.shake; if (k.drum !== undefined) this.drum = k.drum; if (k.bounce !== undefined) this.bounce = k.bounce; if (k.pat) { this.pats = k.pat; this.patT = 0; }
     }
   }
   /** Seconds into the move. */

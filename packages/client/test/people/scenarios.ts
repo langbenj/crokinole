@@ -1,6 +1,7 @@
 /** Every state and every change of state the opponent's hands can go through, as short timed scripts. Shared by the audit page and the test. */
 import { BOARD, DISC, type AimPreview, type Pose, type Reaction } from '@crok/shared';
 import type { Mood } from '../../src/contracts.ts';
+import { character, type WhoId } from '../../src/people/cast.ts';
 import { LOOKS } from '../../src/people/face.ts';
 import { MOVES } from '../../src/people/moves.ts';
 import type { Opponent } from '../../src/people/opponent.ts';
@@ -9,6 +10,7 @@ export interface Scenario { name: string; /** seconds recorded, after a settling
 const A = (place: number, aim: number, drag: number): AimPreview => ({ place, aim, drag }), P = (p: Partial<Pose>): Pose => ({ side: 0, forward: 0, rise: 0, yaw: 0, ...p });
 export const PMAX = 0.733;
 export const LEANS: [string, Partial<Pose>][] = [['left', { side: -1 }], ['right', { side: 1 }], ['forward', { forward: 1 }], ['rise', { rise: 1 }], ['left-fwd', { side: -0.7, forward: 0.7 }], ['right-fwd', { side: 0.7, forward: 0.7 }], ['yaw', { yaw: 1 }]];
+/** Whose habits are played: WHO=vera and so on. */ const who = await character((process.env.WHO ?? 'ray') as WhoId);
 const out: Scenario[] = [], add = (group: string, name: string, len: number, steps: Scenario['steps'], pre?: Scenario['pre']) => out.push({ group, name, len, steps, ...(pre ? { pre } : {}) });
 
 // at rest
@@ -20,11 +22,12 @@ const MOODS: Mood[] = ['waiting', 'aiming', 'watching', 'happy', 'gutted', 'thin
 MOODS.forEach((a) => add('mood', `mood ${a}`, 1.6, [[0.05, (m) => m.setMood(a)], [1.0, (m) => m.setMood('waiting')]]));
 add('mood', 'moods in quick turn', 3.2, MOODS.map((x, i) => [0.1 + i * 0.35, (m: Opponent) => m.setMood(x)]));
 // reactions, in all their variants
-for (const k of LOOKS) for (let i = 0; i < k.n; i++) for (const h of ['folded', 'apart']) add('react', `${k.key} ${i} ${h}`, 4, [[0.05, (m) => m.face.play(k.key, 1, i)]], (m) => { m.hold(h); m.hold(null); });
+for (const k of who.id === 'ray' ? LOOKS : Object.entries(who.scripts).map(([key, x]) => ({ key, n: x.length }))) for (let i = 0; i < k.n; i++) for (const h of ['folded', 'apart']) add('react', `${k.key} ${i} ${h}`, 4, [[0.05, (m) => m.face.play(k.key, 1, i)]], (m) => { m.hold(h); m.hold(null); });
 for (const r of ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as Reaction[]) add('react', `aiming, then ${r}`, 2, [[0.05, (m) => m.react(r)]], (m) => m.setAim(A(0.2, 0.05, 0.5)));
 add('react', 'anticipate', 3, [[0.05, (m) => m.anticipate(1)], [1.6, (m) => m.anticipate(0)]]);
 // what he does with himself, both ways round
-for (const n of Object.keys(MOVES)) for (const flip of [false, true]) add('move', `move ${n}${flip ? ' flipped' : ''}`, MOVES[n]!.len + 0.8, [[0.05, (m) => m.move(n, flip)]]);
+const OWN = { ...MOVES, ...who.moves };
+for (const n of Object.keys(OWN)) for (const flip of [false, true]) add('move', `move ${n}${flip ? ' flipped' : ''}`, OWN[n]!.len + 0.8, [[0.05, (m) => m.move(n, flip)]]);
 for (const n of ['drum', 'loosen', 'palms', 'pat']) add('move', `move ${n}, then aim`, 3, [[0.05, (m) => m.move(n, false)], [1.6, (m) => m.setAim(A(0.2, 0, 0.2))]]);
 // aiming, still
 for (const p of [-PMAX, -0.5, -0.25, 0, 0.25, 0.5, PMAX]) for (const a of [-1.2, -0.6, -0.3, 0, 0.3, 0.6, 1.2]) add('aim', `aim ${p} ${a}`, 0.7, [[0.05, (m) => m.setAim(A(p, a, 1))]], (m) => m.setAim(A(p, a, 0)));

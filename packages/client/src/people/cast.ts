@@ -13,16 +13,16 @@ export interface Character {
   /** models/people/<file>_<quality>.glb */ file: string;
   /** textures/people/<dir>head_color_<quality>.webp and so on; '' for Ray */ dir: string;
   /** Places in the face photograph, 1168 pixels wide: pupils (left x, right x, y), middle of the mouth, where the brow half goes over into the mouth half, and the square of the expression tiles (left, top, side; shares of the picture). */
-  face: { eyes: [number, number, number]; mouth: [number, number]; split: [number, number]; tile: [number, number, number] };
-  colors: { haircard: number; lash: number; neckband: number; sheen: [number, number, number]; /** roughness of the hair, 0.52 if not given */ hairRough?: number };
+  face: { eyes: [number, number, number]; mouth: [number, number]; split: [number, number]; tile: [number, number, number]; /** How far each pupil turns in beyond what the distance asks, radians; without it 0.03. */ inward?: number; /** How the upper lids go down with the eyes: at rest, for every radian of looking down, and how far wide eyes keep them from it; without it 0.25, 1.7, 0.6. */ lids?: [number, number, number] };
+  colors: { haircard: number; lash: number; neckband: number; sheen: [number, number, number]; /** How dull the hair is; without it 0.52. */ hairRough?: number; /** and how much of a highlight it takes; without it 1 */ hairShine?: number; /** without them Ray's */ teeth?: number; mouth?: number };
   /** The bare forearms: hair, veins and muscle, 0..1, and how thick they are beside Ray's. */ arms: { hair: number; veins: number; muscle: number; size: number };
   /**
    * How big he is and how he sits. hipH: hip joint over the loaded seat; cheek: middle of the hips to its edge; seatUp: how much higher than the chair he sits (a cushion, his knees);
    * head: where his eyes are from where the player's would be in that place, metres up and toward the board; reach: how far a wrist goes from its shoulder; hem: least distance of a resting wrist from the middle of the board.
-   */ build: { hipH: number; cheek: number; seatUp: number; head: [number, number]; reach: number; hem: number };
+   */ build: { hipH: number; cheek: number; seatUp: number; head: [number, number]; reach: number; hem: number; /** short arms: he leans over to the disc he picks up or shoots, by this share of its way from the middle and so many metres nearer */ follow?: [number, number] };
   /** The armhole of his shirt as it came, if it has to be cut to size: shirt.ts. */ shirt: Tailoring | null;
   /** Resting places of the hands that differ from the usual: opponent.ts RESTS. */ rests?: Record<string, { r: Rest; l: Rest }>;
-  scripts: Record<string, Script[]>; moods: Record<Mood, MoodLook>;
+  scripts: Record<string, Script[]>; moods: Record<Mood, MoodLook>; /** While a disc is still on its way to the hole; without it Ray's look (face.ts TENSE). */ tense?: MoodLook;
   /** Gestures and habits of his own, over those of moves.ts; `often: 0` takes a habit away. */ moves?: Record<string, Move>;
 }
 

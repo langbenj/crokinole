@@ -2,6 +2,7 @@
 import sys, os, numpy as np, bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mh import load_base, rig, SRC
+from who import own
 D = SRC + '/'
 LV = int(sys.argv[1]) if len(sys.argv) > 1 else 1; TAG = 'head_sub.npz' if LV else 'head_sub_low.npz'
 p, w = np.load(D + 'prep.npz'), np.load(D + 'wrap.npz'); V, Dv = p['V'], p['D']
@@ -12,8 +13,8 @@ cnt = {}; [cnt.setdefault(t[0], []).append(k) for k, t in enumerate(tri)]
 quads = [i for i in body if len(cnt.get(i, [])) == 2]; first = [cnt[i][0] for i in quads]
 isl = w['isl'][first]; outer = w['comp'][first]; face_c = int(w['face_c'])
 # drop what the clothes always hide, keep the neck
-zc = np.array([V[F[i], 2].mean() for i in quads]); rad = np.array([np.hypot(V[F[i], 0].mean(), V[F[i], 1].mean() - .03) for i in quads])
-keep = [k for k in range(len(quads)) if zc[k] > 1.40 and (isl[k] == face_c or not outer[k] or rad[k] < .125)]
+zc = np.array([V[F[i], 2].mean() for i in quads]); rad = np.array([np.hypot(V[F[i], 0].mean(), V[F[i], 1].mean() - own('NECK_RAD', (.125, .03))[1]) for i in quads])
+keep = [k for k in range(len(quads)) if zc[k] > own('NECK_CUT', 1.40) and (isl[k] == face_c or not outer[k] or rad[k] < own('NECK_RAD', (.125, .03))[0])]
 Q = np.array([F[quads[k]] for k in keep]); QT = np.array([FT[quads[k]] for k in keep]); inner = ~outer[keep]; fi = isl[keep] == face_c
 uv = T[QT].copy()
 uv[fi] = (uv[fi] - [.641, .149]) / [.353, .669] * [.988, .81] + [.006, .184]
@@ -33,12 +34,12 @@ def sub(P, first=False):
         pp = [np.zeros(nv, np.float32) for _ in range(2)]; [e.attributes['p%d' % i].data.foreach_get('value', pp[i]) for i in range(2)]; r += [f.reshape(-1, 4), u.reshape(-1, 4, 2), inn.astype(bool), np.stack(pp, 1)]
     bpy.data.objects.remove(o); return r
 b, f, u, inn, uv1 = sub(V, True)
-E = np.stack([sub(V + Dv[i])[0] - b for i in range(12)])
+E = np.stack([sub(V + Dv[i])[0] - b for i in range(12)]); half = sub(V + p['HALF'])[0] - b if 'HALF' in p.files else b * 0
 # skin weights are interpolated the same way by pushing them through the subdivision as positions
 bones, bn, W = rig(np.stack([V0[:, 0], V0[:, 2], -V0[:, 1]], 1) * 10); act = [k for k in range(len(bn)) if W[used][:, k].max() > .01]
 cols = []
 for a in range(0, len(act), 3):
     P = np.zeros((len(V), 3)); ch = act[a:a + 3]; P[:, :len(ch)] = W[:, ch]; cols.append(sub(P)[0][:, :len(ch)])
 Ws = np.clip(np.hstack(cols), 0, 1); Ws /= Ws.sum(1, keepdims=True)
-np.savez(D + TAG, V=b, Q=f, uv=u, inner=inn, uvp=uv1, E=E, W=Ws, wn=np.array([bn[k] for k in act]))
+np.savez(D + TAG, V=b, Q=f, uv=u, inner=inn, uvp=uv1, E=E, half=half, W=Ws, wn=np.array([bn[k] for k in act]))
 print('head verts', len(b), 'quads', len(f), 'inner quads', inn.sum())

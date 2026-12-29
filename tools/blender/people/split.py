@@ -1,5 +1,5 @@
 """Splits the body scan into the parts we keep (shirt, t-shirt, jeans, shoes; hair from the head source) and thins them out in Blender, keeping UVs."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO, own
 import sys, os, bpy, numpy as np
 D = _D
 from PIL import Image
@@ -24,6 +24,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 b = np.load(D + 'scan.npz'); v, f, uv = weld(b['v'], b['f'], b['uv']); c = tex(D + 'scan_Image_0.png', uv.mean(1)); cen = v[f].mean(1)
 warm = c[:, 0] - c[:, 2]; arm = (np.abs(cen[:, 0]) > .33); headz = (cen[:, 2] > 1.42) & (np.hypot(cen[:, 0], cen[:, 1] - .02) < .125)
 skin = (arm & (warm > .06)) | (np.abs(cen[:, 0]) > .47) | (headz & (warm > .03)) | ((cen[:, 2] > 1.535) & (warm > -.03))
+if own('BARE'): c = np.mean([tex(D + 'scan_Image_0.png', (uv * np.array(k)[:, None]).sum(1)) for k in ((.34, .33, .33), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.5, .5, 0), (0, .5, .5), (.5, 0, .5))], 0); arm, headz, skin = own('BARE')(c, cen) # where skin and cloth meet, and what is skin
 if WHO == 'vera': # plum is warm too: skin is what is much redder than blue; over the collar only the plum stays (her own hair hangs there)
     plum = (c[:, 0] - c[:, 1] > .06) & (warm < .17) & (c[:, 0] < .62); skin = (arm & (warm > .16)) | (np.abs(cen[:, 0]) > .47) | (headz & (warm > .16)) | ((cen[:, 2] > 1.47) & ~plum)
 # close the ragged colour border: majority vote over neighbours, then drop crumbs
@@ -31,18 +32,21 @@ for _ in range(6):
     n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], skin) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; r = (n / np.maximum(k, 1))[f].mean(1); zone = arm | headz; skin = np.where(zone, r > .5, skin)
 if WHO == 'vera': skin = skin | (warm > .17)
 keep = ~skin; cid = comps(f[keep], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 250]); f, uv = f[keep][big], uv[keep][big]; cen = v[f].mean(1); print('cloth faces', len(f), 'parts', n[n > 250])
-low = cen[:, 2] < .80; out = {}
+low = cen[:, 2] < own('WAIST', .80); out = {}
 for nm, s, r in (('cloth', ~low, .85 if WHO == 'vera' else .54), ('legs', low, .15)): out[nm] = thin(nm, v, f[s], uv[s], r)
+if own('CURLS'): out['clothfull'] = dict(V=v, F=f, U=uv) # curls.py looks after the thinned picture places
 out['clothlo'], out['legslo'] = thin('clothlo', v, f[~low], uv[~low], .22), thin('legslo', v, f[low], uv[low], .06)
 def short():
     h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]
-    brow = (cen[:, 1] < -.075) & (cen[:, 2] < 1.70); hair = (lum < .47) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > 1.70)); 
+    brow = (cen[:, 1] < -.075) & (cen[:, 2] < own('FRINGE', 1.70)); hair = (lum < own('HAIR_LUM', .47)) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > own('FRINGE', 1.70))); 
     for _ in range(3): n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], hair) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; hair = ((n / np.maximum(k, 1))[f].mean(1) > .5) & ~brow
+    if own('CURLS'): hair &= np.mean([tex(D + 'hhead_Image_0.png', (uv * np.array(k)[:, None]).sum(1)) for k in ((.34, .33, .33), (.8, .1, .1), (.1, .8, .1), (.1, .1, .8))], 0) @ [.3, .59, .11] < .44 # no scraps of forehead between the locks
     # the strands start a little behind the painted hairline; cards and the photo's own hair carry the edge
     from mathutils import kdtree
-    sk = np.unique(f[(~hair) & (cen[:, 2] > 1.58) & (cen[:, 1] < .03)]); kd = kdtree.KDTree(len(sk)); [kd.insert(v[k], i) for i, k in enumerate(sk)]; kd.balance(); front = hair & (cen[:, 1] < .0) & (cen[:, 2] > 1.60); d = np.zeros(len(f)); idx = np.nonzero(front)[0]; d[idx] = [kd.find(cen[i])[2] for i in idx]; hair[idx] = d[idx] > .0095
+    sk = np.unique(f[(~hair) & (cen[:, 2] > 1.58) & (cen[:, 1] < .03)]); kd = kdtree.KDTree(len(sk)); [kd.insert(v[k], i) for i, k in enumerate(sk)]; kd.balance(); front = hair & (cen[:, 1] < .0) & (cen[:, 2] > 1.60); d = np.zeros(len(f)); idx = np.nonzero(front)[0]; d[idx] = [kd.find(cen[i])[2] for i in idx]; hair[idx] = d[idx] > own('HAIRLINE', .0095)
     cid = comps(f[hair], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 200]); hf, hu = f[hair][big], uv[hair][big]; print('hair faces', len(hf), 'mean colour', c[hair].mean(0))
-    out['hair'] = thin('hair', v, hf, hu, min(1, 14500 / len(hf))); out['hairlo'] = thin('hairlo', v, hf, hu, 7000 / len(hf)); 
+    if own('CURLS'): out['hair'] = out['hairlo'] = dict(V=v, F=hf, U=hu) # curls.py thins them
+    else: out['hair'] = thin('hair', v, hf, hu, min(1, 14500 / len(hf))); out['hairlo'] = thin('hairlo', v, hf, hu, 7000 / len(hf)); 
     out['hairfull'] = dict(F=hf)
 def long(): # longhair.py cut it out already; thinned without regard to the scan's thousand islands of uv, then unwrapped afresh (longhair.py bakes onto that)
     import subprocess; h = np.load(D + 'head_src.npz'); me = bpy.data.meshes.new('b'); me.from_pydata(h['v'].tolist(), [], h['f'].tolist()); o = bpy.data.objects.new('b', me); bpy.context.collection.objects.link(o); r = o.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = .0022; q = o.modifiers.new('s', 'SMOOTH'); q.factor = .5; q.iterations = 14; o.modifiers.new('t', 'TRIANGULATE')

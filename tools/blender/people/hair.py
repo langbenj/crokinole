@@ -27,7 +27,7 @@ def main():
     def flow(p, n):
         x, y, z = p; top = np.clip((z - 1.715) / .03, 0, 1); sd = np.array([np.sign(x) * .05, .50, -.85]); 
         t = np.array([-.92, .10, .15]) if x < PART else np.array([.9, .25, -.35]); fr = np.clip((-.045 - y) / .03, 0, 1); t = t * (1 - fr) + np.array([-.62 if x < PART else .5, .42, .62]) * fr; d = sd * (1 - top) + t * top; d = d - n * (d @ n); return d / (np.linalg.norm(d) + 1e-9)
-    if WHO: # the strands themselves say how the hair lies: along them the surface turns least. Which way is forward follows from a rough idea of the cut
+    if WHO == 'vera': # the strands themselves say how the hair lies: along them the surface turns least. Which way is forward follows from a rough idea of the cut
         flow0 = flow; _, jn = tree.query(P, 40); dn = PN[jn] - PN[jn].mean(1, keepdims=True); C_ = np.einsum('nki,nkj->nij', dn, dn) + 3. * np.einsum('ni,nj->nij', mn, mn); T_ = np.linalg.eigh(C_)[1][:, :, 0]; rough = (lambda p, n: flow0(p, n) if p[2] > 1.70 else np.array([0, .10, -1.])) if WHO == 'vera' else flow
         R_ = np.array([rough(e, n) for e, n in zip(env, mn)]); T_ *= np.sign((T_ * R_).sum(1, keepdims=True) + 1e-9)
         for _ in range(3): T_ = T_[jn].mean(1) + .15 * R_; T_ -= mn * (T_ * mn).sum(1, keepdims=True); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9

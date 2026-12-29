@@ -22,7 +22,7 @@ if __name__ == '__main__':
         ca, cb = a.mean(0), b.mean(0); U, S, Vt = np.linalg.svd((b - cb).T @ (a - ca)); R = U @ np.diag([1, 1, np.linalg.det(U @ Vt)]) @ Vt; k = np.trace(np.diag(S)) / ((a - ca) ** 2).sum()
         e = np.linalg.norm((a - ca) @ R.T * k + cb - b, axis=1); g = e < np.percentile(e, 90); a, b = a[g], b[g]
     to = lambda X: (X - ca) @ R.T * k + cb
-    if WHO: # a woman's or a child's head came as large as a man's: the eyes as far apart as Ray's are, about the place between them; assemble.py gives the true size
+    if WHO == 'vera': # her head came as large as a man's: the eyes as far apart as Ray's are, about the place between them; assemble.py gives the true size
         L_ = to(A); m = [(L_[a] + L_[b]) / 2 for a, b in ((33, 133), (362, 263))]; z_ = .0683 / np.linalg.norm(m[0] - m[1]); mid = (m[0] + m[1]) / 2; print('head scaled', z_, 'eyes', mid); t0 = to; to = lambda X: (t0(X) - mid) * z_ + [0, *(mid[1:])]
     print('scale', k, 'landmark error mm', e.mean() * 1e3); v2 = to(v); print(v2.min(0), v2.max(0), 'body top', s['v'][:, 2].max())
     np.savez(D + 'head_src.npz', v=v2, f=f, uv=uv, lm=to(A))

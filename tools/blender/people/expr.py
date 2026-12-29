@@ -10,6 +10,7 @@ from mh import target
 from wrap import LIDS, LIPS, D
 from who import WHO
 from ras import *
+from who import own
 NAMES = ['neutral', 'concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow']
 N = 1168; F0 = 10.0
 UP_L, LO_L = [398, 384, 385, 386, 387, 388, 466], [382, 381, 380, 374, 373, 390, 249]
@@ -75,7 +76,7 @@ for i in range(1, 12):
     # image plane -> body axes, then depth from the anatomical mix
     M3 = (np.stack([s[:, 0], s[:, 1], np.zeros(len(s))], 1) * (dep / (F0 * 1000 * N / 2048))[:, None]) @ R
     B = Ud[:, near][:, :, [0, 2]].reshape(len(Ud), -1).T; reg = 1.5e-3 * np.eye(len(Ud)); c = nnls(np.r_[B, reg], np.r_[M3[near][:, [0, 2]].ravel(), np.zeros(len(Ud))])[0]
-    fit = (Ud * c[:, None, None]).sum(0); M3[:, 1] = np.clip(fit[:, 1], -.012, .012) * fade
+    fit = (Ud * c[:, None, None]).sum(0); M3[:, 1] = np.clip(fit[:, 1] * own('DEPTH', (1, .012))[0], -own('DEPTH', (1, .012))[1], own('DEPTH', (1, .012))[1]) * fade
     # mouth bag and sockets follow the anatomical mix, corrected by what their rim does
     ins = w['inside']; t = cKDTree(V[skin]); dd, j = t.query(V[ins], 6); wt = 1 / (dd + 1e-4) ** 2; wt /= wt.sum(1, keepdims=True); M3[ins] = fit[ins] + ((M3 - fit)[skin][j] * wt[..., None]).sum(1)
     helpers = np.arange(13380, len(V)); M3[helpers] = fit[helpers]; Dv[i] = M3

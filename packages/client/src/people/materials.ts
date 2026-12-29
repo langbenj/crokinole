@@ -146,9 +146,9 @@ vec3 expression() {
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
   patch(hands, light, { skin: true, color: `${ARM_COLOR} SKIN_TONE`, vertexHead: 'attribute vec4 _arm;\nvarying vec4 vArm;\n', vertexUv: 'vArm = _arm;', uniforms: { uBleed: { value: 0.8 }, uArm: { value: new THREE.Vector2(who.arms.hair, who.arms.veins) }, ...glassLight }, head: SPILL + ARM_HEAD, normal: `gSoft = nonPerturbedNormal; ${ARM_NORMAL}`, person: `PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) ${SPILL_ADD(0.8)}` });
-  const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: 0x451512, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
+  const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: who.colors.mouth ?? 0x451512, roughness: 0.6, envMapIntensity: 0.25 })); patch(mouth, light, { person: '' });
   const gum = named('gum', new THREE.MeshPhysicalMaterial({ color: 0x8f4640, roughness: 0.42, envMapIntensity: 0.35 })); patch(gum, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.25 )' });
-  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: 0xe6dccb, roughness: 0.3, ior: 1.55, envMapIntensity: 0.45 }));
+  const teeth = named('teeth', new THREE.MeshPhysicalMaterial({ color: who.colors.teeth ?? 0xe6dccb, roughness: 0.3, ior: 1.55, envMapIntensity: 0.45 }));
   patch(teeth, light, { vertexHead: 'attribute float _shade;\nvarying float vShade;\n', vertexUv: 'vShade = _shade;', head: 'varying float vShade;', color: '/* far away the gaps between teeth must not turn into braces */ diffuseColor.rgb *= mix( vShade, 1.0, 0.35 );', person: 'PERSON_LIGHT( fCatDir, fCatCol * 0.4 * vShade ) PERSON_BOUNCE' });
   const tongue = named('tongue', new THREE.MeshPhysicalMaterial({ color: 0x7a3230, roughness: 0.5, envMapIntensity: 0.3 })); patch(tongue, light, { person: '' });
   const ball = named('eye', new THREE.MeshPhysicalMaterial({ map: eye, roughness: 0.55, specularIntensity: 0.2 })); patch(ball, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.7 ) PERSON_LIGHT( fCatDir, fCatCol * 0.12 )' });
@@ -161,8 +161,8 @@ vec3 expression() {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vShade;');
   };
-  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
-  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide })); patch(hair, light, {});
+  const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(...who.colors.sheen), side: THREE.DoubleSide })); patch(cloth, light, {});
   const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: who.colors.neckband, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));
