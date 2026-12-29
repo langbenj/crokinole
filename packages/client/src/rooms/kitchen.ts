@@ -39,7 +39,7 @@ function steam(kit: RoomCtx['kit'], t: { value: number }): THREE.Mesh {
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1., 0.), vec2(12.99, 78.23)), dot(i + vec2(0., 1.), vec2(12.99, 78.23)), dot(i + 1., vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 void main(){ float y = u.y, x = (u.x - .5) * 2. + (n(vec2(y * 2.2 - t * .22, t * .07)) - .5) * 1.1 * y; float w = .22 + .42 * y;
   float a = exp(-x * x / (w * w)) * (.35 + .9 * n(vec2(x * 2.6, y * 3.4 - t * .42)) * n(vec2(x * 5. + 9., y * 5. - t * .6))) * smoothstep(0., .1, y) * smoothstep(1., .35, y) * smoothstep(1., .7, abs(u.x - .5) * 2.);
-  gl_FragColor = vec4(vec3(.95, .93, .88), a * .34);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }))) as THREE.Mesh; m.name = 'pie-steam'; m.position.set(-0.64, TOP + 0.21, -2.58); m.renderOrder = 3; return m;
+  gl_FragColor = vec4(vec3(.95, .93, .88), a * .34);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }))) as THREE.Mesh; m.name = 'pie-steam'; m.position.set(-0.71, TOP + 0.21, -2.58); m.renderOrder = 3; return m;
 }
 
 export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
