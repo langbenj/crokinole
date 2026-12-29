@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ENVIRONMENT_IDS, chooseShot, placePosition, type Disc, type DiscId, type EnvironmentId, type Seat, type ServerMsg, type SkinId } from './game/core.ts';
 import type { Settings, UiActions, UiApi } from './contracts.ts';
 import { safely, partStatus } from './game/parts.ts';
-import { pairLooks } from './board/discs.ts';
+import { EDGE, edgeFor, pairLooks } from './board/discs.ts';
 import type { DiscLook } from './board/skins.ts';
 import { plainUi } from './game/plain-ui.ts';
 import { createScene, type GameScene } from './game/scene.ts';
@@ -53,7 +53,7 @@ async function makeUi(): Promise<UiApi> {
 let chosen: { skin?: SkinId; env?: EnvironmentId } = {};
 /** Everybody's own discs: from the table when there is one, else as chosen on the start screen. */
 let brought: [DiscId, DiscId] | null = null, changed = false;
-function lay() { const s = ui.settings(), ids = brought ?? [s.disc, s.disc2] as [DiscId, DiscId]; scene?.setDiscs(ids); (ui as RealUi).setDiscs?.(pairLooks(ids, worn.skin, table?.me ?? 0)); }
+function lay() { const s = ui.settings(), ids = brought ?? [s.disc, s.disc2] as [DiscId, DiscId]; scene?.setDiscs(ids); (ui as RealUi).setDiscs?.(pairLooks(ids, worn.skin, table?.me ?? 0).map((d) => { const e = edgeFor(d, worn.skin); return e.amount > 0.3 ? { ...d, rim: EDGE[e.tone] } : d; }) as [DiscLook, DiscLook]); }
 /** A few of each set on the board while one is being chosen. */
 const SHOWN: Disc[] = ([[0, .085, -.17], [0, .03, -.215], [0, -.07, -.13], [1, -.13, -.2], [1, .14, -.1], [1, -.02, -.075]] as const).map(([owner, x, z], i) => ({ id: 900 + i, owner, x, z }));
 let roomJob: Promise<void> = Promise.resolve();
