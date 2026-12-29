@@ -40,7 +40,7 @@ const actions: UiActions = {
   },
   previewBoards(on) { if (!table) scene?.setBoard(on === 'board' ? SHOWN : []); scene?.setView(on === 'place' ? 'place' : on ? 'boards' : table ? 'match' : 'home'); },
 };
-function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'control', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
+function pickOptions(s: Partial<Settings>) { const o: Record<string, unknown> = {}; for (const k of ['quality', 'pathLine', 'realFlick', 'control', 'gags', 'reducedMotion', 'sensitivity', 'leftHanded', 'clearPieces', 'briefHints'] as const) if (s[k] !== undefined) o[k] = s[k]; return o as Partial<Settings>; }
 
 async function makeUi(): Promise<UiApi> {
   try { const get = uiMods['./ui/index.ts']; if (!get) throw new Error('not built yet'); const mod = await get(), u = mod.createUi(uiRoot, actions); if (mod.playAmbience) ambience = mod.playAmbience; partStatus['ui.createUi'] = 'real'; return u; }

@@ -63,7 +63,7 @@ function gpuClass(r: THREE.WebGLRenderer): 'software' | 'weak' | 'strong' {
   return 'strong';
 }
 
-const DEFAULTS: SceneOptions = { quality: 'high', pathLine: false, realFlick: false, gags: 'full', reducedMotion: false, sensitivity: 1, leftHanded: false, control: 'point' };
+const DEFAULTS: SceneOptions = { quality: 'high', pathLine: false, realFlick: false, gags: 'full', reducedMotion: false, sensitivity: 1, leftHanded: false, control: 'point', clearPieces: false, briefHints: false };
 const TOP = DISC.h / 2, TABLE = -0.052, DITCH_Y = -BOARD.ditchDepth + DISC.h / 2, DITCH_R = BOARD.surfaceR + BOARD.ditchWidth / 2;
 const smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 

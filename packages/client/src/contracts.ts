@@ -74,7 +74,7 @@ export interface SceneApi {
   on<K extends keyof SceneEvents>(k: K, fn: SceneEvents[K]): () => void;
   dispose(): void;
 }
-export interface SceneOptions { quality: Quality; pathLine: boolean; realFlick: boolean; /** how the player aims and shoots; real flick, when on, goes before it */ control?: 'lock' | 'point' | 'pull' | 'meter'; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
+export interface SceneOptions { /** Thin contrasting edges on the discs, for boards on which they are hard to see. */ clearPieces: boolean; /** Leaves out the lines that say what to do. */ briefHints: boolean; quality: Quality; pathLine: boolean; realFlick: boolean; /** how the player aims and shoots; real flick, when on, goes before it */ control?: 'lock' | 'point' | 'pull' | 'meter'; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
 export interface SceneEvents {
   shot: (s: Shot) => void;
   pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene
@@ -83,7 +83,7 @@ export interface SceneEvents {
 }
 
 /** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */
-export interface Settings extends SceneOptions { /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; volume: number }
+export interface Settings extends SceneOptions { /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; /** effects */ volume: number; /** the sounds of the room */ ambience: number }
 export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   practice(level: 'easy' | 'medium' | 'hard'): void;

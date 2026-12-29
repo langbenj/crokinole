@@ -31,7 +31,7 @@ export function load(): Saved {
   const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
   return {
     disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: (s as { v?: number }).v === 2 || s.skin !== 'maple' ? oneOf(s.skin, SKIN_IDS, 'pond') : 'pond' /* maple was the default until version 2, so an old maple was hardly ever chosen */, env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
-    volume: num(s.volume, 0, 1, 0.7), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: weak ? 'low' : 'high', // the device decides; the scene steps down by itself where it has to
+    volume: num(s.volume, 0, 1, 0.7), ambience: num(s.ambience, 0, 1, 0.7), clearPieces: bool(s.clearPieces, false), briefHints: bool(s.briefHints, false), muted: bool(s.muted, false), music: num(s.music, 0, 1, 0.6), track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: weak ? 'low' : 'high', // the device decides; the scene steps down by itself where it has to
     gags: 'full', pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before
     sensitivity: 1, leftHanded: bool(s.leftHanded, false), reducedMotion: media('(prefers-reduced-motion: reduce)') /* as the device says */,
   };
