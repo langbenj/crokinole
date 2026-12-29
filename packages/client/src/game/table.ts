@@ -8,12 +8,12 @@ import { safely } from './parts.ts';
 type Play = Extract<ServerMsg, { t: 'state' | 'shot' | 'timeout' }>;
 /**
  * Why a shot does not count, whose it was, and what comes off with it. The ruling alone says so; nothing is judged here again.
- * other: the name of the player across the table. No he or she: anybody may sit there.
+ * other: the name of the player across the table. No he or she: anybody may sit there. The reason is one line, what comes of it the next.
  */
 export function verdictWords(r: Ruling, shooter: number, mine: boolean, other: string): string {
   const more = r.removed.filter((id) => id !== shooter).length, off = more ? `comes off, and so ${more > 1 ? 'do the discs' : 'does the disc'} it moved.` : 'comes off.';
-  if (r.reason === 'missed_opponent') return mine ? `You did not touch one of ${other}’s discs. Your shot ${off}` : `${other} did not touch one of your discs. The shot ${off}`;
-  if (r.reason === 'not_in_fifteen') return `With none of ${mine ? `${other}’s` : 'your'} discs on the board, ${mine ? 'your' : `${other}’s`} shot must stay in the center ring. It ${off}`;
+  if (r.reason === 'missed_opponent') return mine ? `You did not touch one of ${other}’s discs.\nYour shot ${off}` : `${other} did not touch one of your discs.\nThe shot ${off}`;
+  if (r.reason === 'not_in_fifteen') return `With none of ${mine ? `${other}’s` : 'your'} discs on the board, ${mine ? 'your' : `${other}’s`} shot must stay in the center ring.\nIt ${off}`;
   return timeoutWords(mine, other);
 }
 export const timeoutWords = (mine: boolean, other: string) => (mine ? 'Out of time. Your disc is lost.' : `${other} ran out of time. The disc is lost.`);

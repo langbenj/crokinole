@@ -24,16 +24,16 @@ function sit(st: GameState, me: Seat = 0, names: [string, string] = ['Claude', '
 describe('what is said after a bad shot', () => {
   test('mine: that it was me, whose disc I missed, and what else comes off', async () => {
     const q = sit(state(0)), r = q.shoot(MISS); expect(r.reason).toBe('missed_opponent'); expect(r.removed.length).toBe(2); await q.rest();
-    expect(q.last()).toEqual(['You did not touch one of Ray’s discs. Your shot comes off, and so does the disc it moved.', 0]);
+    expect(q.last()).toEqual(['You did not touch one of Ray’s discs.\nYour shot comes off, and so does the disc it moved.', 0]);
   });
   test('the other player’s: by his own name, whatever it is, from either chair', async () => {
-    const a = sit(state(1)); a.shoot(MISS); await a.rest(); expect(a.last()).toEqual(['Ray did not touch one of your discs. The shot comes off, and so does the disc it moved.', 1]);
-    const b = sit(state(0), 1, ['Aunt <b>Jo</b>', 'Ben']); b.shoot(MISS); await b.rest(); expect(b.last()![0]).toMatch(/^Aunt <b>Jo<\/b> did not touch one of your discs\. The shot comes off/); expect(b.last()![1]).toBe(0);
+    const a = sit(state(1)); a.shoot(MISS); await a.rest(); expect(a.last()).toEqual(['Ray did not touch one of your discs.\nThe shot comes off, and so does the disc it moved.', 1]);
+    const b = sit(state(0), 1, ['Aunt <b>Jo</b>', 'Ben']); b.shoot(MISS); await b.rest(); expect(b.last()![0]).toMatch(/^Aunt <b>Jo<\/b> did not touch one of your discs\.\nThe shot comes off/); expect(b.last()![1]).toBe(0);
   });
   test('an open board: the center ring', async () => {
     const own = [{ id: 4, owner: 0 as Seat, x: 0.2, z: -0.1 }], a = sit(state(0, own)), r = a.shoot(WEAK); expect(r.reason).toBe('not_in_fifteen'); await a.rest();
-    expect(a.last()).toEqual(['With none of Ray’s discs on the board, your shot must stay in the center ring. It comes off.', 0]);
-    const b = sit(state(1, [])); b.shoot(WEAK); await b.rest(); expect(b.last()).toEqual(['With none of your discs on the board, Ray’s shot must stay in the center ring. It comes off.', 1]);
+    expect(a.last()).toEqual(['With none of Ray’s discs on the board, your shot must stay in the center ring.\nIt comes off.', 0]);
+    const b = sit(state(1, [])); b.shoot(WEAK); await b.rest(); expect(b.last()).toEqual(['With none of your discs on the board, Ray’s shot must stay in the center ring.\nIt comes off.', 1]);
   });
   test('it goes by the ruling alone, and names nobody he or she', () => {
     const r = (removed: number[]): Ruling => ({ valid: false, reason: 'missed_opponent', board: [], removed, twenties: [0, 0] });

@@ -111,8 +111,8 @@ export class Tabletop implements TabletopApi {
     const t = this.tray, wood = this.woodMat(0xffe2c8), gz = TD / 2 - 0.0275, half = (STEP * 7) / 2 + DISC.r + 0.004, r = DISC.r + 0.003;
     const hole = new THREE.Path(), y = -gz; hole.moveTo(-half + r, y - r); hole.lineTo(half - r, y - r); hole.absarc(half - r, y, r, -Math.PI / 2, Math.PI / 2, false); hole.lineTo(-half + r, y + r); hole.absarc(-half + r, y, r, Math.PI / 2, Math.PI * 1.5, false);
     this.mesh(this.block(TW, TH, TD, 0.007, 0.0016, [hole]), wood, t); this.mesh(new THREE.BoxGeometry(TW - 0.006, FLOOR, TD - 0.006).translate(0, FLOOR / 2, 0), this.woodMat(0x8d7464), t); this.shade(t, TW, TD);
-    const a = this.plate(this.score, 0.1, 0.034), b = this.plate(this.turn, 0.0735, 0.034, { emissive: 0xffc168, emissiveIntensity: 0, emissiveMap: this.turn.t }); this.turnMat = b.face;
-    a.g.position.set(-TW / 2 + 0.0042 + 0.05, TH, -TD / 2 + 0.0205); b.g.position.set(TW / 2 - 0.0042 - 0.03675, TH, -TD / 2 + 0.0205); t.add(a.g, b.g);
+    const a = this.plate(this.score, 0.1, 0.032), b = this.plate(this.turn, 0.0735, 0.032, { emissive: 0xffc168, emissiveIntensity: 0, emissiveMap: this.turn.t }); this.turnMat = b.face;
+    a.g.position.set(-TW / 2 + 0.0042 + 0.05, TH, -TD / 2 + 0.0185); b.g.position.set(TW / 2 - 0.0042 - 0.03675, TH, -TD / 2 + 0.0185); t.add(a.g, b.g);
   }
   /** Where disc i of those left lies in the tray, seat frame, and how it leans on its neighbour. */
   slot(i: number, out: THREE.Vector3): number {

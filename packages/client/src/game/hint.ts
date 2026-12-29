@@ -13,7 +13,9 @@ const TEXT: Record<string, string> = {
 };
 /** One line at the foot of the table saying what to do now. Each line retires after it has been acted on a few times. */
 export class Hint {
-  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.top = t ? 'calc(82px + env(safe-area-inset-top))' : 'auto'; this.el.style.bottom = t ? 'auto' : 'max(8px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? '84%' : '46%'; };
+  private tall = matchMedia('(orientation: portrait)'); private fit = () => { const t = this.tall.matches; this.el.style.top = t ? 'calc(82px + env(safe-area-inset-top))' : 'auto'; this.el.style.bottom = t ? 'auto' : 'max(8px,env(safe-area-inset-bottom))'; this.el.style.maxWidth = t ? '84%' : '46%'; this.snug(); };
+  /** Balanced lines are shorter than the room they are given; the dark glass goes no further than the words. */
+  private snug() { const s = this.el.style, r = document.createRange(); s.width = 'max-content'; if (!this.el.textContent) return; r.selectNodeContents(this.el); const w = r.getBoundingClientRect().width; if (w > 0) s.width = `${Math.ceil(w) + 30}px`; }
   /** The power button is under the left thumb. */
   private lefty = false;
   private el = document.createElement('div'); private now: string | null = null; private seen: Record<string, number> = {}; private key = '';
@@ -27,7 +29,7 @@ export class Hint {
     if (lefty !== this.lefty) { this.lefty = lefty; this.fit(); }
     if (say !== this.now) { if (this.now && say) this.seen[this.now] = (this.seen[this.now] ?? 0) + 1; this.now = say; }
     const on = say !== null && (this.seen[say] ?? 0) < 3 && !!TEXT[say], key = on ? say : ''; if (key === this.key) return; this.key = key;
-    if (on) this.el.textContent = TEXT[say]!; this.el.style.opacity = on ? '1' : '0';
+    if (on) { this.el.textContent = TEXT[say]!; this.snug(); } this.el.style.opacity = on ? '1' : '0';
   }
   /** A click with no power behind it: say again what is missing. */
   bump() { if (this.now) { this.seen[this.now] = 0; this.key = ''; } if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.el.animate?.([{ marginBottom: '0' }, { marginBottom: '9px' }, { marginBottom: '0' }], { duration: 260, easing: 'ease-out' }); }
