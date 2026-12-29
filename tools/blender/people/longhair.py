@@ -31,7 +31,7 @@ def weights(P, J):
     neck = np.maximum(neck, 0); W = np.hstack([head, neck, chest]); return W / W.sum(1, keepdims=True)
 def comb(P):
     """The ends in front swing in under the tips of the collar in the scan; here they hang straight on from the lock over them."""
-    k = ease(1.50 - P[:, 2], 0, .07) * ease(.03 - P[:, 1], 0, .04); a = np.abs(P[:, 0]); O = P.copy(); O[:, 0] += np.sign(P[:, 0]) * (np.maximum(a, .100 + (a - .055) * .55) - a) * k; return O
+    k = ease(1.50 - P[:, 2], 0, .07) * ease(.03 - P[:, 1], 0, .04); a = np.abs(P[:, 0]); O = P.copy(); O[:, 0] += np.sign(P[:, 0]) * (np.maximum(a, .096 + (a - .055) * .85) - a) * k; return O
 def pose(P, W, J, head, neck):
     """What the skinning does: head and neck turned (rotation matrices, both in the room's axes), the chest still."""
     H, N = np.asarray(J['head'], float), np.asarray(J['neck_01'], float); H1 = N + neck @ (H - N)
@@ -57,9 +57,9 @@ def bake(D, out):
         import trimesh; tm = trimesh.Trimesh(h['v'], f0, process=False); tr, ry, lo_ = tm.ray.intersects_id(P + N * .009, -N, multiple_hits=False, return_locations=True); ok = np.linalg.norm(lo_ - P[ry], axis=1) < .016; tr, ry, lo_ = tr[ok], ry[ok], lo_[ok]; bb = trimesh.triangles.points_to_barycentric(tm.triangles[tr], lo_)[..., None]; uv[ry] = (u0[tr] * bb).sum(1); hn[ry] = (n0[f0[tr]] * bb).sum(1); print('seen from outside', len(ry) / len(P)) # the outermost strand, as an eye would see it
         C = np.zeros((B, B, 3), np.float32); C[m] = tex(im, uv); H = np.zeros((B, B, 3), np.float32); H[m] = hn
         lab = cv2.cvtColor(C, cv2.COLOR_RGB2LAB); z = np.zeros((B, B), np.float32); z[m] = P[:, 2]; low = ease(1.62 - z, 0, .16)[..., None].astype(np.float32) # silver all the way down: the scan's lengths had gone brown and dark
-        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.30 + mu + 15 + 7 * low, lab[..., 1:] * (.75 - .30 * low) + np.array([.0, .8], np.float32)], 2); red_ = np.clip((lab[..., 1:2] - 4) / 6, 0, 1); lab = lab * (1 - red_) + red_ * np.concatenate([np.minimum(lab[..., :1] * .9, 58), np.minimum(lab[..., 1:2], 3.5), np.minimum(lab[..., 2:], 9)], 2) # at the hairline skin shines through in the scan
+        lum = lab[..., :1]; mu = lum[m].mean(); lab = np.concatenate([(lum - mu) * 1.12 + mu + 15 + 7 * low, lab[..., 1:] * (.75 - .30 * low) + np.array([.2, -1.6], np.float32)], 2); red_ = np.clip((lab[..., 1:2] - 4) / 6, 0, 1); lab = lab * (1 - red_) + red_ * np.concatenate([np.minimum(lab[..., :1] * .9, 58), np.minimum(lab[..., 1:2], 3.5), np.minimum(lab[..., 2:], 9)], 2) # at the hairline skin shines through in the scan
         C = np.clip(cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1); print(tag, 'mean L', mu, 'cover', m.mean()); C = fill(C, m)
-        NM = tangent_normal(V, F, U, ids, bc, m, H, C, .9, 3.2e-5)
+        NM = tangent_normal(V, F, U, ids, bc, m, H, C, .75, 2.2e-5)
         for n, a, q, z_ in (('hair_color', C * 255, 84, S), ('hair_normal', NM, 82, Sn)): Image.fromarray(np.clip(cv2.resize(a, (z_, z_), interpolation=cv2.INTER_AREA) if z_ != B else a, 0, 255).astype(np.uint8)).save(f'{out}{n}_{tag}.webp', quality=q, method=4)
         if tag == 'high': cv2.imwrite(D + 'a.jpg', np.hstack([view([(V, F, U, C)], [0, 0, 1.55], a, 0, 1.6, 20, 620, cull=False) for a in (0, 50, 180)])[..., ::-1])
 class Solid:

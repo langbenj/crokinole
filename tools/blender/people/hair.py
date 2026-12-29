@@ -56,7 +56,7 @@ def main():
             if (p[1] > .10 and rg.random() < .5) or (abs(p[0]) > .118 and p[2] > 1.36): continue
             card(p + rg.normal(size=3) * .003 - [0, 0, -.03], rg.uniform(.05, .085), rg.uniform(.007, .013), (.0004, rg.uniform(.000, .005)), rg.uniform(.8, 1.15), rg.integers(0, 8), 5)
         pick = rg.permutation(len(P))
-        for sel, n, ln, wd, lift in ((lambda p: p[2] > 1.725, 200, (.035, .06), (.006, .011), (.001, .004)), (lambda p: (p[2] < 1.72) & (p[2] > 1.40) & (p[1] < .09), 420, (.05, .10), (.007, .013), (.0008, .004)), (lambda p: (p[2] < 1.60) & (p[2] > 1.42) & (p[1] < .045), 380, (.08, .13), (.011, .019), (.001, .006))):
+        for sel, n, ln, wd, lift in ((lambda p: p[2] > 1.725, 200, (.035, .06), (.006, .011), (.001, .004)), (lambda p: (p[2] < 1.72) & (p[2] > 1.40) & (p[1] < .09), 420, (.05, .10), (.007, .013), (.0008, .004)), (lambda p: (p[2] < 1.60) & (p[2] > 1.42) & (p[1] < .045), 700, (.09, .15), (.012, .021), (.001, .007))):
             for i in [i for i in pick if sel(env[i])][:n]: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0004, rg.uniform(*lift)), rg.uniform(.85, 1.25), rg.integers(1, 8), 5)
         np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C), K=np.concatenate([np.full(len(x), i) for i, x in enumerate(V)])); print('cards', len(V), 'tris', len(F)); return
     # hairline: open border of the strand mesh that looks at the face, sampled evenly and stepped a little onto the skin

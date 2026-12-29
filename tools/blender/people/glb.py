@@ -1,6 +1,6 @@
 """Writes skinned, morphing meshes straight to GLB with compact normals and weights. Input in Blender axes, metres."""
 import json, os, struct, numpy as np
-def glb(path, parts, names, par, J, name='man'):
+def glb(path, parts, names, par, J, name='man', lean=False): # lean: shapes name only the points they move, in 1/32767 m; same faces, a third of the size
     B = bytearray(); acc = []; views = []; meshes = []; nodes = []
     def put(a, ct, ty, norm=False, target=None, mm_=False):
         while len(B) % 4: B.append(0)
@@ -11,6 +11,11 @@ def glb(path, parts, names, par, J, name='man'):
         if norm: x['normalized'] = True
         if mm_: x['min'], x['max'] = a.min(0).tolist(), a.max(0).tolist()
         acc.append(x); return len(acc) - 1
+    def sparse(a, ct, idx, n, lo=None, hi=None): # a: rows idx of an n-row table of zeros
+        def raw(b):
+            while len(B) % 4: B.append(0)
+            views.append(dict(buffer=0, byteOffset=len(B), byteLength=b.nbytes)); B.extend(b.tobytes()); return len(views) - 1
+        x = dict(componentType=ct, count=n, type='VEC3', normalized=True, sparse=dict(count=len(idx), indices=dict(bufferView=raw(idx.astype(np.uint16)), componentType=5123), values=dict(bufferView=raw(a)))); acc.append(x); return len(acc) - 1
     y = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1).astype(np.float32) # blender -> glTF
     q8 = lambda N: np.hstack([np.round(np.clip(y(N), -1, 1) * 127), np.zeros((len(N), 1))]).astype(np.int8)
     for p in parts:
@@ -22,8 +27,10 @@ def glb(path, parts, names, par, J, name='man'):
         tg = []
         for k in p['M']:
             d = y(p['M'][k]); d[np.abs(d) < 2e-5] = 0; dn = np.hstack([np.round(np.clip(y(p['MN'][k]), -1, 1) * 127), np.zeros((len(d), 1))]).astype(np.int8); dn[:, :3][np.abs(d).sum(1) == 0] *= 1
+            if lean:
+                ix_ = np.nonzero((np.abs(d).max(1) > 4e-5) | (np.abs(dn[:, :3]).max(1) > 1))[0]; ix_ = ix_ if len(ix_) else np.array([0]); tg.append(dict(POSITION=sparse(np.round(d[ix_] * 32767).astype(np.int16), 5122, ix_, len(d)), NORMAL=sparse(dn[ix_, :3], 5120, ix_, len(d)))); continue
             tg.append(dict(POSITION=put(d, 5126, 'VEC3', mm_=True), NORMAL=put(dn, 5120, 'VEC3', True))); views[-1]['byteStride'] = 4
-        prim = dict(attributes=at, indices=put(p['F'].astype(np.uint32).reshape(-1), 5125, 'SCALAR', target=34963), material=len(meshes))
+        prim = dict(attributes=at, indices=put(p['F'].astype(np.uint16 if lean and len(p['P']) < 65535 else np.uint32).reshape(-1), 5123 if lean and len(p['P']) < 65535 else 5125, 'SCALAR', target=34963), material=len(meshes))
         if tg: prim['targets'] = tg
         me = dict(name=p['name'], primitives=[prim])
         if tg: me['extras'] = dict(targetNames=list(p['M'])); me['weights'] = [0] * len(tg)
