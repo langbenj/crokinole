@@ -14,14 +14,13 @@ ease = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a)
 def grey(c, cen):
     """Which faces of the bust are hair, by their colour (n x 3, 0..1) and place. Skin is much redder than blue, the t-shirt nearly black and bluish."""
     hi, lo = c.max(1), c.min(1); lum = c @ [.3, .59, .11]; brow = (cen[:, 1] < -.068) & (cen[:, 2] < 1.695) & (cen[:, 2] > 1.52) & (np.abs(cen[:, 0]) < .066)
-    return ((hi - lo) < .30 * hi + .012) & ~((lum < .17) & (c[:, 2] > c[:, 0] - .012)) & ~brow
+    return (lum < .24) & (np.log((c[:, 0] + .02) / (c[:, 1] + .02)) < .30) & ~brow
 def bust(D):
     """head_src.npz with its hair told from its skin: v, f, uv, hair (per face)."""
     import cv2; from ras import tex
     h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255., uv.mean(1)); g0 = grey(c, v[f].mean(1)); g = g0
     for _ in range(3): n, k = np.zeros(len(v)), np.zeros(len(v)); [np.add.at(n, f[:, i], g) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; g = (n / np.maximum(k, 1))[f].mean(1) > .5
-    red = (c[:, 0] - c[:, 2]) > .24 * c[:, 0] + .10; dark = (c @ [.3, .59, .11] < .15) & (c[:, 2] > c[:, 0] - .012)
-    return v, f, uv, g & ~red & ~(dark & (v[f][..., 2].mean(1) < 1.50)), g, c
+    return v, f, uv, g, g, c
 def weights(P, J):
     """Columns head, neck_01, spine_03. By height alone at any one place round the head, so a lock shears a little and never tears. Behind the neck it lets go of the head sooner: there a nod would lift it off the back."""
     H, N = np.asarray(J['head'], float), np.asarray(J['neck_01'], float); z = P[:, 2]; behind = ease(P[:, 1], H[1] - .01, H[1] + .07)[:, None]
@@ -103,7 +102,8 @@ class Solid:
         for _ in range(it): d, g = s.at(Q); M = g * np.maximum(0, gap - d)[:, None]; A = (M[jj] * w[..., None]).sum(1); Q = Q + np.where(np.linalg.norm(A, axis=1, keepdims=True) > np.linalg.norm(M, axis=1, keepdims=True), A, M) * .8
         for _ in range(3): d, g = s.at(Q); Q = Q + g * np.maximum(0, gap - d)[:, None]
         return Q
-if __name__ == '__main__' and sys.argv[1:] == ['cut']: cut(D)
+if __name__ == '__main__' and sys.argv[1:] == ['mask']: b_ = bust(D); np.savez(D + 'hairmask.npz', F=b_[1][b_[3]])
+elif __name__ == '__main__' and sys.argv[1:] == ['cut']: cut(D)
 elif __name__ == '__main__' and sys.argv[1:] == ['bake']: bake(D, TEX)
 elif __name__ == '__main__': # a curtain of the right size, through every way she can hold her head
     from scipy.spatial.transform import Rotation as R

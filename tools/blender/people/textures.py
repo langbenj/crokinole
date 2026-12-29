@@ -19,13 +19,15 @@ def pad(img, npz, key='uv'):
     from ras import raster; from bake_util import fill
     uv = np.load(D + npz)[key]; S = img.shape[0]; ids = raster(np.stack([uv[..., 0] * S, (1 - uv[..., 1]) * S], 2), np.zeros((len(uv), 3)), S, S)[0] >= 0; m = cv2.erode(ids.astype(np.uint8), np.ones((3, 3))) > 0; return fill(img[..., :3].astype(np.float32), m)
 def head():
-    save('head_color', rd(D + 'head_color.png'), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
+    save('head_color', own('TONE', lambda a: a)(rd(D + 'head_color.png')), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
 def hair():
-    if WHO == 'vera': return # longhair.py bakes hers
+    if own('TWISTS'): from twists import texture; texture(TEX); return
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array(own('HAIR_TONE', [42.5, 8.5, 17.])) # sandy ginger-brown read off the photos
     c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * own('HAIR_CONTRAST', 1.15) + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; lim = own('HAIR_MAX', 99); over = np.maximum(0, b[..., 0] - lim); b[..., 0] -= over * .85; b[..., 1:] -= (b[..., 1:] - tgt[1:]) * np.clip(over / 8, 0, 1)[..., None]; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)
 def cloth():
-    if WHO == 'vera': # a rim of skin came along inside the cuffs and at the collar: plum
+    if WHO == 'vera': # a rim of skin came along inside the cuffs and at the collar: terracotta
+        a = rd(D + 'scan_Image_0.png').astype(np.float32) / 255; rg = np.log((a[..., 0] + .02) / (a[..., 1] + .02)); m = blur(((rg > .24) & (rg < .56) & (a[..., 0] > .12)).astype(np.float32), 3)[..., None]; m = np.clip(m * 2.2, 0, 1); a = a * (1 - m) + np.array([.62, .28, .24]) * m; r_ = np.clip((rg - .50) / .12, 0, 1)[..., None]; w_ = np.clip((.16 - rg) / .06, 0, 1)[..., None] * np.clip((a.min(2, keepdims=True) - .45) / .15, 0, 1); a = a * (1 - r_) + r_ * a * [.90, 1.08, .92]; a = a * (1 - w_) + w_ * a * [.84, .795, .71]; save('cloth_color', pad(a.astype(np.float32) * 255, 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84); return
+    if False:
         a = rd(D + 'scan_Image_0.png').astype(np.float32); m = blur(((a[..., 0] - a[..., 1] > 24) & (a[..., 0] > 128)).astype(np.float32), 3)[..., None]; m = np.clip(m * 2.5, 0, 1); a = a * (1 - m) + np.array([88, 45, 74.]) * m; b = L(a); b[..., 0] = b[..., 0] * 1.10 + 3 * np.clip(b[..., 1] / 10, 0, 1); b[..., 2] -= 4 * np.clip(b[..., 1] / 10, 0, 1); save('cloth_color', pad(UL(b), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84); return
     dye = own('DYE', lambda a: a); save('cloth_color', pad(dye(rd(D + 'scan_Image_0.png')), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84)
 def eye():

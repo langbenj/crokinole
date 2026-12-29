@@ -1,13 +1,19 @@
 """Vera's own numbers for the build (who.py hands them out as OWN). She is built at the size at which her eyes lie at the man's height (SCALE) and brought to life size at the end (SIZE, ALL).
-What needs more than a number (skin and plum told apart, the long hair, lids, a rounder figure) stands in the scripts under WHO == 'vera'."""
+What needs more than a number (skin, terracotta and hair told apart, the rope twists, lids) stands in the scripts under WHO == 'vera'."""
 _w = 'macrodetails/universal-female-'
+_rg = lambda c: __import__('numpy').log((c[:, 0] + .02) / (c[:, 1] + .02)) # skin .30-.50, terracotta over .62, cream under .12, hair near 0
 OWN = dict(TIGHT=True,
   SCALE=1.0798, SIZE=(.94, .97), ALL=.9447, # body scan -> work size; head, breadth between the shoulders, the whole person -> life size
-  BODY={'macrodetails/caucasian-female-young': .45, 'macrodetails/caucasian-female-old': .55, _w + 'young-averagemuscle-averageweight': .32, _w + 'young-averagemuscle-maxweight': .13, _w + 'old-averagemuscle-averageweight': .38, _w + 'old-averagemuscle-maxweight': .17},
-  FACE={'head/head-age-incr': .25, 'head/head-fat-incr': .15, 'eyes/l-eye-eyefold-down': .2, 'eyes/r-eye-eyefold-down': .2},
+  BODY={'macrodetails/african-female-young': 1., _w + 'young-averagemuscle-averageweight': .65, _w + 'young-averagemuscle-maxweight': .35},
+  FACE={},
   PUPILS=(((795, 922), (1241, 922)), ((465.6, 494), (698.5, 494))), CUBIC=True,
   JOINT_Y={'neck_01': .046}, # the wrapped neck runs out behind: over the shoulders, as in the man
   LASH=1.8, LID_LIFT=.0015, LIDS=1.4, # both eyes alike, lids that meet and run round the ball: prep.py
-  SKIN_A=8.5, SCAN_A=11, HAND_TONE=[65., 15.5, 21.], HAND_FULL=1.05,
-  IRIS_COLORS=[[8, 8, 8], [8, 8, 8], [44, 29, 16], [98, 68, 34], [92, 74, 42], [76, 68, 42], [48, 45, 30], [30, 28, 22]], # hazel: amber round the pupil, olive outside
+  SKIN_A=7.5, SCAN_A=8, SKIN_L=22, HAND_TONE=[49., 14., 21.], HAND_FULL=1.05, ROUND=.35,
+  SHIRT=lambda c: _rg(c) > .58, CLOTH=lambda c: (_rg(c) > .58) | (_rg(c) < .15), # c: colours 0..1
+  SCALP=lambda hb, P: hb * 0 + [21., 6., 8.] + (hb - hb.mean((0, 1)))[..., :1] * [.35, 0, 0],
+  IRIS_COLORS=[[6, 5, 5], [6, 5, 5], [30, 17, 11], [58, 34, 20], [66, 40, 24], [54, 33, 21], [34, 21, 15], [20, 13, 11]], # deep brown
+  EYE_WHITE=[206, 192, 180.], VEINS=.6,
+  TWISTS=dict(side=-1, part=.034, n=54, r=.0072, long=(.365, .445), over=.70, pitch=.040), TWIST_TONE=[40, 31, 28.], # finger-thick, parted on her left, over her right shoulder
+  GOLD=True, TONE=lambda a: (lambda n: (255 * (a / 255.) ** .90 * [1., 1., .97]).clip(0, 255).astype('uint8'))(0),
 )

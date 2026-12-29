@@ -26,11 +26,11 @@ warm = c[:, 0] - c[:, 2]; arm = (np.abs(cen[:, 0]) > .33); headz = (cen[:, 2] > 
 skin = (arm & (warm > .06)) | (np.abs(cen[:, 0]) > .47) | (headz & (warm > .03)) | ((cen[:, 2] > 1.535) & (warm > -.03))
 if own('BARE'): c = np.mean([tex(D + 'scan_Image_0.png', (uv * np.array(k)[:, None]).sum(1)) for k in ((.34, .33, .33), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.5, .5, 0), (0, .5, .5), (.5, 0, .5))], 0); arm, headz, skin = own('BARE')(c, cen) # where skin and cloth meet, and what is skin
 if WHO == 'vera': # plum is warm too: skin is what is much redder than blue; over the collar only the plum stays (her own hair hangs there)
-    plum = (c[:, 0] - c[:, 1] > .06) & (warm < .17) & (c[:, 0] < .62); skin = (arm & (warm > .16)) | (np.abs(cen[:, 0]) > .47) | (headz & (warm > .16)) | ((cen[:, 2] > 1.47) & ~plum)
+    rg = np.log((c[:, 0] + .02) / (c[:, 1] + .02)); red = rg > .58; tan = (rg > .24) & (rg < .58); skin = (arm & tan) | (np.abs(cen[:, 0]) > .50) | (headz & tan) | ((cen[:, 2] > 1.49) & ~red)
 # close the ragged colour border: majority vote over neighbours, then drop crumbs
 for _ in range(6):
     n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], skin) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; r = (n / np.maximum(k, 1))[f].mean(1); zone = arm | headz; skin = np.where(zone, r > .5, skin)
-if WHO == 'vera': skin = skin | (warm > .17)
+if WHO == 'vera': skin = skin | (tan & (arm | headz) & ~red)
 keep = ~skin; cid = comps(f[keep], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 250]); f, uv = f[keep][big], uv[keep][big]; cen = v[f].mean(1); print('cloth faces', len(f), 'parts', n[n > 250])
 low = cen[:, 2] < own('WAIST', .80); out = {}
 for nm, s, r in (('cloth', ~low, .85 if WHO == 'vera' else .54), ('legs', low, .15)): out[nm] = thin(nm, v, f[s], uv[s], r)
@@ -58,5 +58,7 @@ def long(): # longhair.py cut it out already; thinned without regard to the scan
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.25, island_margin=.0015, area_weight=.3); bpy.ops.object.mode_set(mode='OBJECT'); me = o.data; me.calc_loop_triangles(); k = len(me.loop_triangles)
         V = np.zeros(len(me.vertices) * 3); me.vertices.foreach_get('co', V); F = np.zeros(k * 3, int); me.loop_triangles.foreach_get('vertices', F); L = np.zeros(k * 3, int); me.loop_triangles.foreach_get('loops', L); U = np.zeros(len(me.loops) * 2); me.uv_layers[0].data.foreach_get('uv', U); U = U.reshape(-1, 2)[L].reshape(-1, 3, 2); out[nm] = dict(V=V.reshape(-1, 3), F=F.reshape(-1, 3), U=U); print(nm, len(hf), '->', k, 'corners', len(np.unique(np.c_[F, np.round(U.reshape(-1, 2), 5)], axis=0))); o.select_set(False)
     out['hairfull'] = dict(F=h['full'])
-long() if WHO == 'vera' else short()
+def ropes(): # twists.py makes the hair: only where the scan has some is asked here
+    import subprocess; subprocess.run([os.environ.get('P', '/tmp/crok-people/mpv/bin/python'), _R + 'longhair.py', 'mask'], check=True); out['hairfull'] = dict(F=np.load(D + 'hairmask.npz')['F']); print('hair of the scan', len(out['hairfull']['F']))
+ropes() if own('TWISTS') else short()
 np.savez(D + 'split.npz', **{f'{k}_{a}': x for k, d in out.items() for a, x in d.items()})

@@ -163,14 +163,17 @@ vec3 expression() {
   };
   const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide }));
   const cool = who.colors.hairCool ? `diffuseColor.rgb *= 1.0 + ( 0.06 + 1.3 * fWarm ) * ${who.colors.hairCool.toFixed(3)} * vec3( -0.14, -0.05, 0.75 );` : '', key = cool ? '-cool' : '';
-  if (!cool && !who.colors.hairFray) patch(hair, light, {}); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
+  if (who.colors.twists) patch(hair, light, { key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
+  else if (!cool && !who.colors.hairFray) patch(hair, light, {}); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
   else patch(hair, light, { key: `${key}-fray`, vertexHead: 'attribute float _shade;\nvarying vec3 vLock;\n', vertexUv: 'vLock = vec3( atan( position.x, position.z ) * 0.11, position.y, _shade );', head: 'varying vec3 vLock;', color: `${cool} if ( vLock.z > 0.02 ) { float u = vLock.x / 0.0013 + 0.5 * sin( vLock.y * 60.0 ) , i = floor( u ), r = fract( sin( i * 127.1 ) * 43758.5453 ), e = 0.12 + 0.86 * r; if ( abs( u - i - 0.5 ) > 0.52 * ( 1.0 - smoothstep( e - 0.45, e, vLock.z ) ) ) discard; }` });
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' + cool, key });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(...who.colors.sheen), side: THREE.DoubleSide })); patch(cloth, light, {});
   const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: who.colors.neckband, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));
   patch(band, light, { vertexHead: 'varying vec2 vRib;\n', vertexUv: 'vRib = uv;', head: 'varying vec2 vRib;', color: '{ float r = 0.5 + 0.5 * cos( vRib.x * 20.0 ), h = fract( sin( dot( floor( vRib * vec2( 40.0, 30.0 ) ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); diffuseColor.rgb *= 0.8 + 0.2 * r * ( 1.0 - fwidth( vRib.x * 3.0 ) ) + 0.1 * ( h - 0.5 ); }' });
-  const byName: Record<string, THREE.Material> = { neckband: band, skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
+  if (who.colors.twists) for (const t of [hairC, hairN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; }
+  const gold = named('gold', new THREE.MeshPhysicalMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.28, side: THREE.DoubleSide }));
+  const byName: Record<string, THREE.Material> = { gold, neckband: band, skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
 }
 
