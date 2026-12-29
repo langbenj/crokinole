@@ -13,7 +13,7 @@ export interface Character {
   /** models/people/<file>_<quality>.glb */ file: string;
   /** textures/people/<dir>head_color_<quality>.webp and so on; '' for Ray */ dir: string;
   /** Places in the face photograph, 1168 pixels wide: pupils (left x, right x, y), middle of the mouth, where the brow half goes over into the mouth half, and the square of the expression tiles (left, top, side; shares of the picture). */
-  face: { eyes: [number, number, number]; mouth: [number, number]; split: [number, number]; tile: [number, number, number] };
+  face: { eyes: [number, number, number]; mouth: [number, number]; split: [number, number]; tile: [number, number, number]; /** How far each pupil turns in beyond what the distance asks, radians; without it 0.03. */ inward?: number };
   colors: { haircard: number; lash: number; neckband: number; sheen: [number, number, number]; /** How dull the hair is; without it 0.52. */ hairRough?: number };
   /** The bare forearms: hair, veins and muscle, 0..1, and how thick they are beside Ray's. */ arms: { hair: number; veins: number; muscle: number; size: number };
   /**

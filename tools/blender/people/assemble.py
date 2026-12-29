@@ -56,6 +56,7 @@ def true_size(P, Wx, delta=None):
     O += hd * (P - c) * (HEADK - 1)
     for sd in 'lr':
         a = col(lambda k: k.endswith('_' + sd) and k.split('_')[0] in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')); O += a * np.array([J0[f'upperarm_{sd}'][0] * (WIDE - 1), 0, 0])
+        for q0, q1 in ((f'upperarm_{sd}', f'lowerarm_{sd}'), (f'lowerarm_{sd}', f'hand_{sd}')): ax = J0[q1] - J0[q0]; O += a * np.clip((P - J0[q0]) @ ax / (ax @ ax), 0, 1)[:, None] * ax * (own('ARM', 1) - 1) # the scans hold their arms short
     rest = 1 - hd - sum(col(lambda k: k.endswith('_' + sd) and k.split('_')[0] in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')) for sd in 'lr'); O[:, :1] += rest * P[:, :1] * (WIDE - 1); return P + O
 J0 = {k: np.array(J[k]) for k in J}
 parts = []

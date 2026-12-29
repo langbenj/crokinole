@@ -18,7 +18,7 @@ elif job == 'thin':
     import bpy; s = np.load(D + 'curls_src.npz'); V, F = s['V'], s['F']; out = {}
     for tag, n in zip(TAGS, own('CURLS')):
         me = bpy.data.meshes.new('c'); me.from_pydata(V.tolist(), [], F.tolist()); o = bpy.data.objects.new('c', me); bpy.context.collection.objects.link(o); g = o.vertex_groups.new(name='k'); [g.add([i], float(x) * .9 + .1, 'REPLACE') for i, x in enumerate(s['w'])]
-        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, n / len(F)); d.vertex_group = 'k'; d.vertex_group_factor = .6; o.modifiers.new('t', 'TRIANGULATE'); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', v); f = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', f); out[tag + '_V'], out[tag + '_F'] = v.reshape(-1, 3), f.reshape(-1, 3); print(tag, len(F), '->', len(f) // 3)
+        d = o.modifiers.new('d', 'DECIMATE'); d.ratio = min(1, n / len(F)); d.vertex_group = 'k'; d.vertex_group_factor = .6 if tag == 'hair' else .15; o.modifiers.new('t', 'TRIANGULATE'); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', v); f = np.zeros(len(e.polygons) * 3, int); e.polygons.foreach_get('vertices', f); out[tag + '_V'], out[tag + '_F'] = v.reshape(-1, 3), f.reshape(-1, 3); print(tag, len(F), '->', len(f) // 3)
     np.savez(D + 'curls_thin.npz', **out)
 elif job == 'paint':
     from ras import normals; from scipy.spatial import cKDTree

@@ -76,6 +76,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
   const eyeBind = rig.has('eye_l') ? rig.bind('eye_l').clone().add(rig.bind('eye_r')).multiplyScalar(0.5) : bind[5]!.clone().add(v(0, 0.05, -0.1)); eyeBind.z -= 0.011;
+  const apart = rig.has('eye_l') ? Math.abs(rig.bind('eye_l').x - rig.bind('eye_r').x) / 2 : 0.0335; // half the way between his eyes
   const hipDrop = bind[0]!.y - (rig.bind('thigh_l').y + rig.bind('thigh_r').y) / 2;
 
   let pose: Pose = { side: 0, forward: 0, rise: 0, yaw: 0 }, aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, mood: Mood = 'waiting', forced: string | null = null;
@@ -234,7 +235,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());
     eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -0.45, 0.55), dt);
-    const verge = Math.atan(0.0335 / Math.max(0.3, loc.length())) + 0.03; // each eye turns in to meet the other on the target; the visual axis sits a little inside the pupil's
+    const verge = Math.atan(apart / Math.max(0.3, loc.length())) + (who.face.inward ?? 0.03); // each eye turns in to meet the other on the target; the visual axis sits a little inside the pupil's
     for (const [n, m] of [['eye_l', 1], ['eye_r', -1]] as const) rig.set(n, q().copy(headQ).multiply(tq.setFromAxisAngle(AY, -eyeYaw.x - m * verge)).multiply(tq.setFromAxisAngle(AX, -eyePitch.x)));
     rig.commit(); face.apply(meshes, look.expr);
   }

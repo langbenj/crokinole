@@ -1,5 +1,6 @@
 """Writes skinned, morphing meshes straight to GLB with compact normals and weights. Input in Blender axes, metres."""
 import json, os, struct, numpy as np
+from who import own
 def glb(path, parts, names, par, J, name='man'):
     B = bytearray(); acc = []; views = []; meshes = []; nodes = []
     def put(a, ct, ty, norm=False, target=None, mm_=False):
@@ -11,6 +12,15 @@ def glb(path, parts, names, par, J, name='man'):
         if norm: x['normalized'] = True
         if mm_: x['min'], x['max'] = a.min(0).tolist(), a.max(0).tolist()
         acc.append(x); return len(acc) - 1
+    def tight(a, ct, ty): # a change that leaves half the points where they are: only the others are written down. a: whole numbers, n x 3, one unit = 1 / the type's largest
+        on = np.nonzero(np.abs(a).sum(1))[0]; on = on if len(on) else np.array([0]); st = a.dtype.itemsize * 4; pad = lambda q: np.hstack([q, np.zeros((len(q), 1), q.dtype)])
+        if len(on) > .7 * len(a): i = put(pad(a), ct, ty, True); views[-1]['byteStride'] = st
+        else:
+            it, c = (np.uint16, 5123) if len(a) < 65536 else (np.uint32, 5125); base = len(acc); put(on.astype(it), c, 'SCALAR'); iv = acc.pop()['bufferView']; tight_ = a[on]; raw = tight_.tobytes()
+            while len(B) % 4: B.append(0)
+            views.append(dict(buffer=0, byteOffset=len(B), byteLength=len(raw))); B.extend(raw); acc.append(dict(componentType=ct, count=len(a), type=ty, normalized=True, sparse=dict(count=len(on), indices=dict(bufferView=iv, componentType=c), values=dict(bufferView=len(views) - 1)))); i = base
+        if ct == 5122: acc[i]['min'], acc[i]['max'] = [int(x) for x in np.minimum(a.min(0), 0)], [int(x) for x in np.maximum(a.max(0), 0)]
+        return i
     y = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1).astype(np.float32) # blender -> glTF
     q8 = lambda N: np.hstack([np.round(np.clip(y(N), -1, 1) * 127), np.zeros((len(N), 1))]).astype(np.int8)
     for p in parts:
@@ -21,6 +31,11 @@ def glb(path, parts, names, par, J, name='man'):
         if p['col'] is not None: at['_SHADE'] = put(p['col'].astype(np.float32).reshape(-1), 5126, 'SCALAR')
         tg = []
         for k in p['M']:
+            if own('TIGHT'):
+                d = np.round(y(p['M'][k]) * 32767).clip(-32767, 32767).astype(np.int16); dn = np.round(np.clip(y(p['MN'][k]), -1, 1) * 127).astype(np.int8); dn[np.abs(dn).max(1) < 2] = 0
+                t = dict(POSITION=tight(d, 5122, 'VEC3'))
+                if p['name'] not in ('lash', 'lidshade', 'wet'): t['NORMAL'] = tight(dn, 5120, 'VEC3')
+                tg.append(t); continue
             d = y(p['M'][k]); d[np.abs(d) < 2e-5] = 0; dn = np.hstack([np.round(np.clip(y(p['MN'][k]), -1, 1) * 127), np.zeros((len(d), 1))]).astype(np.int8); dn[:, :3][np.abs(d).sum(1) == 0] *= 1
             tg.append(dict(POSITION=put(d, 5126, 'VEC3', mm_=True), NORMAL=put(dn, 5120, 'VEC3', True))); views[-1]['byteStride'] = 4
         prim = dict(attributes=at, indices=put(p['F'].astype(np.uint32).reshape(-1), 5125, 'SCALAR', target=34963), material=len(meshes))
