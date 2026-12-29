@@ -184,7 +184,7 @@ export class Films {
   }
   private joke(f: Film, g: FilmGag): Gag {
     let on = false; // the clip says how long it lasts, so the scheduler waits for it
-    return { id: `film:${f.spec.id}:${g.id}`, side: f.side, weight: g.weight, ...(g.cues.length ? { cues: g.cues } : {}), ...(g.rare ? { rare: true as const } : {}), ...(g.stay ? { stay: true as const } : {}), uses: [`film:${f.spec.id}`], get duration() { return !on ? 6 : f.busyWith(g) ? 1e9 : 0; }, ready: () => f.ready(g), play() { if (!on) { on = true; f.ask(g); } }, reset() { on = false; f.drop(g); } };
+    return { id: `film:${f.spec.id}:${g.id}`, side: f.side, weight: g.weight, ...(g.cues.length ? { cues: g.cues } : {}), ...(g.rare ? { rare: true as const } : {}), ...(g.answer ? { answer: true as const } : {}), ...(g.stay ? { stay: true as const } : {}), uses: [`film:${f.spec.id}`], get duration() { return !on ? 6 : f.busyWith(g) ? 1e9 : 0; }, ready: () => f.ready(g), play() { if (!on) { on = true; f.ask(g); } }, reset() { on = false; f.drop(g); } };
   }
 
   update(dt: number, o: { calm: boolean; still: boolean }, eye: THREE.Vector3, viewer: 1 | -1): void {

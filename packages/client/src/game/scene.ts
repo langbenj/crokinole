@@ -214,6 +214,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (r.told === -1) return; r.told = -1;
     safely('person.reactToShot', () => person?.reactToShot?.(r.grade, r.seat !== seat));
     if (r.grade.twenty) safely('room.cue', () => room?.cue('twenty')); else if (r.grade.label === 'blunder' || r.grade.nearMiss) safely('room.cue', () => room?.cue('miss'));
+    const mineWas = r.seat === seat; if (r.grade.twenty || r.grade.takeouts > 1) film?.react(mineWas ? 'happy' : 'sad'); else if (mineWas && r.grade.label === 'blunder') film?.react('sad');
   }
   /** 0..1: a slow disc creeping at the hole, or one about to stop across a line. */
   let tension = 0;

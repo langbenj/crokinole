@@ -36,18 +36,27 @@ export class PetFilm {
       const el = document.createElement('video'); el.muted = el.defaultMuted = true; el.playsInline = true; el.preload = t.includes('idle') ? 'auto' : 'none'; el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', ''); el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.append(el);
       const tex = new THREE.VideoTexture(el); tex.colorSpace = THREE.NoColorSpace; const r = { el, tex, seen: false, bad: false, run: 0, held: false }; el.addEventListener('error', () => { r.bad = true; }); el.src = `${base}films/${t}`; return r;
     };
-    this.sit = reel('dog/idle.mp4'); this.sit.el.loop = true; for (const t of TAKES) this.reels.push(reel(t));
+    this.sit = reel('dog/idle.mp4'); this.sit.el.loop = true; for (const t of TAKES) this.reels.push(reel(t)); for (const t of ['dog/happy.mp4', 'dog/sad.mp4']) this.moods.push(reel(t));
+  }
+  /** Something happened at the board: he pricks his ears, or feels for you. Nothing while he is petted or looks away. */
+  private moods: PetFilm['reels'] = []; private mood: PetFilm['reels'][number] | null = null; private back = false; private then = 0;
+  react(kind: 'happy' | 'sad'): void { const r = this.moods[kind === 'happy' ? 0 : 1]; if (!r || r.bad || this.asked || this.mood || !this.live || !this.calm || this.sit.el.paused) return; if (r.el.readyState < 3) { if (r.el.preload === 'none') { r.el.preload = 'auto'; r.el.load(); } return; } this.mood = r; this.back = false; this.then = performance.now(); r.el.currentTime = 0; this.play(r); }
+  private feel(): void {
+    const r = this.mood; if (!r) return; const T = performance.now(), dt = Math.min(0.1, (T - this.then) / 1000), v = r.el, left = v.ended ? 0 : v.duration - v.currentTime; this.then = T;
+    if (r.bad || this.asked) { v.pause(); this.mood = null; if (!this.asked) this.show.value = 0; return; }
+    if (v.currentTime > 0.02 && v.readyState >= 2) { this.u.b.value = r.tex; (this.u.rows.value as THREE.Vector2).y = 2 / Math.max(2, v.videoHeight); (this.u.still.value as THREE.Vector2).y = 0; if (left < IN && !this.back) { this.back = true; this.sit.el.currentTime = 0; } this.show.value = Math.max(0, Math.min(1, this.show.value + (this.back ? -dt : dt) / IN)); }
+    if (this.back && this.show.value === 0) { v.pause(); this.mood = null; }
   }
   /** The two takes are fetched when the game stands, or as soon as somebody wants to pet him. */
-  fetch(): void { for (const r of this.reels) if (r.el.preload === 'none') { r.el.preload = 'auto'; r.el.load(); } }
+  fetch(): void { for (const r of [...this.reels, ...this.moods]) if (r.el.preload === 'none') { r.el.preload = 'auto'; r.el.load(); } }
   /** One of the takes has arrived far enough to be played through. */
   get able(): boolean { return this.reels.some((r) => !r.bad && r.el.readyState >= 3); }
   get active(): boolean { return this.asked > 0; }
   /** 0 he sits, 1 he is petted. */
-  get mix(): number { return this.show.value; }
+  get mix(): number { return this.mood ? 0 : this.show.value; }
   light(env: EnvironmentId): void { const l = LIGHT[env]; (this.u.tint.value as THREE.Vector3).set(...l.tint).multiplyScalar(l.exposure); }
   /** Again while it runs: another take follows this one. */
-  start(): void { if (this.asked) { this.more = true; this.leaving = false; } else { this.asked = performance.now(); this.more = this.leaving = false; this.take(); } }
+  start(): void { if (this.mood) { this.mood.el.pause(); this.mood = null; this.show.value = 0; } if (this.asked) { this.more = true; this.leaving = false; } else { this.asked = performance.now(); this.more = this.leaving = false; this.take(); } }
   private take(): void {
     const good = this.reels.map((r, i) => ({ r, i })).filter(({ r }) => !r.bad && r.el.readyState >= 2), next = good.find(({ i }) => i !== this.last) ?? good[0]; if (!next) { this.on = -1; return; }
     const r = next.r, me = ++r.run, v = r.el, chained = this.show.value > 0.9; this.on = this.last = next.i; r.seen = false; r.held = !chained; v.currentTime = 0;
@@ -84,7 +93,7 @@ export class PetFilm {
   /** Every frame: he sits there. from = the place of the eyes for the petting (view.petPose), far = how far his head is from it, hold = no moving pictures wanted. */
   place(cam: THREE.PerspectiveCamera, from: THREE.Matrix4, far: number, mirrored: boolean, hold: boolean, out = 0): void {
     this.shade.position.set((1.074 + out) * (mirrored ? -1 : 1), FLOOR + 0.004, 0.488); this.shade.renderOrder = 1; this.shade.visible = this.stands;
-    const v = this.sit.el, away = !v.paused && v.currentTime > AWAY[0] && v.currentTime < AWAY[1]; this.root.visible = this.stands; if (!this.stands) return;
+    const v = this.sit.el, away = !v.paused && v.currentTime > AWAY[0] && v.currentTime < AWAY[1]; this.root.visible = this.stands; if (!this.stands) return; this.feel();
     if (hold || this.sit.bad || this.show.value >= 1) { if (!v.paused) v.pause(); } else if (v.paused && v.readyState >= 2) this.play(this.sit);
     const rate = this.asked && away ? HURRY : 1; if (v.playbackRate !== rate) v.playbackRate = rate; this.calm = !away || !this.live; // somebody turns to him while he looks elsewhere: he soon looks back, and only then the hand comes
     if (!this.live && !this.sit.bad && !v.paused && v.currentTime > 0.02 && v.readyState >= 2) { this.live = true; this.u.a.value = this.sit.tex; (this.u.rows.value as THREE.Vector2).x = 2 / Math.max(2, v.videoHeight); (this.u.still.value as THREE.Vector2).x = 0; }
@@ -94,6 +103,6 @@ export class PetFilm {
   /** The eyes are still on their way to him: the take begins when they are there. */
   wait(): void { this.asked = performance.now(); }
   end(): void { this.asked = 0; this.leaving = false; this.more = false; this.show.value = 0; for (const r of this.reels) r.el.pause(); this.on = -1; }
-  dispose(): void { this.end(); this.photo?.dispose(); for (const r of [this.sit, ...this.reels]) { r.el.removeAttribute('src'); r.el.load(); r.el.remove(); r.tex.dispose(); } this.geo.dispose(); this.shade.geometry.dispose(); (this.shade.material as THREE.Material).dispose(); this.shade.removeFromParent(); for (const m of this.mats) m.dispose(); this.root.removeFromParent(); }
+  dispose(): void { this.end(); this.photo?.dispose(); for (const r of [this.sit, ...this.reels, ...this.moods]) { r.el.removeAttribute('src'); r.el.load(); r.el.remove(); r.tex.dispose(); } this.geo.dispose(); this.shade.geometry.dispose(); (this.shade.material as THREE.Material).dispose(); this.shade.removeFromParent(); for (const m of this.mats) m.dispose(); this.root.removeFromParent(); }
 }
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), E0 = new THREE.Vector3(), E1 = new THREE.Vector3(), PV = new THREE.Vector3(), SC = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

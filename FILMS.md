@@ -141,6 +141,8 @@ python3 $P hall_idle.mp4 $O/hall/players-idle.mp4 --key green --poster          
   "replaces": ["actor-bartender"], "hides": [] }
 ```
 
+   - a gag with `"answer": true` is a reaction (applause, a wince): it plays only on its `cues`, at once and as often as they come; `"anywhere": true` lets it cut into the idle clip.
+     Film it from the first frame of the PACKED idle clip on green, then `pack.py --like` and `align.py` it onto the idle clip: the model hands it back about 2 % smaller.
    - `pos`: [x, z] on the floor, or [x, y, z] for where row `floorRow` of the picture is. `size`: metres of the whole picture: measure something known
      in it (table 0.74 m, chin to crown 0.23 m) and scale. Cut at the thigh behind a counter: `floorRow` = the last row, y = that height.
    - `extend`: metres missing below a clip that was cut above the feet; its last row runs down to the floor. `legs`: [[from, to, how far], ..] (parts of the width) if only

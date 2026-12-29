@@ -55,3 +55,15 @@ describe('gag scheduler', () => {
     run(s, 0.1, { gags: 'off' }); expect(s.active).toBeNull(); expect(resets).toBe(1);
   });
 });
+
+import { GagScheduler as Sched, type Gag as G } from '../../src/rooms/gags.ts';
+describe('answers', () => {
+  const mk = (id: string, cue: 'twenty' | 'miss', more: Partial<G> = {}): G & { n: number } => { const g = { id, duration: 5, side: 0 as const, cues: [cue], uses: [id], answer: true as const, n: 0, play(t: number) { if (t === 0) g.n++; }, reset() {}, ...more }; return g; };
+  const run = (s: Sched, sec: number) => { for (let i = 0; i < sec * 20; i++) s.update(0.05, { calm: false, gags: 'full' }); };
+  it('nobody claps for nothing', () => { let k = 0; const a = mk('clap', 'twenty'), s = new Sched([a], () => (k = (k + 0.37) % 1)); run(s, 300); expect(a.n).toBe(0); });
+  it('they answer at once, every time, two at most, and only what they are for', () => {
+    const a = mk('clap', 'twenty'), b = mk('nod', 'twenty'), c = mk('hop', 'twenty'), w = mk('wince', 'miss'), s = new Sched([a, b, c, w], () => 0.1); s.once = true;
+    for (let i = 0; i < 4; i++) { s.cue('twenty'); run(s, 0.2); expect(s.running.length).toBe(1); run(s, 1); expect(s.running.length).toBe(2); run(s, 8); expect(s.running.length).toBe(0); }
+    expect(a.n + b.n + c.n).toBe(8); expect(w.n).toBe(0); s.cue('miss'); run(s, 1); expect(w.n).toBe(1);
+  });
+});

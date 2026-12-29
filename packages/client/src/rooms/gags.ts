@@ -21,6 +21,8 @@ export interface Gag {
   uses?: string[];
   /** A surprise: plays about once in ten minutes, never on a cue. */
   rare?: true;
+  /** Only as an answer to something at the board, never by itself, and as often as there is cause: applause, a wince. */
+  answer?: true;
   /** Something is broken or lies on the floor at its end: it stays so. The last picture is kept, and what it used is left to it. */
   stay?: true;
   /** How often it is chosen beside the others, 1 = like any other. */
@@ -76,7 +78,7 @@ export class GagScheduler {
   private sinceEnd = 99;
   private sinceStart = 99;
   private pending: Cue | null = null;
-  private pendingAge = 0;
+  private pendingAge = 0; private lately: Cue | null = null; private answered = ''; /** A second one joins in, a moment later. */ private also: { cue: Cue; in: number } | null = null;
   private rnd: () => number;
   private next: Gag | null = null;
   private nextAge = 0;
@@ -110,9 +112,12 @@ export class GagScheduler {
   private fits(g: Gag): boolean { return this.goes(g) && this.busy.free(g.uses ?? []); }
 
   private pick(cue: Cue | null, rare = false, now = true): Gag | null {
-    const seen = this.gags.filter((g) => this.visible(g) && !g.rare && !this.told.has(g.id)), memory = Math.max(MEMORY, Math.min(LONG, Math.floor(seen.length * 0.6)));
+    const seen = this.gags.filter((g) => this.visible(g) && !g.rare && !g.answer && !this.told.has(g.id)), memory = Math.max(MEMORY, Math.min(LONG, Math.floor(seen.length * 0.6)));
     let pool = this.gags.filter((g) => this.visible(g) && !!g.rare === rare && !this.told.has(g.id) && (now ? this.fits(g) : g.ready?.() ?? true));
-    if (cue) pool = pool.filter((g) => g.cues?.includes(cue));
+    pool = cue ? pool.filter((g) => g.cues?.includes(cue)) : pool.filter((g) => !g.answer);
+    if (cue && pool.some((g) => g.answer)) { // an answer comes at once or not at all; not the one that came last, if there is another
+      const now = pool.filter((g) => g.answer), other = now.filter((g) => g.id !== this.answered), from = other.length ? other : now; if (this.rnd() < 0.8) return from[Math.floor(this.rnd() * from.length)] ?? null;
+    }
     const last = this.recent[this.recent.length - 1], old = this.recent.slice(-memory);
     const fresh = pool.filter((g) => !old.includes(g.id));
     if (fresh.length) pool = fresh;
@@ -132,6 +137,7 @@ export class GagScheduler {
     this.plan(null);
     this.busy.claim(`gag:${g.id}`, g.uses ?? []);
     this.running.push({ gag: g, time: 0 });
+    if (g.answer) { const cue = this.lately; this.answered = g.id; if (cue && !this.also) this.also = { cue, in: 0.35 + 0.5 * this.rnd() }; else this.also = null; g.play(0); return; } // jokes keep their own time
     this.recent.push(g.id);
     if (this.recent.length > LONG) this.recent.shift();
     this.sinceStart = 0;
@@ -140,7 +146,7 @@ export class GagScheduler {
   }
 
   private end(r: { gag: Gag; time: number }): void {
-    this.running.splice(this.running.indexOf(r), 1); const through = r.time >= r.gag.duration; if (this.once && through) this.told.add(r.gag.id);
+    this.running.splice(this.running.indexOf(r), 1); const through = r.time >= r.gag.duration; if (this.once && through && !r.gag.answer) this.told.add(r.gag.id);
     if (!(this.once && through && r.gag.stay)) { r.gag.reset(); this.busy.release(`gag:${r.gag.id}`); }
     this.sinceEnd = 0;
   }
@@ -154,7 +160,7 @@ export class GagScheduler {
     return true;
   }
 
-  cue(kind: Cue): void { this.pending = kind; this.pendingAge = 0; }
+  cue(kind: Cue): void { this.pending = this.lately = kind; this.pendingAge = 0; this.also = null; }
 
   stop(): void { for (const r of [...this.running]) this.end(r); }
 
@@ -177,6 +183,8 @@ export class GagScheduler {
     }
     if (ctx.calm) return;
     let g: Gag | null = null;
+    if (this.also && (this.also.in -= dt) <= 0) { const cue = this.also.cue, two = this.gags.filter((x) => x.answer && x.id !== this.answered && x.cues?.includes(cue) && this.visible(x) && this.fits(x)); if (two.length) this.begin(two[Math.floor(this.rnd() * two.length)]!); this.also = null; }
+    if (this.pending && this.pendingAge < 1.5) { const now = this.pick(this.pending); if (now?.answer) { this.pending = null; this.begin(now); return; } }
     if (this.pending) {
       const rest = CUE_COOLDOWN[this.level], ok = this.running.length ? this.sinceStart > rest : this.sinceEnd > rest;
       if (this.level === 'less' && ok && this.rnd() >= 0.3) this.pending = null;
