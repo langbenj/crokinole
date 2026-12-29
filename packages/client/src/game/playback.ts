@@ -1,6 +1,11 @@
 /** Turns the simulation's trajectory into disc poses. Every movement is the simulation's own: slide, spin, tipping, the drop into the hole, the fall into the ditch. */
 import { BOARD, DISC, type SimEvent, type SimResult, type Trajectory } from './core.ts';
 
+/** A disc that has dropped into the hole rattles a hair before it lies flat: seconds, and the slope it starts with. The simulation stops at the last blow that matters to the game. */
+export const RATTLE = { time: 0.34, slope: 0.06 } as const;
+/** From the middle of the underside to where it begins to round. */
+const FLAT = DISC.r - 0.0022;
+
 /** y = height of the centre of the underside. sx, sz = its slopes, as in Trajectory.lift. */
 export interface DiscPose { x: number; y: number; z: number; spin: number; sx: number; sz: number }
 
@@ -53,11 +58,16 @@ export class Track {
 
 export class Playback {
   readonly length: number;
-  private tracks = new Map<number, Track>();
-  constructor(readonly sim: SimResult, ids: number[]) {
+  private tracks = new Map<number, Track>(); private rattles = new Map<number, { t: number; turn: number; k: number }>();
+  /** still: no rattle, for those who want little motion. */
+  constructor(readonly sim: SimResult, ids: number[], still = false) {
     const tr = sim.trajectory;
     for (const id of ids) if (tr.discs[id]) this.tracks.set(id, new Track(tr, id, sim.events));
-    this.length = Math.max(sim.duration, (tr.frames - 1) / tr.fps) + 0.1;
+    if (!still) for (const id of sim.sunk) { // the last time it came down on the floor; it rolls on round its rim from the side it landed on
+      const e = sim.events.filter((q) => q.kind === 'hole' && q.a === id).pop(), l = tr.lift?.[id]; if (!e) continue;
+      const i = l ? Math.min(Math.round(e.t * tr.fps), Math.floor(l.length / 3) - 1) * 3 : 0; this.rattles.set(id, { t: e.t, turn: l ? Math.atan2(l[i + 2]!, l[i + 1]!) : 0, k: RATTLE.slope * Math.min(1, Math.max(0.45, e.speed / 0.45)) });
+    }
+    this.length = Math.max(sim.duration + 0.1, (tr.frames - 1) / tr.fps + 0.1, ...[...this.rattles.values()].map((r) => r.t + RATTLE.time));
   }
   pose(id: number, t: number, o: DiscPose): boolean {
     if (!this.tracks.get(id)?.at(t, o)) return false;
@@ -65,6 +75,10 @@ export class Playback {
     if (l && l.length >= 3) {
       const n = Math.floor(l.length / 3), f = Math.min(Math.max(t * this.sim.trajectory.fps, 0), n - 1), i = Math.floor(f), j = Math.min(i + 1, n - 1), u = f - i, at = (c: number) => l[i * 3 + c]! + (l[j * 3 + c]! - l[i * 3 + c]!) * u;
       o.y = at(0); o.sx = at(1); o.sz = at(2);
+    }
+    const r = this.rattles.get(id), q = r ? t - r.t : -1;
+    if (r && q > 0 && q < RATTLE.time) { // quicker and quicker, lower and lower, like a coin; whatever the slope, the rim never goes through the floor
+      const a = r.k * Math.min(1, q / 0.04) * (1 - q / RATTLE.time) ** 2, w = r.turn + 2 * Math.PI * (8 * q + 14 * q * q); o.sx += Math.cos(w) * a; o.sz += Math.sin(w) * a; o.y = Math.max(o.y, -BOARD.holeDepth + Math.hypot(o.sx, o.sz) * FLAT);
     }
     return true;
   }

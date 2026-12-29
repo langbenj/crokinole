@@ -14,6 +14,10 @@ export interface BoardView {
   setClear?(on: boolean): void;
   /** 1 = lamps do not shine in the polish: for looking straight down on the board. */
   setDull?(k: number): void;
+  /** Warm light round the lip of the hole, 0 = none: game/twenty.ts. */
+  setTwenty?(k: number): void;
+  /** Parts of the player's hand and their size: it shades the board under it. */
+  setHand?(balls: { o: THREE.Object3D; r: number }[]): void;
   /** A disc mesh, origin at its centre, lying flat with its underside at y = -DISC.h/2. Seat picks the colour. */
   makeDisc(owner: Seat): THREE.Object3D;
   dispose(): void;

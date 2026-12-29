@@ -14,6 +14,7 @@ import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
 import { seated, type Drawn } from './seated.ts';
+import { TwentyGlow } from './twenty.ts';
 import { Tabletop, type TabletopApi } from './tabletop.ts';
 import { View } from './view.ts';
 
@@ -84,7 +85,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   if (o.quality === 'high' && !small) smoothShadows(16);
-  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, tabletop.root);
+  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), twenty = new TwentyGlow(), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), power: new Set(), sound: new Set() };
@@ -222,7 +223,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** When the outcome is plain: a disc dropping in the hole says it at once, anything else has to come to rest first. */
   const tellAt = (sim: SimResult, ruling: Ruling) => { if (!ruling.valid || !(ruling.twenties[0] + ruling.twenties[1])) return Infinity; const h = sim.events.filter((e) => e.kind === 'hole').pop(); return h ? h.t + 0.22 : Infinity; };
   function tell(r: Run) {
-    if (r.told === -1) return; r.told = -1;
+    if (r.told === -1) return; r.told = -1; if (r.ruling.twenties[0] + r.ruling.twenties[1]) twenty.start(); // the ruling's count, so a disc sunk on a bad shot gets no light
     safely('person.reactToShot', () => person?.reactToShot?.(r.grade, r.seat !== seat));
     if (r.grade.twenty) safely('room.cue', () => room?.cue('twenty')); else if (r.grade.label === 'blunder' || r.grade.nearMiss) safely('room.cue', () => room?.cue('miss'));
     const mineWas = r.seat === seat; if (r.grade.twenty || r.grade.takeouts > 1) film?.react(mineWas ? 'happy' : 'sad'); else if (mineWas && r.grade.label === 'blunder') film?.react('sad');
@@ -317,7 +318,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), show && controls.power !== null, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power, o.leftHanded);
-    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); board?.setDull?.(view.overhead); slideTrays(dt);
+    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); board?.setDull?.(view.overhead); board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
@@ -453,10 +454,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function liftVeil() { if (!veil || --veilWait > 0) return; const v = veil; veil = null; v.style.opacity = '0'; setTimeout(() => v.remove(), 800); }
   /** Is anybody sitting there? Remembered for when he is not loaded yet. */
   let here = true;
+  /** What of my hand shades the board: bones and sizes. */
+  const PALM = [['hand_r', 0.026], ['middle_01_r', 0.028], ['index_04_r', 0.009], ['thumb_04_r', 0.01]] as const; let palm: { o: THREE.Object3D; r: number }[] = [];
   async function putPeople() {
     await Promise.race([firstRoom, nap(60_000)]);
     const [p, h] = await Promise.all([loadOpponent(o.quality), loadHand(o.quality)]); if (disposed) { p.dispose(); h.dispose(); return; }
-    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
+    await Promise.all([warm(p.root), warm(h.root)]); if (disposed) return; person = p; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); p.root.visible = here; scene.add(p.root, h.root); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
@@ -509,7 +512,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
         let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         if (wax) powder.coat(mesh); waxed = false; const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
-        run = { play: new Playback(sim, ids), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
+        run = { play: new Playback(sim, ids, o.reducedMotion), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); const k = sim.trajectory.discs[discId]; emit('sound', { kind: 'flick', speed: k && k.length > 5 ? Math.hypot(k[3]! - k[0]!, k[4]! - k[1]!) * sim.trajectory.fps : 1.5, pan: panOf(mesh.position.x) }); }
       });
     },

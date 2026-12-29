@@ -15,7 +15,8 @@ export const RAIL_V = 0.14;
 /** Drawn width of the regulation lines: centred on the exact radii, wider than BOARD.lineWidth so they carry to the far side (1/8 in is allowed). */
 export const LINE_WIDTH = 0.0024;
 export const EDGE_ROUND = 0.0016;
-export const HOLE_CHAMFER = 0.0007;
+/** The lip of the hole is rounded over this far, and the turner's tool left this much of a cove round its floor. */
+export const HOLE_CHAMFER = 0.00095, HOLE_COVE = 0.0008;
 
 /** Centres of the pegs, index as in SimEvent.b. */
 export const pegPositions = () => Array.from({ length: BOARD.pegCount }, (_, i) => {
@@ -96,13 +97,12 @@ export function merge(list: BufferGeometry[]): BufferGeometry {
 
 /** Playing surface with its bored hole and rounded edge, one mesh. Texture is a plan view that carries on down the walls. */
 export function surfaceGeometry(segs: number): BufferGeometry {
-  const { surfaceR: R, holeR: H, holeDepth: D } = BOARD, e = EDGE_ROUND, c = HOLE_CHAMFER;
+  const { surfaceR: R, holeR: H, holeDepth: D } = BOARD, e = EDGE_ROUND, c = HOLE_CHAMFER, v = HOLE_COVE;
   return loft({
     segs,
     paths: [
-      [[0, -D], [H * 0.6, -D], [H - 0.0005, -D]],
-      [[H - 0.0005, -D + 1e-6], [H, -D + 0.0005], [H, -D * 0.5], [H, -c]],
-      [[H, -c], [H + c * 0.35, -c * 0.32], [H + c, 0]],
+      [[0, -D], [H * 0.6, -D], [H - v, -D]],
+      [[H - v, -D + 1e-6], ...arc(H - v, -D + v, v, -Math.PI / 2, 0, 4).slice(1), [H, -D * 0.5], ...arc(H + c, -c, c, Math.PI, Math.PI / 2, 7)],
       [[H + c, 0], [0.05, 0], [BOARD.line15R, 0], [BOARD.line10R, 0], [BOARD.outerLineR, 0], [R - e, 0],
         ...arc(R - e, -e, e, Math.PI / 2, 0, 6).slice(1), [R, DITCH_Y * 0.5], [R, DITCH_Y]],
     ],

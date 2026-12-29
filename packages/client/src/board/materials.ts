@@ -4,7 +4,7 @@
  */
 import { Color, DataTexture, DoubleSide, Matrix4, MeshPhysicalMaterial, RepeatWrapping, ShaderMaterial, Vector4, type IUniform, type Texture } from 'three';
 import { BOARD, DISC } from '@crok/shared';
-import { DISC_GROOVE, DITCH_Y, HOLE_CHAMFER, LINE_WIDTH, RAIL_IN } from './geometry';
+import { DISC_GROOVE, DITCH_Y, HOLE_CHAMFER, LINE_WIDTH, RAIL_IN, RAIL_OUT } from './geometry';
 import { EDGE, type edgeFor } from './discs';
 import type { DiscLook } from './skins';
 import { WATER_COLOR, WATER_PARS, WATER_SHINE } from './water';
@@ -19,7 +19,7 @@ export const tex = (t: Texture | null = null): IUniform => ({ value: t ?? blank 
 export const blankTexture = blank;
 
 const COMMON = /* glsl */ `
-uniform vec3 uBoard;
+uniform vec3 uBoard; uniform vec4 uHand[4];
 varying vec3 vP; varying vec3 vN; varying vec2 vT; varying float vA; varying vec3 vEye;
 vec3 bent(vec3 p, vec3 n, vec2 dH, float side) {           // tilt n by a height field given its screen derivatives, metres
   vec3 sx = dFdx(p), sy = dFdy(p), a = cross(sy, n), b = cross(n, sx); float d = dot(sx, a) * side;
@@ -31,6 +31,8 @@ vec2 grad(sampler2D t, vec2 uv) {
 }
 vec2 toScreen(vec2 g, vec2 uv) { return vec2(dot(g, dFdx(uv)), dot(g, dFdy(uv))); }
 float wall(float d, float h) { d = max(d, 0.); return .5 * (1. - d / sqrt(d * d + h * h)); }        // sky hidden by a long wall
+// Sky hidden by the player's hand: a few balls (wrist, knuckles, two fingertips), so that it stands over the board and does not float.
+float handShade(vec3 p) { float k = 1.; for (int i = 0; i < 4; i++) { vec3 d = uHand[i].xyz - p; float r = uHand[i].w, h = max(d.y, r * .7), l = h * h + dot(d.xz, d.xz); k *= 1. - min(.6, 1.1 * r * r * h / (l * sqrt(l) + 1e-9)); } return k; }
 float post(float d, float r, float h) { d = max(d, 0.); return .62 * (r / (r + d)) * h * h / (h * h + d * d); }
 `;
 const VERT_HEAD = /* glsl */ `varying vec3 vP; varying vec3 vN; varying vec2 vT; varying float vA; varying vec3 vEye; attribute float aData;\n`;
@@ -41,11 +43,13 @@ interface Hooks { pars: string; color: string; rough: string; metal?: string; no
 
 /** 1 = no light source is seen in the polish: looking straight down for the count, the lamp would hide the middle of the board. */
 export const DULL = { value: 0 };
+/** Balls that stand for the player's hand, board space: middle and radius. */
+export const HAND = { value: Array.from({ length: 4 }, () => new Vector4(0, 9, 0, 0)) };
 function build(uniforms: Uniforms, h: Hooks, key: string, defines: Record<string, unknown> = {}, thin = false): MeshPhysicalMaterial {
   const m = new MeshPhysicalMaterial({ clearcoat: 0.5, clearcoatRoughness: 0.2, roughness: 0.5, ...(thin ? { shadowSide: DoubleSide } : {}) });      // small parts cast from both faces, or light leaks under rolled edges
   Object.assign(m.defines!, defines);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, { uDull: DULL });
+    Object.assign(s.uniforms, uniforms, { uDull: DULL, uHand: HAND });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_BODY);
     const r = (chunk: string, code: string) => { s.fragmentShader = s.fragmentShader.replace(`#include <${chunk}>`, code); };
     r('common', '#include <common>\nuniform float uDull;\n' + COMMON + h.pars);
@@ -99,7 +103,7 @@ export function surfaceUniforms(): Uniforms {
     uDustCol: { value: new Color() },
     uPegCol: { value: new Color() }, uPegGlow: { value: [new Color(0, 0, 0), new Color(0, 0, 0)] }, uGlowOn: { value: 0 },
     uDiscs: { value: Array.from({ length: MAX_DISCS }, () => new Vector4()) }, uDiscN: { value: 0 },
-    uDiscCol: { value: [new Color(), new Color()] },
+    uDiscCol: { value: [new Color(), new Color()] }, uTwenty: { value: 0 },
     uLead: tex(), uWater: tex(), uWet: { value: new Vector4() }, uModel: { value: new Matrix4() }, ...glassLight,
   };
 }
@@ -109,7 +113,8 @@ export function surfaceMaterial(u: Uniforms, high: boolean): MeshPhysicalMateria
     pars: /* glsl */ `
 uniform sampler2D uAlbedo, uHeight, uRough, uInner, uScratch, uDust;
 uniform float uBump, uLineDepth, uGlowOn, uShade, uVeilIn; uniform vec4 uVeil; uniform vec3 uTint, uDustCol, uPegCol; uniform vec3 uLineCol[4]; uniform vec4 uLine, uWear;
-uniform vec3 uPegGlow[2]; uniform vec4 uDiscs[${MAX_DISCS}]; uniform int uDiscN; uniform vec3 uDiscCol[2];
+uniform vec3 uPegGlow[2]; uniform vec4 uDiscs[${MAX_DISCS}]; uniform int uDiscN; uniform vec3 uDiscCol[2]; uniform float uTwenty;
+float inHole = 0., bore = 0., low = 0.; vec2 ring = vec2(0.);                       // within the twenty hole; on its wall; how far down, 0 at the lip .. 1 on the floor
 const float HW = ${f(LINE_WIDTH / 2)};
 // Share of the pixel that a line covers. w = pixel footprint across the line.
 float cover(float d, float w, float hw) { w = max(w, 1e-6); return clamp((hw - d) / w + .5, 0., 1.) - clamp((-hw - d) / w + .5, 0., 1.); }
@@ -144,6 +149,13 @@ vec4 lc = vec4(cover(dr.x, fr, seen), cover(dr.y, fr, seen), cover(dr.z, fr, see
 float line = max(max(lc.x, lc.y), max(lc.z, lc.w));
 vec3 lineCol = (uLineCol[0] * lc.x + uLineCol[1] * lc.y + uLineCol[2] * lc.z + uLineCol[3] * lc.w * (1. - max(lc.y, lc.z))) / max(lc.x + lc.y + lc.z + lc.w * (1. - max(lc.y, lc.z)), 1e-3);
 vec3 base = texture2D(uAlbedo, vT).rgb * uTint;
+if (vP.y < -.00002 && R < .03) {                                 // bored and turned: end grain where the wall cuts across the fibres, fine rings from the tool, the pip of its point in the middle
+  inHole = 1.; low = clamp(-vP.y / ${f(BOARD.holeDepth)}, 0., 1.); bore = 1. - smoothstep(.55, .95, vN.y);
+  float py = max(fwidth(vP.y), 1e-6), pr = max(fwidth(R), 1e-6), across = Pd.x * Pd.x, pores = texture2D(uDust, vec2(atan(P.x, P.y) * 2.4, vP.y * 90.)).r;
+  base *= 1. - bore * (.10 + .24 * across * (.7 + .6 * pores)); base *= 1. - .10 * bore * sin(vP.y * ${f((Math.PI * 2) / 0.00055)}) * clamp(1.5 - py / .00020, 0., 1.);
+  float ground = (1. - bore) * step(.5, low); base *= 1. - .055 * ground * sin(R * ${f((Math.PI * 2) / 0.0011)} + pores) * clamp(1.5 - pr / .00040, 0., 1.);
+  base *= 1. - ground * (.5 * smoothstep(.0009 + pr, .0004, R) + .22 * clamp(1. - abs(R - ${f(BOARD.holeR - 0.0022)}) / max(pr, .00016), 0., 1.));
+}
 float hh = texture2D(uHeight, vT).r;
 #ifdef INNER
 if (uWear.z > 0.) {                                             // cracks and bubbles hang below the face
@@ -169,6 +181,10 @@ base = mix(base, lineCol, line * lineKeep);
 roseGlow *= 1. - line * lineKeep;
 float powder = uWear.y * smoothstep(.42, .9, dust) * up;
 base = mix(base, uDustCol, powder * (1. - line * .5));
+if (uTwenty > 0. && R < .05) {                                   // a twenty that counts: warm light at the lip and down the wall. The wood round it turns amber too, or pale maple would hide the light
+  float e = R - ${f(BOARD.holeR + HOLE_CHAMFER)}; ring = inHole > .5 ? vec2(.8 * exp(-low * 2.), .6) : vec2(exp(-e * e / 2.4e-6), exp(-max(e, 0.) / .0085) * (1. - smoothstep(.022, .031, e)));
+  base *= mix(vec3(1.), vec3(.80, .30, .07), min(uTwenty, 1.) * clamp(ring.y * .95, ring.x * .8, 1.));
+}
 diffuseColor.rgb = base;`,
     rough: `roughnessFactor = mix(texture2D(uRough, vT).r, uLine.x, line * lineKeep) + powder * .25; ${ROSE_ROUGH} roughnessFactor = clamp(mix(roughnessFactor, .55, wet * (1. - line)), .05, 1.);`,
     metal: `metalnessFactor = max(uLine.y * line * lineKeep, came * .85);`,
@@ -190,6 +206,7 @@ if (max(pane, came) > 0.) {                                      // fire-polishe
     emissive: /* glsl */ `
 totalEmissiveRadiance += roseGlow;
 if (uGlass.x > 0. && R > ${f(BOARD.line10R)}) totalEmissiveRadiance += diffuseColor.rgb * textureLod(uGlassDye, P * (${f(BOARD.line10R * 0.88)} / R) / ${f(GLASS_EXT)} + .5, 5.5).rgb * uGlass.x * 1.5 * exp((${f(BOARD.line10R)} - R) / .022) * flat0;  // the wood beside the lit glass
+if (uTwenty > 0. && R < .05) totalEmissiveRadiance += (diffuseColor.rgb * .2 + vec3(1., .36, .05)) * (ring.x * .95 + ring.y * .11) * uTwenty;
 if (uLine.z > 0.) {
   vec4 a = abs(vec4(dr, dd)); a.w = length(vec2(a.w, max(max(${f(BOARD.line10R)} - R, R - ${f(BOARD.outerLineR)}), 0.)));
   vec4 halo = (exp(-a / .0016) * .22 + exp(-a / .007) * .055) * up;
@@ -200,19 +217,26 @@ if (uLine.z > 0.) {
 }`,
     after: /* glsl */ `
 float ao = 1., under = 1.;
-vec2 pc = pegCell(P); float pd = length(pc) - ${f(BOARD.pegR)}, touch = flat0 * exp(-max(pd, 0.) / .0009) * .8;
+vec2 pc = pegCell(P); float pd = length(pc) - ${f(BOARD.pegR)}, touch = flat0 * max(.9 * exp(-max(pd, 0.) / .0016), .42 * exp(-max(pd, 0.) / .0050));
 if (flat0 > .5) ao *= 1. - post(pd, ${f(BOARD.pegR)}, .012);
 if (vP.y < -.0004) {
-  if (R < .03) ao *= vN.y > .7 ? 1. - 1.15 * wall(${f(BOARD.holeR)} - R, ${f(BOARD.holeDepth)}) - .12 : mix(.42, .9, 1. + vP.y / ${f(BOARD.holeDepth)});
-  else ao *= mix(.42, .95, smoothstep(${f(DITCH_Y)}, 0., vP.y));
+  if (R > .03) ao *= mix(.42, .95, smoothstep(${f(DITCH_Y)}, 0., vP.y));
+}
+if (inHole > .5) {                                              // the light fails toward the bottom, first of all in the corner under the wall
+  float dim = mix(1., mix(.60, .27, smoothstep(.0085, .0005, ${f(BOARD.holeR)} - R)), smoothstep(.5, 1., low) * (1. - bore)) * mix(1., mix(.95, .42, low), bore);
+  #ifdef USE_ENVMAP                                              // the floor lights the wall a little, or it would be one black band
+  reflectedLight.indirectDiffuse += bore * 2.2 * uBoard * getIBLIrradiance(normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)) * RECIPROCAL_PI * material.diffuseContribution;
+  #endif
+  ao *= dim; reflectedLight.directDiffuse *= mix(1., dim, .75); reflectedLight.directSpecular *= mix(1., .25, low);
 }
 for (int i = 0; i < uDiscN; i++) {
-  vec2 c = uDiscs[i].xy - P; float d = length(c) - ${f(DISC.r)};
-  if (vP.y > -.001 && uDiscs[i].z > -.001) under *= 1. - 1.35 * post(d + .0002, ${f(DISC.r)}, .0095) * (1. - smoothstep(0., .02, uDiscs[i].z));
-  if (vP.y > -.001 && abs(uDiscs[i].z) < .001) touch = max(touch, max(1. - smoothstep(-.0012, .0010, d), .62 * exp(-max(d, 0.) / .0020)));
+  vec2 c = uDiscs[i].xy - P; float d = length(c) - ${f(DISC.r)}, sunk = clamp(-uDiscs[i].z / .004, 0., 1.);
+  if (inHole > .5 && uDiscs[i].z < .002) { float gap = max(d, 0.) + .0002, k = gap / (gap + max(-vP.y, 0.) * 1.1), on = 1. - smoothstep(0., .002, uDiscs[i].z); k = mix(1., k, on); ao *= k; touch = max(touch, .9 * (1. - k)); }      // little light gets down between a disc and the wall
+  if (vP.y > -.001 && uDiscs[i].z > -.02) under *= 1. - 1.35 * post(d + .0002, ${f(DISC.r)}, .0095 * (1. - .62 * sunk)) * (1. - smoothstep(0., .02, uDiscs[i].z));
+  if (vP.y > -.001 && uDiscs[i].z < .001) touch = max(touch, (1. - sunk) * max(1. - smoothstep(-.0012, .0010, d), .62 * exp(-max(d, 0.) / .0020)));
   if (uGlowOn > .5 && vP.y > -.001) totalEmissiveRadiance *= 1. - .8 * exp(-max(d, 0.) / .0022) * (1. - smoothstep(0., .006, uDiscs[i].z));       // a disc stands in the light of the tubes: a dark gap between the two
 }
-under = max(under, .15); if (wet > .01) under = mix(under, sqrt(under), wet); ao *= under; reflectedLight.directDiffuse *= mix(1., under, .5);
+under *= handShade(vP); if (wet > .01) under *= 1. - .85 * touch * wet; under = max(under, .15); if (wet > .01) under = mix(under, sqrt(under), wet); ao *= under; reflectedLight.directDiffuse *= mix(1., under, .5);
 totalEmissiveRadiance *= mix(1., mix(1., ao, .8) * (1. - .8 * touch), pane);      // much of the glow is the room's own light sent back up, so what stands on the glass still shades it
 vec3 lit = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .4) / max(material.diffuseContribution, vec3(.02));
 ${OCCLUDE}
@@ -228,8 +252,7 @@ if (flat0 > .5) {
     seen += k * (uPegCol * lit + uPegGlow[i & 1] * uGlowOn); cov += k;
   }
   for (int i = 0; i < uDiscN; i++) {
-    if (uDiscs[i].z < -.001) continue;
-    float k = mirror(vP + vec3(0., -uDiscs[i].z, 0.), r, uDiscs[i].xy, ${f(DISC.r)}, ${f(DISC.h)}, blur, y) * (1. - cov);
+    float k = mirror(vP, r, uDiscs[i].xy, ${f(DISC.r)}, ${f(DISC.h)} + min(uDiscs[i].z, 0.), blur, y) * (1. - cov);
     seen += k * uDiscCol[int(uDiscs[i].w)] * (lit * .8 + uGlowOn * .5); cov += k;
   }
   float nv = saturate(dot(geometryClearcoatNormal, geometryViewDir));
@@ -240,6 +263,9 @@ if (flat0 > .5) {
   #endif
   clearcoatSpecularIndirect = clearcoatSpecularIndirect * (1. - cov) + seen * (.04 + .96 * pow(1. - nv, 5.));
 }
+#endif
+#ifdef USE_CLEARCOAT
+clearcoatSpecularIndirect *= 1. - .75 * touch;                   // where something stands on it the polish has no room to mirror
 #endif`,
   }, 'crok-surface' + high, high ? { HQ: '', INNER: '' } : { INNER: '' });
 }
@@ -251,7 +277,7 @@ export function railUniforms(): Uniforms {
     uBoard: { value: new Color() }, uAlbedo: tex(), uHeight: tex(), uRough: tex(), uScratch: tex(), uDust: tex(), uTint: { value: new Color() }, uBump: { value: 0 },
     uStrip: { value: new Vector4() },          // v centre (m), half width (m), glow, on
     uStripA: { value: new Color() }, uStripB: { value: new Color() },
-    uDusting: { value: new Vector4(0, 0, 0, 0) },
+    uDusting: { value: new Vector4(0, 0, 0, 0) }, uEnd: { value: 0 },      // uEnd: 1 = made of timber segments
   };
 }
 
@@ -259,11 +285,15 @@ export function railMaterial(u: Uniforms, part: 'rail' | 'ditch'): MeshPhysicalM
   const ditch = part === 'ditch';
   return build(u, {
     pars: /* glsl */ `
-uniform sampler2D uAlbedo, uHeight, uRough, uScratch, uDust; uniform vec3 uTint, uStripA, uStripB; uniform float uBump; uniform vec4 uStrip, uDusting;
+uniform sampler2D uAlbedo, uHeight, uRough, uScratch, uDust; uniform vec3 uTint, uStripA, uStripB; uniform float uBump, uEnd; uniform vec4 uStrip, uDusting;
 float cov1(float d, float w, float hw) { w = max(w, 1e-6); return clamp((hw - d) / w + .5, 0., 1.) - clamp((-hw - d) / w + .5, 0., 1.); }`,
     color: /* glsl */ `
 float R = length(vP.xz), s = vT.y * .14; diffuseColor.rgb = texture2D(uAlbedo, vT).rgb * uTint;
-float strip = ${ditch ? '0.' : 'uStrip.w * cov1(s - uStrip.x, fwidth(s), uStrip.y)'};
+${ditch ? '' : /* glsl */ `if (uEnd > 0.) {                                              // turned from straight segments: toward each joint the cut runs across the fibres, which drink more oil and show their open ends
+  float sx = fract(vT.x * 4.), dj = (.5 - abs(sx - .5)) * ${f((Math.PI * 2) / 12)} * R, pore = texture2D(uDust, vec2(vT.y * 5.2, sx * 23.)).r, fine = texture2D(uDust, vec2(vT.y * 13., sx * 9.)).r;
+  diffuseColor.rgb *= 1. - uEnd * exp(-dj / .017) * (.24 + .34 * smoothstep(.38, .62, pore * .6 + fine * .4)); diffuseColor.rgb *= 1. - .35 * uEnd * smoothstep(.0007 + fwidth(dj), .0002, dj);
+}
+`}float strip = ${ditch ? '0.' : 'uStrip.w * cov1(s - uStrip.x, fwidth(s), uStrip.y)'};
 vec3 stripCol = mix(uStripA, uStripB, smoothstep(-.5, .5, sin(atan(vP.x, vP.z) * 2. + .9)));
 diffuseColor.rgb = mix(diffuseColor.rgb, stripCol, strip);
 vec2 wuv = vP.xz / .36; float dust = texture2D(uDust, vP.xz / .31).r, dust2 = texture2D(uDust, vP.xz / .083).r, hh = texture2D(uHeight, vT).r;
@@ -294,7 +324,7 @@ if (uStrip.z > 0.) {
 float ao = 1., touch = 0.;
 ${ditch
     ? `ao = max(.12, 1. - wall(R - ${f(BOARD.surfaceR)}, .020) - wall(${f(RAIL_IN)} - R, .042));`
-    : `float inner = step(R, ${f(RAIL_IN + 0.0035)}) * step(-.0205, vP.y); ao = mix(1., mix(.45, 1., smoothstep(-.022, .012, vP.y)), inner) * mix(.5, 1., max(inner, smoothstep(-.054, -.03, vP.y)));`}
+    : `float inner = step(R, ${f(RAIL_IN + 0.0035)}) * step(-.0205, vP.y); ao = mix(1., mix(.45, 1., smoothstep(-.022, .012, vP.y)), inner) * mix(.5, 1., max(inner, smoothstep(-.054, -.03, vP.y))) * handShade(vP);`}
 ${OCCLUDE}
 ${ditch ? '' : BOUNCE(0.55)}`,
   }, 'crok-' + part);
@@ -414,9 +444,10 @@ if (uGlass.x > 0.) reflectedLight.indirectSpecular += material.specularColorBlen
  * One draw call: flat squares, placed by a list of uniforms. What stands in the way (walls, the discs themselves) hides the rest of a square.
  */
 export const MAX_LOW = 24, LOW_HALF = DISC.r + 0.014;
-export function lowUniforms(): Uniforms { return { uLow: { value: Array.from({ length: MAX_LOW }, () => new Vector4()) } }; } // x, height of the floor, z, strength
+export function lowUniforms(): Uniforms { return { uLow: { value: Array.from({ length: MAX_LOW }, () => new Vector4()) } }; } // x, height of the floor, z, strength; strength -1 = the board itself
 export const lowMaterial = (uniforms: Uniforms) => new ShaderMaterial({
   uniforms, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-  vertexShader: `uniform vec4 uLow[${MAX_LOW}]; varying vec2 q; varying float k; void main(){ vec4 d = uLow[gl_InstanceID]; q = position.xz; k = d.w; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + d.xyz, 1.); }`,
-  fragmentShader: `varying vec2 q; varying float k; void main(){ float l = length(q), d = max(l - ${f(DISC.r)}, 0.); gl_FragColor = vec4(0., 0., 0., k * (.5 * exp(-d / .0016) + .38 * exp(-d / .0055)) * (1. - smoothstep(.008, .0135, d))); }`,
+  vertexShader: `uniform vec4 uLow[${MAX_LOW}]; varying vec2 q; varying float k; void main(){ vec4 d = uLow[gl_InstanceID]; q = position.xz * (d.w < 0. ? ${f(0.5 / LOW_HALF)} : 1.); k = d.w; gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(q.x, 0., q.y) + d.xyz, 1.); }`,
+  fragmentShader: `varying vec2 q; varying float k; void main(){ if (k < 0.) { float e = max(length(q) - ${f(RAIL_OUT - 0.003)}, 0.); gl_FragColor = vec4(0., 0., 0., (.5 * exp(-e / .0035) + .34 * exp(-e / .017)) * (1. - smoothstep(.04, .07, e))); return; }   // the whole board, on the table
+    float l = length(q), d = max(l - ${f(DISC.r)}, 0.); gl_FragColor = vec4(0., 0., 0., k * (.5 * exp(-d / .0016) + .38 * exp(-d / .0055)) * (1. - smoothstep(.008, .0135, d))); }`,
 });
