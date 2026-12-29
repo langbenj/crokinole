@@ -25,7 +25,7 @@ test.runIf(process.env.WRIST)('wrists', { timeout: 1e6 }, async () => {
     for (const a of [-0.6, -0.3, 0, 0.3, 0.6]) for (const d of [0, 1]) both(`shot ${p} ${a} ${d}`, 'shot', (m) => m.setAim({ place: p, aim: a, drag: d }), L);
   }
   you.setAim(null); man.setAim(null); man.setPose(P({}));
-  for (const h of ['folded', 'apart', 'brace', 'chin', 'open']) { man.hold(h); man.settle(2); for (const s of ['r', 'l'] as const) out.push(say(`man rest ${h} ${s}`, wristOf(man.rig, man.arms[s], s))); } you.settle(2); out.push(say('you rest', wristOf(you.rig, you.arm, 'r')));
+  for (const h of ['folded', 'apart', 'brace', 'open']) { man.hold(h); man.settle(2); for (const s of ['r', 'l'] as const) out.push(say(`man rest ${h} ${s}`, wristOf(man.rig, man.arms[s], s))); } you.settle(2); out.push(say('you rest', wristOf(you.rig, you.arm, 'r')));
   for (const [k, w] of Object.entries(top)) out.push(`${k}: ${(['flex', 'ulnar', 'pron'] as const).map((q) => { const x = w.map((y) => y[q]).sort((a, b) => a - b); return `${q} ${F(x[0]!)}..${F(x[x.length - 1]!)} median|.| ${F(x.map(Math.abs).sort((a, b) => a - b)[x.length >> 1]!)}`; }).join('   ')}`);
   writeFileSync('/tmp/crok-body/wrist.txt', out.join('\n')); expect(out.length).toBeGreaterThan(0);
 });

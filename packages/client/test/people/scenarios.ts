@@ -11,8 +11,8 @@ export const LEANS: [string, Partial<Pose>][] = [['left', { side: -1 }], ['right
 const out: Scenario[] = [], add = (group: string, name: string, len: number, steps: Scenario['steps'], pre?: Scenario['pre']) => out.push({ group, name, len, steps, ...(pre ? { pre } : {}) });
 
 // at rest
-for (const h of ['folded', 'apart', 'brace', 'chin', 'open']) add('rest', `hold ${h}`, 0.4, [], (m) => m.hold(h));
-for (const [a, b] of [['folded', 'apart'], ['apart', 'folded'], ['folded', 'chin'], ['chin', 'folded'], ['folded', 'brace'], ['brace', 'folded'], ['apart', 'chin'], ['chin', 'apart'], ['chin', 'brace'], ['folded', 'open'], ['open', 'folded'], ['apart', 'open'], ['chin', 'open'], ['brace', 'open']] as const) add('rest', `${a} to ${b}`, 1.3, [[0.05, (m) => m.hold(b)]], (m) => m.hold(a));
+for (const h of ['folded', 'apart', 'brace', 'open']) add('rest', `hold ${h}`, 0.4, [], (m) => m.hold(h));
+for (const [a, b] of [['folded', 'apart'], ['apart', 'folded'], ['folded', 'brace'], ['brace', 'folded'], ['folded', 'open'], ['open', 'folded'], ['apart', 'open'], ['brace', 'open']] as const) add('rest', `${a} to ${b}`, 1.3, [[0.05, (m) => m.hold(b)]], (m) => m.hold(a));
 add('rest', 'idle a minute', 60, []);
 // moods
 const MOODS: Mood[] = ['waiting', 'aiming', 'watching', 'happy', 'gutted', 'thinking'];
@@ -25,7 +25,7 @@ for (const r of ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as Reaction[]
 add('react', 'anticipate', 3, [[0.05, (m) => m.anticipate(1)], [1.6, (m) => m.anticipate(0)]]);
 // what he does with himself, both ways round
 for (const n of Object.keys(MOVES)) for (const flip of [false, true]) add('move', `move ${n}${flip ? ' flipped' : ''}`, MOVES[n]!.len + 0.8, [[0.05, (m) => m.move(n, flip)]]);
-for (const n of ['scratch', 'stroke', 'clap', 'rub']) add('move', `move ${n}, then aim`, 3, [[0.05, (m) => m.move(n, false)], [1.6, (m) => m.setAim(A(0.2, 0, 0.2))]]);
+for (const n of ['drum', 'loosen', 'clap', 'rub']) add('move', `move ${n}, then aim`, 3, [[0.05, (m) => m.move(n, false)], [1.6, (m) => m.setAim(A(0.2, 0, 0.2))]]);
 // aiming, still
 for (const p of [-PMAX, -0.5, -0.25, 0, 0.25, 0.5, PMAX]) for (const a of [-1.2, -0.6, -0.3, 0, 0.3, 0.6, 1.2]) add('aim', `aim ${p} ${a}`, 0.7, [[0.05, (m) => m.setAim(A(p, a, 1))]], (m) => m.setAim(A(p, a, 0)));
 // reaching out, flicking and coming back
@@ -46,7 +46,7 @@ add('cut', 'oops shrug then aim', 2, [[0.05, (m) => m.face.play('oops', 1, 2)], 
 // leaning
 for (const [n, p] of LEANS) {
   add('lean', `lean ${n}`, 2.4, [[0.05, (m) => m.setPose(P(p))], [1.2, (m) => m.setPose(P({}))]]);
-  for (const h of ['folded', 'apart', 'chin', 'open']) add('lean', `lean ${n} ${h}`, 0.4, [], (m) => { m.setPose(P(p)); m.hold(h); });
+  for (const h of ['folded', 'apart', 'open']) add('lean', `lean ${n} ${h}`, 0.4, [], (m) => { m.setPose(P(p)); m.hold(h); });
   for (const [q, a] of [[-PMAX, 0], [0, 0.4], [0, -0.4], [PMAX, 0]] as const) add('lean', `lean ${n} shot ${q} ${a}`, 1.6, [[0.05, (m) => m.setAim(A(q, a, 0.8))], [0.7, (m) => { m.flick(); m.setAim(null); }]], (m) => { m.setPose(P(p)); m.setAim(A(q, a, 0)); });
   add('lean', `lean ${n} laugh`, 2, [[0.05, (m) => m.react('laugh')]], (m) => m.setPose(P(p)));
 }

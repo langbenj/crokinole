@@ -32,7 +32,6 @@ const RESTS: Record<string, { r: Rest; l: Rest }> = {
   folded: { r: lie(0.135, 0.553, 0.27, SHAPES.over, [1, -0.42, -0.1]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]) },
   apart: { r: lie(0.325, 0.55, 0.12, SHAPES.drape), l: lie(0.33, 0.542, 0.15, SHAPES.relaxed) },
   brace: { r: lie(0.34, 0.54, 0.08, SHAPES.drape, [1, -0.5, 0.05]), l: lie(0.35, 0.53, 0.06, SHAPES.flat, [1, -0.5, 0.05]) },
-  chin: { r: free([0.055, 0.262, 0.622], [-0.28, 0.93, 0.12], [0.12, 0.12, -0.98], SHAPES.chin, 1, [0.8, -0.6, -0.55]), l: lie(0.05, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]) },
   open: { r: free([0.31, 0.035, 0.585], [0.3, 0.14, -0.94], [0.45, -0.85, -0.05], SHAPES.offer), l: free([0.31, 0.035, 0.585], [0.3, 0.14, -0.94], [0.45, -0.85, -0.05], SHAPES.offer) },
 };
 
@@ -211,7 +210,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     }
 
     // --- arms: the left hand first, since the right one may lie on it
-    const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : B.shrug > 0.022 ? 'open' : mood === 'thinking' ? 'chin' : rest), hold = RESTS[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
+    const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : B.shrug > 0.022 ? 'open' : rest), hold = RESTS[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
     const near = (g: Ground): Ground => (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < TABLE_HALF + 0.03 ? g(x, z) : FLOOR);
     moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && (below ? arms.l.wrist.y < TABLE_TOP + 0.13 : arms.l.wrist.y < TABLE_TOP + 0.075 && (arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3)) /* never slipped in under a hand that is already down: that threw it up */; { const w = arms.l.wrist, still = below && covered.distanceTo(w) < 0.0008 && ++coverAge < 8; if (!still) { ground.clear(); coverAge = 0; if (below) { ground.cover(rig, 'l', arms.l); covered.copy(w); } else covered.set(9, 9, 9); } } moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
 
@@ -231,7 +230,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
     flick() { flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
     setCarry(p) { held = p ? v(p.x, p.y, p.z) : null; },
-    setMood(m) { mood = m; }, react(r) { face.react(r); if (r === 'gg' || r === 'nice') gesture('clap', r === 'gg' ? 1 : 0.4); }, reactToShot(g, own) { face.shot(g, own); const good = g.twenty || g.q >= 0.7, bad = g.q <= -0.65; if (own && good) gesture(rand() < 0.65 ? 'pump' : 'arms', 0.75); else if (own && (bad || g.nearMiss)) gesture('palm', bad ? 0.7 : 0.5); else if (!own && good) gesture('clap', 0.55); }, anticipate(t) { face.anticipate(t); },
+    setMood(m) { mood = m; }, react(r) { face.react(r); if (r === 'gg' || r === 'nice') gesture('clap', r === 'gg' ? 1 : 0.4); }, reactToShot(g, own) { face.shot(g, own); const good = g.twenty || g.q >= 0.7, bad = g.q <= -0.65; if (own && good) gesture('rub', 0.6); else if (own && (bad || g.nearMiss)) gesture('sigh', bad ? 0.8 : 0.5); else if (!own && good) gesture('clap', 0.55); }, anticipate(t) { face.anticipate(t); },
     lookAt(t) { target = t ? t.clone() : null; },
     move(n, flip) { if (n) mover.play(n, flip); else mover.leave(); },
     hold(n) { forced = n && RESTS[n] ? n : null; },

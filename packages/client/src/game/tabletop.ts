@@ -8,7 +8,7 @@ import { BOARD, DISC, type Seat } from './core.ts';
 import { HEAP, Powder } from './powder.ts';
 import type { View } from './view.ts';
 
-export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'practice' | 'boards' | 'pieces' | 'places' | 'howto' | 'settings';
+export type SpotId = 'menu' | 'react' | 'pet' | 'powder' | 'heap' | 'quick' | 'online' | 'boards' | 'pieces' | 'places' | 'howto' | 'settings';
 export interface TableText { them: string; theirs: number; mine: number; round: string; twenties: [number, number]; turn: 'me' | 'them' | null; clock: number | null; hurry: boolean }
 /** What the interface may do with the table. */
 export interface TabletopApi {
@@ -20,10 +20,10 @@ export interface TabletopApi {
 
 const TABLE = -0.052, TW = 0.185, TD = 0.086, TH = 0.0125, FLOOR = 0.005, STEP = 0.0187, TILT = Math.asin(Math.min(0.6, DISC.h / STEP));
 const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
-const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true], ['practice', ['Practice'], true]];
+const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Quick', 'match'], false], ['online', ['Play', 'online'], true]];
 /** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
 const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.404], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.443], [0, 0.518]], ['places', 'Locations', [-0.262, 0.482], [0.108, 0.518]], ['howto', 'How to play', [0.262, 0.43], [-0.108, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0, 0.551]]];
-const HOMELY = new Set<SpotId>(['quick', 'online', 'practice', 'boards', 'pieces', 'places', 'howto', 'settings']);
+const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'howto', 'settings']);
 const DR = 0.056, DT = 0.017;
 type Ctx = CanvasRenderingContext2D;
 
@@ -181,8 +181,8 @@ export class Tabletop implements TabletopApi {
     else { put(this.tray, -0.264, 0.402, 0.5); coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); this.powder.dish.position.set(this.lefty ? -0.44 : 0.44, y, 0.16); }
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
-    this.homeTall = tall; this.petSeat.copy(this.at.get('pet')!.o.position); const k2 = tall ? 1 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
-    if (tall) this.rackZ = -0.018; for (const [id, , w2, t2] of TILES) { tile(id, ...(tall ? t2 : w2)); this.at.get(id)!.o.scale.setScalar(tall ? 0.87 : 1); } this.moved();
+    this.homeTall = tall; this.petSeat.copy(this.at.get('pet')!.o.position); const k2 = tall ? 0.92 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
+    if (tall) this.rackZ -= 0.004; /* clear of the rim behind it and of the tiles before it */ for (const [id, , w2, t2] of TILES) { tile(id, ...(tall ? t2 : w2)); this.at.get(id)!.o.scale.setScalar(tall ? 0.87 : 1); } this.moved();
   }
 
   private homeTall = false; private petSeat = new THREE.Vector3();

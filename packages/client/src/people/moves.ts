@@ -24,20 +24,13 @@ interface Key { at: number; r?: Rest; l?: Rest; body?: Partial<Sway>; look?: V3;
 export interface Move { len: number; keys: Key[]; /** how often, against the others; 0 = only as a gesture */ often: number; /** springs of the hands, per second */ pace?: number }
 
 const UP = SHAPES;
-const chin = free([0.055, 0.262, 0.622], [-0.28, 0.93, 0.12], [0.12, 0.12, -0.98], SHAPES.chin, 1, [0.8, -0.6, -0.55]);
 const beside = (y = 0.36): Rest => free([0.27, y, 0.66], [-0.25, 0.9, 0.1], [0.75, 0.2, -0.5], UP.relaxed, 0.6, [1, -0.5, -0.2]);
-const temple = free([0.165, 0.43, 0.735], [-0.32, 0.92, 0.2], [0.9, 0.3, -0.2], UP.relaxed, 1, [1, -0.5, -0.35]);
-const brow = free([0.035, 0.375, 0.585], [-0.12, 0.96, 0.22], [0.05, 0.2, -0.97], UP.flat, 1, [0.8, -0.6, -0.5]);
 const palms = (y: number, z: number, x = 0.034): Rest => free([x, y, z], [-0.12, 0.42, -0.9], [0.98, 0.1, 0], UP.flat, 0, [0.9, -0.7, 0.1]);
-const fist = (y: number, z: number): Rest => free([0.27, y, z], [-0.12, 0.88, -0.42], [0.55, 0.3, -0.75], UP.chin, 0, [0.7, -0.9, 0.2]);
 const trace = (x: number, z: number): Rest => free([x, 0.075, z], [-0.3, -0.32, -0.9], [0.3, 0.9, -0.25], UP.released, 0, [0.8, -0.7, 0.2]);
 const apartR = lie(0.325, 0.55, 0.12, SHAPES.drape), apartL = lie(0.33, 0.542, 0.15, SHAPES.relaxed), wideR = lie(0.36, 0.535, 0.05, SHAPES.flat, [1, -0.5, 0.05]);
 
+/** His hands stay low, on the table or just over it: a hand lifted to his face or above his chest never looked right. */
 export const MOVES: Record<string, Move> = {
-  // scratches his head over the board
-  scratch: { len: 4.6, often: 1, keys: [{ at: 0, r: beside(0.38), l: apartL }, { at: 0.45, r: temple, body: { roll: -0.07, pitch: 0.05 } }, { at: 0.95, shake: { by: [0.003, 0.013, 0.006], hz: 3.4 }, body: { roll: -0.1, pitch: 0.06, yaw: 0.04 } }, { at: 2.2, shake: { by: [0, 0, 0], hz: 3 } }, { at: 2.6, shake: { by: [0.003, 0.012, 0.005], hz: 3.8 } }, { at: 3.4, r: beside(0.3), shake: { by: [0, 0, 0], hz: 1 }, body: {} }, { at: 3.8, r: apartR }] },
-  // strokes his chin
-  stroke: { len: 6.4, often: 1.2, keys: [{ at: 0, r: chin, l: lie(0.05, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]), body: { pitch: 0.04, roll: 0.03 } }, { at: 1.1, shake: { by: [0.004, 0.011, 0.003], hz: 0.9 }, body: { roll: 0.07, yaw: 0.05, z: -0.02 } }, { at: 3.4, body: { roll: -0.03, yaw: -0.08, pitch: 0.02 } }, { at: 5.4, shake: { by: [0, 0, 0], hz: 1 }, r: apartR, l: apartL, body: {} }] },
   // warms his hands
   rub: { len: 3.8, often: 1, keys: [{ at: 0, r: palms(0.075, 0.57), l: palms(0.075, 0.57), body: { z: 0.01 } }, { at: 0.7, shake: { by: [0, 0.01, 0.026], hz: 2.7, off: 0.5 }, body: { z: -0.012, shrug: 0.008, pitch: 0.03 } }, { at: 2.5, shake: { by: [0, 0, 0], hz: 2 }, body: { shrug: 0 } }, { at: 2.8, r: apartR, l: apartL }] },
   // drums with his fingers
@@ -54,9 +47,6 @@ export const MOVES: Record<string, Move> = {
   sigh: { len: 4.4, often: 0.8, keys: [{ at: 0, body: { shrug: 0.022, y: 0.01, z: 0.02, pitch: -0.05 } }, { at: 1.5, body: { shrug: -0.004, y: -0.02, z: -0.005, pitch: 0.09 } }, { at: 3, body: {} }] },
 
   // ---- gestures
-  pump: { len: 2.3, often: 0, pace: 9, keys: [{ at: 0.15, r: fist(0.21, 0.55), l: apartL, body: { z: 0.02, shrug: 0.01 } }, { at: 0.6, r: fist(0.1, 0.59), body: { y: -0.018, pitch: 0.07, turn: 0.07 } }, { at: 0.95, r: fist(0.16, 0.57), body: { y: 0 } }, { at: 1.5, r: apartR, body: {} }] },
-  arms: { len: 2.8, often: 0, pace: 8, keys: [{ at: 0.2, r: fist(0.34, 0.6), l: fist(0.34, 0.6), body: { z: 0.05, pitch: -0.1, shrug: 0.012 } }, { at: 0.75, shake: { by: [0, 0.02, 0], hz: 2.6 } }, { at: 1.6, shake: { by: [0, 0, 0], hz: 2 }, r: apartR, l: apartL, body: {} }] },
-  palm: { len: 3.8, often: 0, pace: 7, keys: [{ at: 0.35, r: brow, l: apartL, body: { pitch: 0.22, y: -0.02 } }, { at: 1.4, shake: { by: [0.014, 0, 0], hz: 0.9 }, body: { pitch: 0.24, y: -0.026, yaw: 0.06 } }, { at: 2.6, shake: { by: [0, 0, 0], hz: 1 }, r: apartR, body: {} }] },
   clap: { len: 3.2, often: 0, pace: 8, keys: [{ at: 0.1, r: palms(0.1, 0.56, 0.07), l: palms(0.1, 0.56, 0.07) }, { at: 0.55, shake: { by: [0.038, 0.004, 0], hz: 2.9 }, body: { pitch: 0.04 } }, { at: 2.1, shake: { by: [0, 0, 0], hz: 2.9 } }, { at: 2.25, r: apartR, l: apartL, body: {} }] },
 };
 export const IDLE = Object.keys(MOVES).filter((k) => MOVES[k]!.often > 0);
