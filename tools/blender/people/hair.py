@@ -1,5 +1,5 @@
 """Soft hair: fine transparent strand cards over the strand mesh, thick along hairline, temples, parting and crown, so the edge is never a cap's edge."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
@@ -27,6 +27,11 @@ def main():
     def flow(p, n):
         x, y, z = p; top = np.clip((z - 1.715) / .03, 0, 1); sd = np.array([np.sign(x) * .05, .50, -.85]); 
         t = np.array([-.92, .10, .15]) if x < PART else np.array([.9, .25, -.35]); fr = np.clip((-.045 - y) / .03, 0, 1); t = t * (1 - fr) + np.array([-.62 if x < PART else .5, .42, .62]) * fr; d = sd * (1 - top) + t * top; d = d - n * (d @ n); return d / (np.linalg.norm(d) + 1e-9)
+    if WHO: # the strands themselves say how the hair lies: along them the surface turns least. Which way is forward follows from a rough idea of the cut
+        _, jn = tree.query(P, 40); dn = PN[jn] - PN[jn].mean(1, keepdims=True); C_ = np.einsum('nki,nkj->nij', dn, dn) + 3. * np.einsum('ni,nj->nij', mn, mn); T_ = np.linalg.eigh(C_)[1][:, :, 0]; rough = flow
+        R_ = np.array([rough(e, n) for e, n in zip(env, mn)]); T_ *= np.sign((T_ * R_).sum(1, keepdims=True) + 1e-9)
+        for _ in range(3): T_ = T_[jn].mean(1) + .15 * R_; T_ -= mn * (T_ * mn).sum(1, keepdims=True); T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9
+        def flow(p, n): t = T_[tree.query(p)[1]]; t = t - n * (t @ n); return t / (np.linalg.norm(t) + 1e-9)
     def walk(p, ln, seg, lift):
         pts, nn = [], []; q = p.copy()
         for i in range(seg + 1):
@@ -54,4 +59,6 @@ def main():
         for i in q: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0002, rg.uniform(*lift)), rg.uniform(.8, 1.3), rg.integers(*tiles))
     scatter(lambda p, n: p[2] > 1.725 and n[2] > .1, 230, (.028, .05), (.006, .011), (.001, .006), (1, 8)); scatter(lambda p, n: p[2] <= 1.725 and p[2] > 1.56, 220, (.016, .03), (.005, .009), (.0008, .0028), (1, 8)); scatter(lambda p, n: abs(p[0] - PART) < .012 and p[2] > 1.73, 50, (.02, .035), (.005, .008), (.002, .006), (0, 5))
     np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C)); print('cards', len(V), 'tris', len(F))
-if __name__ == '__main__': strands(); main()
+if __name__ == '__main__':
+    if not WHO: strands() # the tiles of strands are the same for all
+    main()

@@ -2,9 +2,10 @@ import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path
 import bpy,sys,numpy as np
 sys.path.insert(0,_R+'..')
 from mathutils import Vector
-# scan
+# scan. Everybody is built at Ray's size, so that his eyes, and with them every place named in the scripts, lie at the same height; assemble.py gives each his own size back
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC['body'])
+for i in list(bpy.data.images): i.filepath_raw=f'{_D}scan_{i.name}.png'; i.file_format='PNG'; i.save()
 def ortho(name,cx,cz,s,res):
     sc=bpy.context.scene
     w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(1,1,1,1)
@@ -16,11 +17,14 @@ for o in list(bpy.data.objects):
     if o.name.startswith('Icos'): bpy.data.objects.remove(o)
 o=bpy.data.objects['Mesh_0'];me=o.data;mw=np.array(o.matrix_world)
 n=len(me.vertices);v=np.zeros(n*3);me.vertices.foreach_get('co',v);v=v.reshape(-1,3)@mw[:3,:3].T+mw[:3,3]
+from who import K0 as K, Y0;v=v*K+[0,Y0,0]
 me.calc_loop_triangles();m=len(me.loop_triangles);t=np.zeros(m*3,int);me.loop_triangles.foreach_get('vertices',t);l=np.zeros(m*3,int);me.loop_triangles.foreach_get('loops',l)
 uv=np.zeros(len(me.loops)*2);me.uv_layers[0].data.foreach_get('uv',uv);uv=uv.reshape(-1,2)[l].reshape(-1,3,2)
 W=np.zeros((n,len(o.vertex_groups)));
 for i,x in enumerate(me.vertices):
     for g in x.groups:W[i,g.group]=g.weight
 arm=bpy.data.objects['Armature']
-np.savez(_D+'scan.npz',v=v,f=t.reshape(-1,3),uv=uv,W=W,wn=np.array([g.name for g in o.vertex_groups]),bn=np.array([b.name for b in arm.data.bones]),bh=np.array([list(arm.matrix_world@b.head_local) for b in arm.data.bones]))
+np.savez(_D+'scan.npz',v=v,f=t.reshape(-1,3),uv=uv,W=W,wn=np.array([g.name for g in o.vertex_groups]),bn=np.array([b.name for b in arm.data.bones]),bh=np.array([list(np.array(arm.matrix_world@b.head_local)*K+[0,Y0,0]) for b in arm.data.bones]))
+for q in list(bpy.data.objects):
+    if q.parent is None: q.scale=[x*K for x in q.scale];q.location.y+=Y0
 ortho('scanface',0,1.635,.32,1280)

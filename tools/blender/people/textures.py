@@ -1,5 +1,5 @@
 """Final texture set for the web: head (4K), expression sheet, eyes, hair, clothes, hands; plus half-size versions for low quality."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
@@ -21,6 +21,7 @@ def pad(img, npz, key='uv'):
 def head():
     save('head_color', rd(D + 'head_color.png'), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
 def hair():
+    if WHO == 'vera': save('hair_color', pad(rd(D + 'hhead_Image_0.png'), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84); return
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array([42.5, 8.5, 17.]) # sandy ginger-brown read off the photos
     c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * 1.15 + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)
 def cloth():
@@ -29,7 +30,9 @@ def eye():
     """Iris fibres from the CC0 eye, graded to the slate blue-grey of the photo; whites with faint veins, warmer toward the corners. uv covers the ball's front, +-13 mm."""
     S = 1024; a = rd(MD + 'eyes/materials/grey_eye.png').astype(np.float32); cx, cy, ri = 302, 718, 117; yy, xx = np.mgrid[0:S, 0:S].astype(np.float32); u, v = (xx + .5) / S * 2 - 1, (yy + .5) / S * 2 - 1; r = np.hypot(u, v); RI = .0064 / .0130; t = r / RI
     k = ri / RI; src = cv2.remap(a, cx + u * k * .98, cy + v * k * .98, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT); lum = src.mean(2); f = lum - blur(lum, 26)
-    stops = np.array([0, .27, .30, .36, .55, .80, .93, 1.0]); cols = np.array([[8, 8, 9], [8, 8, 9], [40, 40, 40], [118, 118, 106], [122, 138, 146], [104, 122, 136], [62, 74, 86], [44, 52, 62]], float); ir = np.stack([np.interp(t, stops, cols[:, i]) for i in range(3)], 2) + (f * np.clip((t - .30) / .06, 0, 1) * np.clip((1.0 - t) / .1, 0, 1) * 1.0)[..., None]
+    stops = np.array([0, .27, .30, .36, .55, .80, .93, 1.0]); cols = np.array([[8, 8, 9], [8, 8, 9], [40, 40, 40], [118, 118, 106], [122, 138, 146], [104, 122, 136], [62, 74, 86], [44, 52, 62]], float)
+    if WHO == 'vera': cols = np.array([[8, 8, 8], [8, 8, 8], [58, 40, 20], [128, 92, 44], [122, 104, 56], [96, 92, 54], [58, 58, 38], [36, 36, 28]], float) # hazel: amber round the pupil, olive outside
+    ir = np.stack([np.interp(t, stops, cols[:, i]) for i in range(3)], 2) + (f * np.clip((t - .30) / .06, 0, 1) * np.clip((1.0 - t) / .1, 0, 1) * 1.0)[..., None]
     rg = np.random.default_rng(4); sc = np.array([208, 197, 188.]) - (np.clip((r - .50) / .42, 0, 1) ** 1.2)[..., None] * np.array([58, 80, 80]); n = blur(rg.normal(size=(S, S)).astype(np.float32), 18); sc = sc + (n / n.std() * 2.5)[..., None]; vein = np.zeros((S, S), np.float32)
     for _ in range(46):
         an = rg.normal(0, .55) + (0 if rg.random() < .5 else np.pi); p = np.array([np.cos(an), np.sin(an)]) * .98; d = -p + rg.normal(size=2) * .3
@@ -46,4 +49,4 @@ def knit():
     gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 2.2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 2.2; nn = np.stack([-gx, gy, np.ones_like(gx)], 2); nn /= np.linalg.norm(nn, axis=2, keepdims=True); hh = (h - h.min()) / np.ptp(h); im = np.concatenate([(nn * .5 + .5) * 255, 110 + 145 * hh[..., None]], 2).clip(0, 255).astype(np.uint8)
     for tag, sz in (('high', 512), ('low', 256)): Image.fromarray(im).resize((sz, sz), Image.LANCZOS).save(f'{OUT}knit_{tag}.webp', quality=88)
 if __name__ == '__main__':
-    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye', 'myhand', 'knit']): globals()[f]()
+    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye'] + ([] if WHO else ['myhand', 'knit'])): globals()[f]()

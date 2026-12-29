@@ -25,6 +25,11 @@ FACE = {
   'ears/l-ear-wing-incr': .2, 'ears/r-ear-wing-incr': .3, 'ears/l-ear-scale-incr': .15, 'ears/r-ear-scale-incr': .15,
 }
 
+from who import WHO
+if WHO == 'vera': # late fifties, a little overweight
+    _w = 'macrodetails/universal-female-'
+    BODY = {'macrodetails/caucasian-female-young': .45, 'macrodetails/caucasian-female-old': .55, _w + 'young-averagemuscle-averageweight': .32, _w + 'young-averagemuscle-maxweight': .13, _w + 'old-averagemuscle-averageweight': .38, _w + 'old-averagemuscle-maxweight': .17}
+    FACE = {'head/head-age-incr': .25, 'head/head-fat-incr': .15, 'eyes/l-eye-eyefold-down': .2, 'eyes/r-eye-eyefold-down': .2}
 def shape(extra=None):
     V, T, F, FT, G = load_base()
     return apply(V, {**BODY, **FACE, **(extra or {})}), T, F, FT, G

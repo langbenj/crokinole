@@ -20,7 +20,7 @@ for n, ids, t in (('thumb', (1, 2, 3), 0), ('index', (5, 6, 7), 1), ('middle', (
     for a, i in enumerate(ids): JH[f'{n}_0{a + 1}'] = P[i]
     JH[f'{n}_04'] = tips[t]
 # the flexion axis runs nearer the back of a finger than its middle, and knuckle joints sit deeper than the crease above them
-s = np.load(D + 'hands.npz'); names = list(s['names']); X, F0, U0, Wm, J = s['V'], s['F'], s['U'], s['W'], dict(zip(s['names'], s['J'])); R_ = X[:, 0] < 0; u = np.nonzero(R_)[0]; ix = -np.ones(len(X), int); ix[u] = np.arange(len(u)); ft = R_[F0].all(1); X, F, U, Wm = X[u], ix[F0[ft]], U0[ft], Wm[u]
+s = np.load(D + 'hands.npz' if os.path.exists(D + 'hands.npz') else '/tmp/crok-people/hands.npz'); names = list(s['names']); X, F0, U0, Wm, J = s['V'], s['F'], s['U'], s['W'], dict(zip(s['names'], s['J'])); R_ = X[:, 0] < 0; u = np.nonzero(R_)[0]; ix = -np.ones(len(X), int); ix[u] = np.arange(len(u)); ft = R_[F0].all(1); X, F, U, Wm = X[u], ix[F0[ft]], U0[ft], Wm[u]
 def basis(a, b): a = a / np.linalg.norm(a); b = b - a * (a @ b); b /= np.linalg.norm(b); return np.stack([a, b, np.cross(a, b)], 1)
 def frames(J, suf):
     j = lambda n: np.array(J[n + suf]); fwd = (j('index_01') + j('middle_01') + j('ring_01')) / 3 - j('hand'); rad = j('index_01') - j('pinky_01'); back = np.cross(basis(fwd, rad)[:, 0], basis(fwd, rad)[:, 1]); out = {}

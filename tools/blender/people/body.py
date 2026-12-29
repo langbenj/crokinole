@@ -8,6 +8,7 @@ from mh import load_base, rig, apply
 from man import BODY
 from wrap import D
 from ras import *
+from who import WHO
 b = np.load(D + 'scan.npz'); sv, sf, suv = b['v'], b['f'], b['uv']; SB = dict(zip(b['bn'], b['bh']))
 V, T, F, FT, G = load_base(); V = apply(V, {**BODY, 'hands/r-hand-fingers-diameter-incr': .25, 'hands/l-hand-fingers-diameter-incr': .25})
 S = 1.78 / np.ptp(V[:13380, 1]); fl = V[:13380, 1].min(); M = lambda P: np.stack([P[..., 0] * S, -P[..., 2] * S, (P[..., 1] - fl) * S], -1)
@@ -23,6 +24,7 @@ _, Wb = None, W
 hb = {k: M_ for k, M_ in ()}
 bw = rig(np.stack([wrapV[:, 0], wrapV[:, 2], -wrapV[:, 1]], 1) * 10)[0]; un = lambda p: np.array([p[0], -p[2], p[1]]) * .1
 J['head'] = un(bw['head']['head']); J['neck_01'] = un(bw['neck_01']['head']); J['neck_01'][0] = 0
+if WHO == 'vera': J['neck_01'][1] = .046 # the wrapped neck runs out behind: over the shoulders, as in Ray
 print('head joint', J['head'], 'neck', J['neck_01'], 'mh', H['head'], H['neck_01'])
 a, c = J['pelvis'], J['neck_01']; sp0, sp1 = H['pelvis'], H['neck_01']
 for k in ('spine_01', 'spine_02', 'spine_03'): t = (H[k][2] - sp0[2]) / (sp1[2] - sp0[2]); J[k] = np.array([0, a[1] + (c[1] - a[1]) * t + (H[k][1] - (sp0[1] + (sp1[1] - sp0[1]) * t)), a[2] + (c[2] - a[2]) * t])

@@ -4,6 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
 from mh import load_base
 from wrap import D
+from who import WHO
 import scipy.sparse as sp, scipy.sparse.linalg as spl
 w, e = np.load(D + 'wrap.npz'), np.load(D + 'expr.npz'); V, Dv, hf = w['V'].copy(), e['D'].copy(), w['hf']
 main = w['comp']; mv = np.unique(hf[main]); ov = np.unique(hf[~main]); rim = np.intersect1d(mv, ov)
@@ -61,7 +62,7 @@ im = cv2.imread(D + 'scan_Image_0.png')[..., ::-1].astype(float)
 from ras import tex
 print(len(low), np.isnan(V1[mv]).sum(), V1[mv].min(0), V1[mv].max(0), body.bounds)
 body = trimesh.Trimesh(b['v'], b['f'][(b['v'][b['f'], 2].min(1) > 1.2)], process=False); fmap = np.nonzero(b['v'][b['f'], 2].min(1) > 1.2)[0]
-p, dist, tri = px.closest_point(body, V1[low]); n = body.face_normals[tri]; c = tex(im, np.array([b['uv'][fmap[t]].mean(0) for t in tri])); cloth = (c[:, 0] - c[:, 2]) < 12
+p, dist, tri = px.closest_point(body, V1[low]); n = body.face_normals[tri]; c = tex(im, np.array([b['uv'][fmap[t]].mean(0) for t in tri])); cloth = (c[:, 0] - c[:, 2]) < (45 if WHO == 'vera' else 12)
 sd = ((V1[low] - p) * n).sum(1); push = np.where(cloth & (dist < .05), np.minimum(0, -.005 - sd), 0); print('collar vertices tucked', (push < 0).sum(), 'lowest neck z of skin', V1[low][~cloth, 2].min())
 V1[low] += n * push[:, None]
 np.savez(D + 'prep.npz', V=V1, D=Dv, eyes=np.array([eyes['l'], eyes['r']]), RE=RE, uvp=uvp, collar=low[cloth])
