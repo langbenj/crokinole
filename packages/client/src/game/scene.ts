@@ -238,7 +238,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       ax.set(-dp.sx, 1, -dp.sz).normalize(); p.mesh.position.set(dp.x, dp.y, dp.z).addScaledVector(ax, TOP); qa.setFromUnitVectors(UP, ax); qb.setFromAxisAngle(UP, spinOf(id) + dp.spin); p.mesh.quaternion.multiplyQuaternions(qa, qb);
     }
     const pan = (x: number) => Math.max(-1, Math.min(1, (x * turn(seat)) / BOARD.surfaceR));
-    for (const e = r.sim.events; r.ev < e.length && e[r.ev]!.t <= t; r.ev++) { const q = e[r.ev]!; emit('sound', { kind: q.kind, speed: q.speed, pan: pan(q.x) }); if (q.speed > 0.35) view.impact(q.kind === 'hole' ? 1.2 : q.speed); }
+    for (const e = r.sim.events; r.ev < e.length && e[r.ev]!.t <= t; r.ev++) { const q = e[r.ev]!; emit('sound', { kind: q.kind, speed: q.speed, pan: pan(q.x) }); }
     r.slide += dt; if (r.slide > 0.05) { r.slide = 0; emit('sound', { kind: 'slide', speed: t < r.play.length - 0.2 && top > 0.02 ? top : 0, pan: pan(tx) }); }
     suspense(r, dt); if (r.told !== -1 && r.t >= r.told) tell(r);
     if (r.t >= r.play.length) settle(r, true);
@@ -293,8 +293,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const peer = controls.peer; controls.engage(mine && nextId !== null && !!board); controls.update(dt);
     if (controls.close && !controls.aiming && !run) { lean.set(peer.pose()); view.look = peer.look(); }
     const p = lean.update(dt);
-    view.focusTo = mine && nextId !== null && !run && !spent && view.kind === 'match' ? 1 : 0; if (controls.aiming || controls.placing) view.focusTo = view.focus;
-    view.backTo = view.kind === 'match' && !mine ? 1 : 0; view.update(dt, p);
+    view.play = { mine, id: nextId, running: !!run, spent, power: (oppAim?.drag ?? 0) > 0.01, loading: controls.loading, remark: !!run && (run.grade.twenty || run.grade.nearMiss || run.grade.label === 'brilliant') };
+    view.update(dt, p);
     const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     powdering(dt); floatDisc(dt); placeShooter();
@@ -345,7 +345,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (film?.active) { // on him: keep going. Anywhere else: enough
       e.stopImmediatePropagation(); const r = canvas.getBoundingClientRect(), on = film.covers(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, view.cam); if (on) api.pet(); else { petWish = 0; film.stop(); } return;
     }
-    if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } }, { capture: true });
+    if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } else view.hurry(); }, { capture: true });
+  const hurried = (e: KeyboardEvent) => { if (/^( |Enter|Arrow.*|[adAD])$/.test(e.key) && (e.target === document.body || e.target === canvas)) view.hurry(); }; addEventListener('keydown', hurried, { capture: true });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (!mine || view.kind !== 'match') && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
@@ -510,7 +511,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); controls.dispose(); hint.dispose(); guides.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of new Set([board, room, person, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
