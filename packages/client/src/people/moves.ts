@@ -20,40 +20,42 @@ export interface Sway { x: number; y: number; z: number; yaw: number; pitch: num
 export const NO_SWAY: Sway = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, shrug: 0, turn: 0 };
 /** Quick small motion of a hand on top of where it is: how far (metres) and how often a second. `off` shifts the left hand against the right one. */
 interface Shake { by: V3; hz: number; off?: number }
-interface Key { at: number; r?: Rest; l?: Rest; body?: Partial<Sway>; look?: V3; shake?: Shake; /** fingers drum on the table, 0..1 */ drum?: number }
+interface Key { at: number; r?: Rest; l?: Rest; body?: Partial<Sway>; look?: V3; shake?: Shake; /** fingers drum on the table, 0..1 */ drum?: number; /** so many pats with all fingers */ pat?: number }
 export interface Move { len: number; keys: Key[]; /** how often, against the others; 0 = only as a gesture */ often: number; /** springs of the hands, per second */ pace?: number }
 
 const UP = SHAPES;
 const beside = (y = 0.36): Rest => free([0.27, y, 0.66], [-0.25, 0.9, 0.1], [0.75, 0.2, -0.5], UP.relaxed, 0.6, [1, -0.5, -0.2]);
-const palms = (y: number, z: number, x = 0.034): Rest => free([x, y, z], [-0.12, 0.42, -0.9], [0.98, 0.1, 0], UP.flat, 0, [0.9, -0.7, 0.1]);
-const trace = (x: number, z: number): Rest => free([x, 0.075, z], [-0.3, -0.32, -0.9], [0.3, 0.9, -0.25], UP.released, 0, [0.8, -0.7, 0.2]);
 const apartR = lie(0.325, 0.55, 0.12, SHAPES.drape), apartL = lie(0.33, 0.542, 0.15, SHAPES.relaxed), wideR = lie(0.36, 0.535, 0.05, SHAPES.flat, [1, -0.5, 0.05]);
+const tapR = lie(0.3, 0.548, 0.14, SHAPES.drape), openR = free([0.33, TABLE_TOP + 0.02, 0.53], [0.12, 0.05, -0.99], [0.5, -0.86, 0], SHAPES.offer);
 
-/** His hands stay low, on the table or just over it: a hand lifted to his face or above his chest never looked right. */
+/** His hands stay on the table: lifted to his face, clapping or drawing in the air they never looked right. */
 export const MOVES: Record<string, Move> = {
-  // warms his hands
-  rub: { len: 3.8, often: 1, keys: [{ at: 0, r: palms(0.075, 0.57), l: palms(0.075, 0.57), body: { z: 0.01 } }, { at: 0.7, shake: { by: [0, 0.01, 0.026], hz: 2.7, off: 0.5 }, body: { z: -0.012, shrug: 0.008, pitch: 0.03 } }, { at: 2.5, shake: { by: [0, 0, 0], hz: 2 }, body: { shrug: 0 } }, { at: 2.8, r: apartR, l: apartL }] },
   // drums with his fingers
   drum: { len: 5, often: 1.2, keys: [{ at: 0, r: lie(0.27, 0.545, 0.16, SHAPES.relaxed), l: apartL, body: { roll: 0.03 } }, { at: 0.7, drum: 1 }, { at: 2.4, drum: 0, body: { roll: 0.05, yaw: 0.06 } }, { at: 2.9, drum: 1 }, { at: 4.3, drum: 0, body: {} }] },
   // stiff neck: ear to one shoulder, then the other, shoulders up and round
   loosen: { len: 5.6, often: 1, keys: [{ at: 0, r: wideR, l: wideR, body: { roll: 0.4, yaw: 0.05, pitch: 0.03 } }, { at: 1.2, body: { roll: -0.4, yaw: -0.05, pitch: 0.05 } }, { at: 2.5, body: { shrug: 0.034, pitch: -0.05, y: 0.004 } }, { at: 3.2, body: { shrug: 0.03, z: 0.025, pitch: -0.1 } }, { at: 3.8, body: { shrug: -0.004, y: -0.012, pitch: 0.03 } }, { at: 4.7, body: {} }] },
   // gets down low and looks along the line, from one side and then the other
   sight: { len: 6.8, often: 1.5, pace: 5.5, keys: [{ at: 0, r: wideR, l: wideR, body: { z: -0.07, y: -0.06, x: 0.05, roll: 0.1, turn: -0.06 }, look: [0.05, 0, 0.1] }, { at: 1.5, body: { z: -0.1, y: -0.09, x: 0.1, roll: 0.17, turn: -0.1 }, look: [0, 0, 0] }, { at: 3, body: { z: -0.09, y: -0.08, x: -0.09, roll: -0.14, turn: 0.1 }, look: [-0.05, 0, -0.1] }, { at: 4.6, body: { z: -0.03, y: -0.02, pitch: 0.06 } }, { at: 5.4, body: {}, r: apartR, l: apartL }] },
-  // draws his shot in the air
-  trace: { len: 5, often: 1, keys: [{ at: 0, r: trace(0.2, 0.5), l: apartL, body: { z: -0.03, roll: 0.04 }, look: [0.1, 0, 0.3] }, { at: 0.8, r: trace(0.13, 0.4), look: [0.05, 0, 0.12] }, { at: 1.5, r: trace(0.06, 0.36), look: [-0.04, 0, -0.05] }, { at: 2.1, r: trace(0.17, 0.44), look: [0.1, 0, 0.25] }, { at: 2.8, r: trace(0.08, 0.38), look: [0, 0, 0], body: { z: -0.04, roll: -0.03, pitch: 0.03 } }, { at: 3.7, r: apartR, body: {} }] },
   // sees what goes on in the room behind you, and to the side
   around: { len: 6, often: 1.2, keys: [{ at: 0, r: apartR, l: apartL, body: { yaw: 0.42, turn: 0.16, x: 0.015, pitch: -0.03 }, look: [1.6, 0.4, -0.6] }, { at: 2, body: { yaw: 0.3, turn: 0.1, pitch: 0 }, look: [1.2, 0.1, -1.1] }, { at: 3, body: { yaw: -0.34, turn: -0.14, x: -0.015 }, look: [-1.5, 0.35, -0.7] }, { at: 4.8, body: {} }] },
   // a deep breath and a sigh
   sigh: { len: 4.4, often: 0.8, keys: [{ at: 0, body: { shrug: 0.022, y: 0.01, z: 0.02, pitch: -0.05 } }, { at: 1.5, body: { shrug: -0.004, y: -0.02, z: -0.005, pitch: 0.09 } }, { at: 3, body: {} }] },
 
   // ---- gestures
-  clap: { len: 3.2, often: 0, pace: 8, keys: [{ at: 0.1, r: palms(0.1, 0.56, 0.07), l: palms(0.1, 0.56, 0.07) }, { at: 0.55, shake: { by: [0.038, 0.004, 0], hz: 2.9 }, body: { pitch: 0.04 } }, { at: 2.1, shake: { by: [0, 0, 0], hz: 2.9 } }, { at: 2.25, r: apartR, l: apartL, body: {} }] },
+  // a few light taps of the fingers
+  tap: { len: 1.9, often: 0, keys: [{ at: 0, r: tapR, l: apartL }, { at: 0.35, drum: 0.7 }, { at: 1.25, drum: 0 }] },
+  // two pats of the flat fingers: well played
+  pat: { len: 1.7, often: 0, keys: [{ at: 0, r: tapR, l: apartL }, { at: 0.4, pat: 2 }] },
+  // opens his hands on the table: nothing to be done
+  palms: { len: 2.6, often: 0, pace: 6, keys: [{ at: 0, r: openR, l: openR }, { at: 1.8, r: apartR, l: apartL }] },
+  // folds his hands
+  fold: { len: 4, often: 0, pace: 4.5, keys: [{ at: 0, r: lie(0.135, 0.553, 0.27, SHAPES.over, [1, -0.42, -0.1]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [1, -0.42, -0.1]) }] },
 };
 export const IDLE = Object.keys(MOVES).filter((k) => MOVES[k]!.often > 0);
 
 /** Plays one move at a time and says where hands and body should be now. */
 export class Mover {
-  name: string | null = null; r: Rest | null = null; l: Rest | null = null; body: Sway = { ...NO_SWAY }; look: V3 | null = null; drum = 0; pace = 6.5; private shake: Shake | null = null;
+  name: string | null = null; r: Rest | null = null; l: Rest | null = null; body: Sway = { ...NO_SWAY }; look: V3 | null = null; drum = 0; /** 0..1: how far the fingers are lifted for a pat */ lift = 0; private pats = 0; private patT = 0; pace = 6.5; private shake: Shake | null = null;
   private t = 0; private next = 0; private flip = false; private wait: number; private recent: string[] = [];
   constructor(private readonly rand: () => number) { this.wait = 5 + rand() * 4; }
   private then: [string, boolean] | null = null; private outT = 0;
@@ -65,7 +67,7 @@ export class Mover {
     if (up(this.r)) this.r = beside(0.3); if (up(this.l)) this.l = beside(0.3); this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.pace = 10; this.outT = 0.5;
   }
   play(name: string, flip = this.rand() < 0.4): void { const m = MOVES[name]; if (!m) return; this.leave(); if (this.leaving) { this.then = [name, flip]; return; } this.stop(); this.name = name; this.flip = flip; this.pace = m.pace ?? 6.5; this.recent = [...this.recent.slice(-3), name]; }
-  stop(): void { this.name = null; this.outT = 0; this.t = 0; this.next = 0; this.r = this.l = null; this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.pace = 6.5; }
+  stop(): void { this.name = null; this.outT = 0; this.t = 0; this.next = 0; this.r = this.l = null; this.body = { ...NO_SWAY }; this.look = null; this.shake = null; this.drum = 0; this.lift = this.pats = 0; this.pace = 6.5; }
   /** idle: nothing else is going on, so he may start something of his own. */
   update(dt: number, idle: boolean): void {
     if (!this.name) {
@@ -73,12 +75,15 @@ export class Mover {
       const can = IDLE.filter((n) => !this.recent.includes(n)); let x = this.rand() * can.reduce((s, n) => s + MOVES[n]!.often, 0); this.play(can.find((n) => (x -= MOVES[n]!.often) <= 0) ?? can[0]!); this.wait = 3.5 + this.rand() * 6;
     }
     if (this.outT > 0) { if ((this.outT -= dt) <= 0) { const n = this.then; this.then = null; this.stop(); if (n) this.play(...n); } return; }
+    if (this.pats) { this.patT += dt / 0.3; this.lift = this.patT >= this.pats ? 0 : Math.sin(Math.PI * (this.patT % 1) ** 0.75) ** 2; if (this.patT >= this.pats) this.pats = 0; }
     const m = MOVES[this.name!]!; this.t += dt; if (this.t > m.len) { this.stop(); return; }
     while (this.next < m.keys.length && m.keys[this.next]!.at <= this.t) {
       const k = m.keys[this.next++]!, s = this.flip ? -1 : 1, [r, l] = this.flip ? [k.l, k.r] : [k.r, k.l]; if (r) this.r = r; if (l) this.l = l;
-      if (k.body) { const b = { ...NO_SWAY, ...k.body }; b.x *= s; b.yaw *= s; b.roll *= s; b.turn *= s; this.body = b; } if (k.look) this.look = [k.look[0] * s, k.look[1], k.look[2]]; if (k.shake) this.shake = k.shake; if (k.drum !== undefined) this.drum = k.drum;
+      if (k.body) { const b = { ...NO_SWAY, ...k.body }; b.x *= s; b.yaw *= s; b.roll *= s; b.turn *= s; this.body = b; } if (k.look) this.look = [k.look[0] * s, k.look[1], k.look[2]]; if (k.shake) this.shake = k.shake; if (k.drum !== undefined) this.drum = k.drum; if (k.pat) { this.pats = k.pat; this.patT = 0; }
     }
   }
+  /** Seconds into the move. */
+  get time(): number { return this.t; }
   /** Which hand the drumming is for. */
   get hand(): 'l' | 'r' { return this.flip ? 'l' : 'r'; }
   shaking(side: 'l' | 'r', out: V3): V3 { const s = this.shake; if (!s) { out[0] = out[1] = out[2] = 0; return out; } const p = Math.sin(2 * Math.PI * (this.t * s.hz + (side === 'l' ? s.off ?? 0 : 0))); out[0] = s.by[0] * p; out[1] = s.by[1] * p; out[2] = s.by[2] * p; return out; }

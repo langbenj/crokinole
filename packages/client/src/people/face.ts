@@ -5,6 +5,7 @@
  */
 import type { Reaction, ShotGrade } from '@crok/shared';
 import type { Mood } from '../contracts.ts';
+import type { Moment } from './moments.ts';
 import { EXPR, type Expr, type ExprUniforms } from './materials.ts';
 import { clamp, drift, lerp, rng, smooth, Spring } from './motion.ts';
 import type * as THREE from 'three';
@@ -21,18 +22,29 @@ type Mix = Partial<Record<Expr | keyof typeof BLENDS, number>>;
 export interface Body { pitch: number; yaw: number; roll: number; slump: number; shrug: number; lean: number; breath: number }
 const BODY: Body = { pitch: 0, yaw: 0, roll: 0, slump: 0, shrug: 0, lean: 0, breath: 1 };
 /** One moment of a reaction: from time `at` (seconds) he heads for this look. `gaze` lets the eyes leave the board. */
-interface Beat { at: number; u?: Mix; l?: Mix; body?: Partial<Body>; gaze?: 'board' | 'you' | 'away' | 'down'; lids?: number; laugh?: number }
-interface Act { t: number; beats: Beat[]; end: number; k: number }
+interface Beat { at: number; u?: Mix; l?: Mix; body?: Partial<Body>; gaze?: 'board' | 'you' | 'away' | 'down' | 'hand'; lids?: number; laugh?: number; /** one of the gestures in moves.ts goes with it, if his hands are free */ do?: string }
+interface Act { t: number; /** beats begun */ next: number; beats: Beat[]; end: number; k: number }
 type Script = (r: () => number, k: number) => Beat[];
 
 const j = (r: () => number, a: number, b: number) => a + (b - a) * r();
 
-/** At least three ways to take every kind of shot. k is strength 0..1. */
+/**
+ * Two or three ways to take everything that happens. k is strength 0..1.
+ * One man all through: dry, friendly, a good loser. He enjoys a good shot, his or yours, with his mouth shut; when it goes wrong he breathes out and finds it a little
+ * funny. The eyes are first, then the brow, then the mouth, the body last. The best of it lies between one and three seconds, when the player has looked up from the board.
+ */
 const SCRIPTS: Record<string, Script[]> = {
-  ownBrilliant: [
-    (r, k) => [{ at: 0, u: { breath: 0.55, brow: 0.2 }, l: { parted: 0.5 }, body: { lean: 0.012, breath: 0.2 }, gaze: 'board' }, { at: j(r, 0.45, 0.8), u: { breath: 0.25, smile: 0.5 }, l: { smile: 0.7 }, body: { pitch: -0.03 } }, { at: j(r, 0.95, 1.4), u: { grin: 0.9 }, l: { grin: 0.9 * k }, body: { pitch: -0.06, shrug: 0.01 }, gaze: 'you' }, { at: j(r, 2.4, 3), u: { smile: 0.8 }, l: { smile: 0.95 }, body: { roll: 0.04 } }],
-    (r, k) => [{ at: 0, u: { brow: 0.5, breath: 0.25 }, l: { parted: 0.3 }, gaze: 'board' }, { at: 0.55, u: { laugh: 0.85 }, l: { laugh: 0.8 * k }, lids: 0.45, body: { pitch: -0.1, shrug: 0.012 }, laugh: 0.8, gaze: 'you' }, { at: j(r, 1.7, 2.1), u: { grin: 0.8 }, l: { grin: 0.7 }, body: { pitch: 0.05, yaw: 0.05 }, laugh: 0.2, gaze: 'you' }, { at: 2.9, u: { smile: 0.7 }, l: { smile: 0.8 }, gaze: 'board' }],
-    (r, k) => [{ at: 0, u: { breath: 0.45 }, l: { parted: 0.25 }, body: { breath: 0.3 }, gaze: 'board' }, { at: 0.7, u: { shut: 0.7, smile: 0.4 }, l: { smirk: 0.5, smile: 0.4 }, lids: 1, body: { pitch: 0.08 } }, { at: j(r, 1.25, 1.6), u: { grin: 0.8 }, l: { grin: 0.8 * k }, lids: 0, body: { pitch: -0.05, roll: -0.05 }, gaze: 'you' }, { at: 2.7, u: { smile: 0.75 }, l: { smirk: 0.4, smile: 0.5 } }],
+  ownTwenty: [
+    // knew it: a small nod to the disc, then a look across with one corner of the mouth
+    (r, k) => [{ at: 0, u: { breath: 0.4, brow: 0.2 }, l: { parted: 0.3 }, body: { lean: 0.012, breath: 0.2 }, gaze: 'board' }, { at: 0.55, u: { smile: 0.4 }, l: { smirk: 0.5 * k, smile: 0.25 }, body: { pitch: 0.07 } }, { at: j(r, 1.1, 1.4), u: { smile: 0.6, brow: 0.2 }, l: { smirk: 0.6 * k, smile: 0.4 }, body: { pitch: -0.03, roll: 0.03 }, gaze: 'you' }, { at: 3, u: { smile: 0.45 }, l: { smile: 0.5 } }],
+    // relief: the breath goes out, he sits back, and it turns into a smile
+    (r, k) => [{ at: 0, u: { breath: 0.45 }, l: { parted: 0.35 }, body: { breath: 0.1, shrug: 0.01 }, gaze: 'board' }, { at: 0.6, u: { shut: 0.5, smile: 0.4 }, l: { parted: 0.2, smile: 0.35 }, lids: 0.9, body: { slump: 0.014, lean: -0.03, pitch: 0.03, shrug: -0.004 } }, { at: j(r, 1.15, 1.4), u: { smile: 0.75 }, l: { smile: 0.95 * k }, lids: 0, body: { lean: -0.04, slump: 0.008, pitch: -0.02 }, gaze: 'you' }, { at: 2.9, u: { smile: 0.6 }, l: { smile: 0.7 }, body: { lean: -0.02 } }],
+    // mock surprise at himself, fingers tapping on the table
+    (r, k) => [{ at: 0, u: { brow: 0.4, breath: 0.25 }, l: { parted: 0.3 }, gaze: 'board' }, { at: 0.6, u: { pout: 0.6, brow: 0.3 }, l: { pout: 0.75 * k }, body: { roll: 0.06, pitch: -0.02 }, do: 'tap' }, { at: j(r, 1.3, 1.6), u: { brow: 0.45, smile: 0.2 }, l: { pout: 0.35, smile: 0.3 }, body: { roll: 0.05 }, gaze: 'you' }, { at: 2.1, u: { smile: 0.7 }, l: { smile: 0.85 }, body: { pitch: 0.05 } }],
+  ],
+  ownTake: [
+    (r, k) => [{ at: 0, u: { concentrate: 0.4 }, l: { sag: 0.2 }, gaze: 'board' }, { at: 0.5, u: { pout: 0.4 }, l: { pout: 0.6 * k }, body: { pitch: 0.08 } }, { at: 1, body: { pitch: -0.01 }, u: { smile: 0.4 }, l: { smirk: 0.55 * k } }, { at: j(r, 1.4, 1.7), u: { smile: 0.5, brow: 0.2 }, l: { smirk: 0.5, smile: 0.35 }, gaze: 'you', body: { roll: -0.03 } }],
+    (r, k) => [{ at: 0, u: { breath: 0.4 }, l: { parted: 0.3 }, body: { lean: 0.02 }, gaze: 'board' }, { at: 0.7, u: { smile: 0.6 }, l: { smile: 0.8 * k }, body: { lean: -0.035, slump: 0.008 }, do: 'tap' }, { at: j(r, 1.7, 2.1), u: { smile: 0.55 }, l: { smirk: 0.4, smile: 0.4 }, gaze: 'you' }],
   ],
   ownGood: [
     (r, k) => [{ at: 0.1, u: { smile: 0.5 * k }, l: { smile: 0.8 * k }, body: { pitch: 0.05 } }, { at: j(r, 0.8, 1.2), u: { smile: 0.45 }, l: { smirk: 0.3, smile: 0.35 }, body: { pitch: -0.01 }, gaze: 'you' }],
@@ -41,25 +53,40 @@ const SCRIPTS: Record<string, Script[]> = {
   ],
   // so close: breath held, then it goes out of him, and only at the end a wry look
   ownNear: [
-    (r, k) => [{ at: 0, u: { breath: 0.6, worry: 0.3 }, l: { parted: 0.7 }, body: { lean: 0.03, shrug: 0.014, breath: 0 }, gaze: 'board' }, { at: 0.5, u: { shut: 0.6, concentrate: 0.5 }, l: { wince: 0.5, frown: 0.5 }, lids: 0.95, body: { lean: -0.005, slump: 0.025 * k, pitch: 0.12 * k } }, { at: j(r, 1.4, 1.8), u: { worry: 0.8 }, l: { sag: 0.7 }, lids: 0, body: { slump: 0.02, pitch: 0.04, roll: 0.04 }, gaze: 'board' }, { at: j(r, 2.5, 2.9), u: { brow: 0.4, smile: 0.2 }, l: { smirk: 0.45 }, body: { slump: 0.012 }, gaze: 'you' }],
+    (r, k) => [{ at: 0, u: { breath: 0.6, worry: 0.3 }, l: { parted: 0.7 }, body: { lean: 0.03, shrug: 0.014, breath: 0 }, gaze: 'board' }, { at: 0.5, u: { shut: 0.6, concentrate: 0.5 }, l: { frown: 0.6 }, lids: 0.95, body: { lean: -0.005, slump: 0.025 * k, pitch: 0.12 * k } }, { at: j(r, 1.4, 1.8), u: { worry: 0.8 }, l: { sag: 0.7 }, lids: 0, body: { slump: 0.02, pitch: 0.04, roll: 0.04 }, gaze: 'board' }, { at: j(r, 2.5, 2.9), u: { brow: 0.4, smile: 0.2 }, l: { smirk: 0.45 }, body: { slump: 0.012 }, gaze: 'you' }],
     (r, k) => [{ at: 0, u: { breath: 0.5, brow: 0.3 }, l: { parted: 0.4 }, body: { lean: 0.03, roll: 0.05, breath: 0 }, gaze: 'board' }, { at: 0.65, u: { concentrate: 0.9 }, l: { frown: 0.8 }, body: { slump: 0.024 * k, pitch: 0.08 } }, { at: j(r, 1.4, 1.8), u: { worry: 0.8 }, l: { sag: 0.6, pout: 0.15 }, body: { yaw: 0.09, slump: 0.015 } }, { at: j(r, 2.4, 2.8), u: { brow: 0.4 }, l: { smirk: 0.4 }, body: { slump: 0.01 } }],
-    (r, k) => [{ at: 0, u: { breath: 0.6 }, l: { parted: 0.7 }, body: { lean: 0.028, breath: 0 }, gaze: 'board' }, { at: 0.55, u: { concentrate: 0.7 }, l: { wince: 0.9 }, lids: 0.55, body: { pitch: -0.06 * k, slump: 0.01 }, gaze: 'away' }, { at: j(r, 1.4, 1.8), u: { worry: 0.7 }, l: { frown: 0.5 }, body: { yaw: -0.07, slump: 0.022, pitch: 0.04 }, lids: 0, gaze: 'board' }],
   ],
   ownPoor: [
     (r, k) => [{ at: 0.1, u: { concentrate: 0.6 * k }, l: { sag: 0.7 * k }, body: { pitch: 0.04 } }, { at: j(r, 0.9, 1.2), u: { worry: 0.6 }, l: { frown: 0.6 * k }, body: { roll: 0.04, slump: 0.01 } }],
     (_r, k) => [{ at: 0.1, u: { brow: 0.4 * k, concentrate: 0.25 }, l: { wince: 0.45 * k }, body: { yaw: 0.05 } }, { at: 0.95, u: { concentrate: 0.4 }, l: { sag: 0.6 }, gaze: 'down', body: { pitch: 0.05, slump: 0.008 } }, { at: 1.8, u: { worry: 0.4 }, l: { sag: 0.35 }, gaze: 'board' }],
     (r, k) => [{ at: 0.1, u: { concentrate: 0.5 }, l: { frown: 0.6 * k }, body: { slump: 0.012 } }, { at: j(r, 0.8, 1.1), u: { concentrate: 0.3, brow: 0.3 }, l: { pout: 0.35 * k, sag: 0.4 } }],
   ],
-  ownBlunder: [
-    (r, k) => [{ at: 0, u: { breath: 0.35, concentrate: 0.45 }, l: { wince: 0.9 }, body: { shrug: 0.016, breath: 0.1 }, gaze: 'board' }, { at: 0.4, u: { shut: 0.8, concentrate: 0.6 }, l: { wince: 0.3, frown: 0.75 }, lids: 1, body: { pitch: 0.2 * k, slump: 0.028 * k, shrug: 0.008 } }, { at: j(r, 1.5, 1.9), u: { worry: 1 }, l: { frown: 0.8 }, lids: 0, body: { pitch: 0.09, slump: 0.028, yaw: 0.05 }, gaze: 'down' }, { at: 2.7, u: { worry: 0.8 }, l: { sag: 0.8 }, body: { pitch: 0.04, slump: 0.02 }, gaze: 'board' }],
-    (r, k) => [{ at: 0, u: { breath: 0.55, worry: 0.3 }, l: { parted: 0.8 }, body: { breath: 0.1 }, gaze: 'board' }, { at: 0.7, u: { concentrate: 0.9 }, l: { frown: 0.8 * k }, body: { yaw: 0.11, pitch: 0.05 } }, { at: 1.1, body: { yaw: -0.1, pitch: 0.07 }, u: { shut: 0.5, concentrate: 0.5 }, lids: 0.85, l: { sag: 0.8 } }, { at: j(r, 1.7, 2), body: { yaw: 0.02, pitch: 0.08, slump: 0.028 * k }, u: { worry: 0.9 }, l: { frown: 0.7 }, lids: 0, gaze: 'down' }],
-    (r, k) => [{ at: 0, u: { breath: 0.3, brow: 0.3 }, l: { parted: 0.4 }, gaze: 'board' }, { at: 0.45, u: { shut: 0.8, concentrate: 0.3 }, l: { wince: 0.35, sag: 0.8 }, lids: 1, body: { pitch: -0.09 * k, slump: 0.012 } }, { at: j(r, 1.4, 1.8), u: { worry: 0.9 }, l: { frown: 0.7 }, lids: 0, body: { pitch: 0.07, slump: 0.028 }, gaze: 'board' }, { at: 2.6, u: { worry: 0.6 }, l: { smirk: 0.35, sag: 0.2 }, body: { slump: 0.018 }, gaze: 'you' }],
+  // should have been done: the eyes close on it, and when they open again he can see the funny side
+  ownMiss: [
+    (r, k) => [{ at: 0, u: { breath: 0.35, concentrate: 0.4 }, l: { wince: 0.7 * k }, body: { shrug: 0.014, breath: 0.1 }, gaze: 'board' }, { at: 0.45, u: { shut: 0.7, concentrate: 0.5 }, l: { frown: 0.6 }, lids: 1, body: { pitch: 0.15 * k, slump: 0.024 * k, shrug: -0.002 } }, { at: j(r, 1.35, 1.7), u: { worry: 0.6, smile: 0.2 }, l: { smirk: 0.4, sag: 0.2 }, lids: 0, body: { pitch: 0.02, slump: 0.022, yaw: 0.05 }, gaze: 'down' }, { at: 2.2, u: { brow: 0.4, smile: 0.35 }, l: { smirk: 0.6 }, body: { slump: 0.016, pitch: 0.02 }, gaze: 'you' }],
+    // looks for where it went, shakes his head at it, once each way
+    (r, k) => [{ at: 0, u: { breath: 0.5, worry: 0.3 }, l: { parted: 0.7 * k }, body: { breath: 0.1, lean: 0.02 }, gaze: 'board' }, { at: 0.75, u: { concentrate: 0.7 }, l: { frown: 0.6 * k }, body: { yaw: 0.075, pitch: 0.05 } }, { at: 1.15, body: { yaw: -0.07, pitch: 0.06 }, u: { concentrate: 0.4, smile: 0.2 }, l: { sag: 0.5 } }, { at: j(r, 1.6, 1.8), body: { yaw: 0, pitch: 0.05, slump: 0.022 * k }, u: { brow: 0.35, smile: 0.3 }, l: { smirk: 0.55 } }, { at: 2.5, u: { smile: 0.4, brow: 0.2 }, l: { smirk: 0.55 }, body: { slump: 0.014 }, gaze: 'you' }],
+    // it was the finger's fault
+    (r, k) => [{ at: 0, u: { brow: 0.4, breath: 0.2 }, l: { parted: 0.35 }, gaze: 'board' }, { at: 0.8, u: { concentrate: 0.5 }, l: { pout: 0.55 * k }, body: { pitch: 0.06, roll: 0.05 }, gaze: 'hand' }, { at: j(r, 1.8, 2.1), u: { brow: 0.55 }, l: { pout: 0.4, smirk: 0.3 }, body: { roll: 0.05, pitch: -0.01 }, gaze: 'you' }, { at: 2.7, u: { smile: 0.4 }, l: { smirk: 0.55 }, body: { slump: 0.01 } }],
+  ],
+  // several of his discs gone at one stroke
+  lostMany: [
+    // takes stock, breathes out, sits back
+    (r, k) => [{ at: 0, u: { breath: 0.6 }, l: { parted: 0.75 * k }, body: { breath: 0.1, lean: 0.015 }, gaze: 'board' }, { at: 0.8, u: { worry: 0.5 }, l: { pout: 0.4, parted: 0.15 }, body: { slump: 0.024 * k, lean: -0.045, shrug: -0.004 } }, { at: j(r, 1.6, 1.9), u: { brow: 0.5 }, l: { smirk: 0.5, pout: 0.2 }, body: { slump: 0.018, lean: -0.045, pitch: 0.02 }, gaze: 'you' }, { at: 2.6, u: { smile: 0.4, brow: 0.2 }, l: { smirk: 0.6, smile: 0.2 }, body: { lean: -0.03, pitch: 0.05 } }],
+    // nothing to be done: palms up on the table
+    (r, k) => [{ at: 0, u: { breath: 0.5, worry: 0.2 }, l: { wince: 0.6 * k }, body: { shrug: 0.012 }, gaze: 'board' }, { at: 0.7, u: { brow: 0.6 }, l: { pout: 0.65 }, body: { roll: 0.05, shrug: 0.006 }, do: 'palms' }, { at: j(r, 1.3, 1.5), u: { brow: 0.6 }, l: { pout: 0.6 }, body: { roll: 0.06, pitch: -0.01 }, gaze: 'you' }, { at: 2.3, u: { smile: 0.5 }, l: { smile: 0.55, smirk: 0.2 }, body: { slump: 0.012 } }],
+    // a slow blink, and a nod that gives you that one
+    (r, k) => [{ at: 0, u: { breath: 0.4, brow: 0.3 }, l: { parted: 0.5 }, body: { breath: 0.2 }, gaze: 'board' }, { at: 0.75, u: { shut: 0.6 }, l: { pout: 0.45 }, lids: 1, body: { slump: 0.016 * k } }, { at: 1.35, u: { pout: 0.6 }, l: { pout: 0.8 * k }, lids: 0, body: { pitch: 0.1, slump: 0.012 }, gaze: 'you' }, { at: 1.9, u: { pout: 0.4 }, l: { pout: 0.6 }, body: { pitch: -0.01 } }, { at: j(r, 2.4, 2.7), u: { smile: 0.5 }, l: { smile: 0.6 }, body: { pitch: 0.03 } }],
   ],
   // impressed: brows up, the mouth turned down in respect, a nod, then a smile
-  yourBrilliant: [
+  yourTwenty: [
     (r, k) => [{ at: 0, u: { breath: 0.5, brow: 0.3 }, l: { parted: 0.6 }, gaze: 'board' }, { at: 0.6, u: { pout: 0.8 * k }, l: { pout: 0.85 * k }, body: { pitch: -0.02 } }, { at: 1.1, body: { pitch: 0.1 }, u: { pout: 0.6 }, l: { pout: 0.8 }, gaze: 'you' }, { at: 1.65, body: { pitch: -0.01 }, u: { pout: 0.4, smile: 0.2 }, l: { pout: 0.55, smile: 0.2 } }, { at: j(r, 2.2, 2.5), body: { pitch: 0.05 }, u: { smile: 0.55 }, l: { smile: 0.7 } }],
-    (r, k) => [{ at: 0.1, u: { breath: 0.6 * k, brow: 0.2 }, l: { parted: 0.9 }, gaze: 'board' }, { at: 0.85, u: { smile: 0.4, brow: 0.3 }, l: { smirk: 0.5, smile: 0.2 }, body: { yaw: 0.07, pitch: 0.04 } }, { at: 1.3, body: { yaw: -0.06, pitch: 0.04 }, u: { smile: 0.6 }, l: { smile: 0.7 } }, { at: j(r, 1.8, 2.1), body: { yaw: 0, pitch: 0.02 }, u: { smile: 0.7 }, l: { smile: 0.8 }, gaze: 'you' }],
+    (r, k) => [{ at: 0.1, u: { breath: 0.6 * k, brow: 0.2 }, l: { parted: 0.9 }, gaze: 'board' }, { at: 0.85, u: { smile: 0.4, brow: 0.3 }, l: { smirk: 0.5, smile: 0.2 }, body: { yaw: 0.07, pitch: 0.04 }, do: 'pat' }, { at: 1.3, body: { yaw: -0.06, pitch: 0.04 }, u: { smile: 0.6 }, l: { smile: 0.7 } }, { at: j(r, 1.8, 2.1), body: { yaw: 0, pitch: 0.02 }, u: { smile: 0.7 }, l: { smile: 0.8 }, gaze: 'you' }],
     (r, k) => [{ at: 0, u: { brow: 0.7 * k, breath: 0.25 }, l: { parted: 0.5 }, gaze: 'board' }, { at: 0.75, u: { brow: 0.8 }, l: { pout: 0.6 }, gaze: 'you', body: { roll: 0.05 } }, { at: j(r, 1.5, 1.9), u: { smile: 0.6 }, l: { smile: 0.6, smirk: 0.2 }, body: { pitch: 0.08, slump: 0.01 } }],
+  ],
+  yourTake: [
+    (r, k) => [{ at: 0, u: { breath: 0.35, brow: 0.3 }, l: { parted: 0.35 }, gaze: 'board' }, { at: 0.65, u: { pout: 0.6 }, l: { pout: 0.75 * k }, body: { pitch: 0.08 } }, { at: 1.15, body: { pitch: -0.01 }, l: { pout: 0.6 }, u: { pout: 0.4 }, gaze: 'you' }, { at: j(r, 1.7, 2), u: { smile: 0.45 }, l: { smile: 0.5, smirk: 0.2 } }],
+    (r, k) => [{ at: 0, u: { concentrate: 0.45 }, l: { sag: 0.3 }, body: { lean: 0.03 }, gaze: 'board' }, { at: 0.8, u: { brow: 0.6 * k }, l: { pout: 0.4, smirk: 0.3 }, body: { roll: 0.05, lean: 0.01 } }, { at: j(r, 1.4, 1.7), u: { brow: 0.4, smile: 0.3 }, l: { smirk: 0.55 * k, smile: 0.2 }, gaze: 'you', body: { pitch: 0.04 } }],
   ],
   yourGood: [
     (_r, k) => [{ at: 0.2, u: { brow: 0.4 * k }, l: { pout: 0.45 * k } }, { at: 0.8, body: { pitch: 0.06 }, u: { pout: 0.3 * k }, l: { pout: 0.4 * k } }, { at: 1.3, body: { pitch: 0 }, u: { smile: 0.2 }, l: { smile: 0.25 } }],
@@ -73,10 +100,38 @@ const SCRIPTS: Record<string, Script[]> = {
     (_r, k) => [{ at: 0, u: { breath: 0.6 * k }, l: { wince: 0.7 }, body: { shrug: 0.012, breath: 0 }, gaze: 'board' }, { at: 0.75, u: { worry: 0.7 }, l: { wince: 0.35, frown: 0.2 }, body: { yaw: 0.06, roll: 0.04 }, gaze: 'you' }, { at: 1.6, u: { smile: 0.35, brow: 0.2 }, l: { smirk: 0.4 }, gaze: 'you' }],
   ],
   // he feels for you, and is not quite able to hide that it suits him
-  yourBlunder: [
+  yourMiss: [
     (r, k) => [{ at: 0.1, u: { breath: 0.3, worry: 0.3 }, l: { wince: 0.6 }, gaze: 'board' }, { at: 0.65, u: { smile: 0.4 }, l: { smirk: 0.5 * k, pout: 0.2 }, gaze: 'down', body: { pitch: 0.04 } }, { at: j(r, 1.3, 1.7), u: { smile: 0.5 }, l: { smirk: 0.5, smile: 0.25 }, gaze: 'you' }],
     (r, k) => [{ at: 0.1, u: { brow: 0.55 }, l: { parted: 0.5 }, gaze: 'board' }, { at: 0.7, u: { worry: 0.5 }, l: { frown: 0.4 }, gaze: 'you' }, { at: j(r, 1.4, 1.7), u: { smile: 0.4 }, l: { smirk: 0.6 * k }, gaze: 'board', body: { pitch: 0.05, roll: 0.03 } }],
     (_r, k) => [{ at: 0.1, u: { concentrate: 0.5 }, l: { wince: 0.8 * k }, gaze: 'board', body: { shrug: 0.008 } }, { at: 0.8, u: { worry: 0.6 }, l: { sag: 0.4, wince: 0.2 }, body: { yaw: -0.06, pitch: 0.03 } }, { at: 1.6, u: { brow: 0.3, smile: 0.2 }, l: { smirk: 0.4 }, gaze: 'you' }],
+  ],
+  roundWon: [
+    (r, k) => [{ at: 0, u: { smile: 0.4 }, l: { smile: 0.5 * k }, body: { breath: 0.4 }, gaze: 'board' }, { at: 0.5, u: { smile: 0.7 }, l: { smile: 0.9 * k }, body: { lean: -0.03, slump: 0.01 }, gaze: 'you', do: 'fold' }, { at: j(r, 1.5, 1.8), body: { pitch: 0.07, lean: -0.03 }, u: { smile: 0.6 }, l: { smile: 0.7, smirk: 0.2 } }, { at: 2.4, u: { smile: 0.4 }, l: { smile: 0.5 }, gaze: 'board' }],
+    (r, k) => [{ at: 0, u: { breath: 0.4 * k }, l: { parted: 0.3 }, body: { slump: 0.014 }, gaze: 'board' }, { at: 0.5, u: { brow: 0.4, smile: 0.3 }, l: { smirk: 0.6 * k, smile: 0.2 }, do: 'tap', gaze: 'you' }, { at: j(r, 1.7, 2), u: { smile: 0.55 }, l: { smile: 0.6 }, body: { pitch: 0.05 }, gaze: 'board' }],
+  ],
+  roundLost: [
+    (r, k) => [{ at: 0, u: { shut: 0.4, brow: 0.2 }, l: { pout: 0.4 }, lids: 0.8 * k, body: { slump: 0.024 * k, lean: -0.02, shrug: -0.004 }, gaze: 'board' }, { at: 0.7, u: { pout: 0.4 }, l: { pout: 0.6 }, lids: 0, body: { pitch: 0.08, slump: 0.016 }, gaze: 'you' }, { at: j(r, 1.4, 1.7), u: { smile: 0.4, brow: 0.2 }, l: { smirk: 0.55 }, body: { slump: 0.012 } }, { at: 2.4, u: { smile: 0.3 }, l: { smile: 0.35 }, gaze: 'board' }],
+    (r, k) => [{ at: 0, u: { brow: 0.5 * k }, l: { sag: 0.3, pout: 0.2 }, gaze: 'board' }, { at: 0.5, u: { brow: 0.6 }, l: { pout: 0.6 * k }, body: { roll: 0.05 }, do: 'palms', gaze: 'you' }, { at: j(r, 1.6, 1.9), u: { smile: 0.4 }, l: { smirk: 0.5, smile: 0.2 }, body: { pitch: 0.04 }, gaze: 'board' }],
+  ],
+  // the count is done and he looks up: how the last one went is still there, and the next one is on
+  afterWon: [
+    () => [{ at: 0.2, u: { smile: 0.5, brow: 0.2 }, l: { smirk: 0.5, smile: 0.3 }, gaze: 'you' }, { at: 1.2, u: { smile: 0.35 }, l: { smile: 0.4 }, body: { pitch: 0.04 } }],
+    () => [{ at: 0.2, u: { smile: 0.6 }, l: { smile: 0.7 }, body: { roll: 0.03 }, gaze: 'you' }, { at: 1.3, u: { smile: 0.3 }, l: { smile: 0.35 }, gaze: 'board' }],
+  ],
+  afterLost: [
+    () => [{ at: 0.2, u: { brow: 0.45 }, l: { smirk: 0.4, pout: 0.2 }, gaze: 'you' }, { at: 0.9, body: { pitch: 0.06, lean: 0.02 }, u: { concentrate: 0.4 }, l: { smirk: 0.3 }, gaze: 'board' }],
+    () => [{ at: 0.2, u: { smile: 0.4 }, l: { smile: 0.45 }, body: { slump: 0.01 }, gaze: 'you' }, { at: 0.8, body: { pitch: 0.06 }, u: { smile: 0.35 }, l: { smile: 0.4 } }, { at: 1.4, u: { concentrate: 0.35 }, l: { sag: 0.15 }, gaze: 'board' }],
+  ],
+  // pleased, and no crowing; the nod is for the game you gave him
+  matchWon: [
+    () => [{ at: 0, u: { breath: 0.3, smile: 0.3 }, l: { smile: 0.6 }, body: { breath: 0.2 }, gaze: 'board' }, { at: 0.6, u: { grin: 0.65 }, l: { grin: 0.5, smile: 0.35 }, body: { lean: -0.035, pitch: -0.02 }, gaze: 'you' }, { at: 1.7, u: { smile: 0.75 }, l: { smile: 0.95 }, body: { pitch: 0.11, lean: -0.02 }, do: 'fold' }, { at: 2.3, u: { smile: 0.7 }, l: { smile: 0.9 }, body: { pitch: 0 } }, { at: 3.6, u: { smile: 0.55 }, l: { smile: 0.6 } }],
+    () => [{ at: 0, u: { shut: 0.4, smile: 0.4 }, l: { smile: 0.6 }, lids: 0.9, body: { slump: 0.016, shrug: -0.004 } }, { at: 0.8, u: { smile: 0.8 }, l: { smile: 1 }, lids: 0, gaze: 'you', body: { roll: 0.04 } }, { at: 1.6, body: { pitch: 0.12 }, u: { smile: 0.75 }, l: { smile: 0.95 }, do: 'pat' }, { at: 2.2, body: { pitch: 0 }, u: { smile: 0.65 }, l: { smile: 0.8 } }, { at: 3.4, u: { smile: 0.5 }, l: { smile: 0.6 } }],
+  ],
+  matchLost: [
+    // well played: he gives it to you with a nod and his fingers on the table
+    () => [{ at: 0, u: { brow: 0.4 }, l: { pout: 0.55 }, body: { slump: 0.018, breath: 0.3 }, gaze: 'board' }, { at: 0.8, u: { pout: 0.5 }, l: { pout: 0.75 }, body: { pitch: 0.12 }, gaze: 'you', do: 'pat' }, { at: 1.4, u: { pout: 0.3, smile: 0.3 }, l: { pout: 0.4, smile: 0.4 }, body: { pitch: -0.01 } }, { at: 2, u: { smile: 0.7 }, l: { smile: 0.85 }, body: { pitch: 0.03 } }, { at: 3.6, u: { smile: 0.5 }, l: { smile: 0.55 } }],
+    // breathes out, sits back, palms up: a wry smile that gets warmer
+    () => [{ at: 0, u: { shut: 0.5, worry: 0.2 }, l: { parted: 0.25, sag: 0.2 }, lids: 1, body: { slump: 0.028, lean: -0.03, shrug: -0.005, pitch: 0.05 } }, { at: 0.9, u: { brow: 0.55 }, l: { smirk: 0.5, pout: 0.2 }, lids: 0, body: { lean: -0.045, slump: 0.02 }, gaze: 'you', do: 'palms' }, { at: 2, u: { smile: 0.6 }, l: { smile: 0.6, smirk: 0.3 }, body: { pitch: 0.08, lean: -0.03 } }, { at: 2.6, u: { smile: 0.6 }, l: { smile: 0.75 }, body: { pitch: 0, slump: 0.008 } }, { at: 3.8, u: { smile: 0.45 }, l: { smile: 0.5 } }],
   ],
   // nothing much happened: a flicker at most
   ordinary: [
@@ -99,7 +154,7 @@ const SCRIPTS: Record<string, Script[]> = {
   oops: [
     () => [{ at: 0, u: { worry: 0.8 }, l: { wince: 1 }, body: { shrug: 0.018, pitch: 0.04 }, gaze: 'you' }, { at: 0.9, u: { worry: 0.8 }, l: { wince: 0.5, frown: 0.2 }, body: { roll: 0.05, shrug: 0.006 } }, { at: 1.6, u: { brow: 0.4, smile: 0.25 }, l: { smirk: 0.5 }, body: { roll: 0.03 } }],
     () => [{ at: 0, u: { shut: 0.8, concentrate: 0.4 }, l: { wince: 0.4, frown: 0.6 }, lids: 1, body: { pitch: 0.12 } }, { at: 0.85, lids: 0, u: { worry: 0.9 }, l: { sag: 0.5, wince: 0.2 }, body: { pitch: 0.03 }, gaze: 'you' }, { at: 1.7, u: { smile: 0.35, brow: 0.3 }, l: { rueful: 0.6 } }],
-    () => [{ at: 0, u: { brow: 0.6, breath: 0.15 }, l: { frown: 0.9 }, body: { shrug: 0.024, roll: 0.03 }, gaze: 'you' }, { at: 1.1, u: { brow: 0.3, smile: 0.3 }, l: { smirk: 0.5 } }],
+    () => [{ at: 0, u: { brow: 0.6, breath: 0.15 }, l: { frown: 0.9 }, body: { shrug: 0.016, roll: 0.03 }, gaze: 'you', do: 'palms' }, { at: 1.1, u: { brow: 0.3, smile: 0.3 }, l: { smirk: 0.5 } }],
   ],
   thinking: [
     () => [{ at: 0, u: { brow: 0.55 }, l: { pout: 0.4 }, body: { roll: 0.06 }, gaze: 'away' }, { at: 1.4, u: { concentrate: 0.6 }, l: { sag: 0.35, pout: 0.15 }, gaze: 'board' }],
@@ -114,16 +169,18 @@ const SCRIPTS: Record<string, Script[]> = {
   ],
   gg: [
     () => [{ at: 0, u: { smile: 0.8 }, l: { smile: 0.95 }, gaze: 'you' }, { at: 0.3, body: { pitch: 0.17 }, u: { smile: 0.8 }, l: { smile: 0.95 } }, { at: 0.95, body: { pitch: 0 }, u: { grin: 0.6 }, l: { grin: 0.55 } }, { at: 1.8, u: { smile: 0.7 }, l: { smile: 0.8 } }],
-    () => [{ at: 0, u: { grin: 0.75 }, l: { grin: 0.75 }, gaze: 'you' }, { at: 0.5, body: { pitch: 0.13, roll: 0.04 }, u: { grin: 0.7 }, l: { grin: 0.65 } }, { at: 1.1, u: { smile: 0.75 }, l: { smile: 0.85 } }],
+    () => [{ at: 0, u: { grin: 0.75 }, l: { grin: 0.75 }, gaze: 'you' }, { at: 0.5, do: 'pat', body: { pitch: 0.13, roll: 0.04 }, u: { grin: 0.7 }, l: { grin: 0.65 } }, { at: 1.1, u: { smile: 0.75 }, l: { smile: 0.85 } }],
     () => [{ at: 0, u: { pout: 0.4, smile: 0.2 }, l: { pout: 0.6 }, gaze: 'you' }, { at: 0.25, u: { pout: 0.3, smile: 0.3 }, l: { pout: 0.6 }, body: { pitch: 0.15 } }, { at: 0.85, body: { pitch: -0.01 }, u: { smile: 0.75 }, l: { smile: 0.9 } }],
   ],
 };
+/** Every reaction and how many variants it has, for tests. */
+export const LOOKS = Object.keys(SCRIPTS).map((key) => ({ key, n: SCRIPTS[key]!.length }));
 /** The photographed closed eye was not quite closed: these reach past it, more the further the lids come down, until they really meet. */
 const close = (x: number) => x * (1 + 0.5 * x ** 4);
 /** Resting looks. Small on purpose: a neutral photo face is already alive. */
 const MOODS: Record<Mood, { u: Mix; l: Mix; body?: Partial<Body> }> = {
   waiting: { u: { smile: 0.12 }, l: { smile: 0.16 } }, aiming: { u: { concentrate: 0.6, down: 0.2 }, l: { down: 0.3, sag: 0.2 }, body: { breath: 0.6 } }, watching: { u: { concentrate: 0.18, brow: 0.12 }, l: { smile: 0.05 } },
-  happy: { u: { smile: 0.7 }, l: { smile: 0.75 }, body: { pitch: -0.02 } }, gutted: { u: { worry: 0.75 }, l: { frown: 0.65 }, body: { slump: 0.028, pitch: 0.05 } }, thinking: { u: { concentrate: 0.45, brow: 0.2 }, l: { pout: 0.22 }, body: { roll: 0.04 } },
+  happy: { u: { smile: 0.5 }, l: { smile: 0.6 }, body: { pitch: -0.02 } }, gutted: { u: { brow: 0.25, smile: 0.25 }, l: { smirk: 0.35, smile: 0.12 }, body: { slump: 0.014, pitch: 0.02 } } /* a good loser */, thinking: { u: { concentrate: 0.45, brow: 0.2 }, l: { pout: 0.22 }, body: { roll: 0.04 } },
 };
 
 export class Face {
@@ -148,17 +205,20 @@ export class Face {
     this.last[key] = i; this.now.key = key; this.now.variant = i;
     const k = clamp(strength * Math.max(0.35, 0.72 ** again), 0.15, 1), stretch = 0.88 + this.r() * 0.3;
     const beats = set[i]!(this.r, k).map((b) => ({ ...b, at: b.at * stretch }));
-    this.act = { t: 0, beats, end: beats[beats.length - 1]!.at + 0.9 + this.r() * 0.8, k };
+    this.act = { t: 0, next: 0, beats, end: beats[beats.length - 1]!.at + 0.9 + this.r() * 0.8, k };
   }
-  shot(g: ShotGrade, own: boolean): void {
-    const a = Math.abs(g.q), big = clamp(0.45 + 0.6 * a), who = own ? 'own' : 'your';
-    if (g.twenty || g.q >= 0.7) this.play(`${who}Brilliant`, big);
-    else if (g.nearMiss) this.play(`${who}Near`, 0.85);
-    else if (g.q >= 0.2) this.play(`${who}Good`, big);
-    else if (g.q > -0.2) this.play('ordinary', 0.8);
-    else if (own) this.play(g.q <= -0.65 ? 'ownBlunder' : 'ownPoor', big);
-    else this.play('yourBlunder', g.q <= -0.65 ? 1 : 0.6);
+  /** What happened, as he takes it. Most shots are ordinary, and then mostly nothing shows. Returns whether something does. */
+  feel(m: Moment): boolean {
+    const key = m.kind === 'plain' ? 'ordinary' : m.kind === 'round' || m.kind === 'after' || m.kind === 'match' ? `${m.kind}${m.own ? 'Won' : 'Lost'}` : m.kind === 'many' ? (m.own ? 'ownTake' : 'lostMany') : `${m.own ? 'own' : 'your'}${m.kind === 'poor' && !m.own ? 'Good' : m.kind[0]!.toUpperCase() + m.kind.slice(1)}`;
+    const chance = m.kind === 'plain' ? 0.12 : m.kind === 'poor' ? (m.own ? 0.4 : 0) : m.kind === 'good' ? 0.35 : m.kind === 'round' || m.kind === 'match' || m.kind === 'after' ? 1 : 0.45 + m.much;
+    if (this.r() > chance) return false; this.play(key, 0.45 + 0.6 * m.much); return true;
   }
+  shot(g: ShotGrade, own: boolean): void { this.feel({ kind: g.twenty ? 'twenty' : g.nearMiss ? 'near' : g.q >= 0.7 ? 'take' : g.q >= 0.2 ? 'good' : g.q > -0.2 ? 'plain' : g.q <= -0.65 ? 'miss' : 'poor', own, much: Math.abs(g.q) }); }
+  /** His own shot comes first: what is left on his face goes within half a second. */
+  hush(): void { const a = this.act; if (a) a.end = Math.min(a.end, a.t + 0.5); this.wants = null; }
+  /** Seconds until the look on his face wants a gesture, or null. */
+  get gestureIn(): number | null { const a = this.act, b = a?.beats.slice(a.next).find((x) => x.do); return a && b ? b.at - a.t : this.wants ? 0 : null; }
+  /** A gesture that the look on his face asks for; taken by whoever moves the hands. */ wants: string | null = null;
   react(r: Reaction): void { this.play(r, 1); }
   anticipate(t: number): void { this.tension = clamp(t); }
   /** True while the eyes are too busy to wander. */
@@ -174,7 +234,7 @@ export class Face {
       const i = EXPR.indexOf(n as Expr), w = m[n as Expr]! * k; if (i >= 0) a[i]! += w; else { const mix: Partial<Record<Expr, number>> = BLENDS[n as keyof typeof BLENDS]; for (const e in mix) a[EXPR.indexOf(e as Expr)]! += mix[e as Expr]! * w; }
     } };
     const act = this.act; let lids = 0, laugh = 0; this.gaze = null;
-    if (act) { act.t += dt; if (act.t > act.end) this.act = null; }
+    if (act) { act.t += dt; while (act.next < act.beats.length && act.beats[act.next]!.at <= act.t) this.wants = act.beats[act.next++]!.do ?? this.wants; if (act.t > act.end) this.act = null; }
     const on = this.fade.step(this.act ? 1 : 0, dt, this.act ? 14 : 1.7); // ease back over two to four seconds
     const calm = 1 - 0.85 * on, m = MOODS[this.mood];
     // a face at rest never holds perfectly still

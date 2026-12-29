@@ -6,6 +6,8 @@ import { Hint } from './hint.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
 import { PetFilm } from '../people/petfilm.ts';
+import { judgeShot, type Moment } from '../people/moments.ts';
+import type { Seen } from '../people/gaze.ts';
 import { Lights } from './lights.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, safely } from './parts.ts';
@@ -72,7 +74,7 @@ const smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * 
 interface Piece { id: number; owner: Seat; mesh: THREE.Object3D }
 /** A disc being carried by hand from one place to another. */
 interface Carry { mesh: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; t: number; delay: number; dur: number; lift: number; done?: () => void }
-interface Run { play: Playback; ids: number[]; t: number; ev: number; slide: number; ruling: Ruling; seat: Seat; shooter: number; sim: SimResult; done: () => void; finish: () => void; settled: boolean; grade: ShotGrade; told: number; moving: Map<number, { v: number; d: number }> }
+interface Run { play: Playback; ids: number[]; t: number; ev: number; slide: number; ruling: Ruling; seat: Seat; shooter: number; sim: SimResult; done: () => void; finish: () => void; settled: boolean; grade: ShotGrade; moment: Moment; told: number; moving: Map<number, { v: number; d: number }> }
 
 export async function createScene(canvas: HTMLCanvasElement, opts: Partial<SceneOptions> = {}): Promise<GameScene> {
   const o: SceneOptions = { ...DEFAULTS, ...opts };
@@ -167,20 +169,20 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function setShooter() {
     if (shooter) { drop(shooter.mesh); shooter = null; }
     if (!board || nextId === null || run) { syncTally(); return; }
-    const owner: Seat = mine ? seat : seat === 0 ? 1 : 0; shooter = { mesh: make(owner), owner }; shooter.mesh.rotation.y = spinOf(nextId); takeT = 0; hover = holding() ? FLOAT : 0; syncTally(); placeShooter();
+    const owner: Seat = mine ? seat : seat === 0 ? 1 : 0; shooter = { mesh: make(owner), owner }; shooter.mesh.rotation.y = spinOf(nextId); takeT = mine ? 0 : -Math.min(1.2, person?.pause?.() ?? 0); hover = holding() ? FLOAT : 0; syncTally(); placeShooter();
   }
   /** Until it is set down a disc is in its player's hand, a little above the line. It gets there from beside the board, where the hand rests. */
   const FLOAT = 0.026, FROM = { x: 0.3, y: -0.012, z: 0.455 }, TAKE = 0.5; let hover = 0, hoverT = 0, landed = true, takeT = 0; const inHand = { x: 0, y: 0, z: 0 };
   const powder = tabletop.powder; let waxed = false, busyWas = false; const holding = () => nextId !== null && !run && !spent && (mine ? controls.stage === 'float' && !powder.job : (!oppAim || !!oppAim.hold));
   function floatDisc(dt: number) {
-    const up = holding(); hoverT += dt; takeT += dt;
+    const up = holding(); hoverT += dt; takeT += dt; if (takeT < 0 && (mine || !up)) takeT = 0; // his hands may still be busy with what I did; the turn itself waits for nobody
     if (up) { hover += (FLOAT + (o.reducedMotion ? 0 : Math.sin(hoverT * 2.6) * 0.0016) - hover) * (1 - Math.exp(-dt * 11)); landed = false; }
     else if (hover > 0) { hover = Math.max(0, hover - dt * (0.12 + (FLOAT - Math.min(FLOAT, hover)) * 9)); if (!hover && !landed) { landed = true; if (!run) emit('sound', { kind: 'down', speed: 0.3, pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: mine }); } }
   }
   function placeShooter() {
     if (!shooter) return;
-    const pl = mine ? controls.shownPlace : oppShown?.place ?? 0, p = placePosition(shooter.owner, pl), k = turn(shooter.owner), u = o.reducedMotion ? 1 : smooth(takeT / TAKE), h = mine && o.leftHanded ? -1 : 1;
-    inHand.x = FROM.x * h + (p.x * k - FROM.x * h) * u; inHand.z = FROM.z + (p.z * k - FROM.z) * u; inHand.y = FROM.y + (TOP + hover - FROM.y) * u + 0.035 * Math.sin(Math.PI * u); shooter.mesh.position.set(inHand.x * k, inHand.y, inHand.z * k); if (mine && powder.job === 'rub') { const q = powder.at; shooter.mesh.position.set(q.x * k * h, q.y, q.z * k); }
+    const pl = mine ? controls.shownPlace : oppShown?.place ?? 0, p = placePosition(shooter.owner, pl), k = turn(shooter.owner), u = o.reducedMotion ? 1 : smooth(takeT / TAKE) /* 0 below 0 */, h = mine && o.leftHanded ? -1 : 1;
+    shooter.mesh.visible = takeT >= 0; inHand.x = FROM.x * h + (p.x * k - FROM.x * h) * u; inHand.z = FROM.z + (p.z * k - FROM.z) * u; inHand.y = FROM.y + (TOP + hover - FROM.y) * u + 0.035 * Math.sin(Math.PI * u); shooter.mesh.position.set(inHand.x * k, inHand.y, inHand.z * k); if (mine && powder.job === 'rub') { const q = powder.at; shooter.mesh.position.set(q.x * k * h, q.y, q.z * k); }
   }
   /** The dish and the heap are on the hand's other side; for a left-hander everything about the powder is mirrored with him. */
   const side = () => (o.leftHanded ? -1 : 1);
@@ -223,7 +225,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const tellAt = (sim: SimResult, ruling: Ruling) => { if (!ruling.valid || !(ruling.twenties[0] + ruling.twenties[1])) return Infinity; const h = sim.events.filter((e) => e.kind === 'hole').pop(); return h ? h.t + 0.22 : Infinity; };
   function tell(r: Run) {
     if (r.told === -1) return; r.told = -1;
-    safely('person.reactToShot', () => person?.reactToShot?.(r.grade, r.seat !== seat));
+    safely('person.feel', () => (person?.feel ? person.feel(r.moment) : person?.reactToShot?.(r.grade, r.seat !== seat)));
     if (r.grade.twenty) safely('room.cue', () => room?.cue('twenty')); else if (r.grade.label === 'blunder' || r.grade.nearMiss) safely('room.cue', () => room?.cue('miss'));
     const mineWas = r.seat === seat; if (r.grade.twenty || r.grade.takeouts > 1) film?.react(mineWas ? 'happy' : 'sad'); else if (mineWas && r.grade.label === 'blunder') film?.react('sad');
   }
@@ -308,7 +310,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const peer = controls.peer; controls.engage(mine && nextId !== null && !!board); controls.update(dt);
     if (controls.close && !controls.aiming && !run) { lean.set(peer.pose()); view.look = peer.look(); }
     const p = lean.update(dt);
-    view.play = { mine, id: nextId, running: !!run, spent, power: (oppAim?.drag ?? 0) > 0.01, loading: controls.loading, remark: !!run && (run.grade.twenty || run.grade.nearMiss || run.grade.label === 'brilliant') };
+    view.play = { mine, id: nextId, running: !!run, spent, power: (oppAim?.drag ?? 0) > 0.01, loading: controls.loading, remark: !!run && (run.grade.twenty || run.grade.nearMiss || run.grade.label === 'brilliant' || run.moment.much >= 0.75) };
     view.update(dt, p);
     const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
@@ -328,16 +330,18 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     // The hand carries the disc until it is down, rests while I look around, and comes back behind the disc to shoot.
     const hs = o.leftHanded ? -1 : 1, a = my && !powder.job && (controls.aiming || controls.stage === 'armed') ? { place: controls.shownPlace * hs, aim: controls.aim * hs, drag: controls.power ?? 0 } : null, hk = a ? `${a.place.toFixed(4)},${a.aim.toFixed(4)},${a.drag.toFixed(3)}` : '';
     if (hk !== handKey) { handKey = hk; safely('hand', () => hand?.setAim(a)); /* null lets a flick finish before the hand goes back */ }
-    const carried = shooter && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setPinch?.(powder.job === 'pour' ? powder.grip : null); hand?.setCarry(powder.job ? powder.at : mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine ? carried : null); });
+    const carried = shooter && takeT >= 0 && (holding() || hover > 0) ? inHand : null; safely('hand.carry', () => { hand?.setPinch?.(powder.job === 'pour' ? powder.grip : null); hand?.setCarry(powder.job ? powder.at : mine && carried ? { x: carried.x * hs, y: carried.y, z: carried.z } : null); person?.setCarry(!mine ? carried : null); });
     safely('dog', () => petting(dt));
     safely('hand.update', () => {
       if (!hand) return; if (view.apart !== away) { away = view.apart; hand.root.visible = !away; } const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
       const h = hand as HandView & { setLean?(p: Pose): void; }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.update(beat); });
-    safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run && !carried && oppAim ? oppShown : null); person.lookAt(run ? movingSpot() : shooter && !mine ? look.copy(shooter.mesh.position) : null); person.update(dt); });
+    safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run && !carried && takeT >= 0 && oppAim ? oppShown : null); person.lookAt(!run && shooter && !mine && takeT >= 0 ? look.copy(shooter.mesh.position) : null); person.setStill?.(o.reducedMotion); person.watch?.(allDiscs(), view.kind === 'match' && view.overhead < 0.05 && view.pet < 0.05 ? view.cam.position : null); person.update(dt); });
     safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags, still: o.reducedMotion }));
     if (view.kind === 'match') sendPose(); safely('tabletop', () => { tabletop.still = o.reducedMotion; tabletop.update(dt, view, cw || innerWidth, ch || innerHeight, o.leftHanded); });
   }
-  function movingSpot() { let best = -1; for (const id of run!.ids) { const p = pieces.get(id); if (p && id === run!.shooter) best = id; } const p = pieces.get(best); return p ? look.copy(p.mesh.position) : look.set(0, 0, 0); }
+  const seen: Seen[] = [];
+  /** What he can follow: the discs on the board, and mine while I set it down. */
+  function allDiscs() { let n = 0; const add = (id: number, m: THREE.Vector3) => { const q = (seen[n++] ??= { id: 0, x: 0, y: 0, z: 0 }); q.id = id; q.x = m.x; q.y = m.y; q.z = m.z; }; for (const p of pieces.values()) add(p.id, p.mesh.position); if (!run && mine && shooter && nextId !== null) add(nextId, shooter.mesh.position); seen.length = n; return seen; }
   function draw() { renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
@@ -506,10 +510,10 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
         if (!board) { boardNow = ruling.board; done(); return; }
         for (const c of carries) c.delay = Math.min(c.delay, c.t); // whatever was still to be taken off goes now
         layOut(before); spent = true;
-        let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
+        let mesh: THREE.Object3D; if (shooter && shooter.owner === s) { mesh = shooter.mesh; mesh.visible = true; shooter = null; } else { if (shooter) { drop(shooter.mesh); shooter = null; } mesh = make(s); mesh.rotation.y = spinOf(discId); }
         if (wax) powder.coat(mesh); waxed = false; const old = pieces.get(discId); if (old) drop(old.mesh); pieces.set(discId, { id: discId, owner: s, mesh });
         const ids = [...new Set([...before.map((d) => d.id), discId])];
-        run = { play: new Playback(sim, ids), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade: gradeShot(before, s, ruling, sim), told: tellAt(sim, ruling), moving: new Map() };
+        const grade = gradeShot(before, s, ruling, sim); run = { play: new Playback(sim, ids), ids, t: -(s === seat && !o.reducedMotion ? (hand as unknown as { strikeAt?(): number } | null)?.strikeAt?.() ?? 0.045 : 0.045) /* the finger needs this long to reach the disc */, ev: 0, slide: 0, ruling, seat: s, shooter: discId, sim, done, finish: done, settled: false, grade, moment: judgeShot(before, s, discId, ruling, sim, grade, s !== seat), told: tellAt(sim, ruling), moving: new Map() };
         controls.cancel(); if (s !== seat) { safely('person.flick', () => person?.flick()); const k = sim.trajectory.discs[discId]; emit('sound', { kind: 'flick', speed: k && k.length > 5 ? Math.hypot(k[3]! - k[0]!, k[4]! - k[1]!) * sim.trajectory.fps : 1.5, pan: panOf(mesh.position.x) }); }
       });
     },
@@ -517,7 +521,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setTally(t, l) { tally = [...t]; left = [...l]; syncTally(); },
     setOpponent(x) {
       if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
-      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
+      if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.moment) safely('person.feel', () => person?.feel?.(x.moment!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
     },
     showScoring() { if (view.kind === 'match') view.overTo = 1; },
     endScoring() { view.overTo = 0; lights.set([]); },

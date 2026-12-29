@@ -4,6 +4,7 @@ import type { MatchHud, UiApi } from '../contracts.ts';
 import type { Session } from '../net.ts';
 import type { GameScene } from './scene.ts';
 import { safely } from './parts.ts';
+import { judgeRound, type Moment } from '../people/moments.ts';
 
 type Play = Extract<ServerMsg, { t: 'state' | 'shot' | 'timeout' }>;
 /**
@@ -74,7 +75,8 @@ export class Table {
     const st = m.state, was = this.state; this.state = st; this.seq = m.seq; this.deadline = m.deadline; this.scene.setTally(st.twenties, st.shotsLeft); this.scene.setBoard(st.board); this.arm();
     if (m.t === 'state' && (was?.phase === 'game_end' || !was)) this.rematch = [false, false];
     if (m.t === 'state' || !this.lastSaid) this.ui.ruling(null); else this.ui.ruling(...this.lastSaid); this.lastSaid = null; this.ui.show('match'); this.refresh();
-    if (st.phase === 'round_end' && was?.phase !== 'round_end') { const sc = st.history[st.history.length - 1] ?? scoreRound(st); this.ui.roundEnd(sc, this.hud()); this.scene.showScoring(sc, st); } else if (st.phase !== 'round_end') this.scene.endScoring?.();
+    if (st.phase === 'round_end' && was?.phase !== 'round_end') { const sc = st.history[st.history.length - 1] ?? scoreRound(st); this.ui.roundEnd(sc, this.hud()); this.scene.showScoring(sc, st); this.feel(judgeRound(sc, this.me === 0 ? 1 : 0)); } else if (st.phase !== 'round_end') this.scene.endScoring?.();
+    if (st.phase === 'aiming' && was?.phase === 'round_end') { const r = st.history[st.history.length - 1], m = r && judgeRound(r, this.me === 0 ? 1 : 0); if (m && m.much > 0.5) this.feel({ ...m, kind: 'after' }); } // the eyes come back to him
     if (st.phase === 'game_end') this.finish();
   }
   private lastSaid: [string, Seat?] | null = null;
@@ -92,8 +94,10 @@ export class Table {
     const r = m.ruling, t = r.twenties[0] + r.twenties[1];
     if (!r.valid && r.reason) this.say(verdictWords(r, m.state.nextDiscId - 1 /* the disc just shot */, m.seat === this.me, this.other), m.seat); else if (t) this.say('Twenty!'); else this.say(null);
   }
+  /** The man across the table has his own view of it. */
+  private feel(m: Moment | null) { if (m) this.scene.setOpponent({ moment: m }); }
   finish() { const st = this.state!; if (st.winner !== undefined) this.scene.celebrate(); // no winner = a drawn game
-    this.ui.gameEnd(this.hud(), this.wanted); this.scene.setOpponent({ mood: st.winner === undefined ? 'waiting' : st.winner === this.me ? 'gutted' : 'happy' }); }
+    this.ui.gameEnd(this.hud(), this.wanted); this.scene.setOpponent({ mood: st.winner === undefined ? 'waiting' : st.winner === this.me ? 'gutted' : 'happy' }); if (st.winner !== undefined && st.endReason !== 'forfeit') this.feel({ kind: 'match', own: st.winner !== this.me, much: 1 }); }
 
   /** My release. The disc leaves at once; the server's answer is checked against it when it comes. */
   shoot(raw: Shot) {
