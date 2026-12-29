@@ -32,6 +32,7 @@ const actions: UiActions = {
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
+  light(l) { scene?.light?.(l); }, goOn() { return practice?.goOn() ?? false; },
   pet() { scene?.pet(); }, pour() { scene?.pour(); }, rub() { scene?.rub(); },
   settings(s) {
     scene?.setOptions(pickOptions(s)); if (!s.skin && !s.env && !s.disc && !s.disc2) return; const all = ui.settings();

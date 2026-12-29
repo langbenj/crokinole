@@ -68,18 +68,23 @@ export interface SceneApi {
   play(before: Disc[], seat: Seat, discId: number, sim: SimResult, ruling: Ruling, /** the disc was rubbed in powder */ wax?: boolean): Promise<void>;
   setTurn(mine: boolean, nextDiscId: number | null): void;
   setOpponent(o: { pose?: Pose; aim?: AimPreview | null; mood?: Mood; reaction?: Reaction; present?: boolean }): void;
-  showScoring(score: RoundScore, state: GameState): Promise<void>; // brief overhead view
+  showScoring(score: RoundScore, state: GameState): void; // the eyes go over the board and stay there until endScoring
+  endScoring?(): void;
+  /** The discs being counted: exactly these are lit. */
+  light?(l: Lit | null): void;
   setView(view: 'match' | 'home' | 'boards' | 'place'): void;
   setOptions(o: Partial<SceneOptions>): void;
   on<K extends keyof SceneEvents>(k: K, fn: SceneEvents[K]): () => void;
   dispose(): void;
 }
+/** ids: discs on the board. trays: how many of the sunk ones, by seat, in the order in which they lie there. */
+export interface Lit { ids: number[]; trays: [number, number] }
 export interface SceneOptions { /** Thin contrasting edges on the discs, for boards on which they are hard to see. */ clearPieces: boolean; /** Leaves out the lines that say what to do. */ briefHints: boolean; quality: Quality; pathLine: boolean; realFlick: boolean; /** how the player aims and shoots; real flick, when on, goes before it */ control?: 'lock' | 'point' | 'pull' | 'meter'; gags: 'full' | 'less' | 'off'; reducedMotion: boolean; sensitivity: number; leftHanded: boolean }
 export interface SceneEvents {
   shot: (s: Shot) => void;
   pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene
   power: (p: number | null) => void;
-  sound: (e: { kind: 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'slide'; speed: number; pan: number }) => void;
+  sound: (e: { kind: 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'slide' | /** set down by hand */ 'down'; /** m/s */ speed: number; pan: number; /** seconds after the first of the hits that are handed over together */ after?: number; /** the player's own doing: his phone may let him feel it */ feel?: boolean }) => void;
 }
 
 /** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */
@@ -89,9 +94,10 @@ export interface UiActions {
   practice(level: 'easy' | 'medium' | 'hard'): void;
   leave(): void; /** The pause menu is open: against the computer the game stands still. */ hold(on: boolean): void; rematch(): void; react(r: Reaction): void; pet(): void; /** Pinch of powder from the dish into the gutter. */ pour(): void; /** Rub the disc in it. */ rub(): void;
   settings(s: Partial<Settings>): void; previewBoards(on: false | 'board' | 'place'): void;
+  /** The discs being counted at the end of a round. */ light?(l: Lit | null): void; /** Start the next round now; false if that is not this player's to decide. */ goOn?(): boolean;
 }
 export type Screen = 'loading' | 'home' | 'queue' | 'lobby' | 'match' | 'result' | 'error';
-export interface MatchHud { state: GameState; me: Seat; names: [string, string]; deadline: number | null; clockSkew: number; connected: [boolean, boolean] }
+export interface MatchHud { state: GameState; me: Seat; names: [string, string]; deadline: number | null; clockSkew: number; connected: [boolean, boolean]; /** a real person across the table: the server decides when it goes on */ online?: boolean }
 export interface UiApi {
   /** Ties the interface to the things on the table that show it. */
   wire?(t: import('./game/tabletop.ts').TabletopApi): void;

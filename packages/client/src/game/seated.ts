@@ -32,6 +32,7 @@ export function seated(s: Drawn): GameScene {
     setDiscs(x: [DiscId, DiscId]) { ids = [...x]; discs(); },
     setBoard(d: Disc[]) { setBoard(me ? turnDiscs(d) : d); },
     setTally(t: [number, number], l: [number, number]) { if (me) setTally([t[1], t[0]], [l[1], l[0]]); else setTally(t, l); },
+    light(l) { s.light?.(l && me ? { ...l, trays: [l.trays[1], l.trays[0]] } : l); },
     play: ((before, seat, id, sim, ruling, wax) => (me ? play(turnDiscs(before), other(seat), id, turnSim(sim), turnRuling(ruling), wax) : play(before, seat, id, sim, ruling, wax))) as GameScene['play'],
   };
 }

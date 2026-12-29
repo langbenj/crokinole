@@ -6,6 +6,7 @@ import { skinChip } from './drawings.ts';
 import { el, plural, setText } from './dom.ts';
 import { Hud } from './hud.ts';
 import discUrl from './img/disc.png';
+import { Count, column, verdict } from './count.ts';
 import { rows } from './score.ts';
 import { chooserSheet, howToSheet, settingsSheet, tableSheet } from './sheets.ts';
 import { DISC_NAMES, PLACES, SKINS, cleanName, load, save, type Saved } from './store.ts';
@@ -175,41 +176,47 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   }
 
   const names = (h: MatchHud): [string, string] => [h.names[h.me], h.names[1 - h.me]!];
+  /** The heads of the two columns, mine first, each with a disc as it lies on the board. */
+  const heads = (h: MatchHud) => el('tr', {}, el('td'), ...([h.me, (1 - h.me) as Seat]).map((k) => { const [who, name] = column(h.names, h.me, k); return el('th', { scope: 'col', class: 'nm' }, el('span', { class: 'by' }, el('i', { class: 'whose', 'data-seat': String(k), 'aria-hidden': 'true' }), el('span', { text: who })), name && el('small', { text: name })); }));
+  let count: Count | null = null;
   function round(score: RoundScore, h: MatchHud): void {
-    const me = h.me, them = (1 - me) as Seat, [a, b] = names(h), list = rows(score, h.state.board);
-    const cell = (cls = '') => el('td', { class: cls }), body = el('tbody'), totals = [cell('sum'), cell('sum')] as const, sums: [number, number] = [0, 0];
-    const trs = list.map((r) => { const m = cell(), t = cell(); body.append(el('tr', { class: 'wait' }, el('th', { scope: 'row', text: r.label }), m, t)); return { r, m, t }; });
-    const pts = score.points, verdict = pts[me] > pts[them] ? `You take the round and ${plural(pts[me], 'point')}.` : pts[me] < pts[them] ? `${b} takes the round and ${plural(pts[them], 'point')}.` : `A tie. ${plural(pts[me], 'point')} each.`;
-    const say = el('p', { class: 'verdict', role: 'status' }), match = el('p', { class: 'lead' });
-    const no = h.state.history.length || h.state.round;
-    put('round', false, heading(no > 4 ? 'Tie-break round' : `Round ${no}`), el('table', { class: 'count' }, el('thead', {}, el('tr', {}, el('td'), el('th', { scope: 'col', text: a, class: 'nm' }), el('th', { scope: 'col', text: b, class: 'nm' }))), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Total' }), ...totals))), say, match);
-    totals.forEach((t) => setText(t, '0'));
-    const mine = serial, fill = (c: HTMLElement, n: number, each: number) => c.replaceChildren(...(each === 1 ? [el('b', { text: String(n) })] : n ? [el('span', { text: `${n} × ${each} ` }), el('b', { text: String(n * each) })] : [el('b', { class: 'nil', text: '0' })]));
-    const step = (i: number) => {
-      const x = trs[i]; if (!x) return;
-      fill(x.m, x.r.n[me], x.r.each); fill(x.t, x.r.n[them], x.r.each); x.m.parentElement!.classList.remove('wait');
-      sums[0] += x.r.n[me] * x.r.each; sums[1] += x.r.n[them] * x.r.each; setText(totals[0], String(sums[0])); setText(totals[1], String(sums[1]));
-    };
-    const finish = () => {
-      setText(totals[0], String(score.total[me])); setText(totals[1], String(score.total[them])); setText(say, verdict);
-      const p = h.state.points; setText(match, `${a} ${p[me]}, ${b} ${p[them]} so far.`); panel.classList.add('done');
-      audio.phrase(pts[me] > pts[them] ? 'win' : pts[me] < pts[them] ? 'loss' : 'tie');
-    };
-    if (s.reducedMotion) { list.forEach((_, i) => step(i)); finish(); return; }
-    let i = 0; const next = () => { if (serial !== mine) return; if (i < list.length) { step(i); tick(1 + i * 0.08); i++; timer = window.setTimeout(next, 620); } else finish(); };
-    let timer = window.setTimeout(next, 700); cleanup.push(() => clearTimeout(timer));
+    const me = h.me, them = (1 - me) as Seat, list = rows(score, h.state.board), pts = score.points, p = h.state.points, seats = [me, them] as const;
+    const cell = (cls = '') => el('td', { class: cls }), body = el('tbody'), totals = [cell('sum'), cell('sum')] as const, match = [cell(), cell()] as const;
+    const trs = list.map((r) => { const tr = el('tr', { class: 'wait' }, el('th', { scope: 'row', text: r.label }), cell(), cell()); body.append(tr); return tr; });
+    const say = el('p', { class: 'verdict', role: 'status' }), more = el('p', { class: 'lead more' }), no = h.state.history.length || h.state.round;
+    const points = (given: boolean) => seats.forEach((k, i) => match[i]!.replaceChildren(...(given && pts[k] ? [el('i', { class: 'plus', text: `+${pts[k]}` })] : []), el('b', { text: String(given ? p[k] : p[k] - pts[k]) })));
+    put('round', false, heading(no > 4 ? 'Tie-break round' : `Round ${no}`),
+      el('table', { class: 'count' }, el('thead', {}, heads(h)), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Total' }), ...totals))),
+      el('table', { class: 'count award' }, el('tbody', {}, el('tr', {}, el('th', { scope: 'row', text: 'Match' }), ...match))), say, more);
+    points(false);
+    const c = (count = new Count(list, me, {
+      row(i, n, done) { const r = list[i]!, tr = trs[i]!; trs.forEach((x, j) => x.classList.toggle('now', j === i)); tr.classList.remove('wait');
+        seats.forEach((k, j) => tr.children[j + 1]!.replaceChildren(...(r.each === 1 ? [el('b', { text: String(n[k]) })] : n[k] ? [el('span', { text: `${n[k]} × ${r.each} ` }), el('b', { text: String(n[k] * r.each) })] : done ? [el('b', { class: 'nil', text: '0' })] : []))); },
+      light: (l) => actions.light?.(l), knock: (pitch, gain) => audio.count(pitch, gain),
+      totals() { trs.forEach((x) => x.classList.remove('now')); seats.forEach((k, i) => { setText(totals[i]!, String(score.total[k])); totals[i]!.classList.add('in'); }); },
+      points() { points(true); panel.classList.add('done'); setText(say, verdict(score, h.state, me, h.names[them])); if (!h.online && !s.briefHints) setText(more, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to go on.`); audio.phrase(pts[me] > pts[them] ? 'win' : pts[me] < pts[them] ? 'loss' : 'tie'); },
+    }, s.reducedMotion));
+    c.start(); cleanup.push(() => { c.stop(); count = null; actions.light?.(null); });
   }
+  /** Anywhere on the screen: first to the end of the count, then on to the next round, if that is this player's to decide. */
+  function hurry(e: Event): void {
+    if (view !== 'round' || !count || ui.querySelector('dialog[open]') || ui.classList.contains('covered')) return;
+    if (e instanceof KeyboardEvent) { if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); }
+    if (count.hurry() || Date.now() - count.ended < 350) return; // a double tap still leaves the result to be read
+    actions.goOn?.();
+  }
+  window.addEventListener('click', hurry, true); window.addEventListener('keydown', hurry, true);
 
   let asked = false, wantedNow = false;
   function result(h: MatchHud, wanted: boolean): void {
-    const st = h.state, me = h.me, them = (1 - me) as Seat, [a, b] = names(h), won = st.winner === me, draw = st.winner === undefined, level = st.points[0] === st.points[1], forfeit = st.endReason === 'forfeit', first = view !== 'result'; wantedNow = wanted;
+    const st = h.state, me = h.me, them = (1 - me) as Seat, [, b] = names(h), won = st.winner === me, draw = st.winner === undefined, level = st.points[0] === st.points[1], forfeit = st.endReason === 'forfeit', first = view !== 'result'; wantedNow = wanted;
     if (first) { asked = false; audio.phrase(won ? 'match' : draw ? 'tie' : 'loss'); }
     const line = forfeit ? (won ? `${b} left the table.` : 'You left the table.') : draw ? `Level at ${st.points[me]} all, twenties too.` : level ? `${st.points[me]} points each. ${won ? 'You had' : `${b} had`} more twenties.` : `${st.points[me]} points to ${st.points[them]}.`;
     const again = button(wanted && !asked ? 'Accept the rematch' : 'Rematch', 'main', () => { asked = true; actions.rematch(); again.disabled = true; setText(note, `Waiting for ${b}.`); });
     again.disabled = asked; const gone = !h.connected[them]; if (gone) again.disabled = true;
     const note = el('p', { class: 'lead', role: 'status', text: gone ? `${b} has gone.` : asked ? `Waiting for ${b}.` : wanted ? `${b} wants a rematch.` : '' });
     const body = el('tbody'); st.history.forEach((r, i) => body.append(el('tr', {}, el('th', { scope: 'row', text: i < 4 ? `Round ${i + 1}` : 'Tie-break' }), ...[me, them].map((k) => el('td', {}, el('span', { text: `${r.total[k]} ` }), el('b', { class: r.points[k] ? '' : 'nil', text: `+${r.points[k]}` }))))));
-    const tableEl = st.history.length ? el('table', { class: 'count' }, el('thead', {}, el('tr', {}, el('td'), el('th', { scope: 'col', class: 'nm', text: a }), el('th', { scope: 'col', class: 'nm', text: b }))), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Points' }), el('td', { class: 'sum', text: String(st.points[me]) }), el('td', { class: 'sum', text: String(st.points[them]) })))) : null;
+    const tableEl = st.history.length ? el('table', { class: 'count' }, el('thead', {}, heads(h)), body, el('tfoot', {}, el('tr', {}, el('th', { scope: 'row', text: 'Points' }), el('td', { class: 'sum', text: String(st.points[me]) }), el('td', { class: 'sum', text: String(st.points[them]) })))) : null;
     put('result', first, heading(won ? 'You win' : draw ? 'A draw' : `${b} wins`), el('p', { class: 'verdict', text: line }), tableEl, note, el('div', { class: 'foot' }, again, button('Leave', 'plain', () => { actions.leave(); home(true); })));
   }
 

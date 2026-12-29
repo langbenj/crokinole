@@ -31,9 +31,9 @@ export class View {
   private w = 1; private h = 1; private fov = FOV;
   /** 0 = looking up at the table and the opponent, 1 = looking down at the disc. */
   focus = 0; focusTo = 0; private focusV = 0;
-  private over = 0; overTo = 0; private boards = 0; kind: ViewKind = 'match';
+  private over = 0; overTo = 0; /** How far above the board the eyes have to be for all of it, trays too, to fit beside the count. */ private high = 0.75; private boards = 0; kind: ViewKind = 'match';
   private kick = 0; private kickT = 0; private t = 0;
-  /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. Never used in a match. */
+  /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. In a match only for the count at the end of a round. */
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
   reduced = false; seat: Seat = 0;
   /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
@@ -74,10 +74,11 @@ export class View {
     this.wide = go(this.wide, this.kind === 'place' ? 1 : 0, this.reduced ? 0.01 : 1.3); this.den = go(this.den, this.kind === 'home' ? 1 : 0, this.reduced ? 0.01 : 0.9); if (this.kind !== 'match') this.closeTo = 0;
     this.pet = go(this.pet, this.petTo, this.reduced ? 0.01 : 0.75); this.back = go(this.back, this.kind === 'match' ? this.backTo : 0, this.reduced ? 0.01 : 1.15); const cl = this.reduced ? 1 : 1 - Math.exp(-dt * 8); this.close += (this.closeTo - this.close) * cl; if (Math.abs(this.closeTo - this.close) < 0.001) this.close = this.closeTo;
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
-    const dn = this.denU(), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = half * (1 - this.zoom * this.close) * (1 - 0.18 * Math.min(1, Math.max(0, (1.5 - this.cam.aspect) / 0.8)) * this.back * (1 - this.close)) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
-    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
+    const dn = this.denU(), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = half * (1 - this.zoom * this.close) * (1 - 0.18 * Math.min(1, Math.max(0, (1.5 - this.cam.aspect) / 0.8)) * this.back * (1 - this.close) * (1 - this.over)) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), wx = m && !this.overTo ? 0 : -this.covered.left / 2, wy = this.overTo && this.petTo <= 0 ? this.covered.bottom / 2 : this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? 0 : Math.min(this.covered.bottom / 2, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
+    if (this.overTo) { const to = 0.485 * this.h / (half * Math.max(120, Math.min(this.h - this.covered.bottom, this.w - this.covered.left))); this.high = this.over ? this.high + (to - this.high) * k : to; }
     this.apply(pose);
   }
 
@@ -94,12 +95,12 @@ export class View {
     const free = this.kind === 'boards' ? (this.w - this.covered.left) / Math.max(1, this.h) : cam.aspect, far = Math.max(1, 0.47 / (Math.tan(this.fov / 2) * Math.min(1, free)));
     const b = ss(this.boards), o = ss(this.over), dn = this.denU(); if (dn > 0) { x *= 1 - dn; y += (START.y - y) * dn; z += (START.z - z) * dn; pitch += ((this.w > this.h * 0.8 ? START.lowWide : START.low) - Math.atan(this.startTan()) + (this.reduced ? 0 : 0.004 * Math.sin(this.t * 0.17)) - pitch) * dn; }
     if (b > 0) { x *= 1 - b; yaw *= 1 - b; y += (0.68 * Math.max(1, far * 0.9) - y) * b; z += (0.46 - z) * b; pitch += (Math.atan2(y, z - 0.02) - pitch) * b; }
-    if (o > 0) { x *= 1 - o; yaw *= 1 - o; y += (far * 1.02 - y) * o; z += (0.12 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
+    if (o > 0) { x *= 1 - o; yaw *= 1 - o; y += (this.high - y) * o; z += (0.05 - z) * o; pitch += (Math.atan2(y, z) - pitch) * o; }
     const w = ss(this.wide); let roll = 0;
     if (w > 0) { // a slow look from side to side; further back or aside than this the rooms show their edges
       const t = this.reduced ? 0 : this.t, px = 0.22 * Math.sin(t * 0.17), py = 0.9, pz = 1.55; x += (px - x) * w; y += (py - y) * w; z += (pz - z) * w; yaw += (0.16 * Math.sin(t * 0.23) - yaw) * w; pitch += (0.2 - pitch) * w;
     }
-    const bk = ss(this.back) * (1 - this.close); if (bk > 0) {
+    const bk = ss(this.back) * (1 - this.close) * (1 - o); if (bk > 0) {
       const tall = Math.min(1, Math.max(0, (1.5 - cam.aspect) / 0.8)); const side = 1 - tall; x += (x * 0.5 + 0.06 * side - x) * bk; y += (0.64 + (0.75 - 0.64) * tall - y) * bk; z += (1.10 + (0.94 - 1.10) * tall - z) * bk; yaw += (yaw * 0.5 + 0.07 * side - yaw) * bk; pitch += (0.33 + (0.36 - 0.33) * tall - pitch) * bk; // an upright phone looks straight on, from the player's own chair, and from higher up, so that the table and not the floor fills the foot of the picture
     }
     if (this.close > 0) {
