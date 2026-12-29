@@ -36,7 +36,7 @@ const actions: UiActions = {
     // In the middle of a game too: what this player sees is his own affair, the other one keeps his table as it is.
     if (table) { if (s.skin) chosen.skin = s.skin; if (s.env) chosen.env = s.env; const b: [DiscId, DiscId] = [...(brought ?? ['board', 'board'])]; if (s.disc) b[table.me] = s.disc; if (s.disc2) b[table.me === 0 ? 1 : 0] = s.disc2; brought = b; changed ||= !!(s.disc || s.disc2); }
     const skin = table ? chosen.skin ?? worn.skin : all.skin, env = table ? chosen.env ?? worn.env ?? all.env : all.env; if (env === worn.env) { void dress(skin, env); return; }
-    const slow = setTimeout(() => (ui as RealUi).opening?.(env), 200); void dress(skin, env).finally(() => { clearTimeout(slow); if (worn.env === env) (ui as RealUi).opening?.(null); });
+    void travel(skin, env);
   },
   previewBoards(on) { if (!table) scene?.setBoard(on === 'board' ? SHOWN : []); scene?.setView(on === 'place' ? 'place' : on ? 'boards' : table ? 'match' : 'home'); },
 };
@@ -56,6 +56,14 @@ const SHOWN: Disc[] = ([[0, .085, -.17], [0, .03, -.215], [0, -.07, -.13], [1, -
 let roomJob: Promise<void> = Promise.resolve();
 async function dress(skin: SkinId, env: EnvironmentId) { if (!scene) return; const a: Promise<void>[] = []; if (env !== worn.env) { roomJob = scene.setRoom(env); safely('ambience', () => ambience(env)); } if (skin !== worn.skin) a.push(scene.setSkin(skin)); worn = { skin, env }; (ui as RealUi).setSkin?.(skin, env); lay(); await Promise.all([...a, roomJob]); }
 
+/** Another place was picked in the menu: the loading screen answers the tap at once, and lifts when the place is whole and moving. */
+let trip = 0;
+async function travel(skin: SkinId, env: EnvironmentId) {
+  const me = ++trip, nap = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)), cover = (ui as RealUi).opening; cover?.(env);
+  await Promise.race([new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), nap(200)]); // let it be drawn before the heavy work starts
+  await Promise.all([Promise.race([dress(skin, env).then(() => scene?.steady()).catch((e) => console.warn('[game] place', e)), nap(25_000)]), nap(700)]); // long enough to be read, never so long that a game is lost
+  if (me === trip) cover?.(null);
+}
 /** A table in another place: the curtain stays down until that place is ready, but never so long that the turn is lost. */
 let dressing: Promise<void> = Promise.resolve();
 function curtain(p: Promise<void>) { dressing = p; let done = false; void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (done || dressing !== p) return; (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]).then(() => scene?.steady()).then(() => { if (dressing === p) (ui as RealUi).cover?.(false); }); }, 60); }

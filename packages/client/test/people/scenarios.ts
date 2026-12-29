@@ -25,7 +25,7 @@ for (const r of ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as Reaction[]
 add('react', 'anticipate', 3, [[0.05, (m) => m.anticipate(1)], [1.6, (m) => m.anticipate(0)]]);
 // what he does with himself, both ways round
 for (const n of Object.keys(MOVES)) for (const flip of [false, true]) add('move', `move ${n}${flip ? ' flipped' : ''}`, MOVES[n]!.len + 0.8, [[0.05, (m) => m.move(n, flip)]]);
-for (const n of ['recline', 'neck', 'clap', 'rub']) add('move', `move ${n}, then aim`, 3, [[0.05, (m) => m.move(n, false)], [1.6, (m) => m.setAim(A(0.2, 0, 0.2))]]);
+for (const n of ['scratch', 'stroke', 'clap', 'rub']) add('move', `move ${n}, then aim`, 3, [[0.05, (m) => m.move(n, false)], [1.6, (m) => m.setAim(A(0.2, 0, 0.2))]]);
 // aiming, still
 for (const p of [-PMAX, -0.5, -0.25, 0, 0.25, 0.5, PMAX]) for (const a of [-1.2, -0.6, -0.3, 0, 0.3, 0.6, 1.2]) add('aim', `aim ${p} ${a}`, 0.7, [[0.05, (m) => m.setAim(A(p, a, 1))]], (m) => m.setAim(A(p, a, 0)));
 // reaching out, flicking and coming back

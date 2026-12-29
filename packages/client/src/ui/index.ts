@@ -40,11 +40,11 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const settings = settingsSheet(() => s, apply, () => tick());
   const howTo = howToSheet(() => tick());
   const discChip = (i: DiscId) => (i === 'board' ? skinChip(SKINS[now.skin]) : el('img', { class: 'chip', src: `${import.meta.env.BASE_URL}textures/discs/${i}.webp`, alt: '' }));
-  const placeWait = el('p', { class: 'place-wait', role: 'status' }), note = el('p', { class: 'lead', 'aria-live': 'polite' }), alone = () => !hudNow || hudNow.deadline === null;
-  const choosing = (what: 'board' | 'place') => ({ tick: () => tick(), shown: (on: boolean) => { ui.classList.toggle('choosing', on); if (on) { setText(note, SKINS[now.skin].note); setText(placeWait, ''); } actions.previewBoards(on && what); } });
+  const note = el('p', { class: 'lead', 'aria-live': 'polite' }), alone = () => !hudNow || hudNow.deadline === null;
+  const choosing = (what: 'board' | 'place') => ({ tick: () => tick(), shown: (on: boolean) => { ui.classList.toggle('choosing', on); if (on) { setText(note, SKINS[now.skin].note); } actions.previewBoards(on && what); } });
   const boards = chooserSheet('Boards', 'boards', () => [{ name: 'skin', ids: SKIN_IDS, now: () => now.skin, label: (i) => SKINS[i as SkinId].name, art: (i) => skinChip(SKINS[i as SkinId]), pick: (i) => { apply({ skin: i as SkinId }); setText(note, SKINS[i as SkinId].note); } }], choosing('board'), note);
   const pieces = chooserSheet('Pieces', 'pieces', () => (['disc', 'disc2'] as const).map((k) => ({ legend: k === 'disc' ? 'Yours' : 'The other player’s', name: k, ids: DISC_IDS, now: () => s[k], label: (i: string) => DISC_NAMES[i as DiscId], art: (i: string) => discChip(i as DiscId), pick: (i: string) => apply({ [k]: i as DiscId }), when: () => k === 'disc' || alone() })), choosing('board'));
-  const places = chooserSheet('Locations', 'places', () => [{ name: 'env', ids: ENVIRONMENT_IDS, now: () => now.env, label: (i) => PLACES[i as EnvironmentId], pick: (i) => apply({ env: i as EnvironmentId }) }], choosing('place'), placeWait);
+  const places = chooserSheet('Locations', 'places', () => [{ name: 'env', ids: ENVIRONMENT_IDS, now: () => now.env, label: (i) => PLACES[i as EnvironmentId], pick: (i) => apply({ env: i as EnvironmentId }) }], choosing('place'));
   const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
   const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el, boards.el, pieces.el, places.el);
   root.append(ui);
@@ -154,11 +154,12 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   // The loading screen hides the table and the room until both are whole and moving.
   const rack = Array.from({ length: 8 }, () => el('img', { src: discUrl, alt: '' })), bar = el('div', { class: 'racked', role: 'progressbar', 'aria-label': 'Setting the table', 'aria-valuemin': '0', 'aria-valuemax': '100' }, ...rack);
-  const curtain = el('div', { class: 'curtain', hidden: true }, el('div', { class: 'brand' }, el('img', { src: titleUrl, alt: 'Crokinole' })), bar, el('p', { class: 'lead', role: 'status', text: 'Setting the table' })); ui.append(curtain);
+  const curtain = el('div', { class: 'curtain', hidden: true }, el('div', { class: 'brand' }, el('img', { src: titleUrl, alt: 'Crokinole' })), bar, el('p', { class: 'lead', role: 'status', text: 'Setting the table' })); curtain.setAttribute('popover', 'manual'); ui.append(curtain);
+  const onTop = (on: boolean) => { try { if (curtain.matches(':popover-open') !== on) { if (on) curtain.showPopover(); else curtain.hidePopover(); } } catch { /* an old browser: under an open menu, over all else */ } };
   let lifting = 0;
   function cover(on: boolean, progress = -1): void {
-    if (on) { clearTimeout(lifting); curtain.hidden = false; curtain.classList.remove('up'); curtain.classList.toggle('busy', progress < 0); bar.setAttribute('aria-valuenow', String(Math.round(Math.max(0, progress) * 100))); rack.forEach((c, i) => c.classList.toggle('in', progress < 0 || i < Math.round(progress * 8))); }
-    else if (!curtain.hidden && !curtain.classList.contains('up')) { curtain.classList.add('up'); lifting = window.setTimeout(() => { curtain.hidden = true; }, 700); }
+    if (on) { clearTimeout(lifting); curtain.hidden = false; onTop(true); ui.classList.add('covered'); curtain.classList.remove('up'); curtain.classList.toggle('busy', progress < 0); bar.setAttribute('aria-valuenow', String(Math.round(Math.max(0, progress) * 100))); rack.forEach((c, i) => c.classList.toggle('in', progress < 0 || i < Math.round(progress * 8))); }
+    else if (!curtain.hidden && !curtain.classList.contains('up')) { curtain.classList.add('up'); ui.classList.remove('covered'); lifting = window.setTimeout(() => { onTop(false); curtain.hidden = true; setText(curtain.querySelector('.lead')!, 'Setting the table'); }, 700); }
   }
 
   function loading(progress = 0, message?: string): void {
@@ -246,7 +247,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     ruling(t) { hud.ruling(t); },
     roundEnd(score, h) { hudNow = h; hud.root.hidden = false; hud.set(h); hud.power(null); hud.ruling(null); round(score, h); ui.classList.add('counting'); },
     gameEnd(h, wanted) { hudNow = h; hud.root.hidden = true; ui.classList.remove('counting'); ui.dataset.screen = 'result'; if (table.el.open) table.el.close(); result(h, wanted); },
-    opening(env) { setText(placeWait, env ? `Opening ${PLACES[env]}` : ''); },
+    opening(env) { if (env) setText(curtain.querySelector('.lead')!, `Opening: ${PLACES[env]}`); cover(!!env); },
     power(p) { hud.power(p); },
     reaction(from, r) { hud.bubble(from, r); },
     sound(e) { audio.sound(e); },

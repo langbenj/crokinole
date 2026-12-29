@@ -231,7 +231,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
     flick() { flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
     setCarry(p) { held = p ? v(p.x, p.y, p.z) : null; },
-    setMood(m) { mood = m; }, react(r) { face.react(r); if (r === 'gg' || r === 'nice') gesture('clap', r === 'gg' ? 1 : 0.4); }, reactToShot(g, own) { face.shot(g, own); const good = g.twenty || g.q >= 0.7, bad = g.q <= -0.65; if (own && good) gesture(rand() < 0.65 ? 'pump' : 'arms', 0.75); else if (own && (bad || g.nearMiss)) gesture(bad ? 'palm' : 'crown', 0.7); else if (!own && good) gesture('clap', 0.55); }, anticipate(t) { face.anticipate(t); },
+    setMood(m) { mood = m; }, react(r) { face.react(r); if (r === 'gg' || r === 'nice') gesture('clap', r === 'gg' ? 1 : 0.4); }, reactToShot(g, own) { face.shot(g, own); const good = g.twenty || g.q >= 0.7, bad = g.q <= -0.65; if (own && good) gesture(rand() < 0.65 ? 'pump' : 'arms', 0.75); else if (own && (bad || g.nearMiss)) gesture('palm', bad ? 0.7 : 0.5); else if (!own && good) gesture('clap', 0.55); }, anticipate(t) { face.anticipate(t); },
     lookAt(t) { target = t ? t.clone() : null; },
     move(n, flip) { if (n) mover.play(n, flip); else mover.leave(); },
     hold(n) { forced = n && RESTS[n] ? n : null; },
