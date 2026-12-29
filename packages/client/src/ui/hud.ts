@@ -1,5 +1,6 @@
 import { REACTIONS, RULES, type Reaction, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud } from '../contracts.ts';
+import { known } from './count.ts';
 import { REACTION_LABEL, reactionIcon } from './drawings.ts';
 import { el, plural, setText, svg } from './dom.ts';
 import type { TabletopApi } from '../game/tabletop.ts';
@@ -27,8 +28,8 @@ export class Hud {
     this.menu = el('button', { class: 'key pause', type: 'button', 'aria-label': 'Pause', 'aria-keyshortcuts': 'Escape', on: { click: () => { this.toggle(false); this.menu.blur(); a.menu(); } } }, sign('<path d="M8 5v14M16 5v14" stroke-width="4.4"/>'), el('span', { text: 'Pause' }));
     this.react = el('button', { class: 'key', type: 'button', 'aria-label': 'Say something', 'aria-expanded': 'false', on: { click: () => this.toggle() } }, sign('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7L7.5 20v-3.500H5A1.5 1.5 0 0 1 3.500 15V7A1.500 1.500 0 0 1 5 5.500z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="2.600"/>'), el('span', { text: 'Chat' }));
     this.pet = el('button', { class: 'key', type: 'button', 'aria-label': 'Pet the dog', 'aria-keyshortcuts': 'p', on: { click: () => { this.toggle(false); this.pet.blur(); a.pet(); } } }, sign('<g fill="currentColor" stroke="none"><ellipse cx="12" cy="16" rx="4.800" ry="3.900"/><ellipse cx="5.400" cy="11.200" rx="1.900" ry="2.500" transform="rotate(-25 5.400 11.200)"/><ellipse cx="9.400" cy="7.200" rx="1.900" ry="2.600"/><ellipse cx="14.600" cy="7.200" rx="1.900" ry="2.600"/><ellipse cx="18.600" cy="11.200" rx="1.900" ry="2.500" transform="rotate(25 18.600 11.200)"/></g>'), el('span', { text: 'Pet' }));
-    this.powder = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Take a pinch of powder', 'aria-keyshortcuts': 'o', on: { click: () => { this.powder.blur(); a.pour(); } } });
-    this.heap = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Rub your disc in the powder', 'aria-keyshortcuts': 'o', on: { click: () => { this.heap.blur(); a.rub(); } } });
+    this.powder = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Take a pinch of powder', 'data-quiet': true, 'aria-keyshortcuts': 'o', on: { click: () => { this.powder.blur(); a.pour(); } } });
+    this.heap = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Rub your disc in the powder', 'data-quiet': true, 'aria-keyshortcuts': 'o', on: { click: () => { this.heap.blur(); a.rub(); } } });
     REACTIONS.forEach((r, i) => this.tray.append(el('button', { type: 'button', 'aria-keyshortcuts': String(i + 1), on: { click: () => this.send(r) } }, reactionIcon(r), el('span', { text: REACTION_LABEL[r] }))));
     this.me.box.append(this.left, this.leftSr);
     this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
@@ -47,10 +48,10 @@ export class Hud {
 
   set(h: MatchHud): void {
     const prev = this.h; this.h = h;
-    const s = h.state, them = (1 - h.me) as Seat, live = s.phase === 'aiming';
+    const s = h.state, them = (1 - h.me) as Seat, live = s.phase === 'aiming'; if (live) this.counted = 0; const pts = known(s, this.counted);
     for (const [p, seat] of [[this.me, h.me], [this.opp, them]] as const) {
       setText(p.name, h.names[seat]); p.name.title = h.names[seat];
-      setText(p.pts, String(s.points[seat])); setText(p.ptsW, s.points[seat] === 1 ? 'point' : 'points');
+      setText(p.pts, String(pts[seat])); setText(p.ptsW, pts[seat] === 1 ? 'point' : 'points');
       setText(p.tw, String(s.twenties[seat])); setText(p.twW, s.twenties[seat] === 1 ? 'twenty' : 'twenties');
       const on = live && s.turn === seat; p.box.classList.toggle('on', on);
       setText(p.turn, on ? (seat === h.me ? 'Your turn' : 'Their turn') : s.round > RULES.roundsPerGame ? 'Tie-break' : `Round ${s.round} of ${RULES.roundsPerGame}`);
@@ -62,6 +63,10 @@ export class Hud {
     for (const k of [0, 1] as const) this.lostAt[k] = h.connected[k] ? 0 : this.lostAt[k] || Date.now();
     this.tick();
   }
+
+  /** So many rounds have been counted before the player's eyes: only then does the score on the table go up. */
+  private counted = 0;
+  awarded(): void { if (this.h) { this.counted = this.h.state.history.length; this.set(this.h); } }
 
   /** Four times a second. */
   tick(): void {
@@ -78,8 +83,8 @@ export class Hud {
       }
     }
     this.lastSecond = sec;
-    const s0 = h.state, mineNow = live && s0.turn === h.me; this.loud.hidden = !(mineNow && sec <= 10); setText(this.loud, String(sec));
-    const turn = s0.phase === 'aiming' ? (s0.turn === h.me ? 'me' as const : 'them' as const) : null, clock = live ? Math.min(sec, 99) : null, t0 = { them: h.names[them], theirs: s0.points[them], mine: s0.points[h.me], round: s0.round > RULES.roundsPerGame ? 'Tie-break' : `Round ${s0.round} of ${RULES.roundsPerGame}`, twenties: [s0.twenties[h.me], s0.twenties[them]] as [number, number], turn, clock, hurry: mineNow && sec <= 10 };
+    const s0 = h.state, pts = known(s0, this.counted), mineNow = live && s0.turn === h.me; this.loud.hidden = !(mineNow && sec <= 10); setText(this.loud, String(sec));
+    const turn = s0.phase === 'aiming' ? (s0.turn === h.me ? 'me' as const : 'them' as const) : null, clock = live ? Math.min(sec, 99) : null, t0 = { them: h.names[them], theirs: pts[them], mine: pts[h.me], round: s0.round > RULES.roundsPerGame ? 'Tie-break' : `Round ${s0.round} of ${RULES.roundsPerGame}`, twenties: [s0.twenties[h.me], s0.twenties[them]] as [number, number], turn, clock, hurry: mineNow && sec <= 10 };
     const key = JSON.stringify(t0); if (key !== this.topKey) { this.topKey = key; this.table?.write(t0); }
     const over = h.state.phase === 'game_end', mine = !h.connected[h.me], theirs = !h.connected[them];
     const hold = Math.max(0, Math.ceil((RULES.reconnectMs - (Date.now() - this.lostAt[them])) / 1000));
@@ -118,5 +123,5 @@ export class Hud {
     clearTimeout(this.bubbleTimers[mine ? 0 : 1]); this.bubbleTimers[mine ? 0 : 1] = window.setTimeout(() => { p.bubble.hidden = true; }, 2600);
     if (!mine) this.a.announce(`${this.h.names[from]}: ${REACTION_LABEL[r]}`);
   }
-  reset(): void { this.h = null; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.power(null); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
+  reset(): void { this.h = null; this.counted = 0; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.power(null); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
 }

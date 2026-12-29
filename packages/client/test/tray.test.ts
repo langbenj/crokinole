@@ -1,26 +1,41 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { BOARD } from '../src/game/core.ts';
+import { REACH, SIGNS, TRAY, desk, signPoint, type Desk } from '../src/game/tabletop.ts';
 import { Lean } from '../src/game/lean.ts';
 import { Peer } from '../src/game/peer.ts';
-import { TRAY, trayPlace } from '../src/game/tabletop.ts';
-import { View } from '../src/game/view.ts';
+import { EDGE, View } from '../src/game/view.ts';
 afterEach(() => vi.unstubAllGlobals());
 
-/** The picture on my own turn, before the mouse or a finger has moved it. */
-function myTurn(w: number, h: number) {
-  const v = new View(), lean = new Lean(), peer = new Peer(); v.resize(w, h); v.closeTo = 1; v.play = { mine: true, id: 1, running: false, spent: false, power: false, loading: false, remark: false }; peer.begin(); lean.set(peer.pose()); v.look = peer.look();
-  for (let i = 0; i < 300; i++) { v.closeTo = 1; v.update(1 / 30, lean.update(1 / 30)); } return v;
+/** The picture on my own turn, before the mouse or a finger has moved it, and on his: played through picture by picture, as the game does it. */
+function picture(w: number, h: number, mine: boolean) {
+  const v = new View(), lean = new Lean(), peer = new Peer(); v.resize(w, h); v.closeTo = mine ? 1 : 0; v.play = { mine, id: 1, running: false, spent: false, power: false, loading: false, remark: false }; peer.begin(); if (mine) { lean.set(peer.pose()); v.look = peer.look(); }
+  for (let i = 0; i < 300; i++) { v.closeTo = mine ? 1 : 0; v.update(1 / 30, lean.update(1 / 30)); } return v;
 }
-const corners = (a: number) => { const p = trayPlace(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => [p.x + x! * TRAY.w / 2 * p.k, TRAY.y + TRAY.h * p.k, p.z + z! * TRAY.d / 2 * p.k] as const); };
-describe('the tray with the score', () => {
-  for (const [w, h] of [[1280, 720], [1024, 768], [390, 760], [390, 664], [360, 740], [844, 390], [932, 430], [1366, 768], [1440, 900], [1920, 1080]] as const) test(`is whole on a screen of ${w} by ${h}`, () => {
-    const v = myTurn(w, h); for (const [x, y, z] of corners(w / h)) { const q = v.project(x, y, z); expect(q.x).toBeGreaterThan(4); expect(q.x).toBeLessThan(w - 4); expect(q.y).toBeLessThan(h - 4); }
+type P3 = [number, number, number];
+const signCorners = (d: Desk): P3[] => { const s = SIGNS[d.form]; return [-1, 1].flatMap((x) => [signPoint(d.sign, x! * s.w / 2, 0, 0), signPoint(d.sign, x! * s.w / 2, 0), signPoint(d.sign, x! * s.w / 2, s.d)]); };
+const trayCorners = (d: Desk): P3[] => { const [a, b] = d.turn ? [TRAY.d, TRAY.w] : [TRAY.w, TRAY.d]; return [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [TRAY.y, TRAY.y + TRAY.h].map((y): P3 => [d.tx + x * a / 2, y, d.tz + z * b / 2]))); };
+/** Does the line from the eye through this point meet the board? */
+const overBoard = (v: View, [x, y, z]: P3) => { const c = v.cam.position; return EDGE.some(([r, h]) => { const t = (c.y - h) / (c.y - y); return Math.hypot(c.x + (x - c.x) * t, c.z + (z - c.z) * t) < r; }); };
+const along = (a: P3, b: P3) => Array.from({ length: 11 }, (_, i): P3 => [0, 1, 2].map((k) => a[k]! + (b[k]! - a[k]!) * i / 10) as P3);
+/** Height of a capital, CSS pixels, at the end of the plate where it is smallest. */
+function capital(v: View, d: Desk) {
+  const px = (x: number, u: number) => v.project(...signPoint(d.sign, x, u)); let least = 1e9;
+  for (const [x, u, w] of SIGNS[d.form].plates) for (const line of [0.68, -0.68]) for (const s of [-1, 1]) { const a = px(x + s * w / 2, u + line - 0.5), b = px(x + s * w / 2, u + line + 0.5); least = Math.min(least, Math.hypot(a.x - b.x, a.y - b.y)); } return least;
+}
+
+describe('the sign with the score and the tray with the discs', () => {
+  for (const [w, h] of [[390, 760], [390, 664], [360, 640], [360, 740], [412, 915], [844, 390], [932, 430], [667, 375], [768, 1024], [820, 1180], [1024, 768], [960, 540], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1080]] as const) for (const mine of [true, false]) test(`${w} by ${h}, ${mine ? 'my' : 'his'} turn: whole, readable, clear of the board and on the table`, () => {
+    const v = picture(w, h, mine), d = desk(w, h)[mine ? 0 : 1], S = signCorners(d), T = trayCorners(d);
+    for (const p of [...S, ...T]) { const q = v.project(...p); expect(q.x).toBeGreaterThan(3); expect(q.x).toBeLessThan(w - 3); expect(q.y).toBeGreaterThan(0); expect(q.y).toBeLessThan(h - 3); expect(Math.abs(p[0])).toBeLessThan(REACH + 0.001); expect(p[2]).toBeLessThan(REACH + 0.001); }
+    expect(capital(v, d)).toBeGreaterThan(11.95);
+    for (const p of [...along(S[2]!, S[5]!), ...along(S[3]!, S[5]!), ...along(T[0]!, T[2]!), ...along(T[2]!, T[6]!), ...along(T[1]!, T[5]!), ...along(T[5]!, T[7]!)]) expect(overBoard(v, p)).toBe(false);
   });
-  test('never touches the rim, and changes its place without a leap between shapes of the same view', () => {
-    const rim = BOARD.surfaceR + BOARD.ditchWidth + BOARD.railWidth; let was = trayPlace(0.82);
-    for (let a = 0.4; a < 3; a += 0.01) {
-      const p = trayPlace(a); for (let i = -10; i <= 10; i++) expect(Math.hypot(p.x + (i / 10) * TRAY.w / 2 * p.k, p.z - TRAY.d / 2 * p.k), `${a}`).toBeGreaterThan(rim + 0.003);
-      if (a > 0.83 && Math.abs(a - 1.5) > 0.02) expect(Math.hypot(p.x - was.x, p.z - was.z)).toBeLessThan(0.012); was = p;
+  test('they never lie on each other', () => {
+    for (const [w, h] of [[390, 760], [844, 390], [768, 1024], [1280, 800], [960, 540]] as const) for (const d of desk(w, h)) {
+      const s = signCorners(d), t = trayCorners(d), box = (a: P3[]) => [Math.min(...a.map((p) => p[0])), Math.max(...a.map((p) => p[0])), Math.min(...a.map((p) => p[2])), Math.max(...a.map((p) => p[2]))] as const, a = box(s), b = box(t); expect(a[1] <= b[0] || b[1] <= a[0] || a[3] <= b[2] || b[3] <= a[2]).toBe(true);
     }
+  });
+  test('a phone keeps its own strips along the edges free where there is room for it', () => {
+    const inset = { l: 47, r: 47, b: 21 }, [me] = desk(844, 390, inset), v = picture(844, 390, true); for (const p of [...signCorners(me), ...trayCorners(me)]) { const q = v.project(...p); expect(q.x).toBeGreaterThan(47); expect(q.y).toBeLessThan(390 - 21); }
+    const up = { l: 0, r: 0, b: 34 }; desk(390, 844, up).forEach((d, i) => { const u = picture(390, 844, i === 0); for (const p of [...signCorners(d), ...trayCorners(d)]) expect(u.project(...p).y).toBeLessThan(844 - 34); });
   });
 });

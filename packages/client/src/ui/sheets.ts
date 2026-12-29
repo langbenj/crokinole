@@ -42,7 +42,7 @@ export function settingsSheet(get: () => Saved, set: (s: Partial<Saved>) => void
   return { open() { sync.forEach((f) => f()); d.showModal(); h.focus(); }, el: d };
 }
 
-export function howToSheet(tick: () => void) {
+export function howToSheet() {
   const { d, h, body } = sheet('How to play', 'howto', () => {});
   let at = 0;
   const art = el('div', { class: 'art' }), count = el('p', { class: 'count' }), title = el('h3', { tabindex: '-1' }), text = el('p', { class: 'text' });
@@ -53,7 +53,7 @@ export function howToSheet(tick: () => void) {
     back.disabled = at === 0; setText(next, at === STEPS.length - 1 ? 'Got it' : 'Next');
     if (focus) title.focus();
   };
-  const go = (by: number) => { if (at + by >= STEPS.length) { d.close(); return; } if (at + by < 0) return; at += by; tick(); paint(true); };
+  const go = (by: number) => { if (at + by >= STEPS.length) { d.close(); return; } if (at + by < 0) return; at += by; paint(true); };
   back.addEventListener('click', () => go(-1)); next.addEventListener('click', () => go(1));
   d.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && at < STEPS.length - 1) go(1); else if (e.key === 'ArrowLeft') go(-1); });
   body.append(art, el('div', { class: 'words' }, count, title, text, el('div', { class: 'row' }, back, next)));
@@ -62,11 +62,11 @@ export function howToSheet(tick: () => void) {
 
 /** One thing to choose: the board, the pieces or the place. It leaves the table in sight, so the choice shows at once, and opens at home and in the middle of a game. */
 export interface Pick<T extends string = string> { legend?: string; name: string; ids: readonly T[]; now(): T; label(i: T): string; art?(i: T): Node; pick(i: T): void; when?(): boolean }
-export function chooserSheet(title: string, cls: string, groups: () => Pick[], a: { tick(): void; shown(on: boolean): void }, ...more: Node[]) {
+export function chooserSheet(title: string, cls: string, groups: () => Pick[], a: { shown(on: boolean): void }, ...more: Node[]) {
   const { d, h, body, close } = sheet(title, `choose ${cls}`, () => a.shown(false)); setText(close, 'Done');
   const fill = () => body.replaceChildren(...groups().filter((g) => g.when?.() ?? true).map((g) => {
     const box = el('div', { class: 'picks' }), now = g.now();
-    for (const id of g.ids) { const i = el('input', { type: 'radio', name: g.name, value: id }); i.checked = id === now; i.addEventListener('change', () => { a.tick(); g.pick(id); }); box.append(el('label', {}, i, g.art?.(id), el('span', { text: g.label(id) }))); }
+    for (const id of g.ids) { const i = el('input', { type: 'radio', name: g.name, value: id }); i.checked = id === now; i.addEventListener('change', () => { g.pick(id); }); box.append(el('label', {}, i, g.art?.(id), el('span', { text: g.label(id) }))); }
     return el('fieldset', { 'aria-label': g.legend ?? title }, g.legend && el('legend', { text: g.legend }), box);
   }), ...more);
   return { open() { if (d.open) return; fill(); a.shown(true); d.showModal(); body.scrollTop = 0; h.focus(); }, el: d };

@@ -35,6 +35,9 @@ export class Count {
   stop() { clearTimeout(this.timer); }
 }
 
+/** The match score as far as it may be told: what the last round brings is held back until the count has come to it. counted: so many rounds have been. */
+export function known(s: GameState, counted: number): [number, number] { const r = s.phase === 'round_end' && s.history.length > counted ? s.history[s.history.length - 1]!.points : [0, 0]; return [s.points[0] - r[0]!, s.points[1] - r[1]!]; }
+
 /** Whose column it is: always You, with the name below it if there is one. */
 export const column = (names: [string, string], me: Seat, s: Seat): [string, string] => (s !== me ? [names[s], ''] : ['You', names[s] === 'Guest' || names[s] === 'You' ? '' : names[s]]);
 
