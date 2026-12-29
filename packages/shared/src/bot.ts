@@ -12,8 +12,9 @@ export type BotLevel = 'easy' | 'medium' | 'hard';
  */
 const LEVELS: Record<BotLevel, { tries: number; finalists: number; repeats: number; aimSd: number; powerSd: number; /** share of shots that simply go wrong */ flub: number }> = {
   easy: { tries: 12, finalists: 1, repeats: 0, aimSd: 0.055, powerSd: 0.14, flub: 0.10 }, // an ordinary man in a bar: the default
-  medium: { tries: 30, finalists: 2, repeats: 2, aimSd: 0.033, powerSd: 0.12, flub: 0.05 },
-  hard: { tries: 120, finalists: 6, repeats: 5, aimSd: 0.012, powerSd: 0.055, flub: 0 },
+  // Measured against easy over 80 games: easy hits 64% of the time and knocks a disc off with 29%, medium 68% and 33%, hard 76% and 40%. The old hard, at 95% and 71%, never seemed to miss.
+  medium: { tries: 18, finalists: 1, repeats: 0, aimSd: 0.046, powerSd: 0.13, flub: 0.10 },
+  hard: { tries: 40, finalists: 3, repeats: 2, aimSd: 0.038, powerSd: 0.12, flub: 0.10 },
 };
 
 interface Plan { place: number; aim: number; speed: number; score: number }
