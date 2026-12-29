@@ -184,8 +184,10 @@ export const MOODS: Record<Mood, MoodLook> = {
   happy: { u: { smile: 0.5 }, l: { smile: 0.6 }, body: { pitch: -0.02 } }, gutted: { u: { brow: 0.25, smile: 0.25 }, l: { smirk: 0.35, smile: 0.12 }, body: { slump: 0.014, pitch: 0.02 } } /* a good loser */, thinking: { u: { concentrate: 0.45, brow: 0.2 }, l: { pout: 0.22 }, body: { roll: 0.04 } },
 };
 
+const TENSE: MoodLook = { u: { breath: 0.5, worry: 0.45 }, l: { parted: 0.55 } };
+
 export class Face {
-  constructor(private scripts: Record<string, Script[]> = SCRIPTS, private moods: Record<Mood, MoodLook> = MOODS) {}
+  constructor(private scripts: Record<string, Script[]> = SCRIPTS, private moods: Record<Mood, MoodLook> = MOODS, private suspense: MoodLook = TENSE, private stare = 0.6) {}
   private U = EXPR.map(() => new Spring(0, 9)); private L = EXPR.map(() => new Spring(0, 9));
   private lid = [new Spring(0, 30), new Spring(0, 30)];
   private r = rng(20); private last: Record<string, number> = {}; private recent: { key: string; t: number }[] = [];
@@ -247,7 +249,7 @@ export class Face {
       if (cur) { put(u, cur.u, 1); put(l, cur.l, 1); lids = cur.lids ?? 0; laugh = cur.laugh ?? 0; for (const k in cur.body) b[k as keyof Body] += cur.body![k as keyof Body]! - BODY[k as keyof Body]; }
     }
     const t = this.tense.step(this.tension, dt, this.tension > this.tense.x ? 6 : 3);
-    if (t > 0.01) { for (let i = 0; i < u.length; i++) { u[i]! *= 1 - 0.7 * t; l[i]! *= 1 - 0.7 * t; } put(u, { breath: 0.5 * smooth(t), worry: 0.45 * t }, 1); put(l, { parted: 0.55 * smooth(t) }, 1); b.breath *= 1 - t; b.lean += 0.03 * t; b.pitch += 0.05 * t; b.shrug += 0.008 * t; }
+    if (t > 0.01) { for (let i = 0; i < u.length; i++) { u[i]! *= 1 - 0.7 * t; l[i]! *= 1 - 0.7 * t; } put(u, this.suspense.u, smooth(t)); put(l, this.suspense.l, smooth(t)); b.breath *= 1 - t; b.lean += 0.03 * t; b.pitch += 0.05 * t; b.shrug += 0.008 * t; }
     const cap = (a: number[]) => { const s = a.reduce((x, y) => x + Math.max(0, y), 0); if (s > 1.12) for (let i = 0; i < a.length; i++) a[i]! *= 1.12 / s; }; cap(u); cap(l);
     // brows and eyes lead, the mouth follows; coming back is slower than arriving
     for (let i = 0; i < EXPR.length; i++) { this.U[i]!.step(u[i]!, dt, Math.abs(u[i]!) > Math.abs(this.U[i]!.x) ? 13 : 5); this.L[i]!.step(l[i]!, dt, Math.abs(l[i]!) > Math.abs(this.L[i]!.x) ? 9.5 : 4.2); }
@@ -263,7 +265,7 @@ export class Face {
     let bl = 0;
     if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.34 ? smooth(this.blinkT / 0.34) : this.blinkT < 0.52 ? 1 : smooth((1.45 - this.blinkT) / 0.93); if (this.blinkT > 1.45) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
     // lids ride low by nature, follow the gaze down, and narrow when he is amused
-    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - 0.6 * clamp(wide * 1.2)));
+    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - this.stare * clamp(wide * 1.2)));
     this.lid[0]!.step(shut, dt, 16); this.lid[1]!.step(shut, dt, 15);
     this.lids[0] = clamp(Math.max(bl, this.lid[0]!.x)); this.lids[1] = clamp(Math.max(bl * 0.98, this.lid[1]!.x));
   }

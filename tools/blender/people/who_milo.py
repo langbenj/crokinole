@@ -4,7 +4,7 @@ import numpy as np
 _m = 'macrodetails/'
 def bare(c, cen):
     """His shirt is as warm as his skin, but far yellower: what tells them apart is how much blue is left beside the red."""
-    x, z = np.abs(cen[:, 0]), cen[:, 2]; r, g, b = c.T; blue = b / (r + 1e-3); flesh = (blue > .50) & (blue < .86) & (r > .32); arm = (x > .23) & (z < 1.36); head = (z > 1.45) & (np.hypot(cen[:, 0], cen[:, 1] + .02) < .10)
+    x, z = np.abs(cen[:, 0]), cen[:, 2]; r, g, b = c.T; blue = b / (r + 1e-3); flesh = (blue > .50) & (blue < .86) & (r > .32); arm = (x > .23) & (z < 1.36); head = (z > 1.45) & ((z > 1.475) | (cen[:, 1] > -.09)) & (np.hypot(cen[:, 0], cen[:, 1] + .02) < .10)
     return arm, head, (arm & flesh) | (x > .335) | (head & flesh) | ((z > 1.56) & (blue < 1.0) & ~((blue < .48) & (r > .4)))
 def dye(a):
     """The mustard shirt becomes leaf green (a boy in mustard stands in the kitchen already): same light and folds, buttons, T-shirt and jeans untouched."""
@@ -15,12 +15,12 @@ OWN = dict(TIGHT=True,
   MOVE=(0, -.037, .433), HEIGHT=1.36,
   BODY={_m + 'caucasian-male-child': 1, _m + 'universal-male-child-averagemuscle-averageweight': 1},
   FACE={'head/head-round': .3, 'cheek/l-cheek-volume-incr': .3, 'cheek/r-cheek-volume-incr': .3}, LIKE_MAN=True,
-  BARE=bare, WAIST=.98, FRINGE=1.682, HAIR_LUM=.40, HAIRLINE=0, CURLS=(30000, 6500), CARD_TRIS=10, NECK_R=.078,
+  BARE=bare, WAIST=.98, FRINGE=1.682, HAIR_LUM=.40, HAIRLINE=0, CURLS=(30000, 6500), CARD_TRIS=10, NECK_EDGE=lambda p: (np.hypot(p[:, 0], p[:, 1]) < .078) & (np.abs(p[:, 2] - 1.494 - .63 * (p[:, 1] + .061)) < .012), 
   DEPTH=(.55, .0065), EYE=.0140, IRIS=.0068, TUCK=1.53, CLOTH=lambda c: ~((c[:, 2] / (c[:, 0] + 1e-3) > .50) & (c[:, 2] / (c[:, 0] + 1e-3) < .86) & (c[:, 0] > .3)),
   SKIN_A=7, FRINGE_OFF=True, WRINKLES=.45, PORES=.4,
   HAND=.152, HAND_TONE=[63, 14.5, 21.5], HAND_AT=(.30, 1.235), COLLARBONE=(.022, -.035, 1.478), PELVIS_Y=-.028, SLEEVE_X=.22, SIZE=(.94, 1.), ARM=1.14, NECKLINE=(1.455, .0),
   CHIN=[.003, -.112, 1.557], BITE=(-.115, 1.5842), GAP=.0018, TEETH=(.93, 3.2, .94), JAW_BACK=.002, HAIR_TONE=[25, 6, 10], HAIR_CONTRAST=1.8, HAIR_MAX=36, HAIR_EDGE=13, DYE=dye,
-  IRIS_COLORS=[[7, 6, 6], [7, 6, 6], [26, 15, 10], [66, 37, 21], [90, 51, 28], [74, 41, 23], [42, 24, 15], [24, 15, 12]], IRIS_FIBRE=(.5, .3, .18), EYE_WHITE=[214, 208, 202.], VEINS=.25,
+  IRIS_COLORS=[[7, 6, 6], [7, 6, 6], [30, 18, 12], [74, 45, 27], [100, 62, 38], [84, 51, 31], [50, 31, 20], [28, 18, 14]], IRIS_FIBRE=(.5, .3, .18), EYE_WHITE=[214, 208, 202.], VEINS=.25,
   EARS=((90, ((342, 250), (421, 342), (306, 523), (306, 296), (263, 428)), ((367, 220), (430, 306), (334, 469), (313, 281), (306, 414))),
         (-90, ((439, 255), (363, 333), (497, 525), (490, 307), (533, 429)), ((432, 220), (367, 307), (461, 469), (492, 282), (507, 414)))),
 )

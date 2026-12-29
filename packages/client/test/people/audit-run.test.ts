@@ -9,7 +9,7 @@ vi.mock('../../src/people/materials.ts', () => import('./node-man.ts'));
 vi.mock('../../src/people/load.ts', () => import('./node-man.ts'));
 
 test.runIf(process.env.AUDIT)('full audit', { timeout: 1e6 }, async () => {
-  const { createOpponent } = await import('../../src/people/opponent.ts'), man = await createOpponent('low'), a = new Audit(man), only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+  const { createOpponent } = await import('../../src/people/opponent.ts'), man = await createOpponent('low', { who: await (await import('../../src/people/cast.ts')).character((process.env.WHO ?? 'ray') as 'ray') }), a = new Audit(man), only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
   const rows: { name: string; group: string; worst: Reading; when: Record<string, string>; bad: number; n: number }[] = [], total: Record<string, { bad: number; worst: number; at: string }> = {}; const pops: string[] = []; let prev = '', n = 0, badFrames = 0; const t0 = Date.now();
   for (const s of SCENARIOS) if (!only || only.test(s.name) || only.test(s.group)) {
     a.forget(); const row = { name: s.name, group: s.group, worst: {} as Reading, when: {} as Record<string, string>, bad: 0, n: 0 }; let fl = -1; const wasFlick = man.flick; man.flick = () => { fl = 0; wasFlick(); };
