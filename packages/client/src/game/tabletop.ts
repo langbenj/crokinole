@@ -114,7 +114,7 @@ export function things(d: Desk, mirror = 1): Things {
   return { ax: d.sign.x * mirror, az: d.sign.z, hull: new Float64Array(hull), top: new Float64Array(top), foot: new Float64Array(foot), caps: new Float64Array(caps) };
 }
 /** The part of the picture in which they have to be whole. */
-export const frame = (d: Desk, w: number, h: number, i: Insets): Frame => ({ l: 4 + i.l * d.part, r: w - 4 - i.r * d.part, b: h - 4 - i.b * d.part });
+export const frame = (d: Desk, w: number, h: number, i: Insets): Frame => ({ l: 4 + i.l * d.part, r: w - 4 - i.r * d.part, b: h - 4 - i.b * d.part, hold: d.form === 'row' ? 1 : 0 });
 
 function sheet(w: number, h: number) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -303,7 +303,7 @@ export class Tabletop implements TabletopApi {
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
     // Tall: between the rim and the table's near edge. Wide: beside the board, the slate and the buttons halfway along so they show on both players' turns.
-    const up = Math.min(1, Math.max(0, (a - 0.5) / 0.087)); /* an upright phone whose browser keeps its bars has less height, so the dish moves up to the rim */ this.edge = this.insets(); [this.mineAt, this.hisAt] = desk(w, h, this.edge); this.mirror = m; for (const [g, x] of this.sides) g.position.x = x * m; this.pts = things(this.mineAt, m); this.free = frame(this.mineAt, w, h, this.edge); this.homeTall = tall; this.spreadAt = -1; this.form = this.mineAt.form; for (const f of ['row', 'block'] as const) this.signs[f].visible = f === this.form; this.size();
+    const up = Math.min(1, Math.max(0, (a - 0.5) / 0.087)); /* an upright phone whose browser keeps its bars has less height, so the dish moves up to the rim */ this.edge = this.insets(); [this.mineAt, this.hisAt] = desk(w, h, this.edge); this.mirror = m; for (const [g, x] of this.sides) g.position.x = x * m; this.pts = things(this.mineAt, m); this.free = frame(this.mineAt, w, h, this.edge); if (this.free.hold) this.free.hold = m; this.homeTall = tall; this.spreadAt = -1; this.form = this.mineAt.form; for (const f of ['row', 'block'] as const) this.signs[f].visible = f === this.form; this.size();
     if (tall) { put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158 - 0.008 * up - (a > 0.65 ? 0.006 : 0), 0.411 - 0.007 * up - (a > 0.65 ? 0.005 : 0)); }
     this.dishAt = { x: this.powder.dish.position.x, z: this.powder.dish.position.z, away: 0 };
     if (tall) this.dishAt.away = a > 0.65 ? 0.036 : 0; else if (wide) { coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); this.powder.dish.position.set(this.lefty ? -0.462 : 0.462, y, 0.1); }

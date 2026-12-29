@@ -9,7 +9,8 @@ import { EDGE } from './view.ts';
 export interface Kept { x: number; z: number; g: number; s: number; ex: number; ey: number; ez: number }
 /** Points of the sign and the tray, seat frame, x y z each. hull: every corner. top: what could hide the board. foot: what stands on the table. caps: foot and head of a capital, in pairs. */
 export interface Things { ax: number; az: number; hull: Float64Array; top: Float64Array; foot: Float64Array; caps: Float64Array }
-export interface Frame { l: number; r: number; b: number }
+/** hold: on an upright phone they always stay at the left edge (1), or the right (-1): the arm that shoots comes in from the other side and must not lie over the power. */
+export interface Frame { l: number; r: number; b: number; hold?: number }
 
 const v = new THREE.Vector3(), TABLE = -0.052, RAIL = EDGE[0][1] + 0.003, R = EDGE[1][0];
 /** Smallest capitals, CSS pixels, and the most that sign and tray may grow for them. */
@@ -26,7 +27,7 @@ export class Keeper {
     const o = this.out, t = this.t, X = t.ax + o.x, Z = t.az + o.z, d = 0.005; v.set(X, TABLE, Z); this.see(); const x = v.x, y = v.y; v.set(X + d, TABLE, Z); this.see(); const a = (v.x - x) / d, c = (v.y - y) / d; v.set(X, TABLE, Z + d); this.see(); const b = (v.x - x) / d, e = (v.y - y) / d, det = a * e - b * c;
     if (Math.abs(det) < 1) return; o.x += Math.max(-0.2, Math.min(0.2, (px * e - py * b) / det)); o.z += Math.max(-0.2, Math.min(0.2, (py * a - px * c) / det));
   }
-  private inside(f: Frame): boolean { this.box(); const px = this.x0 < f.l ? f.l - this.x0 : this.x1 > f.r ? Math.max(f.r - this.x1, f.l - this.x0) : 0, py = this.y1 > f.b ? f.b - this.y1 : 0; if (Math.abs(px) < 0.05 && Math.abs(py) < 0.05) return true; this.slide(px, py); return false; }
+  private inside(f: Frame): boolean { this.box(); const px = f.hold ? (f.hold > 0 ? f.l + 4 - this.x0 : f.r - 4 - this.x1) : this.x0 < f.l ? f.l - this.x0 : this.x1 > f.r ? Math.max(f.r - this.x1, f.l - this.x0) : 0, py = this.y1 > f.b ? f.b - this.y1 : 0; if (Math.abs(px) < 0.05 && Math.abs(py) < 0.05) return true; this.slide(px, py); return false; }
   /** How far the nearest part is from hiding the board, metres at the rim. */
   private air(): number { const o = this.out, a = this.t.top; let n = 9; for (let i = 0; i < a.length; i += 3) { this.put(a, i); const x = v.x, y = v.y, z = v.z; for (let k = 0; k < EDGE.length; k++) { const q = (o.ey - EDGE[k]![1]) / (o.ey - y); n = Math.min(n, Math.hypot(o.ex + (x - o.ex) * q, o.ez + (z - o.ez) * q) - EDGE[k]![0]); } } return n; }
   /** Height of the smallest capitals, had nothing grown. */
