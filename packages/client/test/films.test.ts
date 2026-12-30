@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { callNames, decoders, facing, readManifest, shareDecoders } from '../src/rooms/film.plan.ts';
+import { callNames, decoders, facing, oneByOne, readManifest, shareDecoders } from '../src/rooms/film.plan.ts';
 
 const DIR = new URL('../public/films/', import.meta.url);
 
@@ -25,5 +25,6 @@ describe('filmed people', () => {
     expect(shareDecoders([on, { ...on, plays: true }, { ...on, gag: true }], 2)).toEqual([false, true, true]);
     expect(decoders({ low: false, touch: true })).toBeLessThanOrEqual(4); expect(decoders({ low: false, touch: true, saveData: true })).toBe(0);
   });
+  it('wakes them one after another, and never stops who plays', () => { expect(oneByOne([true, false, false], [true, true, true], [0, 0, 0], true)).toEqual([true, true, false]); expect(oneByOne([true, false], [true, true], [0, 0], false)).toEqual([true, false]); expect(oneByOne([true, true], [false, true], [0, 0], true)).toEqual([false, true]); expect(oneByOne([false, false], [true, true], [5, 2], true)).toEqual([false, true]); });
   it('knows a 3D person by the name the gags use', () => expect(callNames('actor-../../hall/hall-caretaker')).toContain('caretaker'));
 });

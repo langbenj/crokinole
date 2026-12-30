@@ -106,7 +106,7 @@ export async function createRoom(env: EnvironmentId, quality: Quality): Promise<
       if (scheduler.viewerSide !== side) { side = scheduler.viewerSide; scheduler.stop(); } // the other chair: whatever was playing is behind the viewer now
       built.update?.(d, t, c.calm, side);
       scheduler.update(d, c);
-      films?.update(d, { calm: c.calm, still: !!c.still }, eye, side);
+      films?.update(d, { calm: c.calm, still: !!c.still, soon: !!c.soon }, eye, side);
     },
     cue(kind) { built.cue?.(kind); scheduler.cue(kind); },
     dispose() {

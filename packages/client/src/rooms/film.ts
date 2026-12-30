@@ -14,7 +14,7 @@ import { contact } from './beast.ts';
 import { FLOOR, type Kit } from './kit.ts';
 import type { Gag, GagScheduler } from './gags.ts';
 import type { Actor } from './people.ts';
-import { callNames, decoders, facing, readManifest, shareDecoders, sideOf, type FilmGag, type FilmSpec } from './film.plan.ts';
+import { callNames, decoders, facing, oneByOne, readManifest, shareDecoders, sideOf, type FilmGag, type FilmSpec } from './film.plan.ts';
 import { filmMaterials, type FilmUniforms } from './film.shader.ts';
 
 /** Seconds: six frames of the crossfade; how long before the end the next clip is started; how long a clip may take to show its first frame. */
@@ -73,7 +73,7 @@ export class Film {
   private clip: 'idle' | FilmGag = 'idle'; private coming: 'idle' | FilmGag = 'idle';
   private asked: { gag: FilmGag; at: number } | null = null; private retry = 0; private misses = 0; private lastIdle = '';
   /** Seconds (of the game's clock: a slow machine draws seldom) since it was last inside the picture. Somebody nobody sees needs no decoder: while a player bends over the board they all rest. */
-  unseen = 0; allowed = false; blocked = false;
+  unseen = 0; /** when it was last let start */ turn = 0; allowed = false; blocked = false;
 
   constructor(readonly spec: FilmSpec, kit: Kit, box: HTMLElement, private readonly urls: Map<string, string>, private poster: THREE.Texture | null) {
     this.side = sideOf(spec.pos[2]); const { colour, depth, uniforms } = filmMaterials(spec.light), [w, h] = spec.size; this.u = uniforms; this.mats = [colour, depth];
@@ -164,6 +164,8 @@ export class Film {
 
 /** Everybody filmed in one room. */
 export class Films {
+  /** Seconds out of the picture before a clip rests. All of them waking at once, just as the camera pans up to them, made the pan stumble: where decoders are plenty nobody rests. */
+  rest = matchMedia?.('(pointer: coarse)').matches ? 0.8 : 1e9; private woke = 0;
   private side: -1 | 1 | 0 = 0; private last = now(); private asleep = 0; private gone = false; private readonly guard: ReturnType<typeof setInterval>; private hidden: { side: -1 | 1; put(on: boolean): void }[] = []; private readonly tap = () => { for (const a of this.actors) a.bless(); };
   constructor(readonly actors: Film[], private readonly root: THREE.Object3D, private readonly box: HTMLElement, private readonly blobs: string[], readonly most: number) {
     this.guard = setInterval(() => this.watch(), 500); document.addEventListener('visibilitychange', this.watch); for (const e of TAPS) addEventListener(e, this.tap, { passive: true, capture: true });
@@ -187,10 +189,10 @@ export class Films {
     return { id: `film:${f.spec.id}:${g.id}`, side: f.side, weight: g.weight, ...(g.cues.length ? { cues: g.cues } : {}), ...(g.rare ? { rare: true as const } : {}), ...(g.answer ? { answer: true as const } : {}), ...(g.stay ? { stay: true as const } : {}), uses: [`film:${f.spec.id}`], get duration() { return !on ? 6 : f.busyWith(g) ? 1e9 : 0; }, ready: () => f.ready(g), play() { if (!on) { on = true; f.ask(g); } }, reset() { on = false; f.drop(g); } };
   }
 
-  update(dt: number, o: { calm: boolean; still: boolean }, eye: THREE.Vector3, viewer: 1 | -1): void {
+  update(dt: number, o: { calm: boolean; still: boolean; /** the eyes are about to come up */ soon?: boolean }, eye: THREE.Vector3, viewer: 1 | -1): void {
     if (this.gone) return; const T = now(); this.last = T; this.asleep = 0; const side = -viewer as -1 | 1;
     if (side !== this.side) { this.side = side; for (const h of this.hidden) h.put(h.side === side); for (const a of this.actors) { a.root.visible = a.side === side; if (!a.root.visible) a.sleep(); } }
-    const here = this.actors.filter((a) => a.side === side), may = shareDecoders(here.map((a) => ({ wants: !document.hidden && !o.still && a.unseen < 0.8 && a.lives, gag: a.gag || a.wanted, plays: a.plays })), this.most); let n = 0;
+    const here = this.actors.filter((a) => a.side === side), may = oneByOne(here.map((a) => a.plays), shareDecoders(here.map((a) => ({ wants: !document.hidden && !o.still && (o.soon || a.unseen < this.rest) && a.lives, gag: a.gag || a.wanted, plays: a.plays })), this.most), here.map((a) => a.turn), T - this.woke > 0.15); may.forEach((m, i) => { if (m && !here[i]!.plays) here[i]!.turn = this.woke = T; }); let n = 0;
     here.forEach((a, i) => { a.allowed = may[i]!; }); for (const a of here) n += a.running; for (const a of here) { const was = a.running; a.update(dt, o.calm, o.still || !this.most, n >= this.most, eye); n += a.running - was; }
   }
   dispose(): void { this.gone = true; clearInterval(this.guard); document.removeEventListener('visibilitychange', this.watch); for (const e of TAPS) removeEventListener(e, this.tap, { capture: true }); for (const a of this.actors) a.dispose(); this.box.remove(); for (const b of this.blobs) URL.revokeObjectURL(b); }
