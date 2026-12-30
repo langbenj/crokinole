@@ -12,7 +12,7 @@ def clean(rgb, nrm):
     S = rgb.shape[0]; m, X = places(S); L = cv2.cvtColor(rgb.astype(np.float32) / 255, cv2.COLOR_RGB2LAB); P, C = X[m], L[m]
     blue = (C[:, 2] < -7) & (C[:, 0] > 34); tee = (np.abs(C[:, 1]) < 5) & (C[:, 2] > -7) & (C[:, 0] > 55); skin = (C[:, 1] > 9) & (C[:, 0] > 35)
     s = np.random.default_rng(0).permutation(len(P))[:160000]; t = cKDTree(P[s]); lab = np.where(blue, 1., np.where(tee | skin, -1.5, 0.))[s]
-    nb = t.query(P, 40, workers=2)[1] if len(P) < 9e5 else np.concatenate([t.query(p, 40, workers=2)[1] for p in np.array_split(P, 8)]); vote = lab[nb].mean(1); vote = vote[s][nb].mean(1); shirt = vote > 0
+    nb = t.query(P, 40, workers=2)[1] if len(P) < 9e5 else np.concatenate([t.query(p, 40, workers=2)[1] for p in np.array_split(P, 8)]); vote = lab[nb].mean(1); vote = vote[s][nb].mean(1); shirt = (vote > 0) | (P[:, 2] > 1.497) # no T-shirt that high: what is white there is the torn inside of the collar
     q = s[~shirt[s]]; d = cKDTree(P[q]).query(P, workers=2)[0] * shirt * 1e3; q2 = s[shirt[s]]; e = cKDTree(P[q2]).query(P, workers=2)[0] * ~shirt * 1e3 # millimetres from the line, on either cloth
     collar = np.clip((P[:, 2] - 1.402) / .008, 0, 1) * np.clip((.128 - np.abs(P[:, 0])) / .012, 0, 1); k = shirt * np.maximum(np.clip((5.5 - d) / 2, 0, 1), collar); good = shirt & blue & (d > 6); mu = C[good].mean(0); dev = C[:, 0] - mu[0]
     out = C.copy(); new = np.stack([mu[0] + np.clip(dev, -6, 4) * .6, np.full(len(C), mu[1]), np.full(len(C), mu[2])], 1); out = C * (1 - k[:, None]) + new * k[:, None]

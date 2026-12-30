@@ -64,7 +64,9 @@ def main():
     t2 = None
     for i in rg.permutation(len(m)):
         if not keep or np.min(np.linalg.norm(np.array(keep) - m[i], axis=1)) > .0022: keep.append(m[i])
-    line = np.array(keep); front = line[(line[:, 1] < .0)]; print('hairline points', len(line), len(front))
+    line = np.array(keep)
+    if own('SIDEBURN'): line = line[~((np.abs(line[:, 0]) > .050) & (line[:, 2] < 1.662) & (line[:, 1] < np.interp(line[:, 2], *own('SIDEBURN')) + .002))]
+    front = line[(line[:, 1] < .0)]; print('hairline points', len(line), len(front))
     for p in line:
         dd, k = st.query(p, 12); sk = sv[skinv[k]].mean(0); away = sk - p; away /= np.linalg.norm(away) + 1e-9; up = p[2] > 1.70
         for _ in range(4): r = p + away * rg.uniform(-.003, .0125) + rg.normal(size=3) * .001; card(r, rg.uniform(.018, .032) if up else rg.uniform(.010, .018), rg.uniform(.005, .009), (.0002, rg.uniform(.001, .004)), rg.uniform(.85, 1.25), rg.integers(0, 5))
@@ -75,7 +77,7 @@ def main():
         for i in q: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0002, rg.uniform(*lift)), rg.uniform(.8, 1.3), rg.integers(*tiles))
     scatter(lambda p, n: p[2] > 1.725 and n[2] > .1, 230, (.028, .05), (.006, .011), (.001, .006), (1, 8)); scatter(lambda p, n: p[2] <= 1.725 and p[2] > 1.56, 220, (.016, .03), (.005, .009), (.0008, .0028), (1, 8)); scatter(lambda p, n: abs(p[0] - PART) < .012 and p[2] > 1.73, 50, (.02, .035), (.005, .008), (.002, .006), (0, 5))
     if own('COMBED'): # long locks lying close all over: they show which way it is combed, where the scan's own picture is only grain
-        a_, b_ = own('COMBED'); scatter(lambda p, n: p[2] > 1.705, a_, (.045, .075), (.009, .015), (.0006, .0022), (3, 8)); scatter(lambda p, n: p[2] <= 1.705 and p[2] > 1.575, b_, (.030, .050), (.008, .013), (.0005, .0016), (3, 8))
+        a_, b_ = own('COMBED'); scatter(lambda p, n: p[2] > 1.705, a_, (.045, .075), (.009, .015), (.0006, .0022), (3, 8)); scatter(lambda p, n: p[2] <= 1.705 and p[2] > 1.575, b_, (.018, .032), (.007, .011), (.0002, .0008), (3, 8))
     np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C)); print('cards', len(V), 'tris', len(F))
 if __name__ == '__main__':
     if not WHO: strands() # the tiles of strands are the same for all

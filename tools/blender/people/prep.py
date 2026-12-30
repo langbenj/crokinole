@@ -103,6 +103,12 @@ if mine('OWN_SMILE'): # lips that open wide move as one piece each: single point
     cx_ = V1[lipr, 0]; k_ = k_ * np.clip(np.minimum(V1[:, 0] - cx_.min(), cx_.max() - V1[:, 0]) / .008, 0, 1)[:, None] # the corners stay where the photographs have them
     for i in (4, 5):
         for _ in range(10): Dv[i] += .5 * k_ * (Ad @ Dv[i] - Dv[i])
+if mine('LAUGH'): # the photographed laugh pulls to one side: both corners go up and out alike, and a little less far
+    ca, cb = lipr[V1[lipr, 0].argmin()], lipr[V1[lipr, 0].argmax()]
+    for i, wide_ in ((4, 1.), (5, mine('LAUGH'))):
+        a_, b_ = Dv[i][ca].copy(), Dv[i][cb].copy(); lv = (V1[ca, 2] + a_[2] + V1[cb, 2] + b_[2]) / 2; hx = (b_[0] - a_[0]) / 2 * wide_; print('corners', i, a_ * 1e3, b_ * 1e3, 'rest', V1[ca, 2] - V1[cb, 2])
+        fix = {ca: np.array([-hx - a_[0], 0, (lv - V1[ca, 2] - a_[2]) * .85]), cb: np.array([hx - b_[0], 0, (lv - V1[cb, 2] - b_[2]) * .85])}; own2 = np.union1d(mv, ov[V1[ov, 2] < 1.61])
+        for c_, t_ in fix.items(): Dv[i][own2] += t_ * np.exp(-((V1[own2] - V1[c_]) ** 2 @ np.array([.8, .3, .8])) / .021 ** 2)[:, None]
 # lips meet in the neutral face: the two margins are drawn together with a hair of overlap
 islow = np.load(D + 'islow.npy'); mr = rim[(V1[rim, 2] < 1.61) & (np.abs(V1[rim, 0]) < .05)]; up_, lo_ = mr[~islow[mr]], mr[islow[mr]]; print('lip margin', len(up_), len(lo_)); own = np.zeros(len(V1), bool); own[mv] = own[ov] = True
 for A_, B_, sg in ((up_, lo_, -1), (lo_, up_, 1)):
