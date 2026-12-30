@@ -17,7 +17,6 @@ export interface TableText { them: string; theirs: number; mine: number; round: 
 export interface TabletopApi {
   spots: Partial<Record<SpotId, HTMLElement>>;
   write(t: TableText | null): void;
-  power(p: number | null): void;
   rack(on: boolean): void;
 }
 
@@ -39,7 +38,7 @@ export const TRAY = { w: TW, d: TD, h: TH, y: TABLE };
 const LIP = 0.35, TILT_SIGN = 36 * Math.PI / 180, PLATE = 2.85, TURN_W = 9.6;
 /** Its two forms, w along, d up the slope: the plates side by side for the strip below the board on an upright phone, one above the other for the corner between the board and the edge of the table. plates: middle along, middle up, width. */
 export const SIGNS = {
-  row: { w: 18.3, d: 3.1, plates: [[4.9, 1.55, 8.2], [-4.2, 1.55, TURN_W]] }, // the power outermost: the arm that shoots comes in from the other side and would lie over it
+  row: { w: 18.3, d: 3.1, plates: [[4.9, 1.55, 8.2], [-4.2, 1.55, TURN_W]] }, // whose turn it is outermost: the arm that shoots comes in from the other side and would lie over it
   block: { w: 9.9, d: 6.05, plates: [[0, 4.5, TURN_W], [0, 1.55, TURN_W]] },
 } as const;
 export type Form = keyof typeof SIGNS;
@@ -135,7 +134,7 @@ export class Tabletop implements TabletopApi {
   moved: () => void = () => {};
   private score = sheet(64, 32); private turn = sheet(64, 32); private keep: Array<{ dispose(): void }> = [];
   private turnMats: THREE.MeshStandardMaterial[] = []; private at = new Map<SpotId, { o: THREE.Object3D; r: number; hx: number; hz: number; y0: number; press: number; v: number }>();
-  private text: TableText | null = null; private pw: number | null = null; private pwShown = -1;
+  private text: TableText | null = null;
   private rackOn = false; private rackZ = 0; private rackU = 1; private trayU = 1; private glow = 0; private key = ''; private seen = ''; private wood = new Map<string, HTMLImageElement>(); private woodT: THREE.Texture;
   private rings = new Map<SpotId, THREE.MeshStandardMaterial>(); private faces: Array<() => void> = [];
   readonly powder: Powder;
@@ -244,16 +243,14 @@ export class Tabletop implements TabletopApi {
 
   // --- words ---------------------------------------------------------------------------------------------------------------
   write(t: TableText | null) { this.text = t; this.paint(); }
-  power(p: number | null) { this.pw = p; const q = p === null ? -1 : Math.round(p * 50); if (q !== this.pwShown) { this.pwShown = q; this.paintTurn(); } }
   rack(on: boolean) { this.rackOn = on; }
   private paint() {
     const k = JSON.stringify(this.text); if (k === this.seen) return; this.seen = k; const x = this.text, c = this.unit, W = SIGNS[this.form].plates[0][2] * c, y = (i: 0 | 1) => (PLATE / 2 - LINES[i]) * c, least = Math.min(1, 12.2 / Math.max(12.2, this.cap));
     brass(this.score, (g) => { ([['YOU', x?.mine ?? 0], [x?.them ?? 'Walt', x?.theirs ?? 0]] as const).forEach(([name, n], i) => { const at = y(i as 0 | 1), w = line(g, String(n), c, W - 0.55 * c, at, 3 * c, 'right'); line(g, name.toUpperCase(), c, 0.55 * c, at, W - w - 1.6 * c, 'left', least); }); }); this.paintTurn();
   }
   private paintTurn() {
-    const x = this.text, p = this.pw; const c = this.unit, W = TURN_W * c, y = (i: 0 | 1) => (PLATE / 2 - LINES[i]) * c, say = (g: Ctx, i: 0 | 1, t: string) => line(g, t, c, W / 2, y(i), W - 0.45 * c, 'center', Math.min(1, 12.2 / Math.max(12.2, this.cap)));
+    const x = this.text, c = this.unit, W = TURN_W * c, y = (i: 0 | 1) => (PLATE / 2 - LINES[i]) * c, say = (g: Ctx, i: 0 | 1, t: string) => line(g, t, c, W / 2, y(i), W - 0.45 * c, 'center', Math.min(1, 12.2 / Math.max(12.2, this.cap)));
     brass(this.turn, (g) => {
-      if (p !== null) { say(g, 0, `POWER ${Math.round(p * 100)}`); const b = 0.6 * c, bw = W - 2 * b, h = 0.9 * c; g.lineWidth = Math.max(1.5, c * 0.12); g.strokeRect(b, y(1) - h / 2, bw, h); g.fillRect(b, y(1) - h / 2, bw * p, h); return; }
       const late = x?.turn === 'me' && x.clock !== null && x.clock <= 20; if (x?.round) say(g, 0, late ? (x.clock === 1 ? '1 SECOND' : `${x.clock} SECONDS`) : x.round.toUpperCase().replace(' OF ', '/') /* short: every letter in it makes the sign longer or the letters smaller */); const his = `${x?.them.toUpperCase()}’S TURN`; g.font = HAND.replace('$', '100');
       say(g, 1, !x || !x.turn ? 'ROUND OVER' : x.turn === 'me' ? 'YOUR TURN' : g.measureText(his).width * c / 70 > W - 0.45 * c ? 'THEIR TURN' : his);
     });

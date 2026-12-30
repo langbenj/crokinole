@@ -1,4 +1,4 @@
-/** Everything drawn on the board to help the player: the glowing arc for placing, one line for aiming, and a small band round the disc for power. */
+/** Everything drawn on the board to help the player: the glowing arc for placing and one line for aiming. The power is in meter.ts. */
 import * as THREE from 'three';
 import { BOARD, DISC, QUADRANT_HALF, clampPlace, placePosition, type Disc, type Seat } from './core.ts';
 import { shotDir } from './aim.ts';
@@ -8,13 +8,6 @@ const Y = 0.0007;
 
 /** The line starts at the disc and never goes past the inner ring: it says which way, not what will happen. */
 const LINE = { from: DISC.r * 1.12, width: 0.021, least: DISC.r * 2.5 };
-/**
- * The power band: metres from the disc's middle, and the angles from the way of the shot, over the side where the hand is not. It fills from behind the disc forward.
- * Behind the disc there is 25 mm of board before the ditch, so no wider than this.
- */
-export const BAND = { r0: 0.0186, r1: 0.0246, bed: 0.0009, from: (178 * Math.PI) / 180, to: (52 * Math.PI) / 180 } as const;
-/** The angle up to which the band is lit: 0 nothing, 1 all of it. */
-export const bandAt = (power: number) => BAND.from + (BAND.to - BAND.from) * Math.min(1, Math.max(0, power));
 /** The next circle after the shooting line: a white line from the disc to there and no further. */
 const SHORT = BOARD.line10R;
 export function lineLength(p: { x: number; z: number }, d: { x: number; z: number }): number {
@@ -28,12 +21,9 @@ export class Guides {
   private pointer: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** The same pointer where the player's hand is in front of it, fainter, so it is never lost. */
   private through: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private band: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  /** And the band, only for a shot far across the forearm: there the fingers lie over the disc itself. */
-  private under: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private across = 0;
   /** Shared by the shaders: keeps the light the same strength whatever the room's exposure. */
   gain = { value: 1 };
-  private arcTo = 0; private ptrTo = 0; private bandTo = 0; private t = 0;
+  private arcTo = 0; private ptrTo = 0; private t = 0;
 
   constructor() {
     const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
@@ -72,25 +62,12 @@ export class Guides {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, { a: { value: 0 }, len: { value: 0.1 }, gain: this.gain }));
-    this.band = new THREE.Mesh(flat(new THREE.PlaneGeometry(0.056, 0.056)), mat(`
-      uniform float a,p,side,gain;
-      void main(){ float r=length(vP.xz), th=atan(-vP.x*side,-vP.z); // 0 = the way of the shot, growing round the free side
-        if(th<-1.5) th+=6.28318531; // the seam lies on the hand's side, not behind the disc
-        float u=(${BAND.from.toFixed(5)}-th)/${(BAND.from - BAND.to).toFixed(5)}, mid=${((BAND.r0 + BAND.r1) / 2).toFixed(5)}, w=${((BAND.r1 - BAND.r0) / 2).toFixed(5)};
-        float over=max(-u,u-1.)*${((BAND.from - BAND.to) * (BAND.r0 + BAND.r1) / 2).toFixed(5)}, d=max(abs(r-mid)-w,over), aa=fwidth(r)*.75+1e-5;
-        float bed=smoothstep(${BAND.bed.toFixed(5)}+aa,${BAND.bed.toFixed(5)}-aa,d), in_=smoothstep(aa,-aa,d+.0006), rim=bed*(1.-smoothstep(aa,-aa,d+.0001));
-        float lit=in_*smoothstep(aa,-aa,(u-p)*${((BAND.from - BAND.to) * (BAND.r0 + BAND.r1) / 2).toFixed(5)})*step(1e-4,p);
-        vec3 c=u<.5?mix(vec3(1.5,1.32,.98),vec3(1.5,.62,.09),smoothstep(.05,.5,u)):mix(vec3(1.5,.62,.09),vec3(.56,.125,.04),smoothstep(.5,.95,u)); // ivory, amber, copper
-        gl_FragColor=vec4(mix(mix(vec3(.028,.018,.012),vec3(.16,.13,.1)*gain,rim),c*gain,lit),max(bed*.82,lit)*a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`, { a: { value: 0 }, p: { value: 0 }, side: { value: 1 }, gain: this.gain }));
     const ghost = (of: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>) => {
       const m = of.material.clone(); m.uniforms = { ...of.material.uniforms, a: { value: 0 } }; m.depthFunc = THREE.GreaterDepth; m.polygonOffset = false;
       const g = new THREE.Mesh(of.geometry, m); of.add(g); g.renderOrder = 20; g.frustumCulled = false; return g;
     };
-    this.through = ghost(this.pointer); this.under = ghost(this.band);
-    for (const [m, o] of [[this.arc, 3], [this.band, 4], [this.pointer, 5]] as const) { m.position.y = Y; m.renderOrder = o; m.frustumCulled = false; m.visible = false; this.root.add(m); }
+    this.through = ghost(this.pointer);
+    for (const [m, o] of [[this.arc, 3], [this.pointer, 5]] as const) { m.position.y = Y; m.renderOrder = o; m.frustumCulled = false; m.visible = false; this.root.add(m); }
   }
 
   setSeat(seat: Seat) { this.arc.rotation.y = seat === 0 ? 0 : Math.PI; }
@@ -106,20 +83,18 @@ export class Guides {
     u.n!.value = n;
   }
 
-  show(arc: boolean, pointer: boolean, band: boolean, hot = false) { this.arcTo = arc ? 1 : 0; this.ptrTo = pointer ? 1 : 0; this.bandTo = band ? 1 : 0; this.arc.material.uniforms.hot!.value = hot ? 1 : 0; }
+  show(arc: boolean, pointer: boolean, hot = false) { this.arcTo = arc ? 1 : 0; this.ptrTo = pointer ? 1 : 0; this.arc.material.uniforms.hot!.value = hot ? 1 : 0; }
 
-  /** power: the very number the shot is made with; null while none is given, and then the band keeps the last one as it fades. */
-  aim(seat: Seat, place: number, aim: number, power: number | null, leftHanded = false) {
+  aim(seat: Seat, place: number, aim: number) {
     const p = placePosition(seat, place), d = shotDir(seat, place, aim); this.arc.material.uniforms.place!.value = clampPlace(place);
     this.pointer.position.set(p.x + d.x * LINE.from, Y, p.z + d.z * LINE.from); this.pointer.rotation.y = Math.atan2(-d.x, -d.z); const len = Math.max(0.01, lineLength(p, d) - LINE.from); this.pointer.scale.set(LINE.width, 1, len); this.pointer.material.uniforms.len!.value = len;
-    this.band.position.set(p.x, Y, p.z); this.band.rotation.y = this.pointer.rotation.y; this.band.material.uniforms.side!.value = leftHanded ? -1 : 1; const k = Math.min(1, Math.max(0, ((aim - place) * (leftHanded ? -1 : 1) - 0.45) / 0.35)); this.across = k * k * (3 - 2 * k); if (power !== null) this.band.material.uniforms.p!.value = power;
   }
 
   update(dt: number) {
     this.t += dt;
     const ease = (m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, to: number, w: number) => { const u = m.material.uniforms.a!; u.value += (to - u.value) * (1 - Math.exp(-dt * w)); if (Math.abs(to - u.value) < 0.004) u.value = to; m.visible = u.value > 0; };
     this.arc.material.uniforms.t!.value = this.t;
-    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22); ease(this.band, this.bandTo, 20); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5; this.under.material.uniforms.a!.value = this.band.material.uniforms.a!.value * 0.6 * this.across;
+    ease(this.arc, this.arcTo, 10); ease(this.pointer, this.ptrTo, 22); this.through.material.uniforms.a!.value = this.pointer.material.uniforms.a!.value * 0.5;
   }
-  dispose() { for (const m of [this.arc, this.pointer, this.through, this.band, this.under]) { m.geometry.dispose(); m.material.dispose(); } }
+  dispose() { for (const m of [this.arc, this.pointer, this.through]) { m.geometry.dispose(); m.material.dispose(); } }
 }

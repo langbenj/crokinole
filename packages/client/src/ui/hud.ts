@@ -15,7 +15,6 @@ export class Hud {
   private left = el('div', { class: 'left', 'aria-hidden': 'true' }); private leftSr = el('span', { class: 'sr' });
   private says = el('div', { class: 'says' }); private rule = el('p', { class: 'ruling', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }); private ruleDisc = el('i', { class: 'whose', hidden: true, 'aria-hidden': 'true' }); private ruleText = el('span');
   private lost = el('p', { class: 'notice', role: 'alert' });
-  private pw = el('div', { class: 'slip power', 'aria-hidden': 'true' }); private pwN = el('b'); private pwDisc = el('i');
   private tray = el('div', { class: 'tray', hidden: true, role: 'group', 'aria-label': 'Reactions' });
   readonly react: HTMLButtonElement; readonly menu: HTMLButtonElement; readonly pet: HTMLButtonElement; readonly powder: HTMLButtonElement; readonly heap: HTMLButtonElement;
   private loud = el('div', { class: 'hurry', hidden: true, 'aria-hidden': 'true' }); private topKey = '';
@@ -32,11 +31,10 @@ export class Hud {
     this.heap = el('button', { class: 'spot round', type: 'button', 'aria-label': 'Rub your disc in the powder', 'data-quiet': true, 'aria-keyshortcuts': 'o', on: { click: () => { this.heap.blur(); a.rub(); } } });
     REACTIONS.forEach((r, i) => this.tray.append(el('button', { type: 'button', 'aria-keyshortcuts': String(i + 1), on: { click: () => this.send(r) } }, reactionIcon(r), el('span', { text: REACTION_LABEL[r] }))));
     this.me.box.append(this.left, this.leftSr);
-    this.pw.append(el('span', {}, 'Power ', this.pwN), el('div', { class: 'ruler' }, this.pwDisc));
     this.rule.append(this.ruleDisc, this.ruleText); this.says.append(this.lost, this.rule);
-    this.root.append(el('div', { class: 'sr' }, this.opp.box, this.me.box, this.pw), this.says, this.opp.bubble, this.me.bubble, this.loud, el('div', { class: 'keys', role: 'group', 'aria-label': 'Game' }, this.react, this.pet, this.menu), this.powder, this.heap, this.tray);
+    this.root.append(el('div', { class: 'sr' }, this.opp.box, this.me.box), this.says, this.opp.bubble, this.me.bubble, this.loud, el('div', { class: 'keys', role: 'group', 'aria-label': 'Game' }, this.react, this.pet, this.menu), this.powder, this.heap, this.tray);
     this.opp.bubble.classList.add('theirs'); this.me.bubble.classList.add('mine');
-    this.power(null); this.lost.hidden = true; this.ruling(null);
+    this.lost.hidden = true; this.ruling(null);
   }
 
   private slip(cls: string) {
@@ -101,11 +99,6 @@ export class Hud {
     if (t) this.ruleTimer = window.setTimeout(() => this.ruling(null), 7000);
   }
 
-  power(p: number | null): void {
-    this.table?.power(p); this.pw.classList.toggle('off', p === null); if (p === null) return;
-    const v = Math.max(0, Math.min(1, Number.isFinite(p) ? p : 0)); setText(this.pwN, String(Math.round(v * 100))); this.pwDisc.style.setProperty('--p', String(v));
-  }
-
   setSkin(s: SkinId): void { const [a, b] = SKINS[s].discs; const on = this.root.parentElement ?? this.root; on.style.setProperty('--seat0', a); on.style.setProperty('--seat1', b); /* for the panels too */ }
 
   /** The discs really in play: each player's own set, or the board's. */
@@ -123,5 +116,5 @@ export class Hud {
     clearTimeout(this.bubbleTimers[mine ? 0 : 1]); this.bubbleTimers[mine ? 0 : 1] = window.setTimeout(() => { p.bubble.hidden = true; }, 2600);
     if (!mine) this.a.announce(`${this.h.names[from]}: ${REACTION_LABEL[r]}`);
   }
-  reset(): void { this.h = null; this.counted = 0; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.power(null); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
+  reset(): void { this.h = null; this.counted = 0; this.topKey = ''; this.table?.write(null); this.loud.hidden = true; this.ruling(null); this.toggle(false); this.me.bubble.hidden = this.opp.bubble.hidden = true; this.lostAt = [0, 0]; }
 }

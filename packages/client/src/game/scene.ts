@@ -4,6 +4,8 @@ import { type WhoId } from '../people/who.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
+import { Meter, dial } from './meter.ts';
+import { shotDir } from './aim.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
 import { PetFilm } from '../people/petfilm.ts';
@@ -102,7 +104,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), twenty = new TwentyGlow(), fountain = new Fountain(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, fountain.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
-  const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), power: new Set(), sound: new Set() };
+  const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), sound: new Set() };
   const emit = <K extends keyof SceneEvents>(k: K, ...a: Parameters<SceneEvents[K]>) => { for (const f of subs[k]) safely(`listener:${k}`, () => (f as (...x: unknown[]) => void)(...a)); };
 
   let seat: Seat = 0, mine = false, nextId: number | null = null, boardNow: Disc[] = [], run: Run | null = null, spent = false /* the disc of this turn has been shot or lost, and the next turn has not come yet */, disposed = false, paused = false;
@@ -218,13 +220,19 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
 
   // --- controls ------------------------------------------------------------------------------------------------------------
-  const hint = new Hint(canvas.parentElement ?? document.body);
+  const hint = new Hint(canvas.parentElement ?? document.body), meter = new Meter(canvas.parentElement ?? document.body);
+  /** The power, curving round the disc where the screen shows it. */
+  function gauge(place: number, aim: number, power: number | null) {
+    if (power === null) { meter.show(null); return; }
+    const p = placePosition(seat, place), d = shotDir(seat, place, aim), c = view.project(p.x, DISC.h / 2, p.z), t = view.project(p.x + d.x * 0.03, DISC.h / 2, p.z + d.z * 0.03), e = view.project(p.x + DISC.r, DISC.h / 2, p.z);
+    meter.show(power, dial(c.x, c.y, { x: t.x - c.x, y: t.y - c.y }, Math.abs(e.x - c.x), canvas.clientWidth, o.leftHanded));
+  }
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
-    shoot: (s) => { emit('power', null); const f = side(); guides.aim(seat, s.place, s.aim, s.power, o.leftHanded); // what fades out, and where the finger goes, is the shot itself
+    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, s.power); // what fades out, and where the finger goes, is the shot itself
       safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: s.power }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: powerToSpeed(s.power), pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: true }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
 
-  let poseAt = 0, poseKey = '', powerWas: number | null = null, handKey = '';
+  let poseAt = 0, poseKey = '', handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
   function sendPose(force = false, a = myAim()) {
     const now = performance.now(); if (!force && now - poseAt < 1000 / 15) return;
@@ -328,13 +336,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const p = lean.update(dt);
     view.play = { mine, id: nextId, running: !!run, spent, power: (oppAim?.drag ?? 0) > 0.01, loading: controls.loading, remark: !!run && (run.grade.twenty || run.grade.nearMiss || run.grade.label === 'brilliant' || run.moment.much >= 0.75) };
     view.update(dt, p);
-    const pw = controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null; if (pw !== powerWas) { powerWas = pw; emit('power', pw); }
     if (oppAim) { if (!oppShown) oppShown = { ...oppAim, ...(oppAim.hold ? { place: 0 } : {}) }; else { const k = 1 - Math.exp(-dt * 14); oppShown.place += (oppAim.place - oppShown.place) * k; oppShown.aim += (oppAim.aim - oppShown.aim) * k; oppShown.drag += (oppAim.drag - oppShown.drag) * k; } } else oppShown = null;
     powdering(dt); floatDisc(dt); placeShooter();
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
-    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), show && controls.power !== null, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
+    guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
-    if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power, o.leftHanded);
+    if (my) guides.aim(seat, controls.shownPlace, controls.aim); gauge(controls.shownPlace, controls.aim, show && controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); fountain.update(dt, o.quality === 'low'); board?.setDull?.(view.overhead); { const l = room?.root.getObjectByName('over-board'), on = view.overhead < 0.001; if (l && l.visible !== on) l.visible = on; } /* the eyes go where the lamp hangs */ board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
@@ -568,7 +575,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
