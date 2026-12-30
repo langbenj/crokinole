@@ -19,6 +19,7 @@ import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
 import { seated, type Drawn } from './seated.ts';
 import { TwentyGlow } from './twenty.ts';
+import { Fountain } from './fountain.ts';
 import { Tabletop, type TabletopApi } from './tabletop.ts';
 import { View } from './view.ts';
 
@@ -98,7 +99,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   if (o.quality === 'high' && !small) smoothShadows(16);
-  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), twenty = new TwentyGlow(), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, tabletop.root);
+  const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), twenty = new TwentyGlow(), fountain = new Fountain(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, fountain.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
   const subs: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { shot: new Set(), pose: new Set(), power: new Set(), sound: new Set() };
@@ -236,7 +237,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** When the outcome is plain: a disc dropping in the hole says it at once, anything else has to come to rest first. */
   const tellAt = (sim: SimResult, ruling: Ruling) => { if (!ruling.valid || !(ruling.twenties[0] + ruling.twenties[1])) return Infinity; const h = sim.events.filter((e) => e.kind === 'hole').pop(); return h ? h.t + 0.22 : Infinity; };
   function tell(r: Run) {
-    if (r.told === -1) return; r.told = -1; if (r.ruling.twenties[0] + r.ruling.twenties[1]) twenty.start(); // the ruling's count, so a disc sunk on a bad shot gets no light
+    if (r.told === -1) return; r.told = -1; if (r.ruling.twenties[0] + r.ruling.twenties[1]) { const won = r.ruling.twenties[seat] > 0 && !o.reducedMotion; twenty.start(won); if (won) fountain.start(); } // the ruling's count, so a disc sunk on a bad shot gets no light. The fountain is for your own twenties only
     safely('person.feel', () => (person?.feel ? person.feel(r.moment) : person?.reactToShot?.(r.grade, r.seat !== seat)));
     if (r.grade.twenty) safely('room.cue', () => room?.cue('twenty')); else if (r.grade.label === 'blunder' || r.grade.nearMiss) safely('room.cue', () => room?.cue('miss'));
     const mineWas = r.seat === seat; if (r.grade.twenty || r.grade.takeouts > 1) film?.react(mineWas ? 'happy' : 'sad'); else if (mineWas && r.grade.label === 'blunder') film?.react('sad');
@@ -334,7 +335,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), show && controls.power !== null, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power, o.leftHanded);
-    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); board?.setDull?.(view.overhead); { const l = room?.root.getObjectByName('over-board'), on = view.overhead < 0.001; if (l && l.visible !== on) l.visible = on; } /* the eyes go where the lamp hangs */ board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
+    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); fountain.update(dt, o.quality === 'low'); board?.setDull?.(view.overhead); { const l = room?.root.getObjectByName('over-board'), on = view.overhead < 0.001; if (l && l.visible !== on) l.visible = on; } /* the eyes go where the lamp hangs */ board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
@@ -410,7 +411,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
       const r = await loadRoom(env, o.quality, renderer); if (disposed) return r; performance.mark?.(`crok:${env}:built`);
       if ((r as { standIn?: boolean }).standIn) k.stale = true; // try again next time
       await Promise.race([(r as RoomView & { complete?(): Promise<void> }).complete?.(), nap(60_000)]); if (disposed) return r; /* nobody walks into a room that is already on screen */ performance.mark?.(`crok:${env}:whole`);
-      await warm(r.root, r, () => k.urgent); k.view = r; performance.mark?.(`crok:${env}:warm`); return r;
+      await warm(r.root, r, () => k.urgent); await warm(fountain.root, r, () => k.urgent); k.view = r; performance.mark?.(`crok:${env}:warm`); return r;
     })();
     k.made.catch(() => { if (kept.get(env) === k) kept.delete(env); }); kept.set(env, k); return k;
   }
@@ -533,7 +534,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
       if (run) { const r = run; settle(r, false); }
       boardNow = d.map((x) => ({ ...x })); layOut(boardNow); guides.setBlocks(boardNow, seat);
       if (!d.length && left[0] + left[1] >= 2 * RULES.discsPerPlayer) { for (const x of ditch) drop(x.mesh); ditch.length = 0; } // a new round; a bad shot can empty the board in the middle of one
-      if (!d.length) powder.clear();
+      if (!d.length) { powder.clear(); if (view.kind !== 'match') fountain.stop(); }
       if (!controls.aiming) controls.setPlace(controls.place);
     },
     play(before, s, discId, sim, ruling, wax) {
@@ -567,7 +568,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
