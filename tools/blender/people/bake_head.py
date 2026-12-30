@@ -62,7 +62,7 @@ p2, n2 = P2[m2], N2[m2]
 if own('BY_FORM'): # what is hair and what is skin the scan knows by its form; the color of a shaded chin or ear does not tell
     hk = np.sort(np.load(D + 'split.npz')['hairfull_F'], 1) @ np.array([1, 1 << 20, 1 << 40]); ish = np.isin(np.sort(sf, 1) @ np.array([1, 1 << 20, 1 << 40]), hk); mid_ = sv[sf].mean(1); q_ = (p2 - 0); dh_, ds_ = cKDTree(mid_[ish]).query(q_, workers=2)[0], cKDTree(mid_[~ish]).query(q_, workers=2)[0]; er = np.zeros(len(p2), bool)
     for g_ in w['ears']: c_ = g_.mean(0); er |= (np.hypot((p2[:, 1] - c_[1]) / .026, (p2[:, 2] - c_[2] + .001) / .037) < 1) & (p2[:, 0] * np.sign(c_[0]) > np.abs(g_[:, 0]).min() - .004)
-    form = np.zeros((S2, S2), bool); form[m2] = (ds_ < dh_ + .001) | er | ((p2[:, 2] < 1.56) & (p2[:, 1] < .03)); earm = np.zeros((S2, S2), np.float32); earm[m2] = er; sf, su = sf[~ish], su[~ish]; del mid_, ish, hk
+    form = np.zeros((S2, S2), bool); form[m2] = ((ds_ < dh_ + .001) & (p2[:, 2] < 1.712)) | er | ((p2[:, 2] < 1.56) & (p2[:, 1] < .03)); earm = np.zeros((S2, S2), np.float32); earm[m2] = er; sf, su = sf[~ish], su[~ish]; del mid_, ish, hk
 dd, kk = cKDTree(sv[sf].mean(1)).query(p2, 6, workers=2); fn = np.cross(sv[sf[:, 1]] - sv[sf[:, 0]], sv[sf[:, 2]] - sv[sf[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12
 t = kk[np.arange(len(p2)), (dd + .02 * (1 - (fn[kk] * n2[:, None]).sum(2))).argmin(1)]; del dd, kk
 bare = np.linalg.norm(sv[sf[t]].mean(1) - p2, axis=1) > .011
