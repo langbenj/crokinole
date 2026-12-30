@@ -1,10 +1,12 @@
 /** Fetches a person's mesh and dresses it. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { coarse, tall } from './levels.ts';
 import type { FaceLight } from './materials.ts';
 
 export async function loadPerson(file: string, mats: Record<string, THREE.Material>, light: FaceLight): Promise<{ model: THREE.Object3D; meshes: THREE.SkinnedMesh[] }> {
-  const g = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/people/${file}.glb`);
+  const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/people/${file}.glb`);
   const meshes: THREE.SkinnedMesh[] = [];
   g.scene.traverse((o) => {
     const m = o as THREE.SkinnedMesh; if (!m.isMesh) return;
@@ -16,11 +18,10 @@ export async function loadPerson(file: string, mats: Record<string, THREE.Materi
     m.castShadow = !clear && !['eye', 'lash', 'mouth', 'tongue', 'gum', 'teeth', 'gold' /* a chain on the skin: its shadow was a gray speck on the shirt */].includes(name); m.receiveShadow = !clear;
     m.renderOrder = { lidshade: 1, lash: 1.5, cornea: 2, wet: 3, haircard: 4 }[name] ?? 0;
     if (name === 'lash') halves(m.geometry);
-    m.onBeforeRender = (r, _s, camera) => { light.sync(camera, r.toneMappingExposure); light.uniforms.fPixel.value = 2 / Math.max(1, r.getRenderTarget()?.height ?? r.getDrawingBufferSize(SIZE).y); };
+    m.onBeforeRender = (r, _s, camera) => { light.sync(camera, r.toneMappingExposure); light.uniforms.fPixel.value = 2 / tall(r); };
   });
-  return { model: g.scene, meshes };
+  await coarse(meshes, g.parser); return { model: g.scene, meshes };
 }
-const SIZE = new THREE.Vector2();
 /** Every lash is five points: two pairs across it and its tip. Which way each point lies from the middle of the hair, so that the shader can widen it. */
 export function halves(g: THREE.BufferGeometry): void {
   const p = g.getAttribute('position'), h = new Float32Array(p.count * 3);

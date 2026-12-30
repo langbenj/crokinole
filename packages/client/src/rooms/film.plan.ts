@@ -83,6 +83,11 @@ export function shareDecoders(list: readonly { wants: boolean; gag: boolean; pla
   for (const a of rank) out[a.i] = true; return out;
 }
 
+/** Of those who may play, only one that is not playing yet starts at a time, and only when it is time for one. The one whose last turn is longest ago goes first, so one that cannot start holds nobody up. */
+export function oneByOne(plays: readonly boolean[], may: readonly boolean[], turn: readonly number[], time: boolean): boolean[] {
+  let who = -1; may.forEach((m, i) => { if (m && !plays[i] && (who < 0 || turn[i]! < turn[who]!)) who = i; }); return may.map((m, i) => m && (plays[i]! || (time && i === who)));
+}
+
 /** How many videos may run at once, 0 = stills only. */
 export function decoders(o: { low: boolean; touch: boolean; memory?: number; cores?: number; saveData?: boolean }): number {
   if (o.saveData) return 0;
