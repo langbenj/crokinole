@@ -16,7 +16,7 @@ def bust(v, f, uv, img):
     for _ in range(8):
         r[:] = n[:] = 0; [np.add.at(r, f[:, i], navy) for i in range(3)]; [np.add.at(n, f[:, i], 1) for i in range(3)]; navy = ((r / np.maximum(n, 1))[f].mean(1) > .4) & (t < .42)
     return navy
-OWN = dict(BUST=bust, THIN=True, LID_EDGE=True, TIGHT=True, LOOK=True, LIFT=0,
+OWN = dict(BUST=bust, THIN=True, BY_FORM=True, LID_EDGE=True, TIGHT=True, LOOK=True, LIFT=0,
   MOVE=(0, -.037, .433), HEIGHT=1.36,
   BODY={_m + 'caucasian-male-child': 1, _m + 'universal-male-child-averagemuscle-averageweight': 1},
   FACE={'head/head-round': .3, 'cheek/l-cheek-volume-incr': .3, 'cheek/r-cheek-volume-incr': .3}, LIKE_MAN=True,
