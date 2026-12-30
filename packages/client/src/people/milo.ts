@@ -210,8 +210,8 @@ const HABITS: Record<string, Move> = {
 
 export const MILO: Character = {
   ...RAY, id: 'milo', name: 'Milo', file: 'milo', dir: 'milo/',
-  face: { open: 0.84, eyes: [698.5, 465.6, 495], mouth: [582, 722], split: [545, 635], tile: [0.2294521, 0.2568493, 0.5410959], lids: [0.27, 2.3, 0.3] },
-  colors: { haircard: 0x6a4a33, lash: 0x1d130d, neckband: 0x26345c, sheen: [0.2, 0.3, 0.16], hairRough: 0.85, hairShine: 0.12, teeth: 0xd9cbb0, mouth: 0x6e2c26 }, arms: { hair: 0, veins: 0, muscle: 0.12, size: [0.88, 0.76] },
+  face: { lift: false, open: 0.84, eyes: [698.5, 465.6, 495], mouth: [582, 722], split: [545, 635], tile: [0.2294521, 0.2568493, 0.5410959], lids: [0.27, 2.3, 0.3] },
+  colors: { weave: 0.05, haircard: 0x6a4a33, lash: 0x1d130d, neckband: 0x26345c, sheen: [0.2, 0.3, 0.16], hairRough: 0.85, hairShine: 0.12, teeth: 0xd9cbb0, mouth: 0x6e2c26 }, arms: { hair: 0, veins: 0, muscle: 0.12, size: [0.88, 0.76] },
   build: { hipH: 0.072, cheek: 0.085, seatUp: 0.13, head: [-0.06, 0.065], reach: 0.444, hem: 0.41, follow: [0.6, 0.05] }, shirt: null,
   rests: { folded: { r: foldR, l: foldL }, apart: { r: apartR, l: apartL }, brace: { r: lie(0.265, 0.54, 0.08, SHAPES.drape, [0.7, -0.75, 0.3]), l: lie(0.27, 0.535, 0.08, SHAPES.flat, [0.7, -0.75, 0.3]) }, open: { r: openR, l: openR } },
   scripts: SCRIPTS, moods: MOODS, moves: HABITS, tense: { u: { breath: 0.5, brow: 0.2, worry: 0.15 }, l: { breath: 0.75 } },

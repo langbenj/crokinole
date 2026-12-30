@@ -31,7 +31,7 @@ def main():
     hf = Ft[(V0[:, 2] > .52)[Ft].all(1)]
     lm_m, lm_p = np.load(D + 'mh0.npy')[:468], np.load(D + 'photo_lm.npy')[:468, :2]
     xz = np.stack([(lm_m[:, 0] / 1280 - .5) * .32, (float(np.load(D + 'mhc.npy')) if os.path.exists(D + 'mhc.npy') else 0.7793824980049442) - (lm_m[:, 1] / 1280 - .5) * .32], 1)
-    mh = trimesh.Trimesh(V0, hf, process=False); scan = trimesh.Trimesh(sv, sf, process=False)
+    mh = trimesh.Trimesh(V0, hf, process=False); scan = trimesh.Trimesh(sv, sf, process=False) if not own('THIN') else trimesh.Trimesh(*(np.load(D + 'head_thin.npz')[k] for k in 'vf'), process=False)
     loc, ray, _ = mh.ray.intersects_location(np.stack([xz[:, 0], np.full(468, -1.), xz[:, 1]], 1), np.tile([0, 1., 0], (468, 1)), multiple_hits=False)
     Lm = np.full((468, 3), np.nan); Lm[ray] = loc; t = cKDTree(xz)
     for i in range(468): # points that fell into the eye or mouth opening take the depth of their neighbours
@@ -82,7 +82,7 @@ def main():
     for _ in range(3):
         p, dist, tri = trimesh.proximity.closest_point(scan, X[inn]); sd = ((X[inn] - p) * sn[tri]).sum(1); want = -np.minimum(.0045, .9 * np.maximum(0, geo[inn] - .003)); push = np.minimum(0, want - sd); X[inn] += sn[tri] * push[:, None] * .9
     V[used] = X
-    if WHO == 'vera': # the edge of the lids goes exactly where the photograph has it: along both arcs from corner to corner, each point by its share of the way
+    if WHO == 'vera' or own('LID_EDGE'): # the edge of the lids goes exactly where the photograph has it: along both arcs from corner to corner, each point by its share of the way
         lt_ = Lt[ok]; pr_ = proj(q, lt_); fx = RBFInterpolator(pr_, lm_p[ok] - pr_, smoothing=30, kernel='thin_plate_spline'); px = lambda A: (lambda p: p + fx(np.clip(p, lm_p.min(0), lm_p.max(0))))(proj(q, A)); of_ = np.unique(hf[outer_f]); rim_ = np.intersect1d(of_, np.unique(hf[~outer_f])); skin_ = np.setdiff1d(of_, rim_)
         for up, lo in (([33, 246, 161, 160, 159, 158, 157, 173, 133], [33, 7, 163, 144, 145, 153, 154, 155, 133]), ([263, 466, 388, 387, 386, 385, 384, 398, 362], [263, 249, 390, 373, 374, 380, 381, 382, 362])):
             cen = lm_p[up + lo].mean(0); r = rim_[np.linalg.norm(proj(q, Vs[rim_]) - cen, axis=1) < 130]; p0 = proj(q, Vs[r]); sg = np.sign(lm_p[up[-1], 0] - lm_p[up[0], 0]); a, b = (p0[:, 0] * sg).argmin(), (p0[:, 0] * sg).argmax(); ax = p0[b] - p0[a]; side = (p0[:, 1] - p0[a, 1]) - (p0[:, 0] - p0[a, 0]) * ax[1] / ax[0]; goal = np.zeros((len(r), 2))

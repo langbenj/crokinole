@@ -45,7 +45,7 @@ def gum(widths, heights, rx, ry, edge, up, fine, seed, gap=0):
     P = np.array(PP); n, k = len(P) // 6, 6; F = np.array([q for i in range(n - 1) for j in range(k - 1) for q in ((i * k + j, i * k + j + 1, i * k + k + j + 1), (i * k + j, i * k + k + j + 1, i * k + k + j))]); m = (n // 2) * 2 * (k - 1) + 4; a, b, c = P[F[m]]; F = F if np.cross(b - a, c - a)[1] < 0 else F[:, ::-1]; return P, F
 def lifted(P, r, l, mid):
     """What packages/client/src/people/smile.ts adds to smile, grin (and 0.9 of it to laugh) when a person is loaded: keep the numbers alike."""
-    up, out, back, cheek, dip = .0046, .0004, .0008, .0026, .0009; bell = lambda d2, w: np.exp(-d2 / (w * w)); x, y, z = P[:, 0], P[:, 2], -P[:, 1]; O = np.zeros_like(P) # its axes: y up, z toward the board
+    up, out, back, cheek, dip = np.array([.0046, .0004, .0008, .0026, .0009]) * own('LIFT', 1); bell = lambda d2, w: np.exp(-d2 / (w * w)); x, y, z = P[:, 0], P[:, 2], -P[:, 1]; O = np.zeros_like(P) # its axes: y up, z toward the board
     for c in (r, l): sg = np.sign(c[0] - mid[0]); w = bell((x - c[0]) ** 2 * .75 + (y - c[1]) ** 2 * .9 + (z - c[2]) ** 2 * .4, .0165); h = bell((x - c[0] - sg * .008) ** 2 + (y - c[1] - .031) ** 2 + (z - c[2]) ** 2 * .3, .0175); O += np.c_[sg * out * w, back * w - .0011 * h, up * w + cheek * h]
     O[:, 2] -= dip * bell((x - mid[0]) ** 2 + (y - mid[1]) ** 2 * .8 + (z - mid[2]) ** 2 * .4, .013); return O
 def lips(p, teeth, skin, mouth):
