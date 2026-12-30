@@ -67,16 +67,25 @@ const ROOM = /* glsl */ `{ vec3 e = reflectedLight.directDiffuse / max( material
   e += iblIrradiance;
 #endif
   gRoom = dot( e, vec3( 0.3333 ) ) * fExpo; }`;
+/**
+ * What skin does with light, all strengths in one place. through: how much comes out in front of what is thin (ears, wings of the nose, fingers: thin.ts) when the lamp stands behind it.
+ * wrap: how far light creeps past the edge of the lit side, red the furthest. edge: how much redder the soft rim of a shadow is, none of it in full light or full shade.
+ * Cost for each lamp and pixel: some 20 plain operations, no picture (before it was one: the thickness that had been painted held only noise), and one number more from each point.
+ */
+export const SKIN = { through: 1.5, wrap: [0.20, 0.11, 0.075], edge: [0.34, 0.03, -0.02] } as const;
+const v3 = (a: readonly number[]) => `vec3( ${a.map((x) => x.toFixed(4)).join(', ')} )`;
 const BLEED = /* glsl */ `
-vec3 gSoft; float gThin = 0.0, gFront = 0.0; uniform float uBleed;
+vec3 gSoft; float gFront = 0.0; uniform float uBleed; varying float vFlesh;
 vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
   vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.7 ) ), l ), dot( normalize( mix( n, gSoft, 0.4 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
-  vec3 w = vec3( 0.20, 0.11, 0.075 ) * uBleed;
+  vec3 w = ${v3(SKIN.wrap)} * uBleed;
   vec3 wrap = clamp( ( d + w ) / ( ( 1.0 + w ) * ( 1.0 + w * 0.5 ) ), 0.0, 1.0 );
-  float back = clamp( 0.35 - dot( gSoft, l ), 0.0, 1.0 );
+  // from behind, but not from right across the head; the thicker the flesh, the more of it only the red gets through
+  float s = dot( gSoft, l ), back = clamp( 0.45 - 1.2 * s, 0.0, 1.0 ) * clamp( 2.2 + 2.2 * s, 0.0, 1.0 ), t2 = vFlesh * vFlesh;
   c *= 1.0 - gFront * ( 1.0 - smoothstep( -0.05, 0.3, l.z ) ); // a sun behind his head cannot reach his mouth, whatever slips through the shadow map
-  return ( wrap + vec3( 0.6, 0.16, 0.08 ) * gThin * back * uBleed ) * c;
-}`;
+  return ( wrap + vec3( vFlesh * 0.8, t2 * 0.42, t2 * 0.2 ) * ( back * uBleed * ${SKIN.through.toFixed(2)} ) ) * c;
+}
+vec3 skinShade( float s ) { return vec3( s ) + ${v3(SKIN.edge)} * ( s * ( 1.0 - s ) * uBleed ); }`;
 
 const chunk = (THREE.ShaderChunk as Record<string, string>)['lights_physical_pars_fragment']!;
 /** three's direct light with the diffuse part swapped for the bleeding one. */
@@ -85,16 +94,20 @@ const skinLights = (() => {
   if (i < 0) throw new Error('people: this three version changed its direct light code');
   return BLEED + chunk.slice(0, i) + chunk.slice(i).replace('reflectedLight.directDiffuse += irradiance', 'reflectedLight.directDiffuse += skinIrradiance( geometryNormal, directLight.direction, directLight.color )');
 })();
+/** The same loop over the lamps, every shadow with its warm rim. */
+export const skinShadows = (THREE.ShaderChunk as Record<string, string>)['lights_fragment_begin']!.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? get\w*Shadow\([^;]*: 1\.0);/g, 'directLight.color *= skinShade( $1 );');
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; /** moves the resting point, before the bones do */ vertexMove?: string; head?: string; color?: string; normal?: string; skin?: boolean; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
 function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
   m.onBeforeCompile = (s: Shader) => {
     Object.assign(s.uniforms, light.uniforms, p.uniforms);
+    if (p.skin) s.vertexShader = 'attribute float _thin;\nvarying float vFlesh;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvFlesh = _thin;');
     if (p.vertexHead) s.vertexShader = p.vertexHead + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n${p.vertexUv ?? ''}`);
     if (p.vertexMove) s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `${p.vertexMove}\n#include <skinning_vertex>`);
     let f = s.fragmentShader;
     f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : chunk) + LIGHTS + (p.head ?? ''));
+    if (p.skin) f = f.replace('#include <lights_fragment_begin>', skinShadows);
     if (p.color) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n${p.color}`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
     f = f.replace('#include <lights_fragment_end>', `${ROOM}\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}\n#include <lights_fragment_end>\nPERSON_CAP ${p.flat ? '' : 'PERSON_SHAPE'}`);
@@ -152,7 +165,7 @@ vec3 expression() {
   return d;
 }`,
     color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); } SKIN_TONE`,
-    normal: 'gSoft = nonPerturbedNormal; gThin = texture2D( roughnessMap, vRoughnessMapUv ).r; gFront = 1.0 - smoothstep( 0.75, 1.1, length( ( vFace * 1168.0 - uMouth ) / vec2( 185.0, 130.0 ) ) );',
+    normal: 'gSoft = nonPerturbedNormal; gFront = 1.0 - smoothstep( 0.75, 1.1, length( ( vFace * 1168.0 - uMouth ) / vec2( 185.0, 130.0 ) ) );',
     person: 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) PERSON_BOUNCE',
   });
 
