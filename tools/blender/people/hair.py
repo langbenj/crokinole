@@ -1,5 +1,5 @@
 """Soft hair: fine transparent strand cards over the strand mesh, thick along hairline, temples, parting and crown, so the edge is never a cap's edge."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO, own
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.spatial import cKDTree
@@ -24,9 +24,12 @@ def main():
     # a smooth outer surface to lay cards on: local average of the strand mesh, pushed to its outer envelope
     _, j = tree.query(P, 60); mean = P[j].mean(1); mn = PN[j].mean(1); mn /= np.linalg.norm(mn, axis=1, keepdims=True); c0 = np.array([0, .02, 1.66]); rad = P - c0; rad /= np.linalg.norm(rad, axis=1, keepdims=True); mn = mn + rad * .6; mn /= np.linalg.norm(mn, axis=1, keepdims=True); out = ((P[j] - mean[:, None]) * mn[:, None]).sum(2); env = mean + mn * np.percentile(out, 80, axis=1)[:, None]
     PART = .043 # he parts it on his own left (+x here)
+    CR = own('CROWN'); whorl = lambda p, d: d
+    if CR: # behind, the hair runs out from the crown on all sides, turning a little, as on the photograph from the back
+        def whorl(p, d): r = p - np.array(CR); r = r + np.cross([0, 0, 1.], r) * .45; r = r / (np.linalg.norm(r) + 1e-6) + [0, 0, -.5]; k = np.clip((p[1] - CR[1] + .055) / .05, 0, 1); return d * (1 - k) + r * k
     def flow(p, n):
         x, y, z = p; top = np.clip((z - 1.715) / .03, 0, 1); sd = np.array([np.sign(x) * .05, .50, -.85]); 
-        t = np.array([-.92, .10, .15]) if x < PART else np.array([.9, .25, -.35]); fr = np.clip((-.045 - y) / .03, 0, 1); t = t * (1 - fr) + np.array([-.62 if x < PART else .5, .42, .62]) * fr; d = sd * (1 - top) + t * top; d = d - n * (d @ n); return d / (np.linalg.norm(d) + 1e-9)
+        t = np.array([-.92, .10, .15]) if x < PART else np.array([.9, .25, -.35]); fr = np.clip((-.045 - y) / .03, 0, 1); t = t * (1 - fr) + np.array([-.62 if x < PART else .5, .42, .62]) * fr; d = sd * (1 - top) + t * top; d = whorl(p, d); d = d - n * (d @ n); return d / (np.linalg.norm(d) + 1e-9)
     if WHO == 'vera': # the strands themselves say how the hair lies: along them the surface turns least. Which way is forward follows from a rough idea of the cut
         flow0 = flow; _, jn = tree.query(P, 40); dn = PN[jn] - PN[jn].mean(1, keepdims=True); C_ = np.einsum('nki,nkj->nij', dn, dn) + 3. * np.einsum('ni,nj->nij', mn, mn); T_ = np.linalg.eigh(C_)[1][:, :, 0]; rough = (lambda p, n: flow0(p, n) if p[2] > 1.70 else np.array([0, .10, -1.])) if WHO == 'vera' else flow
         R_ = np.array([rough(e, n) for e, n in zip(env, mn)]); T_ *= np.sign((T_ * R_).sum(1, keepdims=True) + 1e-9)
@@ -61,15 +64,20 @@ def main():
     t2 = None
     for i in rg.permutation(len(m)):
         if not keep or np.min(np.linalg.norm(np.array(keep) - m[i], axis=1)) > .0022: keep.append(m[i])
-    line = np.array(keep); front = line[(line[:, 1] < .0)]; print('hairline points', len(line), len(front))
+    line = np.array(keep)
+    if own('SIDEBURN'): line = line[~((np.abs(line[:, 0]) > .050) & (line[:, 2] < 1.662) & (line[:, 1] < np.interp(line[:, 2], *own('SIDEBURN')) + .002))]
+    front = line[(line[:, 1] < .0)]; print('hairline points', len(line), len(front))
     for p in line:
         dd, k = st.query(p, 12); sk = sv[skinv[k]].mean(0); away = sk - p; away /= np.linalg.norm(away) + 1e-9; up = p[2] > 1.70
         for _ in range(4): r = p + away * rg.uniform(-.003, .0125) + rg.normal(size=3) * .001; card(r, rg.uniform(.018, .032) if up else rg.uniform(.010, .018), rg.uniform(.005, .009), (.0002, rg.uniform(.001, .004)), rg.uniform(.85, 1.25), rg.integers(0, 5))
-    pick = rg.permutation(len(P))
+    pick = rg.permutation(len(P)); calm = np.ones(len(P), bool)
+    if own('COMBED'): r_ = np.linalg.norm(env - c0, axis=1); calm = r_ < np.median(r_[tree.query(P, 700)[1]], axis=1) + .0035 # not on single strands that stand off
     def scatter(sel, n, ln, wd, lift, tiles):
-        q = [i for i in pick if sel(env[i], mn[i])][:n]
+        q = [i for i in pick if sel(env[i], mn[i]) and calm[i]][:n]
         for i in q: card(env[i], rg.uniform(*ln), rg.uniform(*wd), (.0002, rg.uniform(*lift)), rg.uniform(.8, 1.3), rg.integers(*tiles))
     scatter(lambda p, n: p[2] > 1.725 and n[2] > .1, 230, (.028, .05), (.006, .011), (.001, .006), (1, 8)); scatter(lambda p, n: p[2] <= 1.725 and p[2] > 1.56, 220, (.016, .03), (.005, .009), (.0008, .0028), (1, 8)); scatter(lambda p, n: abs(p[0] - PART) < .012 and p[2] > 1.73, 50, (.02, .035), (.005, .008), (.002, .006), (0, 5))
+    if own('COMBED'): # long locks lying close all over: they show which way it is combed, where the scan's own picture is only grain
+        a_, b_ = own('COMBED'); scatter(lambda p, n: p[2] > 1.705, a_, (.045, .075), (.009, .015), (.0006, .0022), (3, 8)); scatter(lambda p, n: p[2] <= 1.705 and p[2] > 1.575, b_, (.018, .032), (.007, .011), (.0002, .0008), (3, 8))
     np.savez(D + 'cards.npz', V=np.concatenate(V), F=np.array(F), U=np.concatenate(U), N=np.concatenate(NN), C=np.concatenate(C)); print('cards', len(V), 'tris', len(F))
 if __name__ == '__main__':
     if not WHO: strands() # the tiles of strands are the same for all

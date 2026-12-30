@@ -93,7 +93,7 @@ def main():
     for _ in range(3):
         p, dist, tri = trimesh.proximity.closest_point(scan, X[inn]); sd = ((X[inn] - p) * sn[tri]).sum(1); want = -np.minimum(.0045, .9 * np.maximum(0, geo[inn] - .003)); push = np.minimum(0, want - sd); X[inn] += sn[tri] * push[:, None] * .9
     V[used] = X
-    if WHO == 'vera' or own('LID_EDGE'): # the edge of the lids goes exactly where the photograph has it: along both arcs from corner to corner, each point by its share of the way
+    if WHO == 'vera' or own('LID_LINE') or own('LID_EDGE'): # the edge of the lids goes exactly where the photograph has it: along both arcs from corner to corner, each point by its share of the way
         lt_ = Lt[ok]; pr_ = proj(q, lt_); fx = RBFInterpolator(pr_, lm_p[ok] - pr_, smoothing=30, kernel='thin_plate_spline'); px = lambda A: (lambda p: p + fx(np.clip(p, lm_p.min(0), lm_p.max(0))))(proj(q, A)); of_ = np.unique(hf[outer_f]); rim_ = np.intersect1d(of_, np.unique(hf[~outer_f])); skin_ = np.setdiff1d(of_, rim_)
         for up, lo in (([33, 246, 161, 160, 159, 158, 157, 173, 133], [33, 7, 163, 144, 145, 153, 154, 155, 133]), ([263, 466, 388, 387, 386, 385, 384, 398, 362], [263, 249, 390, 373, 374, 380, 381, 382, 362])) + ((([78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308]),) if own('LID_EDGE') else ()):
             cen = lm_p[up + lo].mean(0); r = rim_[np.linalg.norm(proj(q, Vs[rim_]) - cen, axis=1) < (130 if up[0] != 78 else 210)]; p0 = proj(q, Vs[r]); sg = np.sign(lm_p[up[-1], 0] - lm_p[up[0], 0]); a, b = (p0[:, 0] * sg).argmin(), (p0[:, 0] * sg).argmax(); ax = p0[b] - p0[a]; side = (p0[:, 1] - p0[a, 1]) - (p0[:, 0] - p0[a, 0]) * ax[1] / ax[0]; goal = np.zeros((len(r), 2))

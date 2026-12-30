@@ -113,7 +113,7 @@ export async function loadTexture(name: string, quality: Quality, srgb: boolean)
 }
 
 export async function manMaterials(quality: Quality, who: Character = RAY): Promise<Look> {
-  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['hands_normal', false], ['strands', false]];
+  const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['hands_normal', false], ['strands', false], ...(who.colors.weave ? [['weave', false] as [string, boolean]] : [])];
   const textures = await Promise.all(names.map(([n, s]) => loadTexture(n === 'strands' ? n : who.dir + n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
   const headC = tex('head_color'), headN = tex('head_normal'), headO = tex('head_orm'), expr = tex('expr'), hairC = tex('hair_color'), hairN = tex('hair_normal'), clothC = tex('cloth_color'), clothN = tex('cloth_normal'), clothO = tex('cloth_orm'), eye = tex('eye'), handsC = tex('hands_color'), handsN = tex('hands_normal'), strands = tex('strands');
   expr.wrapS = expr.wrapT = THREE.ClampToEdgeWrapping;
@@ -182,14 +182,18 @@ vec3 expression() {
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' + cool, key });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(...who.colors.sheen), side: THREE.DoubleSide }));
-  if (who.colors.weave) { // the threads are far finer than the picture of the clothes: a tile laid on in the shape he was measured in, from the front, the side or above. Olive takes all of it, the T-shirt a little; and what lies under collar and flap is darker
-    const w = await loadTexture(`${who.dir}weave`, quality, false); textures.push(w);
-    patch(cloth, light, { key: '-weave', uniforms: { tWeave: { value: w }, uWeave: { value: 1 / who.colors.weave } }, vertexHead: 'attribute float _shade;\nvarying float vOpen;\nvarying vec3 vAt, vTurn;\n', vertexUv: 'vOpen = _shade; vAt = position; vTurn = normal;',
-      head: `varying float vOpen; varying vec3 vAt, vTurn; uniform sampler2D tWeave; uniform float uWeave; float gWeave = 0.0;
-float weave() { vec3 k = pow( abs( vTurn ), vec3( 6.0 ) ), p = vAt * uWeave; k /= k.x + k.y + k.z + 1e-5; return dot( k, vec3( texture2D( tWeave, p.zy ).r, texture2D( tWeave, p.xz ).r, texture2D( tWeave, p.xy ).r ) ) - 0.5; }`,
-      color: '{ float open = clamp( vOpen, 0.0, 1.0 ), olive = smoothstep( -0.01, 0.03, diffuseColor.g - diffuseColor.b ); gWeave = weave() * mix( 0.35, 1.0, olive ); diffuseColor.rgb *= ( 1.0 + 1.1 * gWeave ) * mix( 0.28, 1.06, smoothstep( 0.0, 0.8, open ) ); }',
-      normal: '{ vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), r1 = cross( q1, normal ), r2 = cross( normal, q0 ); float det = dot( q0, r1 ); vec2 d = vec2( dFdx( gWeave ), dFdy( gWeave ) ) * 0.00035; normal = normalize( abs( det ) * normal - sign( det ) * ( d.x * r1 + d.y * r2 ) ); }' });
-  } else patch(cloth, light, {});
+  if (who.colors.twill) { // the threads are far finer than the picture of the clothes: a tile laid on in the shape he was measured in, from the front, the side or above. Olive takes all of it, the T-shirt a little; and what lies under collar and flap is darker
+    const w = await loadTexture(`${who.dir}twill`, quality, false); textures.push(w);
+    patch(cloth, light, { key: '-twill', uniforms: { tTwill: { value: w }, uTwill: { value: 1 / who.colors.twill } }, vertexHead: 'attribute float _shade;\nvarying float vOpen;\nvarying vec3 vAt, vTurn;\n', vertexUv: 'vOpen = _shade; vAt = position; vTurn = normal;',
+      head: `varying float vOpen; varying vec3 vAt, vTurn; uniform sampler2D tTwill; uniform float uTwill; float gTwill = 0.0;
+float twill() { vec3 k = pow( abs( vTurn ), vec3( 6.0 ) ), p = vAt * uTwill; k /= k.x + k.y + k.z + 1e-5; return dot( k, vec3( texture2D( tTwill, p.zy ).r, texture2D( tTwill, p.xz ).r, texture2D( tTwill, p.xy ).r ) ) - 0.5; }`,
+      color: '{ float open = clamp( vOpen, 0.0, 1.0 ), olive = smoothstep( -0.01, 0.03, diffuseColor.g - diffuseColor.b ); gTwill = twill() * mix( 0.35, 1.0, olive ); diffuseColor.rgb *= ( 1.0 + 1.1 * gTwill ) * mix( 0.28, 1.06, smoothstep( 0.0, 0.8, open ) ); }',
+      normal: '{ vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), r1 = cross( q1, normal ), r2 = cross( normal, q0 ); float det = dot( q0, r1 ); vec2 d = vec2( dFdx( gTwill ), dFdy( gTwill ) ) * 0.00035; normal = normalize( abs( det ) * normal - sign( det ) * ( d.x * r1 + d.y * r2 ) ); }' });
+  }
+  // threads: laid on from three sides in the shape he was built in, so they go with the cloth and know no seams of the picture; their own size, 5 cm to a tile. T-shirt, buttons and trousers are not that blue
+  else if (who.colors.denim) { const w = await loadTexture('weave', quality, false); textures.push(w); patch(cloth, light, { key: '-denim', uniforms: { tWeave: { value: w }, uDenim: { value: who.colors.denim } }, vertexHead: 'varying vec3 vBind, vBindN;\n', vertexUv: 'vBind = position / 0.05; vBindN = normal;', head: 'varying vec3 vBind, vBindN; uniform sampler2D tWeave; uniform float uDenim;', color: '{ vec3 w = pow( abs( normalize( vBindN ) ), vec3( 5.0 ) ); w /= w.x + w.y + w.z; float t = texture2D( tWeave, vBind.zy ).r * w.x + texture2D( tWeave, vBind.xz ).r * w.y + texture2D( tWeave, vBind.xy ).r * w.z, l = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), b = smoothstep( 0.12, 0.3, ( diffuseColor.b - diffuseColor.r ) / max( l, 0.02 ) ) * smoothstep( 0.03, 0.09, l ); t = ( t - 0.502 ) * uDenim * b; diffuseColor.rgb = max( vec3( 0.0 ), diffuseColor.rgb * ( 1.0 + 2.0 * t ) + l * max( t, 0.0 ) * vec3( 0.5, 0.42, 0.2 ) ); }' }); }
+  else if (who.colors.weave) patch(cloth, light, { key: '-weave', uniforms: { tWeave: { value: tex('weave') }, uWeave: { value: 1 / who.colors.weave } }, ...WEAVE });
+  else patch(cloth, light, {});
   const band = named('neckband', new THREE.MeshPhysicalMaterial({ color: who.colors.neckband, roughness: 0.95, sheen: 0.3, sheenColor: new THREE.Color(0.4, 0.4, 0.42), side: THREE.DoubleSide }));
   patch(band, light, { vertexHead: 'varying vec2 vRib;\n', vertexUv: 'vRib = uv;', head: 'varying vec2 vRib;', color: '{ float r = 0.5 + 0.5 * cos( vRib.x * 20.0 ), h = fract( sin( dot( floor( vRib * vec2( 40.0, 30.0 ) ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); diffuseColor.rgb *= 0.8 + 0.2 * r * ( 1.0 - fwidth( vRib.x * 3.0 ) ) + 0.1 * ( h - 0.5 ); }' });
   if (who.colors.twists) for (const t of [hairC, hairN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; }
@@ -197,6 +201,18 @@ float weave() { vec3 k = pow( abs( vTurn ), vec3( 6.0 ) ), p = vAt * uWeave; k /
   const byName: Record<string, THREE.Material> = { gold, neckband: band, skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
   return { byName, expr: e, light, textures };
 }
+
+/** Threads of a woven shirt and ribs of a knitted top, by where the cloth lies on the resting person: the picture of the clothes is far too coarse for either. weave: r tone, g height; both fade out before they could shimmer. */
+const WEAVE: Patch = {
+  vertexHead: 'varying vec3 vRest, vRestN;\n', vertexUv: 'vRest = position; vRestN = normal;',
+  head: /* glsl */ `varying vec3 vRest, vRestN; uniform sampler2D tWeave; uniform float uWeave; float gBump = 0.0;
+vec3 bumped( vec3 n, float h ) { vec3 p = -vViewPosition, x = dFdx( p ), y = dFdy( p ), a = cross( y, n ), b = cross( n, x ); float d = dot( x, a ); vec3 g = sign( d ) * ( dFdx( h ) * a + dFdy( h ) * b ); return normalize( abs( d ) * n - g ); }`,
+  color: /* glsl */ `{ vec3 w = pow( abs( vRestN ), vec3( 6.0 ) ); w /= w.x + w.y + w.z; vec3 c = diffuseColor.rgb; float shirt = smoothstep( 1.9, 2.6, c.r / ( c.g + 0.004 ) ) * smoothstep( 0.03, 0.08, c.r ), knit = smoothstep( 0.18, 0.3, c.b ) * ( 1.0 - shirt );
+    vec4 t = texture2D( tWeave, vRest.zy * uWeave ) * w.x + texture2D( tWeave, vRest.xz * uWeave ) * w.y + texture2D( tWeave, vRest.xy * uWeave ) * w.z; float fine = 1.0 - smoothstep( 0.0003, 0.0011, length( fwidth( vRest ) ) );
+    float u = vRest.x * 380.0, soft = 1.0 - smoothstep( 0.25, 0.6, fwidth( u ) ), rib = abs( sin( u * 3.14159 ) );
+    diffuseColor.rgb *= mix( 1.0, t.r * 2.0, shirt * 0.75 ) * mix( 1.0, 0.76 + 0.30 * sqrt( rib ), knit * soft ); gBump = shirt * fine * t.g * 0.0001 + knit * soft * rib * 0.0004; }`,
+  normal: 'normal = bumped( normal, gBump );',
+};
 
 export async function handMaterials(quality: Quality): Promise<{ byName: Record<string, THREE.Material>; light: FaceLight; textures: THREE.Texture[] }> {
   const textures = await Promise.all((['myhand_color', 'myhand_normal', 'myhand_orm', 'knit'] as const).map((n) => loadTexture(n, quality, n === 'myhand_color')));

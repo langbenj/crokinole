@@ -66,8 +66,8 @@ test('before he shoots his nail is at the height of the disc', { timeout: 1e5 },
   const { createOpponent } = await import('../../src/people/opponent.ts'), man = await createOpponent('low');
   for (const place of [-0.6, 0, 0.6]) for (const aim of [-0.4, 0, 0.4]) for (const drag of [0, 1]) { man.setAim({ place, aim, drag }); man.settle(1.6); const s = man.arms.r.wrist.z < man.arms.l.wrist.z ? 'r' : 'l'; expect(man.rig.at(`index4_${s}`).y, `${place} ${aim} ${drag}`).toBeLessThan(drag ? 0.028 : 0.017); }
 });
-test('a gesture asks for a moment before the next disc, never a long one, and none with reduced motion', { timeout: 1e5 }, async () => {
-  const { createOpponent } = await import('../../src/people/opponent.ts'), man = await createOpponent('low'); expect(man.pause!()).toBe(0);
-  man.face.play('lostMany', 1, 1); expect(man.pause!()).toBeGreaterThan(1); man.settle(6); expect(man.pause!()).toBe(0);
+test('he asks for the moment it takes to reach for his next disc, for longer after a gesture, never for long, and for none with reduced motion', { timeout: 1e5 }, async () => {
+  const { createOpponent } = await import('../../src/people/opponent.ts'), man = await createOpponent('low'); expect(man.pause!()).toBeLessThan(0.5); man.settle(3);
+  man.face.play('lostMany', 1, 1); expect(man.pause!()).toBeGreaterThan(1); man.settle(6); expect(man.pause!()).toBeLessThan(0.5); man.settle(3);
   man.setStill!(true); man.face.play('lostMany', 1, 1); expect(man.pause!()).toBe(0); const w = man.arms.r.wrist.clone(); man.settle(1.4); expect(man.arms.r.wrist.distanceTo(w)).toBeLessThan(0.02);
 });

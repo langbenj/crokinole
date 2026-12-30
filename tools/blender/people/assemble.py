@@ -91,10 +91,10 @@ if WHO == 'vera': # rounder than the scan came: soft jowls and cheeks, a gentle 
     HV = HV + D_ * far_[:, None]; HN = normals(HV, HF)
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
 fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
-for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] + (.004 if WHO == 'vera' else -.0065)) # sockets behind the balls are never seen
+for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] + (.004 if WHO == 'vera' or own('EVEN_EYES') else -.0065)) # sockets behind the balls are never seen
 _h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < (.05 if WHO == 'vera' else .025)) & (_sd > .030) & (fc[:, 2] > 1.55) & (not own('CURLS')) & (not own('TWISTS')) # scalp far under the hair
-eyef = np.min([np.linalg.norm(fc - J['eye_' + sd], axis=1) for sd in 'lr'], 0) < .03 if WHO == 'vera' else np.zeros(len(HF), bool) # the flesh in the corners of the eyes is pink, not the dark of a mouth
-for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep & ~eyef)) + ((('gum', fi & ~deep & eyef),) if WHO == 'vera' else ()):
+eyef = np.min([np.linalg.norm(fc - J['eye_' + sd], axis=1) for sd in 'lr'], 0) < .03 if WHO == 'vera' or own('EVEN_EYES') else np.zeros(len(HF), bool) # the flesh in the corners of the eyes is pink, not the dark of a mouth
+for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep & ~eyef)) + ((('gum', fi & ~deep & eyef),) if WHO == 'vera' or own('EVEN_EYES') else ()):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith(('blink', 'half'))}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
 RE = float(pr['RE']); one = lambda n, k: np.eye(len(names))[[ni[k]] * n]
@@ -154,15 +154,18 @@ add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, colo
 # --- hair lies closer to the skull than the source sculpt has it
 def settle(P):
     if own('CURLS'): return P # these locks are the skull's own
-    c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * (.0015 if WHO == 'vera' else .0060) * k * k * (3 - 2 * k)
+    c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * (.0015 if WHO == 'vera' else own('HAIR_IN', .0060)) * k * k * (3 - 2 * k)
 _h = np.load(D + 'head_src.npz'); st_skin = cKDTree(_h['v'][np.setdiff1d(np.unique(_h['f']), np.unique(s['hairfull_F']))])
 # --- hair follows the skull; the nape moves a little with the neck
 hk = 'hair' if HI else 'hairlo'
+def soft_hair(P, F): # light runs over hair as over one soft body: every sharp strand of the scan catching the lamp by itself looked like bark
+    if not own('HAIR_SOFT'): return None
+    N = normals(P, F); r = P - [0, .02, 1.655]; r /= np.linalg.norm(r, axis=1, keepdims=True); d, j = cKDTree(P).query(P, 40); n = N[j] * np.sign((N[j] * r[:, None]).sum(2, keepdims=True)); n = n.mean(1) + .35 * r; n /= np.linalg.norm(n, axis=1, keepdims=True); N = N * np.sign((N * r).sum(1, keepdims=True) + 1e-9); n = N * (1 - own('HAIR_SOFT')) + n * own('HAIR_SOFT'); return n / np.linalg.norm(n, axis=1, keepdims=True)
 if WHO != 'vera': hv = settle(s[hk + '_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; hF_, hU_ = s[hk + '_F'], s[hk + '_U']
 if own('BY_FORM'): # hair that runs into the skin would show through it in specks: over the forehead it goes, at the temples it is lifted onto the skin
     o_ = HF[~fi]; sk_ = trimesh.Trimesh(HV, o_, process=False); z_ = np.nonzero((hv[:, 1] < -.01) & (hv[:, 2] < 1.735))[0]; p_, d_, t_ = trimesh.proximity.closest_point(sk_, hv[z_]); n_ = sk_.face_normals[t_]; sd = np.full(len(hv), 1.); sd[z_] = ((hv[z_] - p_) * n_).sum(1); fore = (np.abs(hv[:, 0]) < .052) & (hv[:, 1] < -.05); gone = ((sd < .0016) & fore)[hF_].any(1); side_ = ~fore[z_] & (sd[z_] < .0014) & (sd[z_] > -.008); hv = hv.copy(); hv[z_[side_]] += n_[side_] * (.0014 - sd[z_[side_]])[:, None]; hF_, hU_ = hF_[~gone], hU_[~gone]; print('hair scraps off the forehead', gone.sum(), 'lifted', side_.sum())
     import scipy.sparse.csgraph as cg; e_ = np.r_[hF_[:, [0, 1]], hF_[:, [1, 2]]]; lb = cg.connected_components(sp.coo_matrix((np.ones(len(e_)), (e_[:, 0], e_[:, 1])), (len(hv), len(hv))), directed=False)[1][hF_[:, 0]]; n_ = np.bincount(lb); ok_ = n_[lb] > 60; hF_, hU_ = hF_[ok_], hU_[ok_]
-if WHO != 'vera': add('hair', hv, hF_, hU_, hw)
+if WHO != 'vera': add('hair', hv, hF_, hU_, hw, N=soft_hair(hv, hF_))
 # --- clothes
 def full(P, Wx): # her middle and upper arms, rounder than the scan: shirt and t-shirt alike
     if WHO != 'vera': return P
@@ -171,6 +174,18 @@ def full(P, Wx): # her middle and upper arms, rounder than the scan: shirt and t
     for sd in 'lr':
         a, b = J0['upperarm_' + sd], J0['lowerarm_' + sd]; ax = (b - a) / np.linalg.norm(b - a); w = np.clip(sum(Wx[:, ni[q + sd]] for q in ('upperarm_', 'upperarm_twist_')), 0, 1)[:, None]; r = P - a; O += own('ROUND', 1) ** 2 * w * .06 * (r - (r @ ax)[:, None] * ax)
     return O
+def patched(P, F, U): # little holes that the scan left at the collar are closed, each in the plain color beside it
+    key, inv = np.unique(np.round(P, 5), axis=0, return_inverse=True); inv = inv.ravel(); rep = np.zeros(len(key), int); rep[inv] = np.arange(len(P)); D_ = [(inv[f[a]], inv[f[(a + 1) % 3]], U[i, a]) for i, f in enumerate(F) for a in range(3)]; has = {(a, b) for a, b, _ in D_}; nx = {a: (b, u) for a, b, u in D_ if (b, a) not in has and a != b}; Fn, Un, seen, holes = [], [], set(), 0
+    for a in list(nx):
+        way = [a]
+        while way[-1] in nx and len(way) < 16 and way[-1] not in seen:
+            b = nx[way[-1]][0]
+            if b == a: break
+            way.append(b)
+        if way[-1] in nx and nx[way[-1]][0] == a and 3 <= len(way) <= 14 and key[way][:, 2].mean() > 1.25 and not seen & set(way):
+            holes += 1; seen |= set(way); m = key[way].mean(0); way = way[::-1]
+            for i in range(1, len(way) - 1): Fn.append([rep[way[0]], rep[way[i]], rep[way[i + 1]]]); Un.append([nx[a][1]] * 3)
+    print('holes closed', holes); return (np.r_[F, Fn], np.concatenate([U, Un])) if holes else (F, U)
 for nm, it in (('cloth', 14), ('legs', 10)):
     kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; Wc = tomain(transfer(P, F, it), bn, P)
     if WHO == 'vera' and nm == 'cloth': # below the chest the shirt bends in one wide curve, at any height as one piece: hem and flaps never tear, nor throw jagged shadows. Only the trousers go with the legs
@@ -185,7 +200,9 @@ for nm, it in (('cloth', 14), ('legs', 10)):
         k_ = on_ * own_[:, None]; Wc = Wc * (1 - k_) + H_ * k_; Wc /= Wc.sum(1, keepdims=True)
         ed_ = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), axis=0); A_ = sp.coo_matrix((np.ones(2 * len(ed_)), (np.r_[ed_[:, 0], ed_[:, 1]], np.r_[ed_[:, 1], ed_[:, 0]])), (len(P), len(P))).tocsr(); dg_ = 1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1); ce, cn_c = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), axis=0, return_counts=True); fx_ = np.zeros(len(P), bool); fx_[np.unique(ce[cn_c == 1])] = True; hem = cKDTree(P[fx_]).query(P)[0]; sf_ = on_ * np.clip((hem - .006) / .03, 0, 1)[:, None] * np.clip((P[:, 2] - .99) / .07, 0, 1)[:, None] * HI # not the hem, nor the few points of the low set
         for _ in range(12): P = P + sf_ * (.55 * (sp.diags(dg_) @ A_ @ P - P)); P = P + sf_ * (-.45 * (sp.diags(dg_) @ A_ @ P - P)) # flat facets of the scan catch the lamp one by one; the folds stay in the normal map
-    P = full(P, Wc); sh_ = __import__('overshirt').shade(P, normals(P, F), [(s['clothfull_V'], s['clothfull_F'])])[:, None] if own('OLIVE') else None; add(nm, P, F, s[kq + '_U'], Wc, color=sh_)
+    UV_ = s[kq + '_U']
+    if nm == 'cloth' and own('PATCH'): F, UV_ = patched(P, F, UV_)
+    P = full(P, Wc); sh_ = __import__('overshirt').shade(P, normals(P, F), [(s['clothfull_V'], s['clothfull_F'])])[:, None] if own('OLIVE') else None; add(nm, P, F, UV_, Wc, color=sh_)
     if nm == 'cloth': cloth_, cw_ = (true_size(P, Wc), F), (P, Wc)
 if WHO == 'vera' or own('BY_FORM'): # neck and shoulders stay inside collar and T-shirt
     sk = next(p for p in parts if p['name'] == 'skin'); P = sk['P'] / ALL; ix = np.nonzero(P[:, 2] < 1.535)[0]; O = np.c_[np.zeros(len(ix)), np.full(len(ix), .02), P[ix, 2]]; v_ = P[ix] - O; r_ = np.linalg.norm(v_, axis=1); lo_, ry, _ = trimesh.Trimesh(*cloth_, process=False).ray.intersects_location(O, v_ / r_[:, None], multiple_hits=True); R_ = np.full(len(ix), 9.); np.minimum.at(R_, ry, np.linalg.norm(lo_ - O[ry], axis=1)); k = np.minimum(1, (R_ - .005) / r_); sk['P'][ix] = (O + v_ * k[:, None]) * ALL; print('neck held inside the collar', (k < 1).sum())
@@ -200,7 +217,7 @@ NF = np.array([t for i in range(na - 1) for j in range(nb_) for t in ((i * (nb_ 
 if own('OLIVE'): # scraps of the T-shirt's cut edge that stand up inside the knitted band
     cl_ = next(p for p in parts if p['name'] == 'cloth'); nb_t = next(p for p in parts if p['name'] == 'neckband')['P']; q_ = cl_['P'][cl_['F']].mean(1); d_, k_ = cKDTree(nb_t).query(q_); im_ = cv2.imread(TEX + 'cloth_color_high.webp')[..., ::-1] / 255.; c_ = tex(im_, 1 - (1 - cl_['U'][cl_['F']].mean(1))); r_ = lambda P: np.hypot(P[:, 0], P[:, 1] - cy_)
     scrap = (d_ < .022) & (c_[:, 2] > c_[:, 0]) & (r_(q_) < r_(nb_t)[k_] + .001) & (q_[:, 2] > nb_t[k_, 2] + .001); print('scraps inside the band', scrap.sum()); cl_['F'] = cl_['F'][~scrap]
-    sk = next(p for p in parts if p['name'] == 'skin'); q_ = sk['P'][sk['F']].mean(1); nb_ang = np.arctan2(nb_t[:, 0], cy_ - nb_t[:, 1]); az_ = np.arctan2(q_[:, 0], cy_ - q_[:, 1]); o_ = np.argsort(nb_ang); lowz = np.interp(az_, nb_ang[o_], cv2.blur(nb_t[o_, 2].astype(np.float32)[:, None], (1, 41))[:, 0]); under = (np.abs(az_) < own('BAND', 1.9)) & (q_[:, 2] < lowz - .007); print('scraps of chest under the T-shirt', under.sum()); sk['F'] = sk['F'][~under] # nobody sees the chest: where shirt and band leave a chink it was a sliver of skin
+    sk = next(p for p in parts if p['name'] == 'skin'); q_ = sk['P'][sk['F']].mean(1); nb_ang = np.arctan2(nb_t[:, 0], cy_ - nb_t[:, 1]); az_ = np.arctan2(q_[:, 0], cy_ - q_[:, 1]); o_ = np.argsort(nb_ang); lowz = np.interp(az_, nb_ang[o_], cv2.blur(nb_t[o_, 2].astype(np.float32)[:, None], (1, 41))[:, 0]); under = (np.abs(az_) < 1.3) & (q_[:, 2] < lowz - .010); print('scraps of chest under the T-shirt', under.sum()); sk['F'] = sk['F'][~under] # nobody sees the chest: where shirt and band leave a chink it was a sliver of skin
 if own('TWISTS'): # the skin stays inside the band, all along it
     nb2 = next(p for p in parts if p['name'] == 'neckband')['P'] / ALL; nb2 = nb2[:na * (nb_ + 1)].reshape(na, nb_ + 1, 3) if len(nb2) == na * (nb_ + 1) else None
     if nb2 is None: print('band not in order')
@@ -239,7 +256,7 @@ from mh import Proxy
 used = np.load(D + 'wrap.npz')['used']; near_chin = used[np.argsort(np.linalg.norm(pr['V'][used] - np.array(own('CHIN', [.003, -.125, 1.545])) - LIP, axis=1))[:40]]; ytip, bite = np.array(own('BITE', (-.1215 + LIP[1], 1.5697))) + own('BITE_MOVE', (0, 0)) + (0 if HI else .0020, 0)
 def jawd(P, low):
     out = {}
-    for k in NAMES[1:]: jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; out[k + '_L'] = mv
+    for k in NAMES[1:]: jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2]) * own('JAW', 1)]; out[k + '_L'] = mv
     return out
 at_ = lambda ry, back=0: np.array([own('MOUTH_X', .0035) + LIP[0], ytip + back + ry, LIP[2]])
 lo_z, lo_y = own('LOWER_AT', (-.0028, .0036)); (U1, UF, UC, UU1), (L1, LF2, LC, LU1) = tt_.row(*tt_.UPPER, own('ARCH', .0285), .044, bite, 1, HI, 3, own('GAP', 0)), tt_.row(*tt_.LOWER, own('ARCH', .0285) - .0023, .0405, bite + lo_z, -1, HI, 4); U1, L1 = U1 + at_(.044), L1 + at_(.0405, lo_y); TP, TF, TC, TU = np.r_[U1, L1], np.r_[UF, LF2 + len(U1)], np.r_[UC, LC], np.r_[UU1, LU1]; add('teeth', TP, TF, TU[TF], one(len(TP), 'head'), jawd(TP, np.arange(len(TP)) >= len(U1)), color=TC[:, None])
@@ -251,7 +268,7 @@ if own('TWISTS'): # rope twists, hung on the finished head over the finished shi
     import longhair as lh, twists as tw
     hd_ = true_size(HV, HW); out_f = HF[~fi]; solid = lh.Solid([cloth_, (hd_, out_f)], (-.33, -.24, 1.12), (.33, .27, 1.80)); top_ = tw.scalp_of(hd_); st_ = out_f[top_[out_f].all(1)]; w_ = np.random.default_rng(1).dirichlet([1, 1, 1], (len(st_), 6)); g_ = tw.grow(solid, np.einsum('nkj,njx->nkx', w_, hd_[st_]).reshape(-1, 3), HI)
     def hang(P):
-        w, O = lh.weights(P, J0), np.zeros((len(P), len(names))); O[:, [ni['head'], ni['neck_01'], ni['spine_03']]] = w; d, j = cKDTree(cloth_[0]).query(P, 40); k = np.exp(-(d / .022) ** 2) + 1e-9; near = (cw_[1][j] * k[..., None]).sum(1) / k.sum(1)[:, None]
+        w, O = lh.weights(P, J0), np.zeros((len(P), len(names))); O[:, [ni['head'], ni['neck_01'], ni['spine_03']]] = w; d, j = cKDTree(cloth_[0]).query(P, 40); k = np.exp(-(d / .022) ** 2) + 1e-9; near = np.concatenate([(cw_[1][j[a_:a_ + 4000]] * k[a_:a_ + 4000, :, None]).sum(1) for a_ in range(0, len(P), 4000)]) / k.sum(1)[:, None]
         on = np.clip((.075 - d[:, 0]) / .045, 0, 1) * np.clip((1.56 - P[:, 2]) / .05, 0, 1); on = (on * on * (3 - 2 * on))[:, None]; h_ = O[:, ni['head']][:, None] * .4; return O * (1 - on) + on * (h_ * np.eye(len(names))[ni['head']] + near * (1 - h_))
     add('hair', g_['V'], g_['F'], g_['U'][g_['F']], hang(g_['Z']), sized=True, color=g_['C'][:, None], N=g_['N'])
 if own('GOLD'): # thin hoops in the lobes, where the scan wore its own, and a chain on the skin
@@ -290,3 +307,4 @@ J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] * ALL for k in n
 if WHO and HI: np.savez(D + 'parts.npz', **{f'{p["name"]}_{k}': p[k] for p in parts for k in 'PFUW'}, names=np.array(names), J=np.array([J[k] for k in names]))
 from glb import glb
 glb(OUT + f'{FILE}_{Q}.glb', parts, names, par, J)
+if os.environ.get('CROK_DUMP') and HI: import pickle; pickle.dump(parts, open(D + 'parts.pkl', 'wb')) # for looking at him without the game: look.py

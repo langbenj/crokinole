@@ -33,7 +33,7 @@ def row(widths, heights, rx, ry, edge, up, fine, seed, gap=0):
         for r in range(nr - 1):
             for j in range(n): q = (j + 1) % n; F += [(r * n + j, r * n + q, r * n + n + q), (r * n + j, r * n + n + q, r * n + n + j)]
         F += [((nr - 1) * n + j, (nr - 1) * n + (j + 1) % n, nr * n) for j in range(n)]; F = np.array(F); a_, b_, d_ = (P[F[:, k]] - P.mean(0) for k in range(3)); F = F if (a_ * np.cross(b_, d_)).sum() > 0 else F[:, ::-1]
-        PP.append(P); FF.append(F + o); o += len(P); CC.append(np.full(len(P), [1, .975, .93, .92, .90, .86][i] * (1 + turn * .02) * up)) # below zero: the lower row
+        PP.append(P); FF.append(F + o); o += len(P); CC.append(np.full(len(P), own('TEETH_SHADE', [1, .975, .93, .92, .90, .86])[i] * (1 + turn * .02) * up)) # below zero: the lower row
     return np.concatenate(PP), np.concatenate(FF), np.concatenate(CC), np.concatenate(UU)
 def gum(widths, heights, rx, ry, edge, up, fine, seed, gap=0):
     """Hugs the necks: an arch over every tooth, a point between two, and a bulge above."""
@@ -63,6 +63,7 @@ def lips(p, teeth, skin, mouth):
     dn, up = sorted(ways, key=lambda w: sum((skin['P'][r[w]] + skin['M']['laugh_L'][r[w]])[:, 2]) / len(w))
     def line(D, s): q = (R + D)[s]; q = q[np.argsort(q[:, 0])]; return np.interp(p['P'][:, 0], q[:, 0], q[:, 2])
     K = ['breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'smirk']; U0, L0 = line(0, up), line(0, dn); L0 = np.minimum(L0, U0); z = p['P'][:, 2]; U, L = [U0 - z], [z - L0]
-    y_up = lambda q: np.array([q[0], q[2], -q[1]]); c1, c0 = y_up(R[b]), y_up(R[a]); more = lifted(R, c1, c0, [(c1[0] + c0[0]) / 2, (c1[1] + c0[1]) / 2, -R[:, 1].min()])
+    y_up = lambda q: np.array([q[0], q[2], -q[1]]); c1, c0 = y_up(R[b]), y_up(R[a]); more = lifted(R, c1, c0, [(c1[0] + c0[0]) / 2, (c1[1] + c0[1]) / 2, -R[:, 1].min()]) * own('LIFT', 1) # 0 for whoever has ownSmile in cast.ts
+    if own('OWN_SMILE'): more = more * 0
     for k in K: D = skin['M'][k + '_L'][r] + more * {'smile': 1, 'grin': 1, 'laugh': .9}.get(k, 0); dz = p['M'][k + '_L'][:, 2]; U.append(line(D, up) - U0 - dz); L.append(dz - line(D, dn) + L0)
     return np.stack(U + L, 1) / .016

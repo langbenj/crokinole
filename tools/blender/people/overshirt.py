@@ -1,5 +1,5 @@
 """Milo's overshirt and T-shirt: the scan's picture of them cleaned (what is shirt and what is T-shirt is decided on the mesh, so no smear of one lands on the other), dyed the olive of his portrait,
-and a tile of real twill for the shader (materials.ts, colors.weave). Calls: textures.py cloth uses paint(); `P overshirt.py weave` writes the tile."""
+and a tile of real twill for the shader (materials.ts, colors.twill). Calls: textures.py cloth uses paint(); `P overshirt.py weave` writes the tile."""
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from who import D, TEX, C, own
@@ -36,6 +36,6 @@ def weave():
     best = min(((np.abs(t[1200:1200 + 160, 1200:1200 + 900] - t[1200 + n + dy:1200 + n + dy + 160, 1200 + dx:2100 + dx]).mean(), dy, dx) for dy in range(-24, 25) for dx in range(-12, 13))); print('join', best); h = n + best[1]; w = min((np.abs(t[1200:2100, 1200:1360] - t[1200 + dy:2100 + dy, 1200 + n + dx:1360 + n + dx]).mean(), dx, dy) for dx in range(-24, 25) for dy in range(-12, 13)); print('join', w); wd = n + w[1]
     yy, xx = np.mgrid[0:h, 0:wd].astype(np.float32); g = lambda y, x: cv2.remap(t, x + 1200, y + 1200, cv2.INTER_LINEAR); sx, sy = best[2] / h, w[2] / wd; base = lambda y, x: g(y + x * sy, x + y * sx); r = 160; kx = np.clip(1 - xx / r, 0, 1); ky = np.clip(1 - yy / r, 0, 1); a = base(yy, xx) * (1 - kx) + base(yy, xx + wd) * kx; b = base(yy + h, xx) * (1 - kx) + base(yy + h, xx + wd) * kx; o = a * (1 - ky) + b * ky
     o = cv2.resize(o, (512, 512), interpolation=cv2.INTER_AREA); o = o / o.std() * 34 + 128
-    for tag, z in (('high', 512), ('low', 256)): p = f'{TEX}weave_{tag}.webp'; Image.fromarray(cv2.resize(o, (z, z), interpolation=cv2.INTER_AREA).clip(0, 255).astype(np.uint8)).save(p, quality=72); print(p, os.path.getsize(p) // 1024, 'KB')
+    for tag, z in (('high', 512), ('low', 256)): p = f'{TEX}twill_{tag}.webp'; Image.fromarray(cv2.resize(o, (z, z), interpolation=cv2.INTER_AREA).clip(0, 255).astype(np.uint8)).save(p, quality=72); print(p, os.path.getsize(p) // 1024, 'KB')
     cv2.imwrite(D + 'weave.jpg', np.tile(cv2.resize(o, (400, 400)), (2, 2)))
 if __name__ == '__main__': weave()
