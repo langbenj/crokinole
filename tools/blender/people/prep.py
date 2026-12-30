@@ -97,6 +97,12 @@ if mine('FOLDS'): # a child's cheek has no edge beside the mouth: the movement o
         S_ = Dv[i].copy()
         for _ in range(7): S_ = S_ + k_ * (Ad @ S_ - S_)
         Dv[i] = S_
+if mine('OWN_SMILE'): # lips that open wide move as one piece each: single points that ran ahead had folded the upper lip over itself
+    of_ = hf[main]; e_ = np.r_[of_[:, [0, 1]], of_[:, [1, 2]], of_[:, [2, 0]]]; Ad = sp.coo_matrix((np.ones(2 * len(e_)), (np.r_[e_[:, 0], e_[:, 1]], np.r_[e_[:, 1], e_[:, 0]])), (len(V1), len(V1))).tocsr(); Ad.data[:] = 1; Ad = sp.diags(1 / np.maximum(np.asarray(Ad.sum(1)).ravel(), 1)) @ Ad
+    lipr = rim[(V1[rim, 2] < 1.61) & (np.abs(V1[rim, 0]) < .05)]; k_ = (np.clip((.014 - cKDTree(V1[lipr]).query(V1)[0]) / .006, 0, 1) * np.isin(np.arange(len(V1)), mv))[:, None]
+    cx_ = V1[lipr, 0]; k_ = k_ * np.clip(np.minimum(V1[:, 0] - cx_.min(), cx_.max() - V1[:, 0]) / .008, 0, 1)[:, None] # the corners stay where the photographs have them
+    for i in (4, 5):
+        for _ in range(10): Dv[i] += .5 * k_ * (Ad @ Dv[i] - Dv[i])
 # lips meet in the neutral face: the two margins are drawn together with a hair of overlap
 islow = np.load(D + 'islow.npy'); mr = rim[(V1[rim, 2] < 1.61) & (np.abs(V1[rim, 0]) < .05)]; up_, lo_ = mr[~islow[mr]], mr[islow[mr]]; print('lip margin', len(up_), len(lo_)); own = np.zeros(len(V1), bool); own[mv] = own[ov] = True
 for A_, B_, sg in ((up_, lo_, -1), (lo_, up_, 1)):
