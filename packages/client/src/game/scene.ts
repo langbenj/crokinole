@@ -326,7 +326,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), show && controls.power !== null, controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim, controls.power, o.leftHanded);
-    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); board?.setDull?.(view.overhead); board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
+    guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); board?.setDull?.(view.overhead); { const l = room?.root.getObjectByName('over-board'), on = view.overhead < 0.001; if (l && l.visible !== on) l.visible = on; } /* the eyes go where the lamp hangs */ board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
     if (run) pump(run, dt); else if (tension > 0) suspense(null, dt);
     for (const c of [...carries]) {
@@ -473,7 +473,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     who = id; if (coming?.id === id) return coming.done; if (sitting === id) { coming = null; return Promise.resolve(); }
     const mine: Coming = { id, done: Promise.resolve() }; coming = mine; mine.done = (async () => {
       const p = await meet(id); if (!disposed && coming === mine) await warm(p.root); if (disposed || coming !== mine) return;
-      coming = null; if (person && person !== p) scene.remove(person.root); person = p; sitting = id; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
+      coming = null; if (person && person !== p) scene.remove(person.root); person = p; sitting = id; view.tall = (p as PersonView & { crown?: number }).crown ?? 0.6; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
     })(); return mine.done;
   }
   /** Only the player's own hand. The chair across stays empty until somebody has been chosen: seatPerson. */
@@ -544,7 +544,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
       if (x.pose) safely('person.pose', () => person?.setPose(clampPose(x.pose!)));
       if (x.aim !== undefined) oppAim = x.aim; if (x.mood) safely('person.mood', () => person?.setMood(x.mood!)); if (x.reaction) safely('person.react', () => person?.react(x.reaction!)); if (x.moment) safely('person.feel', () => person?.feel?.(x.moment!)); if (x.present !== undefined) { here = x.present; if (person) person.root.visible = here; }
     },
-    showScoring() { if (view.kind === 'match') view.overTo = 1; },
+    showScoring() { if (view.kind === 'match' && !view.upright) view.overTo = 1; },
     endScoring() { view.overTo = 0; lights.set([]); },
     light(l) { lights.set(!l ? [] : [...l.ids.flatMap((id) => pieces.get(id)?.mesh ?? []), ...([0, 1] as const).flatMap((s) => tray[s].slice(0, l.trays[s]))]); },
     setCovered(left, bottom) { view.covered = { left, bottom }; },

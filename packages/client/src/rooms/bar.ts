@@ -55,7 +55,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   root.add(table, w0.mesh, w1.mesh, pint, dart, picture);
   const key = kit.keyLight({ color: 0xffc48c, candela: 6.2, position: [0, 1.02, 0], angle: 1.02, penumbra: 0.55, radius: 7 });
   root.add(key);
-  lamp.position.y = 1.0; lamp.traverse((o) => { o.castShadow = false; }); root.add(lamp);
+  lamp.name = 'over-board'; /* out of the way while the count looks down from up there: scene.ts */ lamp.position.y = 1.0; lamp.traverse((o) => { o.castShadow = false; }); root.add(lamp);
   const nearNeon = { setScalar(v: number) { (scene.get('near-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined)?.setScalar(0.03 + v); nearGlow.value.setScalar(v); } };
   const farNeon = { setScalar(v: number) { (scene.get('far-neon')?.material.uniforms['gain']?.value as THREE.Color | undefined)?.setScalar(v); farGlow.value.setScalar(v); } };
 

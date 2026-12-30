@@ -82,12 +82,24 @@ export class View {
     this.fov = 2 * Math.atan(Math.max(Math.tan(FOV / 2), HALF_W / aspect));
     this.zoom = aspect >= 1.5 ? ZOOM_WIDE : ZOOM + (0.13 - ZOOM) * Math.min(1, Math.max(0, (aspect - 0.6) / 0.2)) /* a tablet held upright: less, or there is no room before the board for the sign and the tray */; this.cam.fov = this.fov / D; this.cam.aspect = aspect; this.cam.updateProjectionMatrix();
     const tall = Math.min(1, Math.max(0, (1.5 - aspect) / 0.8)), half = Math.tan(this.fov / 2), mix = (a: number, b: number) => a + (b - a) * tall;
-    // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one.
-    const phone = { y: 0.75, z: 0.94, pitch: 0.36, t: Math.max(half * 0.82, 0.77) /* the near side of the board stays in */ }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
+    // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one:
+    // as near as the width of the board allows, and turned down so far that the picture ends just above his head. More was ceiling. Over the edge of the table, not behind it: from there the foot of the picture was floor.
+    const phone = { y: 0.86, z: 0.74, ...this.under(0.86, 0.74, aspect) }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
     const up = Math.min(1, Math.max(0, (0.8 - aspect) / 0.2)), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
+    // On a wide screen too the picture reaches over his head, also when he bends to the disc: from the near side of the board to there is the least it has to hold.
+    { const foot = Math.max(...EDGE.map(([r, h]) => Math.atan2(y - h, z - r))), head = Math.atan2(y - this.crown - 0.01, z + 0.55), least = Math.tan((foot - head) / 2) / 0.975; if (f.t < least) { f.t = least; f.pitch = (foot + head) / 2; } }
     const play: Rig = { x: 0, yaw: 0, y, z, pitch: f.pitch + (phone.pitch - f.pitch) * up, t: f.t + (phone.t - f.t) * up };
     // The look at him is where he is watched from while he plays: the eyes go up from my shot to him in one move. A wider look first, and then in on him, was a zoom out and in again at every turn.
     this.spots = { room: at(0.78, 1.5, 0.29, half), look: play, play };
+  }
+
+  /** How high the top of his head is, metres above the board; the scene knows who sits there. */
+  private crown = 0.6; set tall(y: number) { if (Math.abs(y - this.crown) > 0.002) { this.crown = y; this.resize(this.w, this.h); } }
+  /** From these eyes on a narrow screen: the board as wide as the picture takes it, and the top of the picture just over his head. */
+  private under(y: number, z: number, aspect: number): { pitch: number; t: number } {
+    let t = 0.9, pitch = 0.7; const down = Math.atan2(y - this.crown, z + 0.7);
+    for (let i = 0; i < 12; i++) { let w = 0; const c = Math.cos(pitch), s = Math.sin(pitch); for (const [r, h] of EDGE) for (let a = 0; a <= 48; a++) { const n = (a / 48) * Math.PI, d = (z - r * Math.cos(n)) * c + (y - h) * s; if (d > 0.05) w = Math.max(w, (r * Math.sin(n)) / d); } t = w / (Math.min(1, aspect) * 0.92); pitch = down + Math.atan(t * 0.93); }
+    return { pitch, t };
   }
 
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */
@@ -106,7 +118,7 @@ export class View {
     this.lookNow.x += (this.look.x - this.lookNow.x) * cl; this.lookNow.z += (this.look.z - this.lookNow.z) * cl;
     this.pose = pose; this.direct(dt);
     const dn = this.denU(), ovr = 1 - (1 - soft(this.over)) * (1 - soft(this.boards)) * (1 - soft(this.wide)), half = Math.tan(this.fov / 2), petHalf = Math.min(half * 0.54, 0.6 / this.cam.aspect, this.cam.aspect < 1 ? 0.43 : 9), wideNow = (this.now.t + (half - this.now.t) * ovr) * (1 - dn) + this.startTan() * dn, f = (2 * Math.atan(wideNow + (petHalf - wideNow) * this.pet)) / D; /* from any view, the start screen too, to the dog */ if (Math.abs(f - this.cam.fov) > 1e-4) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
-    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), busy = this.play.id !== null && !this.overTo, so = busy ? 0 : soft(this.over), low = this.covered.bottom / 2, wx = m && busy ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? (busy ? 0 : low * so + Math.min(low, this.h * 0.17) * (1 - so)) : Math.min(low, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
+    const m = this.kind === 'match' || this.petTo > 0, k = this.reduced ? 1 : 1 - Math.exp(-dt * 7), busy = (this.play.id !== null && !this.overTo) || (this.upright && this.kind === 'match'), so = busy ? 0 : soft(this.over), low = this.covered.bottom / 2, wx = m && busy ? 0 : -this.covered.left / 2, wy = this.petTo > 0 ? -Math.max(0, (1 - PET_REEL / petHalf) / 2) * this.h /* the filmed hand reaches down to here: the foot of the picture goes no lower */ : m ? (busy ? 0 : low * so + Math.min(low, this.h * 0.17) * (1 - so)) : Math.min(low, this.h * (this.kind === 'boards' || this.kind === 'place' ? 0.3 : 0.17));
     this.offX = Math.abs(wx - this.offX) < 0.3 ? wx : this.offX + (wx - this.offX) * k; this.offY = Math.abs(wy - this.offY) < 0.3 ? wy : this.offY + (wy - this.offY) * k;
     if (this.offX || this.offY) this.cam.setViewOffset(this.w, this.h, this.offX, this.offY, this.w, this.h); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
     if (this.overTo) { const to = (0.485 * this.h) / (half * Math.max(120, Math.min(this.h - this.covered.bottom, this.w - this.covered.left))); this.high = this.over > 0.02 ? this.high + (to - this.high) * k : to; }
@@ -196,6 +208,8 @@ export class View {
   }
   /** 0 in my own chair, 1 where he is watched from. */
   get away() { return this.weight(); }
+  /** An upright phone: him, the room and the whole board are one picture already, so the count is shown right there and nothing moves. */
+  get upright() { return this.w / this.h < 0.8; }
   /** How far the eyes are above the board for the count, 0 to 1. */
   get overhead() { return soft(this.over); }
   get scripted() { return this.over > 0 || this.boards > 0 || this.wide > 0 || this.den > 0 || this.pet > 0; }

@@ -59,7 +59,7 @@ describe('bot', () => {
   });
   test('Vera takes a disc off and ends up behind a peg', () => {
     const all = meant(board([at(1, 1, -0.05, 0.12)], [4, 4]), 'hard'), left = all.map((m) => ({ b: m.r.board, d: m.r.board.find((d) => d.id === ID) })).filter((m) => m.d);
-    expect(all.filter((m) => !m.r.board.some((d) => d.owner === 1)).length).toBeGreaterThanOrEqual(28); expect(left.length).toBeGreaterThanOrEqual(35);
+    expect(all.filter((m) => !m.r.board.some((d) => d.owner === 1)).length).toBeGreaterThanOrEqual(28); expect(left.length).toBeGreaterThanOrEqual(30);
     expect(left.reduce((n, m) => n + openTo(m.b, m.d!, 1), 0) / left.length).toBeLessThan(0.2);
   });
   test('a peg in front hides a disc, open board does not', () => {
@@ -69,5 +69,5 @@ describe('bot', () => {
     const s = board([at(1, 0, 0.05, 0.03), at(2, 1, -0.1, -0.12)], [1, 1], [1, 0]), all = meant(s, 'hard');
     expect(all.filter((m) => m.kind === 'peel').length).toBeGreaterThanOrEqual(12); expect(all.filter((m) => m.r.board.some((d) => d.owner === 1)).length).toBeLessThanOrEqual(12);
   });
-  test('Vera has Ray\'s hand, and a 20 makes her next one harder', () => { const { easy, medium: r, hard: v } = PLAYERS; expect([v.aimSd, v.powerSd, v.flub]).toEqual([r.aimSd, r.powerSd, r.flub]); expect(v.nerves).toBeGreaterThan(0); expect(easy.aimSd).toBeGreaterThan(r.aimSd); });
+  test('Vera has nearly Ray\'s hand, and a 20 makes her next one harder', () => { const { easy, medium: r, hard: v } = PLAYERS; for (const k of ['aimSd', 'powerSd', 'flub'] as const) { expect(v[k]).toBeLessThan(r[k]); expect(v[k]).toBeGreaterThan(r[k] * 0.88); } expect(v.nerves).toBeGreaterThan(0); expect(easy.aimSd).toBeGreaterThan(r.aimSd); });
 });

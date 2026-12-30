@@ -28,9 +28,9 @@ export const PLAYERS: Record<BotLevel, Player> = {
   easy: { tries: 10, knows: ['ricochet', 'raise'], named: 2, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: { ricochet: 3, raise: 2 }, aimSd: 0.055, powerSd: 0.14, flub: 0.10, nerves: 0 },
   // Ray: hit it full, take its place.
   medium: { tries: 7, knows: ['draw', 'stay'], named: 1, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: { stay: 1 }, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0 },
-  // Measured over 500 games against the easy of old: points a round about 8 for Vera, 6 for Ray, -1 for Milo; a disc knocked off with 32%, 29% and 24% of the shots at one.
-  // Vera has Ray's hand and misses as he does; only her choices are better. If she ever gets too strong, let her think less: more of anything here but `nerves` and `flub` makes her stronger.
-  hard: { tries: 2, knows: ['draw', 'raise', 'stay', 'peel', 'ricochet', 'through'], named: 4, finalists: 2, slips: 1, shelter: 0.35, late: 3, replies: 1, heed: 1, likes: {}, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0.4 },
+  // Measured over 500 games against the easy of old: points a round about 10 for Vera, 6 for Ray, -1 for Milo; a disc knocked off with 33%, 29% and 24% of the shots at one.
+  // Vera has very nearly Ray's hand and misses almost as he does; above all her choices are better. At 11 the owner found her too hard, at 7 a little too easy. If she ever gets too strong, let her think less: more of anything here but `nerves` and `flub` makes her stronger.
+  hard: { tries: 2, knows: ['draw', 'raise', 'stay', 'peel', 'ricochet', 'through'], named: 4, finalists: 2, slips: 1, shelter: 0.35, late: 3, replies: 1, heed: 1, likes: {}, aimSd: 0.0438, powerSd: 0.126, flub: 0.09, nerves: 0.4 },
 };
 /** Errors a shot is thought over with, in parts of one's own usual error: aim, speed. The same for every shot, so the shots are compared and not the luck. */
 const SLIPS = [[0.8, -0.6], [-0.8, 0.6], [0.35, 1.1], [-0.35, -1.1], [1.5, 0.3], [-1.5, -0.3]] as const;
