@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Quality } from '../contracts.ts';
 import { RAY, type Character } from './cast.ts';
 import { ARM_COLOR, ARM_HEAD, ARM_NORMAL } from './forearm.ts';
-import { HairSway, SWAY_HEAD, SWAY_MOVE } from './sway.ts';
+import { HairSway, FREE, SWAY_HEAD, SWAY_MOVE } from './sway.ts';
 import { SPILL, SPILL_ADD, glassLight } from '../board/glass.ts';
 
 export const EXPR = ['concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow'] as const;
@@ -104,7 +104,7 @@ interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string
 function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
   m.onBeforeCompile = (s: Shader) => {
     Object.assign(s.uniforms, light.uniforms, p.uniforms, p.hair?.sway.uniforms);
-    if (p.hair) s.vertexShader = `${SWAY_HEAD}varying vec4 vWay;\n` + s.vertexShader.replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\nvWay = vec4( _lock.xyz, _lock.w );\n#ifdef USE_SKINNING\n  vWay.xyz = ( skinMatrix * vec4( _lock.xyz, 0.0 ) ).xyz;\n#endif\nvWay.xyz = normalMatrix * vWay.xyz;').replace('#include <skinning_vertex>', `${SWAY_MOVE}\n#include <skinning_vertex>`);
+    if (p.hair) s.vertexShader = `${SWAY_HEAD}varying vec4 vWay;\n` + s.vertexShader.replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>\nvWay = vec4( _lock.xyz, _lock.w * ${FREE.toFixed(4)} );\n#ifdef USE_SKINNING\n  vWay.xyz = ( skinMatrix * vec4( _lock.xyz, 0.0 ) ).xyz;\n#endif\nvWay.xyz = normalMatrix * vWay.xyz;`).replace('#include <skinning_vertex>', `${SWAY_MOVE}\n#include <skinning_vertex>`);
     if (p.vertexHead) s.vertexShader = p.vertexHead + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n${p.vertexUv ?? ''}`);
     if (p.vertexMove) s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `${p.vertexMove}\n#include <skinning_vertex>`);
     let f = s.fragmentShader;
@@ -202,7 +202,7 @@ vec3 expression() {
   const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide, alphaTest: who.colors.hairCut ? 0.5 : 0 }));
   const cool = who.colors.hairCool ? `diffuseColor.rgb *= 1.0 + ( 0.06 + 1.3 * fWarm ) * ${who.colors.hairCool.toFixed(3)} * vec3( -0.14, -0.05, 0.75 );` : '', key = cool ? '-cool' : '';
   if (who.colors.twists) patch(hair, light, { hair: strand, key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
-  else if (!cool && !who.colors.hairFray) patch(hair, light, { hair: strand }); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
+  else if (!cool && !who.colors.hairFray) patch(hair, light, { hair: strand, color: who.colors.hairCut ? 'diffuseColor.a = max( diffuseColor.a, step( 0.3, vWay.w ) ); /* cut only at the edge: slits in the middle of it looked into an empty shell */' : '' }); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
   else patch(hair, light, { hair: strand, key: `${key}-fray`, vertexHead: 'attribute float _shade;\nvarying vec3 vLock;\n', vertexUv: 'vLock = vec3( atan( position.x, position.z ) * 0.11, position.y, _shade );', head: 'varying vec3 vLock;', color: `${cool} if ( vLock.z > 0.02 ) { float u = vLock.x / 0.0013 + 0.5 * sin( vLock.y * 60.0 ) , i = floor( u ), r = fract( sin( i * 127.1 ) * 43758.5453 ), e = 0.12 + 0.86 * r; if ( abs( u - i - 0.5 ) > 0.52 * ( 1.0 - smoothstep( e - 0.45, e, vLock.z ) ) ) discard; }` });
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   patch(card, light, { hair: strand, uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); if ( vCard.z < 0.0 ) { diffuseColor.rgb *= 0.3; diffuseColor.a = - vCard.z; } /* no strands: the shade they throw on the scalp */ else { diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; } if ( diffuseColor.a < 0.02 ) discard;' + cool, key });

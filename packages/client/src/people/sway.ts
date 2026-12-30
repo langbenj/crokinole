@@ -46,9 +46,11 @@ export class HairSway {
   private reach(): number { const u = this.uniforms; return this.how.give * Math.max(u.hTurnA.value.length() * 0.15 + u.hGoA.value.length(), u.hTurnB.value.length() * 0.15 + u.hGoB.value.length()); }
 }
 
+/** Freedom is kept as 0..31 in a byte that counts to 127. */
+export const FREE = 127 / 31;
 export const SWAY_HEAD = 'attribute vec4 _lock;\nuniform vec3 hTurnA, hTurnB, hGoA, hGoB, hPivot;\nuniform float hGive;\n';
 /** Moves the resting point. Neighbors answer a little sooner or later; toward the head and the neck a lock gives only a little, since they are in its way. */
-export const SWAY_MOVE = /* glsl */ `if ( _lock.w > 0.0 && hGive > 0.0 ) { float hk = 0.5 + 0.5 * sin( dot( position, vec3( 83.0, 47.0, 71.0 ) ) ); vec3 hp = position - hPivot, hd = cross( mix( hTurnA, hTurnB, hk ), hp ) + mix( hGoA, hGoB, hk ), ho = normalize( vec3( hp.x, 0.0001, hp.z ) ); hd -= ho * min( 0.0, dot( hd, ho ) ) * 0.85; transformed += hd * _lock.w * hGive; }`;
+export const SWAY_MOVE = /* glsl */ `if ( _lock.w > 0.0 && hGive > 0.0 ) { float hk = 0.5 + 0.5 * sin( dot( position, vec3( 83.0, 47.0, 71.0 ) ) ); vec3 hp = position - hPivot, hd = cross( mix( hTurnA, hTurnB, hk ), hp ) + mix( hGoA, hGoB, hk ), ho = normalize( vec3( hp.x, 0.0001, hp.z ) ); hd -= ho * min( 0.0, dot( hd, ho ) ) * 0.85; transformed += hd * _lock.w * ${FREE.toFixed(4)} * hGive; }`;
 /** What the lamp sees of it: the shadow swings along. */
 export function swayDepth(sway: HairSway): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial();

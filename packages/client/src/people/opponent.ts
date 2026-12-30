@@ -19,7 +19,7 @@ import { CHAIR_Z, clamp, drift, FLOOR, Glide, HandGround, lerp, rng, SEAT_TOP, s
 import { free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3 } from './moves.ts';
 import type { Moment } from './moments.ts';
 import { Rig, turn } from './rig.ts';
-import { swayDepth } from './sway.ts';
+import { swayDepth, type HairSway } from './sway.ts';
 import { tailorShirt } from './shirt.ts';
 export type { Rest } from './moves.ts';
 
@@ -70,7 +70,7 @@ class Hand {
 
 export interface OpponentOptions { who?: Character; bones?: BoneMap }
 /** PersonView plus what the scene or a test may want beyond it. */
-export interface Opponent extends PersonView { readonly light: FaceLight; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; /** top of the head as he sits at rest, metres above the board */ readonly crown: number; readonly arms: { r: Arm; l: Arm }; settle(seconds?: number): void; hold(name: string | null): void; /** Starts one of MOVES, for stills and tests. */ move(name: string | null, flip?: boolean): void }
+export interface Opponent extends PersonView { readonly light: FaceLight; /** his hair on its springs */ readonly sway: HairSway; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; /** top of the head as he sits at rest, metres above the board */ readonly crown: number; readonly arms: { r: Arm; l: Arm }; settle(seconds?: number): void; hold(name: string | null): void; /** Starts one of MOVES, for stills and tests. */ move(name: string | null, flip?: boolean): void }
 
 export async function createOpponent(quality: Quality, o: OpponentOptions = {}): Promise<Opponent> {
   const who = o.who ?? RAY, look = await manMaterials(quality, who), { model, meshes } = await loadPerson(`${who.file}_${quality}`, look.byName, look.light);
@@ -281,7 +281,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const calm = (b: Body): Body => ({ pitch: b.pitch * 0.25, yaw: b.yaw * 0.25, roll: b.roll * 0.25, slump: b.slump * 0.25, shrug: b.shrug * 0.25, lean: b.lean * 0.25, breath: b.breath });
   const inward = (p: { x: number; y: number; z: number }, o: THREE.Vector3) => o.set(p.x, p.y, p.z).applyQuaternion(tq.copy(root.quaternion).invert()); // he may have been turned round for the far chair
   const view: Opponent = {
-    root, light: look.light, expr: look.expr, face, rig, eye, arms, crown: HEAD_REST.y + headAt[0] + 0.145,
+    root, light: look.light, sway: look.sway, expr: look.expr, face, rig, eye, arms, crown: HEAD_REST.y + headAt[0] + 0.145,
     setPose(p) { pose = { ...p }; },
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
     flick() { flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
