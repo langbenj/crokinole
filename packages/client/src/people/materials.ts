@@ -88,19 +88,19 @@ const skinLights = (() => {
 })();
 
 /** Hair shines along its strands, not across them: a narrow pale light from the outside of the hair, a little toward its root, and a wide one in its own color from inside it, toward the tip (Kajiya and Kay's, in place of the round highlight of a smooth thing). */
-const HAIR_HEAD = 'varying vec4 vWay; float gOpen = 1.0, gShift = 0.0;';
+const HAIR_HEAD = 'varying vec4 vWay; vec3 gWay; float gOpen = 1.0, gShift = 0.0;';
 const hairLights = (() => {
   const a = 'vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', i = chunk.indexOf(a, chunk.indexOf('void RE_Direct_Physical(')); if (i < 0) throw new Error('people: this three version changed its direct light code');
   return `${HAIR_HEAD}
 vec3 strandLight( vec3 l, vec3 v, vec3 n, vec3 base ) {
-  vec3 t = normalize( vWay.xyz + vec3( 1e-5 ) ), h = normalize( l + v ); float a = dot( normalize( t + n * ( gShift - 0.10 ) ), h ), b = dot( normalize( t + n * ( gShift + 0.16 ) ), h );
+  vec3 t = normalize( gWay + vec3( 1e-5 ) ), h = normalize( l + v ); float a = dot( normalize( t + n * ( gShift - 0.10 ) ), h ), b = dot( normalize( t + n * ( gShift + 0.16 ) ), h );
   return ( vec3( HAIR_PALE ) * pow( max( 0.0, 1.0 - a * a ), 45.0 ) + base * HAIR_DEEP * pow( max( 0.0, 1.0 - b * b ), 7.0 ) ) * gOpen;
 }
 ` + chunk.slice(0, i) + chunk.slice(i).replace(a, 'vec3 specularBRDF = strandLight( directLight.direction, geometryViewDir, geometryNormal, material.diffuseColor );');
 })();
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
-interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; /** moves the resting point, before the bones do */ vertexMove?: string; head?: string; color?: string; normal?: string; skin?: boolean; /** hair: it swings, and shines along its strands (how strongly: the pale light, the deep one) */ hair?: { sway: HairSway; pale: number; deep: number; /** light that gets down to the roots, 0..1 */ root: number }; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
+interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; /** moves the resting point, before the bones do */ vertexMove?: string; head?: string; color?: string; normal?: string; skin?: boolean; /** hair: it swings, and shines along its strands (how strongly: the pale light, the deep one) */ hair?: { sway: HairSway; pale: number; deep: number; /** light that gets down to the roots, 0..1 */ root: number; /** which way the strands run in the picture, across and along it, where that is the same all over */ wound?: [number, number] }; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
 function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
   m.onBeforeCompile = (s: Shader) => {
     Object.assign(s.uniforms, light.uniforms, p.uniforms, p.hair?.sway.uniforms);
@@ -111,6 +111,7 @@ function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
     f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : p.hair ? `#define HAIR_PALE ${p.hair.pale.toFixed(3)}\n#define HAIR_DEEP ${p.hair.deep.toFixed(3)}\n` + hairLights : chunk) + LIGHTS + (p.head ?? ''));
     if (p.color) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n${p.color}`);
     if (p.hair) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\ngOpen = mix( ${p.hair.root.toFixed(2)}, 1.0, smoothstep( 0.0, 0.6, vWay.w ) ); diffuseColor.rgb *= gOpen; gShift += 0.9 * ( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) / max( 0.004, dot( diffuse, vec3( 0.3, 0.59, 0.11 ) ) ) - 0.3 ) * 0.1;`);
+    if (p.hair) f = f.replace('#include <normal_fragment_maps>', `gWay = ${p.hair.wound ? `tbn[ 0 ] * ${p.hair.wound[0].toFixed(3)} / max( 1e-6, dot( tbn[ 0 ], tbn[ 0 ] ) ) + tbn[ 1 ] * ${p.hair.wound[1].toFixed(3)} / max( 1e-6, dot( tbn[ 1 ], tbn[ 1 ] ) )` : 'vWay.xyz'};\n#include <normal_fragment_maps>`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
     f = f.replace('#include <lights_fragment_end>', `${ROOM}\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}${p.hair ? ' radiance *= 0.3 * gOpen;' : ''}\n#include <lights_fragment_end>\nPERSON_CAP ${p.flat ? '' : 'PERSON_SHAPE'}`);
     if (p.ao) f = f.replace('#include <aomap_fragment>', (THREE.ShaderChunk as Record<string, string>)['aomap_fragment']!.replace('vAoMapUv ).r', 'vAoMapUv ).b'));
@@ -198,10 +199,11 @@ vec3 expression() {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= min( 1.0, vShade * 1.35 );');
   };
+  const WOUND: [number, number] = [0.669, 0.743]; // vera/hair_color
   const sway = new HairSway(who.hair, new THREE.Vector3()), strand = { sway, ...who.hair.shine };
   const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide, alphaTest: who.colors.hairCut ? 0.5 : 0 }));
   const cool = who.colors.hairCool ? `diffuseColor.rgb *= 1.0 + ( 0.06 + 1.3 * fWarm ) * ${who.colors.hairCool.toFixed(3)} * vec3( -0.14, -0.05, 0.75 );` : '', key = cool ? '-cool' : '';
-  if (who.colors.twists) patch(hair, light, { hair: strand, key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
+  if (who.colors.twists) patch(hair, light, { hair: { ...strand, wound: WOUND }, key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
   else if (!cool && !who.colors.hairFray) patch(hair, light, { hair: strand, color: who.colors.hairCut ? 'diffuseColor.a = max( diffuseColor.a, step( 0.3, vWay.w ) ); /* cut only at the edge: slits in the middle of it looked into an empty shell */' : '' }); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
   else patch(hair, light, { hair: strand, key: `${key}-fray`, vertexHead: 'attribute float _shade;\nvarying vec3 vLock;\n', vertexUv: 'vLock = vec3( atan( position.x, position.z ) * 0.11, position.y, _shade );', head: 'varying vec3 vLock;', color: `${cool} if ( vLock.z > 0.02 ) { float u = vLock.x / 0.0013 + 0.5 * sin( vLock.y * 60.0 ) , i = floor( u ), r = fract( sin( i * 127.1 ) * 43758.5453 ), e = 0.12 + 0.86 * r; if ( abs( u - i - 0.5 ) > 0.52 * ( 1.0 - smoothstep( e - 0.45, e, vLock.z ) ) ) discard; }` });
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));

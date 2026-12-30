@@ -101,7 +101,7 @@ else: # frizz: short curled hairs that have worked loose from the winding, and a
         for _ in range(s-1):q.append(q[-1]+d*st_);d=nrm(d+np.cross(ax,d)*curl[:,None]+np.array([0,-.10,0]));dd.append(d)
         nn=np.repeat(nrm(n+.6*out_)[:,None],s,1);card(np.stack(q,1),nn,np.stack(dd,1),wide,cells,U(.8,1.7,m),np.repeat(free[F[i,0]][:,None],s,1));return i
     vis=np.clip((fn*nrm(np.c_[C[:,0],.35*(C[:,1]-1.55),C[:,2]+.02])).sum(1)-.1,0,1);face=(C[:,2]>.055)&(np.abs(C[:,0])<.075)&(C[:,1]<1.66);vis=np.where(face,0,vis);I=[]
-    m=kn(1900);I.append(loose(m,vis,U(.005,.013,m),U(.12,.6,m),U(.0025,.005,m),R.choice([0,1,4,5],m),U(.2,.7,m)));m=kn(130);I.append(loose(m,vis*(sm(1.60,1.66,C[:,1])+.12),U(.014,.028,m),U(.2,.7,m),U(.002,.004,m),np.zeros(m,int),U(.3,.8,m),5))
+    m=kn(1700);I.append(loose(m,vis,U(.005,.013,m),U(.12,.6,m),U(.0025,.005,m),R.choice([0,1,4,5],m),U(.2,.7,m)));m=kn(130);I.append(loose(m,vis*(sm(1.60,1.66,C[:,1])+.12),U(.014,.028,m),U(.2,.7,m),U(.002,.004,m),np.zeros(m,int),U(.3,.8,m),5))
     # and where every cord begins: the hair round it, drawn together into it. Without it the cords stood on the head like pegs
     rs,rn,rw,ro=[],[],[],[];lo=T[:,1]>.86;seen=np.zeros(len(P),bool);pt=cKDTree(P)
     for a in np.nonzero(lo)[0]:
@@ -127,13 +127,13 @@ def add(x,typ,norm=False,target=34962):
     if norm:a['normalized']=True
     if x.dtype==np.float32 and typ=='VEC3':a['min'],a['max']=[float(q) for q in x.min(0)],[float(q) for q in x.max(0)]
     g.j['accessors'].append(a);g.j['buffers'][0]['byteLength']=len(g.b);return len(g.j['accessors'])-1
-A['_LOCK']=add(lock(wv,free),'VEC4',True)
+A['_LOCK']=add(lock(wv if who!='vera' else 0*wv,free),'VEC4',True)
 if who=='ray':H['indices']=add(F.astype(np.uint16).reshape(-1),'SCALAR',target=34963)
 if who=='vera':
     g.j['materials'].append({**g.j['materials'][H['material']],'name':'haircard'});g.j['meshes'].append(dict(name='haircard',primitives=[dict(attributes={},indices=0,material=len(g.j['materials'])-1)]));hn_=g.node('hair');node={k:v for k,v in hn_.items()};node.update(name='haircard',mesh=len(g.j['meshes'])-1);g.j['nodes'].append(node);i=g.j['nodes'].index(hn_)
     for n_ in [*g.j['nodes'],*g.j['scenes']]:
         for key in('children','nodes'):
             if i in n_.get(key,[]):n_[key].append(len(g.j['nodes'])-1)
-c=g.mesh('haircard');c['attributes']=dict(POSITION=add(X['p'].astype(np.float32),'VEC3'),NORMAL=add(np.round(nrm(X['n'])*15).astype(np.int8),'VEC3',True),TEXCOORD_0=add(np.round(X['t']*65535).astype(np.uint16),'VEC2',True),JOINTS_0=add(J_.astype(np.uint8),'VEC4'),WEIGHTS_0=add(W_.astype(np.uint8),'VEC4',True),_SHADE=add(X['s'].astype(np.float32),'SCALAR'),_LOCK=add(X['l'],'VEC4',True))
+c=g.mesh('haircard');c['attributes']=dict(POSITION=add(X['p'].astype(np.float32),'VEC3'),NORMAL=add(np.round(nrm(X['n'])*15).astype(np.int8),'VEC3',True),TEXCOORD_0=add(np.round(X['t']*255).astype(np.uint8),'VEC2',True),JOINTS_0=add(J_.astype(np.uint8),'VEC4'),WEIGHTS_0=add(W_.astype(np.uint8),'VEC4',True),_SHADE=add(X['s'].astype(np.float32),'SCALAR'),_LOCK=add(X['l'],'VEC4',True))
 c['indices']=add(X['f'].astype(np.uint32 if len(X['p'])>65535 else np.uint16).reshape(-1),'SCALAR',target=34963);g.save(out)
 print(who,'cards',len(X['f']),'triangles',len(X['p']),'points; free',np.percentile(free,[0,10,50,90,100]).round(2),'coherence',co.mean().round(2))
