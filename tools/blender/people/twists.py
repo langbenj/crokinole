@@ -116,7 +116,7 @@ def cords(P, r, S, rg, HI, seen):
         lo_ = np.nonzero(p[:, 2] < S.get('low', 0) + .012 * ((c * .618) % 1))[0] # trimmed, not all at one line, so that no lean takes them to the table
         if len(lo_) and lo_[0] > 8: p = p[:lo_[0]]
         for _ in range(3 if HI else 1): p = np.concatenate([p[:1], np.stack([.75 * p[:-1] + .25 * p[1:], .25 * p[:-1] + .75 * p[1:]], 1).reshape(-1, 3), p[-1:]]) # corners cut
-        a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; ln = a[-1]; step = (.0046 if seen[c] else .011) if HI else (.013 if seen[c] else .024); k = (10 if seen[c] else 6) if HI else 5; m = max(6, int(ln / step)); t = np.linspace(0, ln, m); q = np.stack([np.interp(t, a, p[:, j]) for j in range(3)], 1); u = t / ln
+        a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; ln = a[-1]; step = (S.get('step', .0046) if seen[c] else .011) if HI else (.013 if seen[c] else .024); k = (10 if seen[c] else 6) if HI else 5; m = max(6, int(ln / step)); t = np.linspace(0, ln, m); q = np.stack([np.interp(t, a, p[:, j]) for j in range(3)], 1); u = t / ln
         T = np.gradient(q, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); X = np.zeros_like(q); x = np.cross(T[0], [.3, .2, .9]); X[0] = x / np.linalg.norm(x)
         for i in range(1, m): x = X[i - 1] - T[i] * (X[i - 1] @ T[i]); X[i] = x / np.linalg.norm(x) # a frame that does not spin of itself
         Y = np.cross(T, X); curl = ease(u, 1 - .055 / ln, 1); w = rg.uniform(0, 6.28) + (t - ln + .055) / .0065; ro = curl * .0055 * rg.uniform(.6, 1.2); q = q + (X * np.cos(w)[:, None] + Y * np.sin(w)[:, None]) * ro[:, None] # the last bit is left untwisted and curls
