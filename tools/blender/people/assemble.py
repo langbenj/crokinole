@@ -166,6 +166,18 @@ def full(P, Wx): # her middle and upper arms, rounder than the scan: shirt and t
     for sd in 'lr':
         a, b = J0['upperarm_' + sd], J0['lowerarm_' + sd]; ax = (b - a) / np.linalg.norm(b - a); w = np.clip(sum(Wx[:, ni[q + sd]] for q in ('upperarm_', 'upperarm_twist_')), 0, 1)[:, None]; r = P - a; O += own('ROUND', 1) ** 2 * w * .06 * (r - (r @ ax)[:, None] * ax)
     return O
+def patched(P, F, U): # little holes that the scan left at the collar are closed, each in the plain color beside it
+    key, inv = np.unique(np.round(P, 5), axis=0, return_inverse=True); inv = inv.ravel(); rep = np.zeros(len(key), int); rep[inv] = np.arange(len(P)); D_ = [(inv[f[a]], inv[f[(a + 1) % 3]], U[i, a]) for i, f in enumerate(F) for a in range(3)]; has = {(a, b) for a, b, _ in D_}; nx = {a: (b, u) for a, b, u in D_ if (b, a) not in has and a != b}; Fn, Un, seen, holes = [], [], set(), 0
+    for a in list(nx):
+        way = [a]
+        while way[-1] in nx and len(way) < 16 and way[-1] not in seen:
+            b = nx[way[-1]][0]
+            if b == a: break
+            way.append(b)
+        if way[-1] in nx and nx[way[-1]][0] == a and 3 <= len(way) <= 14 and key[way][:, 2].mean() > 1.25 and not seen & set(way):
+            holes += 1; seen |= set(way); m = key[way].mean(0); way = way[::-1]
+            for i in range(1, len(way) - 1): Fn.append([rep[way[0]], rep[way[i]], rep[way[i + 1]]]); Un.append([nx[a][1]] * 3)
+    print('holes closed', holes); return (np.r_[F, Fn], np.concatenate([U, Un])) if holes else (F, U)
 for nm, it in (('cloth', 14), ('legs', 10)):
     kq = nm + ('' if HI else 'lo'); P, F = s[kq + '_V'], s[kq + '_F']; Wc = tomain(transfer(P, F, it), bn, P)
     if WHO == 'vera' and nm == 'cloth': # below the chest the shirt bends in one wide curve, at any height as one piece: hem and flaps never tear, nor throw jagged shadows. Only the trousers go with the legs
@@ -180,7 +192,9 @@ for nm, it in (('cloth', 14), ('legs', 10)):
         k_ = on_ * own_[:, None]; Wc = Wc * (1 - k_) + H_ * k_; Wc /= Wc.sum(1, keepdims=True)
         ed_ = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), axis=0); A_ = sp.coo_matrix((np.ones(2 * len(ed_)), (np.r_[ed_[:, 0], ed_[:, 1]], np.r_[ed_[:, 1], ed_[:, 0]])), (len(P), len(P))).tocsr(); dg_ = 1 / np.maximum(np.asarray(A_.sum(1)).ravel(), 1); ce, cn_c = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), axis=0, return_counts=True); fx_ = np.zeros(len(P), bool); fx_[np.unique(ce[cn_c == 1])] = True; hem = cKDTree(P[fx_]).query(P)[0]; sf_ = on_ * np.clip((hem - .006) / .03, 0, 1)[:, None] * np.clip((P[:, 2] - .99) / .07, 0, 1)[:, None] * HI # not the hem, nor the few points of the low set
         for _ in range(12): P = P + sf_ * (.55 * (sp.diags(dg_) @ A_ @ P - P)); P = P + sf_ * (-.45 * (sp.diags(dg_) @ A_ @ P - P)) # flat facets of the scan catch the lamp one by one; the folds stay in the normal map
-    P = full(P, Wc); add(nm, P, F, s[kq + '_U'], Wc)
+    UV_ = s[kq + '_U']
+    if nm == 'cloth' and own('PATCH'): F, UV_ = patched(P, F, UV_)
+    P = full(P, Wc); add(nm, P, F, UV_, Wc)
     if nm == 'cloth': cloth_, cw_ = (true_size(P, Wc), F), (P, Wc)
 if WHO == 'vera': # neck and shoulders stay inside collar and T-shirt
     sk = next(p for p in parts if p['name'] == 'skin'); P = sk['P'] / ALL; ix = np.nonzero(P[:, 2] < 1.535)[0]; O = np.c_[np.zeros(len(ix)), np.full(len(ix), .02), P[ix, 2]]; v_ = P[ix] - O; r_ = np.linalg.norm(v_, axis=1); lo_, ry, _ = trimesh.Trimesh(*cloth_, process=False).ray.intersects_location(O, v_ / r_[:, None], multiple_hits=True); R_ = np.full(len(ix), 9.); np.minimum.at(R_, ry, np.linalg.norm(lo_ - O[ry], axis=1)); k = np.minimum(1, (R_ - .005) / r_); sk['P'][ix] = (O + v_ * k[:, None]) * ALL; print('neck held inside the collar', (k < 1).sum())
