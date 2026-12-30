@@ -1,5 +1,5 @@
 """Puts the high-detail head source into the body mesh's space (metres) and finds its face landmarks in 3-D."""
-import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO
+import sys as _s, os; _R=os.path.dirname(os.path.abspath(__file__))+'/'; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import D as _D, SRC, TEX, MODELS, FILE, WHO, own
 import sys, os, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mediapipe as mp, trimesh
@@ -15,6 +15,7 @@ if __name__ == '__main__':
     s = np.load(D + 'scan.npz'); simg = cv2.imread(D + 'scan_Image_0.png')[..., ::-1] / 255.
     h = np.load(D + 'hhead.npz'); himg = cv2.imread(D + 'hhead_Image_0.png')[..., ::-1] / 255.
     key, inv = np.unique(np.round(h['v'], 5), axis=0, return_inverse=True); v = key; f = inv.ravel()[h['f']]; g = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, uv = f[g], h['uv'][g]
+    if own('BUST'): f, uv = (lambda k: (f[k], uv[k]))(~own('BUST')(v, f, uv, himg)) # the scan came with a shirt on
     c = (v.min(0) + v.max(0)) / 2
     A, _ = marks3d(v, f, uv, himg, c, np.ptp(v[:, 2])); B, _ = marks3d(s['v'], s['f'], s['uv'], simg, [0, 0, 1.63], .36)
     ok = np.isfinite(A[:, 0]) & np.isfinite(B[:, 0]); a, b = A[ok], B[ok]

@@ -38,13 +38,19 @@ if own('CURLS'): out['clothfull'] = dict(V=v, F=f, U=uv) # curls.py looks after 
 out['clothlo'], out['legslo'] = thin('clothlo', v, f[~low], uv[~low], .22), thin('legslo', v, f[low], uv[low], .06)
 def short():
     h = np.load(D + 'head_src.npz'); v, f, uv = h['v'], h['f'], h['uv']; c = tex(D + 'hhead_Image_0.png', uv.mean(1)); cen = v[f].mean(1); lum = c @ [.3, .59, .11]
-    brow = (cen[:, 1] < -.075) & (cen[:, 2] < own('FRINGE', 1.70)); hair = (lum < own('HAIR_LUM', .47)) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > own('FRINGE', 1.70))); 
+    brow = (cen[:, 1] < -.075) & (cen[:, 2] < own('FRINGE', 1.70)) & ((np.abs(cen[:, 0]) < .056) | (not own('BY_FORM'))); hair = (lum < own('HAIR_LUM', .47)) & (cen[:, 2] > 1.52) & ~brow & ((cen[:, 1] > -.055) | (cen[:, 2] > own('FRINGE', 1.70)) | ((np.abs(cen[:, 0]) > .056) & bool(own('BY_FORM')))); 
+    if own('BY_FORM'): # shaded skin is orange, hair never is; and in the ears hardly anything is hair
+        warm_ = c[:, 0] / (c[:, 2] + .02); ear_ = np.zeros(len(f), bool)
+        for g_ in np.load(D + 'wrap.npz')['ears']: q_ = g_.mean(0); ear_ |= (np.hypot((cen[:, 1] - q_[1]) / .026, (cen[:, 2] - q_[2] + .001) / .037) < 1) & (cen[:, 0] * np.sign(q_[0]) > np.abs(g_[:, 0]).min() - .004)
+        hair &= ~((warm_ > 1.85) & (lum > .10)) & ~(ear_ & (warm_ > 1.45))
+        for _ in range(3): n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], hair) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; hair = (n / np.maximum(k, 1))[f].mean(1) > .5
+    if own('BY_FORM'): hair &= (cen[:, 1] > .004) | (cen[:, 2] > 1.612); front_ = hair & (cen[:, 1] < -.05) & (cen[:, 0] > .004) & (cen[:, 0] < .0235) & (cen[:, 2] < 1.70); lo_ = cen[front_, 2].min() if front_.any() else 0; hair &= ~(front_ & (cen[:, 2] < lo_ + own('HOOK', 0))); print('one long lock ends at', lo_) # a shaded jaw is no hair
     for _ in range(3): n = np.zeros(len(v)); k = np.zeros(len(v)); [np.add.at(n, f[:, i], hair) for i in range(3)]; [np.add.at(k, f[:, i], 1) for i in range(3)]; hair = ((n / np.maximum(k, 1))[f].mean(1) > .5) & ~brow
     if own('CURLS'): hair &= np.mean([tex(D + 'hhead_Image_0.png', (uv * np.array(k)[:, None]).sum(1)) for k in ((.34, .33, .33), (.8, .1, .1), (.1, .8, .1), (.1, .1, .8))], 0) @ [.3, .59, .11] < .44 # no scraps of forehead between the locks
     # the strands start a little behind the painted hairline; cards and the photo's own hair carry the edge
     from mathutils import kdtree
     sk = np.unique(f[(~hair) & (cen[:, 2] > 1.58) & (cen[:, 1] < .03)]); kd = kdtree.KDTree(len(sk)); [kd.insert(v[k], i) for i, k in enumerate(sk)]; kd.balance(); front = hair & (cen[:, 1] < .0) & (cen[:, 2] > 1.60); d = np.zeros(len(f)); idx = np.nonzero(front)[0]; d[idx] = [kd.find(cen[i])[2] for i in idx]; hair[idx] = d[idx] > own('HAIRLINE', .0095)
-    cid = comps(f[hair], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > 200]); hf, hu = f[hair][big], uv[hair][big]; print('hair faces', len(hf), 'mean colour', c[hair].mean(0))
+    cid = comps(f[hair], len(v)); u, n = np.unique(cid, return_counts=True); big = np.isin(cid, u[n > (3000 if own('BY_FORM') else 200)]); hf, hu = f[hair][big], uv[hair][big]; print('hair faces', len(hf), 'mean colour', c[hair].mean(0))
     if own('CURLS'): out['hair'] = out['hairlo'] = dict(V=v, F=hf, U=hu) # curls.py thins them
     else: out['hair'] = thin('hair', v, hf, hu, min(1, 14500 / len(hf))); out['hairlo'] = thin('hairlo', v, hf, hu, 7000 / len(hf)); 
     out['hairfull'] = dict(F=hf)

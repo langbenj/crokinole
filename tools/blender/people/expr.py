@@ -89,6 +89,11 @@ for i in range(1, 12):
     if NAMES[i] in own('LIP_FULL', {}): s[:, 1] += own('LIP_FULL')[NAMES[i]] / mpp * ~islow * np.exp(-(dl / 14) ** 2) # the upper lip of a smile keeps its thickness
     if NAMES[i] in own('LIP_ROUND', {}): s[:, 1] += own('LIP_ROUND')[NAMES[i]] / mpp * islow * lipw[:, 0] * np.exp(-((np.abs(uvp[:, 0] - (lx[0] + lx[-1]) / 2) / (lx[-1] - lx[0]) - .34) / .11) ** 2) # an open mouth is a bowl, not a wedge: the mesh has too few points along the lower lip to follow the photograph round
     s *= fade[:, None]
+    if i in own('LEVEL', {}): # the head was held a little askew in that photograph, and with it the mouth: level again
+        t_ = (d[291, 1] - d[61, 1]) / (L[291, 0] - L[61, 0]); mc = P0[[61, 291]].mean(0); far = np.hypot((uvp[:, 0] - mc[0]) / 190, (uvp[:, 1] - mc[1] - 20) / 120); s[:, 1] -= own('LEVEL')[i] * t_ * (uvp[:, 0] - mc[0]) * np.exp(-far ** 4) * fade
+        k_ = np.nonzero((far < 1.6) & np.isin(np.arange(len(V)), skin))[0]; mir = np.zeros((len(k_), 2)); at_ = np.c_[2 * mc[0] - uvp[k_, 0], uvp[k_, 1]] # and as wide open on the one side as on the other
+        for low_ in (False, True): a_, b_ = islow[k_] == low_, k_[islow[k_] == low_]; dd_, jj_ = cKDTree(uvp[b_]).query(at_[a_], 4); ww_ = 1 / (dd_ + 1) ** 2; mir[a_] = (s[b_][jj_] * ww_[..., None]).sum(1) / ww_.sum(1)[:, None] * [-1, 1]
+        s[k_] += (mir - s[k_]) * (.5 * np.exp(-far[k_] ** 4))[:, None]
     # image plane -> body axes, then depth from the anatomical mix
     M3 = (np.stack([s[:, 0], s[:, 1], np.zeros(len(s))], 1) * (dep / (F0 * 1000 * N / 2048))[:, None]) @ R
     B = Ud[:, near][:, :, [0, 2]].reshape(len(Ud), -1).T; reg = 1.5e-3 * np.eye(len(Ud)); c = nnls(np.r_[B, reg], np.r_[M3[near][:, [0, 2]].ravel(), np.zeros(len(Ud))])[0]
