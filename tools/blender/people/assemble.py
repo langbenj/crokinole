@@ -242,7 +242,7 @@ if own('TWISTS'): # rope twists, hung on the finished head over the finished shi
     import longhair as lh, twists as tw
     hd_ = true_size(HV, HW); out_f = HF[~fi]; solid = lh.Solid([cloth_, (hd_, out_f)], (-.33, -.24, 1.12), (.33, .27, 1.80)); top_ = tw.scalp_of(hd_); st_ = out_f[top_[out_f].all(1)]; w_ = np.random.default_rng(1).dirichlet([1, 1, 1], (len(st_), 6)); g_ = tw.grow(solid, np.einsum('nkj,njx->nkx', w_, hd_[st_]).reshape(-1, 3), HI)
     def hang(P):
-        w, O = lh.weights(P, J0), np.zeros((len(P), len(names))); O[:, [ni['head'], ni['neck_01'], ni['spine_03']]] = w; d, j = cKDTree(cloth_[0]).query(P, 40); k = np.exp(-(d / .022) ** 2) + 1e-9; near = (cw_[1][j] * k[..., None]).sum(1) / k.sum(1)[:, None]
+        w, O = lh.weights(P, J0), np.zeros((len(P), len(names))); O[:, [ni['head'], ni['neck_01'], ni['spine_03']]] = w; d, j = cKDTree(cloth_[0]).query(P, 40); k = np.exp(-(d / .022) ** 2) + 1e-9; near = np.concatenate([(cw_[1][j[a_:a_ + 4000]] * k[a_:a_ + 4000, :, None]).sum(1) for a_ in range(0, len(P), 4000)]) / k.sum(1)[:, None]
         on = np.clip((.075 - d[:, 0]) / .045, 0, 1) * np.clip((1.56 - P[:, 2]) / .05, 0, 1); on = (on * on * (3 - 2 * on))[:, None]; h_ = O[:, ni['head']][:, None] * .4; return O * (1 - on) + on * (h_ * np.eye(len(names))[ni['head']] + near * (1 - h_))
     add('hair', g_['V'], g_['F'], g_['U'][g_['F']], hang(g_['Z']), sized=True, color=g_['C'][:, None], N=g_['N'])
 if own('GOLD'): # thin hoops in the lobes, where the scan wore its own, and a chain on the skin

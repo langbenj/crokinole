@@ -12,7 +12,41 @@ ease = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a)
 
 def scalp_of(P):
     """Which points of the head bear hair: hairline over the forehead, round the temples, behind the ears, down to the nape."""
-    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; line = np.interp(y, [-.10, -.060, -.035, -.012, .012, .030, .060], [1.692, 1.690, 1.672, 1.655, 1.652, 1.600, 1.545]); return z > line + .012 * ease(.03 - x, 0, .03) * (y < -.05)
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; 
+    if own('SKULL'): return inside(P) > 0
+    line = np.interp(y, [-.10, -.060, -.035, -.012, .012, .030, .060], [1.692, 1.690, 1.672, 1.655, 1.652, 1.600, 1.545]); return z > line + .012 * ease(.03 - x, 0, .03) * (y < -.05)
+H0 = np.array([-.0005, .0035, 1.594]) # about this point the head is brought to size: assemble.py
+def inside(P, work=False):
+    """How far behind the hairline a point lies, metres (below zero: skin). The line is read off the photographs from in front and from the side: over the forehead, down the temple, a short way before the ear, round it and down to the nape."""
+    P = P if work else H0 + (P - H0) / own('SIZE')[0]; line = np.interp(P[:, 1], [-.105, -.088, -.066, -.050, -.036, -.022, -.008, .010, .024, .036, .060], [1.738, 1.730, 1.710, 1.688, 1.668, 1.648, 1.636, 1.668, 1.655, 1.600, 1.540]); slope = np.interp(P[:, 1], [-.09, -.05, .02, .04], [.9, .75, .9, .45]); return (P[:, 2] - line) * slope
+def rows(scalp, S):
+    """Neat rows either side of the parting, like bricks: every twist gathers the hair of a field of its own, and the front ones stand a finger's breadth behind the hairline."""
+    from scipy.spatial import cKDTree
+    ok = scalp[inside(scalp) > .0085]; t = cKDTree(ok); c = np.array([0, .004, 1.670]); g = S['field']; out = []; a0 = np.arctan2(S['part'], .088); s = S['side']
+    for k in sorted(range(-9, 11), key=lambda k: abs(k + .5)): # rows lie to both sides of the parting, half a field away from it
+        a = a0 + s * (k + .5) * g / .090; near = k >= 0
+        if abs(a) > 1.75: continue
+        for j in range(-8, 9):
+            if (near and k > 2 or k < -3) and j % 2: continue # nobody sees the lower ones on that side: others hang over them
+            th = (j + .5 * (k % 2)) * g / .100; d = np.array([np.sin(a) * np.cos(th), np.sin(th), np.cos(a) * np.cos(th)]); q = c + d * np.linspace(.06, .13, 60)[:, None]; e, i = t.query(q); b = e.argmin()
+            if e[b] < .004 and (not out or np.min(np.linalg.norm(np.array(out) - ok[i[b]], axis=1)) > .78 * g): out.append(ok[i[b]])
+    return np.array(out)
+def paint(C, P, W, m, true, V, F, D):
+    """The scalp between the twists: hair combed from every side to the twist that gathers it, narrow partings between the fields. C, P, W: colour, place and share of the photograph for every texel."""
+    from scipy.spatial import cKDTree
+    vt = true(V); tri = F[(inside(vt) > 0)[F].all(1)]; w = np.random.default_rng(1).dirichlet([1, 1, 1], (len(tri), 5)); sc = np.einsum('nkj,njx->nkx', w, vt[tri]).reshape(-1, 3); R = rows(sc, SET); np.save(D + 'roots.npy', R); print('roots', len(R))
+    t_ = cKDTree(R); T = np.random.default_rng(8).random((64, 4096)); C = C.copy()
+    for y0 in range(0, m.shape[0], 128): # strip by strip: the picture is large
+        y, x = np.nonzero(m[y0:y0 + 128]); y = y + y0; inn = inside(P[y, x], work=True) if len(y) else np.zeros(0); go = (inn > -.006) & (W[y, x] < .995); y, x, inn = y[go], x[go], inn[go]
+        if len(y): a, tone = _comb(true(P[y, x].astype(np.float64)), inn, R, t_, T); a = (a * (1 - np.clip(W[y, x], 0, 1)))[:, None]; C[y, x] = C[y, x] * (1 - a) + tone * a
+    return C
+def _comb(p, inn, R, t_, T):
+    d, k = t_.query(p, 2); rt = R[k[:, 0]]; n = rt - np.array([0, .004, 1.670]); n /= np.linalg.norm(n, axis=1, keepdims=True); e1 = np.cross(n, [0, 1., 0]); e1 /= np.linalg.norm(e1, axis=1, keepdims=True); e2 = np.cross(n, e1); v = p - rt; ang = np.arctan2((v * e1).sum(1), (v * e2).sum(1))
+    def streak(f, seed, long): # noise that runs along the hairs: fine across, slow along; the same on both sides of the angle's jump
+        u = (ang / (2 * np.pi) + .5) * f; i = np.floor(u).astype(int); fr = u - i; r_ = d[:, 0] / long + seed * 7; j = np.floor(r_).astype(int); fj = r_ - j; g = lambda a, b: T[(b + k[:, 0] * 5) % 64, (a % f + seed * 911) % 4096]; s = fr * fr * (3 - 2 * fr); return (g(i, j) * (1 - s) + g(i + 1, j) * s) * (1 - fj) + (g(i, j + 1) * (1 - s) + g(i + 1, j + 1) * s) * fj - .5
+    st = streak(150, 1, .006) * .9 + streak(70, 2, .009) * .7 + streak(28, 3, .02) * .5; tone = np.array([.070, .052, .045]) * np.clip(1 + 1.5 * st, .25, 2.4)[:, None] * (.70 + .5 * np.clip(d[:, 0] / .010, 0, 1))[:, None]
+    part = np.exp(-(np.maximum(0, (d[:, 1] - d[:, 0]) * .5 - .0002) / .00045) ** 2) * np.clip((inn - .004) / .006, 0, 1); tone = tone * (1 - .62 * part[:, None]) + np.array([.30, .165, .115]) * (.62 * part)[:, None]
+    return np.clip((np.clip((inn + .004) / .012, 0, 1) * 1.9 - .45 - (st + .5) * .9) / .35, 0, 1), tone.astype(np.float32)
 def roots(scalp, S, rg):
     """Even rows over the scalp (points n x 3 of it), one of them along either side of the parting."""
     p = scalp[rg.permutation(len(scalp))]; far = (p[:, 0] - S['part']) * S['side'] < 0; p = p[~(far & ((p[:, 2] < 1.662) | (np.abs(p[:, 0]) > .070)) & (p[:, 1] < .085))] # none right round the ear on the drawn-back side: they would stand off it as stubs
@@ -30,7 +64,7 @@ def roots(scalp, S, rg):
 
 def swell(t):
     """How thick a cord is t metres from its root, as a share: thin and flat at the scalp, full once it lies on the others."""
-    return .40 + .60 * ease(t, .003, .055)
+    return .62 + .38 * ease(t, .002, .040) if own('SKULL') else .40 + .60 * ease(t, .003, .055)
 
 def guides(solid, R, S, near, r, seg, m):
     """The way of every cord over the head: up from the hairline and across, close to the scalp, to the place where it leaves the head. -> points n x m x 3 and how firmly each is held there, 0..1"""
@@ -94,7 +128,7 @@ def cords(P, r, S, rg, HI, seen):
 
 def grow(solid, scalp, HI=True, seed=5):
     rg = np.random.default_rng(seed); S = SET; key = D + 'twist_paths.npz'
-    if HI or not os.path.exists(key): R = roots(scalp, S, rg); P, r, front = hang(solid, R, S, rg); np.savez(key, P=P, r=r, front=front) # the low set wears the same hair
+    if HI or not os.path.exists(key): R = np.load(D + 'roots.npy') if own('SKULL') else roots(scalp, S, rg); P, r, front = hang(solid, R, S, rg); np.savez(key, P=P, r=r, front=front) # the low set wears the same hair
     else: z = np.load(key); P, r, front = z['P'], z['r'], z['front']
     seen = (P[:, 8:, 1].min(1) < .035) | (P[:, 0, 1] < .02); g = cords(P, r, S, np.random.default_rng(seed + 1), HI, seen); print('cords', len(P), 'seen from the front', seen.sum(), 'triangles', len(g['F']), 'points', len(g['V'])); return g
 

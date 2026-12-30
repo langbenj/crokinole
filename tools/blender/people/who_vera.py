@@ -2,7 +2,7 @@
 What needs more than a number (skin, terracotta and hair told apart, the rope twists, lids) stands in the scripts under WHO == 'vera'."""
 _w = 'macrodetails/universal-female-'
 _rg = lambda c: __import__('numpy').log((c[:, 0] + .02) / (c[:, 1] + .02)) # skin .30-.50, terracotta over .62, cream under .12, hair near 0
-OWN = dict(TIGHT=True,
+OWN = dict(TIGHT=True, LOOK=True, LIFT=0, WEAVE='look/linen.png', SKULL=((0, .004, 1.675), (.086, .108, .100), 2.25),
   SCALE=1.0798, SIZE=(.94, .97), ALL=.9447, # body scan -> work size; head, breadth between the shoulders, the whole person -> life size
   BODY={'macrodetails/african-female-young': 1., _w + 'young-averagemuscle-averageweight': .65, _w + 'young-averagemuscle-maxweight': .35},
   FACE={},
@@ -14,6 +14,6 @@ OWN = dict(TIGHT=True,
   SCALP=lambda hb, P: hb * 0 + [21., 6., 8.] + (hb - hb.mean((0, 1)))[..., :1] * [.35, 0, 0],
   IRIS_COLORS=[[6, 5, 5], [6, 5, 5], [30, 17, 11], [58, 34, 20], [66, 40, 24], [54, 33, 21], [34, 21, 15], [20, 13, 11]], # deep brown
   EYE_WHITE=[206, 192, 180.], VEINS=.6,
-  TWISTS=dict(side=-1, part=.034, n=54, r=.0072, low=1.332, long=(.345, .43), over=.70, pitch=.040), TWIST_TONE=[40, 31, 28.], # finger-thick, parted on her left, over her right shoulder
+  TWISTS=dict(side=-1, part=.024, field=.0215, n=54, r=.0072, low=1.332, long=(.345, .43), over=.70, pitch=.040), TWIST_TONE=[40, 31, 28.], # finger-thick, parted on her left, over her right shoulder
   GOLD=True, TONE=lambda a: (lambda n: (255 * (a / 255.) ** .90 * [1., 1., .97]).clip(0, 255).astype('uint8'))(0),
 )

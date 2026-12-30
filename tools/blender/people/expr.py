@@ -62,7 +62,7 @@ for i in range(1, 12):
     for _ in range(2):
         W = cv2.remap(st, xx + fld[..., 0] + fl[..., 0], yy + fld[..., 1] + fl[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); r = dis.calc(base, norm8(W), None); fl += np.clip(cv2.GaussianBlur(r, (0, 0), 7), -9, 9) * keep[..., None]
     W = cv2.remap(st, xx + fld[..., 0] + fl[..., 0], yy + fld[..., 1] + fl[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    if WHO == 'vera' and i == 2: hold = np.clip((yy - 545) / 75, 0, 1); hold = (1 - hold * hold * (3 - 2 * hold))[..., None]; W = im[0] + (W - im[0]) * hold; fld, fl = fld * hold, fl * hold; d = d * np.clip((620 - P0[:, 1:]) / 75, 0, 1) # the photograph pressed its lips: only eyes and brows of it count
+    if WHO == 'vera' and i == 2 and not own('LOOK'): hold = np.clip((yy - 545) / 75, 0, 1); hold = (1 - hold * hold * (3 - 2 * hold))[..., None]; W = im[0] + (W - im[0]) * hold; fld, fl = fld * hold, fl * hold; d = d * np.clip((620 - P0[:, 1:]) / 75, 0, 1) # the photograph pressed its lips: only eyes and brows of it count
     delta = (W - im[0]) * (soft * (1 - holes))[..., None]
     # nothing from inside an open mouth may land on the closed lips: fill the lip line from the skin around it
     ml = (cv2.dilate(poly(P0, mouth_in), np.ones((15, 13))) > 0).astype(np.float32); k1 = 1 - ml; bl = lambda a: cv2.GaussianBlur(a, (0, 0), 7); fil = bl(delta * k1[..., None]) / (bl(k1)[..., None] + 1e-3)
