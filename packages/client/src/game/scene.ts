@@ -5,6 +5,7 @@ import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEv
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
 import { Meter, dial } from './meter.ts';
+import { Speed, wanted } from './speed.ts';
 import { shotDir } from './aim.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
@@ -366,12 +367,13 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** What he can follow: the discs on the board, and mine while I set it down. */
   function allDiscs() { let n = 0; const add = (id: number, m: THREE.Vector3) => { const q = (seen[n++] ??= { id: 0, x: 0, y: 0, z: 0 }); q.id = id; q.x = m.x; q.y = m.y; q.z = m.z; }; for (const p of pieces.values()) add(p.id, p.mesh.position); if (!run && mine && shooter && nextId !== null) add(nextId, shooter.mesh.position); seen.length = n; return seen; }
   function draw() { refit(); renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  const speed = wanted(location.search) ? new Speed(canvas.parentElement ?? document.body, renderer, () => `${o.quality}${post ? '' : ' light'}, scale ${scale.toFixed(2)}`) : null;
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
     const ms = Math.max(0, now - last); last = now; const t0 = performance.now(); resize(); step(Math.min(0.1, ms / 1000));
     // A machine that needs a quarter of a second for a picture gets as long again for clicks and keys before the next one.
-    if (!document.hidden && now >= restUntil && !blind) { draw(); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
+    if (!document.hidden && now >= restUntil && !blind) { speed?.begin(); draw(); speed?.end(now, performance.now() - t0); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
     busy = performance.now() - t0; if (was && ms > 120) restUntil = now + Math.min(ms, 700); if (was) tune(ms); was = drew;
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
@@ -575,7 +577,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); speed?.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
