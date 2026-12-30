@@ -2,7 +2,7 @@
 What needs more than a number (skin, terracotta and hair told apart, the rope twists, lids) stands in the scripts under WHO == 'vera'."""
 _w = 'macrodetails/universal-female-'
 _rg = lambda c: __import__('numpy').log((c[:, 0] + .02) / (c[:, 1] + .02)) # skin .30-.50, terracotta over .62, cream under .12, hair near 0
-OWN = dict(TIGHT=True, LOOK=True, LIFT=0, WEAVE='look/linen.png', DYE_LAB=(-7, -5, 1), SKULL=((0, .004, 1.675), (.086, .108, .100), 2.25),
+OWN = dict(TIGHT=True, LOOK=True, LIFT=0, MOUTH_WIDE=dict(grin=.72), WEAVE='look/linen.png', DYE_LAB=(-7, -5, 1), SKULL=((0, .004, 1.675), (.086, .108, .100), 2.25),
   SCALE=1.0798, SIZE=(.94, .97), ALL=.9447, # body scan -> work size; head, breadth between the shoulders, the whole person -> life size
   BODY={'macrodetails/african-female-young': 1., _w + 'young-averagemuscle-averageweight': .65, _w + 'young-averagemuscle-maxweight': .35},
   FACE={},

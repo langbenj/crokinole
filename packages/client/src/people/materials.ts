@@ -200,7 +200,7 @@ vec3 bumped( vec3 n, float h ) { vec3 p = -vViewPosition, x = dFdx( p ), y = dFd
   color: /* glsl */ `{ vec3 w = pow( abs( vRestN ), vec3( 6.0 ) ); w /= w.x + w.y + w.z; vec3 c = diffuseColor.rgb; float shirt = smoothstep( 1.9, 2.6, c.r / ( c.g + 0.004 ) ) * smoothstep( 0.03, 0.08, c.r ), knit = smoothstep( 0.18, 0.3, c.b ) * ( 1.0 - shirt );
     vec4 t = texture2D( tWeave, vRest.zy * uWeave ) * w.x + texture2D( tWeave, vRest.xz * uWeave ) * w.y + texture2D( tWeave, vRest.xy * uWeave ) * w.z; float fine = 1.0 - smoothstep( 0.0003, 0.0011, length( fwidth( vRest ) ) );
     float u = vRest.x * 380.0, soft = 1.0 - smoothstep( 0.25, 0.6, fwidth( u ) ), rib = abs( sin( u * 3.14159 ) );
-    diffuseColor.rgb *= mix( 1.0, t.r * 2.0, shirt * 0.9 ) * mix( 1.0, 0.76 + 0.30 * sqrt( rib ), knit * soft ); gBump = shirt * fine * t.g * 0.00022 + knit * soft * rib * 0.0004; }`,
+    diffuseColor.rgb *= mix( 1.0, t.r * 2.0, shirt * 0.75 ) * mix( 1.0, 0.76 + 0.30 * sqrt( rib ), knit * soft ); gBump = shirt * fine * t.g * 0.0001 + knit * soft * rib * 0.0004; }`,
   normal: 'normal = bumped( normal, gBump );',
 };
 
