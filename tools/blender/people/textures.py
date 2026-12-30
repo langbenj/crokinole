@@ -22,6 +22,7 @@ def head():
     save('head_color', own('TONE', lambda a: a)(rd(D + 'head_color.png')), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
 def hair():
     if own('TWISTS'): from twists import texture; texture(TEX); return
+    if own('HAIRS'): save('hair_color', rd(D + 'hair_strands.png'), 4096, 1024, 78); save('hair_normal', rd(D + 'hhead_normal.png'), 2048, 512, 84); return
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array(own('HAIR_TONE', [42.5, 8.5, 17.])) # sandy ginger-brown read off the photos
     c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * own('HAIR_CONTRAST', 1.15) + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; lim = own('HAIR_MAX', 99); over = np.maximum(0, b[..., 0] - lim); b[..., 0] -= over * .85; b[..., 1:] -= (b[..., 1:] - tgt[1:]) * np.clip(over / 8, 0, 1)[..., None]; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)
 def cloth():
