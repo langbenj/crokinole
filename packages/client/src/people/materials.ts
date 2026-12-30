@@ -68,14 +68,17 @@ const ROOM = /* glsl */ `{ vec3 e = reflectedLight.directDiffuse / max( material
 #endif
   gRoom = dot( e, vec3( 0.3333 ) ) * fExpo; }`;
 /**
- * What skin does with light, all strengths in one place. through: how much comes out in front of what is thin (ears, wings of the nose, fingers: thin.ts) when the lamp stands behind it.
+ * What skin does with light, all strengths in one place. through: how much of a lamp of the room comes out in front of what is thin (ears, wings of the nose, fingers: thin.ts) when it stands behind it;
+ * behind: the same for the person's own light from behind (FaceLight.rim), which stands for all that glows at his back and is weak.
  * wrap: how far light creeps past the edge of the lit side, red the furthest. edge: how much redder the soft rim of a shadow is, none of it in full light or full shade.
  * Cost for each lamp and pixel: some 20 plain operations, no picture (before it was one: the thickness that had been painted held only noise), and one number more from each point.
  */
-export const SKIN = { through: 1.5, wrap: [0.20, 0.11, 0.075], edge: [0.34, 0.03, -0.02] } as const;
+export const SKIN = { through: 1.5, behind: 4.5, wrap: [0.20, 0.11, 0.075], edge: [0.34, 0.03, -0.02] } as const;
+/** The light from behind, last. */
+const BEHIND = `gThrough = ${SKIN.behind.toFixed(2)}; PERSON_LIGHT( fRimDir, fRimCol )`;
 const v3 = (a: readonly number[]) => `vec3( ${a.map((x) => x.toFixed(4)).join(', ')} )`;
 const BLEED = /* glsl */ `
-vec3 gSoft; float gFront = 0.0; uniform float uBleed; varying float vFlesh;
+vec3 gSoft; float gFront = 0.0, gThrough = ${SKIN.through.toFixed(2)}; uniform float uBleed; varying float vFlesh;
 vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
   vec3 d = vec3( dot( normalize( mix( n, gSoft, 0.7 ) ), l ), dot( normalize( mix( n, gSoft, 0.4 ) ), l ), dot( normalize( mix( n, gSoft, 0.15 ) ), l ) );
   vec3 w = ${v3(SKIN.wrap)} * uBleed;
@@ -83,7 +86,7 @@ vec3 skinIrradiance( vec3 n, vec3 l, vec3 c ) {
   // from behind, but not from right across the head; the thicker the flesh, the more of it only the red gets through
   float s = dot( gSoft, l ), back = clamp( 0.45 - 1.2 * s, 0.0, 1.0 ) * clamp( 2.2 + 2.2 * s, 0.0, 1.0 ), t2 = vFlesh * vFlesh;
   c *= 1.0 - gFront * ( 1.0 - smoothstep( -0.05, 0.3, l.z ) ); // a sun behind his head cannot reach his mouth, whatever slips through the shadow map
-  return ( wrap + vec3( vFlesh * 0.8, t2 * 0.42, t2 * 0.2 ) * ( back * uBleed * ${SKIN.through.toFixed(2)} ) ) * c;
+  return ( wrap + vec3( vFlesh * 0.8, t2 * 0.42, t2 * 0.2 ) * ( back * uBleed * gThrough ) ) * c;
 }
 vec3 skinShade( float s ) { return vec3( s ) + ${v3(SKIN.edge)} * ( s * ( 1.0 - s ) * uBleed ); }`;
 
@@ -166,11 +169,11 @@ vec3 expression() {
 }`,
     color: /* glsl */ `{ vec3 g = pow( diffuseColor.rgb, vec3( 1.0 / 2.2 ) ) + expression(); diffuseColor.rgb = pow( clamp( g, 0.0, 1.0 ), vec3( 2.2 ) ); } SKIN_TONE`,
     normal: 'gSoft = nonPerturbedNormal; gFront = 1.0 - smoothstep( 0.75, 1.1, length( ( vFace * 1168.0 - uMouth ) / vec2( 185.0, 130.0 ) ) );',
-    person: 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) PERSON_BOUNCE',
+    person: `PERSON_LIGHT( fKeyDir, fKeyCol ) ${BEHIND} PERSON_BOUNCE`,
   });
 
   const hands = named('hands', new THREE.MeshPhysicalMaterial({ map: handsC, normalMap: handsN, roughness: 0.52, ior: 1.42 }));
-  patch(hands, light, { skin: true, color: `${ARM_COLOR} SKIN_TONE diffuseColor.rgb *= 1.0 - 0.93 * vInside;`, vertexHead: 'attribute vec4 _arm;\nattribute float _inside;\nvarying vec4 vArm;\nvarying float vInside;\n', vertexUv: 'vArm = _arm; vInside = _inside;', uniforms: { uBleed: { value: 0.8 }, uArm: { value: new THREE.Vector2(who.arms.hair, who.arms.veins) }, ...glassLight }, head: SPILL + ARM_HEAD + '\nvarying float vInside;', normal: `gSoft = nonPerturbedNormal; ${ARM_NORMAL}`, person: `PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol ) ${SPILL_ADD(0.8)}` });
+  patch(hands, light, { skin: true, color: `${ARM_COLOR} SKIN_TONE diffuseColor.rgb *= 1.0 - 0.93 * vInside;`, vertexHead: 'attribute vec4 _arm;\nattribute float _inside;\nvarying vec4 vArm;\nvarying float vInside;\n', vertexUv: 'vArm = _arm; vInside = _inside;', uniforms: { uBleed: { value: 0.8 }, uArm: { value: new THREE.Vector2(who.arms.hair, who.arms.veins) }, ...glassLight }, head: SPILL + ARM_HEAD + '\nvarying float vInside;', normal: `gSoft = nonPerturbedNormal; ${ARM_NORMAL}`, person: `PERSON_LIGHT( fKeyDir, fKeyCol ) ${BEHIND} ${SPILL_ADD(0.8)}` });
   const mouth = named('mouth', new THREE.MeshPhysicalMaterial({ color: who.colors.mouth ?? 0x451512, roughness: 0.6, envMapIntensity: 0.25, specularIntensity: 0.4 })); patch(mouth, light, { person: '' });
   // how much light gets in between the lips to this point: teeth.py lips() wrote down how far it lies from either lip, at rest and in every look, so the shadow follows the mouth
   const slit = { uniforms: { wL: e.wL } as unknown as Record<string, THREE.IUniform>, vertexHead: 'attribute float _shade;\nattribute vec4 _lipa, _lipb, _lipc, _lipd;\nuniform float wL[11];\nvarying float vShade;\nvarying vec2 vLip, vTooth;\n',
@@ -186,7 +189,7 @@ vec3 expression() {
   const ball = named('eye', new THREE.MeshPhysicalMaterial({ map: eye, roughness: 0.55, specularIntensity: 0.2 })); patch(ball, light, { person: 'PERSON_LIGHT( fKeyDir, fKeyCol * 0.7 ) PERSON_LIGHT( fCatDir, fCatCol * 0.12 )', flat: true });
   // clear coat of the eye: only its reflections are added on top of what lies behind
   const film = (n: string, rough: number, person: string) => { const m = named(n, new THREE.MeshPhysicalMaterial({ color: 0, roughness: rough, ior: 1.38, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); patch(m, light, { person, flat: true }); return m; };
-  const cornea = film('cornea', 0.1, 'PERSON_LIGHT( fCatDir, fCatCol * 2.2 )'), wet = film('wet', 0.12, 'PERSON_LIGHT( fCatDir, fCatCol * 0.6 ) PERSON_LIGHT( fKeyDir, fKeyCol * 0.5 )');
+  const cornea = film('cornea', 0.14, 'PERSON_LIGHT( fCatDir, fCatCol * 2.6 )') /* any sharper and the light in the eye is under a pixel from across the table: it came and went */, wet = film('wet', 0.12, 'PERSON_LIGHT( fCatDir, fCatCol * 0.9 ) PERSON_LIGHT( fKeyDir, fKeyCol * 0.5 )');
   cornea.polygonOffset = true; cornea.polygonOffsetFactor = 0; cornea.polygonOffsetUnits = 500; // half a millimeter further back: looking down, its bulge shone through the lower lid
   const lash = named('lash', new THREE.MeshStandardMaterial({ color: who.colors.lash, roughness: 0.7, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
   // A hair is a twelfth of a millimeter wide, far less than a pixel: drawn as it is, it broke up into black specks on lids and cheeks. So it is never drawn narrower than a pixel, and fades by as much as it was widened.
