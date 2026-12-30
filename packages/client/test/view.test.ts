@@ -41,6 +41,13 @@ describe('when the eyes move', () => {
     for (let cut = 0.1; cut < 3; cut += 0.13) { const [v] = most([[3, { mine: true }], [cut, { id: 2 }], [0.1, { id: 2, power: true }], [2, { id: 2, running: true }]]); expect(v, `shot at ${cut}`).toBeLessThan(8); }
   });
   test('a hand on the disc brings them home at once', () => { const { v, out } = film(960, 540, 60, [[3, { id: 1 }], [1, { mine: true, id: 2 }]], { hurry: 3.1 }), end = out[out.length - 1]!.c; expect(v.station).toBe('seat'); expect(step(out.find((x) => x.t > 3.1 + PACE.hurry + 0.05)!.c, end)).toBeLessThan(1e-9); });
+  test('from my shot straight up to him: never further off than where he is watched from, and he never shrinks on the way', () => {
+    for (const [w, h] of [[960, 540], [1920, 1080], [1024, 768], [390, 760]] as const) {
+      const v = new View(); v.resize(w, h); v.closeTo = 1; v.play = { ...REST, mine: true }; for (let i = 0; i < 180; i++) v.update(1 / 60, UPRIGHT); v.hurry(); for (let i = 0; i < 60; i++) v.update(1 / 60, UPRIGHT);
+      const size = () => Math.abs(v.project(0, 0.49, -0.55).y - v.project(0, 0.12, -0.55).y), seen: number[] = [], back: number[] = []; const seat = size(); v.closeTo = 0; v.play = { ...REST, id: 2 }; for (let i = 0; i < 300; i++) { v.update(1 / 60, UPRIGHT); seen.push(size()); back.push(v.cam.position.z); }
+      const end = seen[seen.length - 1]!; expect(Math.min(...seen), `${w}x${h}`).toBeGreaterThan(Math.min(seat, end) * 0.97); expect(Math.max(...back)).toBeLessThan(back[back.length - 1]! + 1e-6); expect(Math.abs(seen[90]! - end)).toBeLessThan(0.5); // there after a second and a half, and it stays
+    }
+  });
   test('no glance and no slide for somebody who wants no movement', () => { const { out } = film(960, 540, 60, TURN, { reduced: true }); expect(out.some((x) => x.station === 'look')).toBe(false); let moves = 0; for (let i = 150; i < out.length; i++) if (step(out[i]!.c, out[i - 1]!.c) > 1e-6) moves++; expect(moves).toBeLessThanOrEqual(2); });
   test('on an upright phone he, the room and the board are one view', () => { const { out } = film(390, 760, 60, [[3, { mine: true }], [6, { id: 2 }]]); const a = out.find((x) => x.t > 4.4)!, b = out[out.length - 1]!; expect(step(a.c, b.c)).toBeLessThan(1e-9); });
 });

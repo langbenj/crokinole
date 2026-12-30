@@ -60,7 +60,7 @@ class RestSpring {
 }
 /** What one arm is up to. `on` runs from 0 (resting) to 1 (hand behind the disc). */
 class Hand {
-  readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false; /** 1 from the moment he reaches out: chest and shoulder begin with the hand, not after it */ out = 0; /** last answer of the fingertips, and pictures since */ felt: number[] | null = null; wait = 0;
+  readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); /** how far the collarbone goes up with the arm, radians */ readonly lift = new Spring(0, 7); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false; /** 1 from the moment he reaches out: chest and shoulder begin with the hand, not after it */ out = 0; /** last answer of the fingertips, and pictures since */ felt: number[] | null = null; wait = 0;
   /** seconds into his last flick, kept until the hand is back so that the open hand never snaps shut; `old` fades out when he aims again before that */ t = -1; last: HandShape = SHAPES.relaxed; old: HandShape | null = null; readonly fade = new Spring(0, 12); readonly clear = new Spring(0, 7); /** how much further down the hand points so that the nail comes to the disc though the palm lies over the rail, and what is still missing (metres) */ readonly dip = new Spring(0, 9); high = 0;
   /** the place this hand is at; it stays there while the other hand goes elsewhere */ readonly place = new Spring(0, 14); readonly aim = new Spring(0, 16); readonly drag = new Spring(0, 22); readonly x = new Glide(0, 14); readonly z = new Glide(0, 14); /** where it was put down on the table, and whether it is being put somewhere else just now */ readonly put = new THREE.Vector2(); readonly was = new THREE.Vector2(); off = false; readonly hop = new Spring(0, 26); /** how fast the wrist goes, smoothed, 0..1 */ readonly hurry = new Spring(0, 14); readonly last3 = new THREE.Vector3();
   constructor(readonly side: 'l' | 'r', readonly arm: Arm, readonly m: number) {}
@@ -80,11 +80,12 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   model.rotation.y = Math.PI; root.add(model); // files face +z
   const rig = new Rig(root, model, o.bones);
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
+  if (who.build.joint) for (const sd of ['l', 'r'] as const) rig.move(`upperarm_${sd}`, v(0, who.build.joint, 0));
   const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(who.scripts, who.moods, who.tense, who.face.lids?.[2], new Lids(meshes, rig, who.face.iris), who.face.open), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
   face.whole = !!who.ownSmile; face.droop = who.face.droop ?? 0.75;
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
-  sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); } if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
+  sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); trimForearms(skin, cloth, rig, [arms.r, arms.l], who.arms); } } // the few points are enough to know where they touch
   for (const a of [arms.r, arms.l]) { a.front = who.build.front ?? a.front; a.roll = { upper: 0, lower: 0.42, twist: 0.88 }; }
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
@@ -245,7 +246,9 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     rig.set('head', headQ);
     const top = rig.has('spine3') ? 'spine3' : 'spine1', br = breath * B.breath, shrug = B.shrug + W.shrug + laugh * 0.0085;
     rig.delta(top).multiply(tq.setFromAxisAngle(AX, br * 0.008 - laugh * 0.03)); // the belly jerks, the chest follows
-    for (const sd of ['l', 'r'] as const) rig.set(`clavicle_${sd}`, q().copy(rig.delta(top)).multiply(tq.setFromAxisAngle(AZ, (sd === 'r' ? 1 : -1) * (br * 0.012 + shrug * 5.5 - 0.22 * hands[sd].reach.x * (1 - hands[sd].on.x)))).multiply(tq.setFromAxisAngle(AY, (sd === 'r' ? 1 : -1) * (0.16 + 0.24 * hands[sd].reach.x))));
+    // an arm that goes out or forward takes its collarbone along: nothing for the first 25 degrees, then a third of the way. Without it the line from neck to elbow was one straight slope
+    for (const sd of ['l', 'r'] as const) { const S = rig.at(`upperarm_${sd}`), E1 = arms[sd].elbow, d = S.distanceTo(E1), up = d > 0.05 && d < 0.6 ? Math.acos(clamp((S.y - E1.y) / d, -1, 1)) : 0; hands[sd].lift.step(clamp((up - 0.44) * 0.34, 0, 0.3), dt); }
+    for (const sd of ['l', 'r'] as const) rig.set(`clavicle_${sd}`, q().copy(rig.delta(top)).multiply(tq.setFromAxisAngle(AZ, (sd === 'r' ? 1 : -1) * (br * 0.012 + shrug * 5.5 + hands[sd].lift.x - 0.05 * hands[sd].reach.x * (1 - hands[sd].on.x)))).multiply(tq.setFromAxisAngle(AY, (sd === 'r' ? 1 : -1) * (0.16 + 0.24 * hands[sd].reach.x))));
     // the last millimetres are the give of the cushion and of the back
     eye.copy(rig.carry('head', eyeBind)); const give = E.clone().sub(eye).clampLength(0, 0.03); give.y = clamp(give.y, -0.012, 0.012); pel.pos.add(give); eye.copy(rig.carry('head', eyeBind));
 

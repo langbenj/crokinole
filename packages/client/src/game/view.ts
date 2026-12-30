@@ -28,12 +28,12 @@ export type ViewKind = 'match' | 'home' | 'boards' | 'place';
  * Where the eyes can be in a match, all on the line through the middle of my own chair:
  *   seat  my turn (and until my own disc has come to rest)
  *   room  the first look when a match begins: him and the room
- *   look  a glance at him before he plays, after something remarkable, and when the match is over
- *   play  close over the board while he aims and the discs run. An upright phone sees him and the whole board at once, so look, room and play are one there.
+ *   look  up at him before he plays, after something remarkable, and when the match is over: the same eyes as in play, so nothing zooms out and in again
+ *   play  him and the board while he aims and the discs run. An upright phone sees him and the whole board at once, so look, room and play are one there.
  */
 export type Station = 'seat' | 'room' | 'look' | 'play';
 /** Seconds. hold: nobody looks away the moment a disc stops. look, more, room: how long before the eyes move on. The rest: how long a move takes. */
-export const PACE = { hold: 0.45, look: 1.3, more: 0.6, room: 1.6, glance: 0.8, play: 1.0, power: 0.5, seat: 0.9, hurry: 0.25, last: 0.3 } as const;
+export const PACE = { hold: 0.45, look: 1.3, more: 0.6, room: 1.6, glance: 1.0, play: 1.0, power: 0.5, seat: 0.9, hurry: 0.25, last: 0.3 } as const;
 /** What the match is doing, told by the scene for every picture. id: the disc whose turn it is, null between rounds. power: he draws back. loading: I do. remark: the shot that is running is worth a look at him. */
 export interface Play { mine: boolean; id: number | null; running: boolean; spent: boolean; power: boolean; loading: boolean; remark: boolean }
 /** Eyes and gaze in the seat's own frame; t: half the picture's height at one metre. */
@@ -85,7 +85,9 @@ export class View {
     // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one.
     const phone = { y: 0.75, z: 0.94, pitch: 0.36, t: Math.max(half * 0.82, 0.77) /* the near side of the board stays in */ }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
     const up = Math.min(1, Math.max(0, (0.8 - aspect) / 0.2)), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
-    this.spots = { room: at(0.78, 1.5, 0.29, half), look: at(0.6, 1.1, 0.28, half * 0.86), play: { x: 0, yaw: 0, y, z, pitch: f.pitch + (phone.pitch - f.pitch) * up, t: f.t + (phone.t - f.t) * up } };
+    const play: Rig = { x: 0, yaw: 0, y, z, pitch: f.pitch + (phone.pitch - f.pitch) * up, t: f.t + (phone.t - f.t) * up };
+    // The look at him is where he is watched from while he plays: the eyes go up from my shot to him in one move. A wider look first, and then in on him, was a zoom out and in again at every turn.
+    this.spots = { room: at(0.78, 1.5, 0.29, half), look: play, play };
   }
 
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */

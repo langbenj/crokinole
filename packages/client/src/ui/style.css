@@ -245,3 +245,4 @@
   .ui .panel.v-who { width: 100%; --pad: 14px; max-height: 88%; } .ui .cards { gap: 8px; margin-top: 12px; } .ui .card :is(b, small, .level) { margin-inline: 8px; } .ui .card { padding-bottom: 9px; } .ui .card small { font-size: 13px; margin-top: 6px; } .ui .card .chip.face { width: 100%; height: auto; }
 }
 @media (orientation: landscape) and (max-height: 500px) { .ui .card small { display: none; } .ui .card .chip.face { aspect-ratio: 1; max-height: 40vh; } .ui .cards { margin-top: 8px; } }
+canvas.bare { cursor: none !important; } /* over the game in a match */

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { resolveMap, type BoneMap } from './bonemap.ts';
 
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), V = new THREE.Vector3();
-interface Part { name: string; bone: THREE.Object3D; bindQ: THREE.Quaternion; bindP: THREE.Vector3; pos: THREE.Vector3; delta: THREE.Quaternion; up: Part | null }
+interface Part { name: string; bone: THREE.Object3D; bindQ: THREE.Quaternion; bindP: THREE.Vector3; pos: THREE.Vector3; delta: THREE.Quaternion; up: Part | null; /** where the file has the joint, seen from where it turns */ off: THREE.Vector3 | null }
 
 export class Rig {
   readonly parts = new Map<string, Part>();
@@ -25,7 +25,7 @@ export class Rig {
     const nameOf = new Map(Object.entries(map).map(([k, v]) => [v, k]));
     for (const b of bones) { // traverse order is parent first
       const name = nameOf.get(b.name); if (!name) continue;
-      const p: Part = { name, bone: b, bindQ: new THREE.Quaternion(), bindP: new THREE.Vector3(), pos: new THREE.Vector3(), delta: new THREE.Quaternion(), up: null };
+      const p: Part = { name, bone: b, bindQ: new THREE.Quaternion(), bindP: new THREE.Vector3(), pos: new THREE.Vector3(), delta: new THREE.Quaternion(), up: null, off: null };
       M.multiplyMatrices(this.inv, b.matrixWorld).decompose(p.bindP, p.bindQ, S);
       for (let o = b.parent; o; o = o.parent) { const u = byBone.get(o); if (u) { p.up = u; break; } }
       byBone.set(b, p); this.parts.set(name, p); this.order.push(p); p.pos.copy(p.bindP);
@@ -39,6 +39,8 @@ export class Rig {
     const p = this.part(n);
     return p.up ? p.pos.copy(p.bindP).sub(p.up.bindP).applyQuaternion(p.up.delta).add(this.at(p.up.name)) : p.pos;
   }
+  /** Moves the point a part turns about (root space, bind pose), the skin staying where it is: for a joint that the file has in the wrong place. Before anything is measured. */
+  move(n: string, by: THREE.Vector3): void { const p = this.part(n); p.off = (p.off ?? new THREE.Vector3()).sub(by); p.bindP.add(by); }
   delta(n: string): THREE.Quaternion { return this.part(n).delta; }
   set(n: string, q: THREE.Quaternion): void { this.parts.get(n)?.delta.copy(q); }
   /** Where a point fixed to a part in the bind pose is now. */
@@ -53,7 +55,7 @@ export class Rig {
       M.identity(); for (let o: THREE.Object3D | null = p.bone.parent; o && o !== this.root; o = o.parent) { o.updateMatrix(); M.premultiply(o.matrix); }
       M.decompose(V, Q, S);
       p.bone.quaternion.copy(Q.invert()).multiply(p.delta).multiply(p.bindQ);
-      p.bone.position.copy(p.pos).applyMatrix4(M2.copy(M).invert());
+      p.bone.position.copy(p.pos); if (p.off) p.bone.position.add(V.copy(p.off).applyQuaternion(p.delta)); p.bone.position.applyMatrix4(M2.copy(M).invert());
     }
   }
 }

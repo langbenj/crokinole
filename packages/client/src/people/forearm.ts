@@ -72,14 +72,31 @@ export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], l
   g0.dispose(); mesh.geometry = g;
 }
 
-/** Skin that is well inside the sleeve is never seen, except where a sharply bent elbow pushes it out through the cloth: away with it. */
-export function trimForearms(mesh: THREE.SkinnedMesh, cloth: THREE.SkinnedMesh, rig: Rig, arms: Arm[], deep = 0.022): void {
-  const inv = new THREE.Matrix4().copy(rig.root.matrixWorld).invert(), v = new THREE.Vector3(), toS = inv.clone().multiply(mesh.matrixWorld), toC = inv.clone().multiply(cloth.matrixWorld), F = arms.map((a) => frame(rig, a)), Pc = cloth.geometry.attributes.position!, Ps = mesh.geometry.attributes.position!;
-  /** Along the forearm from the elbow, metres; null: not on this arm. */
-  const along = (f: Frame): number | null => { if (v.x * f.side < 0) return null; v.sub(f.E); const s = v.dot(f.along); return v.addScaledVector(f.along, -s).length() < 0.085 && s > -0.12 ? s : null; };
-  const cuff = F.map((f) => { const all: number[] = []; for (let i = 0; i < Pc.count; i++) { v.fromBufferAttribute(Pc, i).applyMatrix4(toC); const s = along(f); if (s !== null) all.push(s); } all.sort((a, b) => b - a); return all.length > 20 ? all[4]! : -9; });
-  const hidden = new Uint8Array(Ps.count); for (let i = 0; i < Ps.count; i++) for (let k = 0; k < F.length; k++) { v.fromBufferAttribute(Ps, i).applyMatrix4(toS); if (v.x * F[k]!.side < 0) continue; const s = v.clone().sub(F[k]!.E).dot(F[k]!.along); if (s < cuff[k]! - deep) hidden[i] = 1; }
+/**
+ * Where the arm goes into the sleeve. It has to go in a good way before it ends, or one sees the cut from above and from behind; but a sharply bent elbow pushes skin that is far in out through the cloth.
+ * So it goes in DEEP, getting thinner and darker, and all behind that is taken away. The hem of a rolled sleeve is not one height: it is followed all the way round.
+ */
+const DEEP = 0.07, SECTORS = 24;
+export function trimForearms(mesh: THREE.SkinnedMesh, cloth: THREE.SkinnedMesh, rig: Rig, arms: Arm[], build: Build = { size: 1, muscle: 1 }): void {
+  const inv = new THREE.Matrix4().copy(rig.root.matrixWorld).invert(), v = new THREE.Vector3(), toS = inv.clone().multiply(mesh.matrixWorld), fromS = toS.clone().invert(), toC = inv.clone().multiply(cloth.matrixWorld), Pc = cloth.geometry.attributes.position!, Ps = mesh.geometry.attributes.position!;
+  const hidden = new Uint8Array(Ps.count), inside = new Float32Array(Ps.count);
+  for (const arm of arms) {
+    const F = frame(rig, arm), of = () => { v.sub(F.E); const s = v.dot(F.along), [cx, cy] = thickness(s / F.L, build); return [s, v.dot(F.rd) - cx, v.dot(F.bk) - cy, cx, cy] as const; }, hem = hemOf(F, Pc, toC, build); if (!hem) continue;
+    for (let i = 0; i < Ps.count; i++) {
+      v.fromBufferAttribute(Ps, i).applyMatrix4(toS); if (v.x * F.side < 0) continue; const [s, x, y, cx, cy] = of(), d = hem(Math.atan2(y, x)) - s; if (d <= -0.004 || s < -0.3) { if (s < -0.3) hidden[i] = 1; continue; }
+      if (d > DEEP) hidden[i] = 1; inside[i] = ease(d, -0.004, 0.034); const thin = 1 - 0.34 * ease(d, 0.014, DEEP); if (thin >= 1 || Math.hypot(x, y) > 0.085) continue;
+      v.copy(F.E).addScaledVector(F.along, s).addScaledVector(F.rd, cx + x * thin).addScaledVector(F.bk, cy + y * thin).applyMatrix4(fromS); Ps.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+  Ps.needsUpdate = true; mesh.geometry.setAttribute('_inside', new THREE.BufferAttribute(inside, 1));
   const ix = mesh.geometry.index!, keep: number[] = []; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); if (!(hidden[a] && hidden[b] && hidden[c])) keep.push(a, b, c); } mesh.geometry.setIndex(keep);
+}
+/** How far down the arm the sleeve reaches at each angle round it, metres from the elbow. */
+export function hemOf(F: Frame, P: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, to: THREE.Matrix4, build: Build): ((f: number) => number) | null {
+  const v = new THREE.Vector3(), most = new Float32Array(SECTORS).fill(-9); let n = 0;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(to); if (v.x * F.side < 0) continue; v.sub(F.E); const s = v.dot(F.along); if (s < -0.12) continue; const [cx, cy] = thickness(s / F.L, build), x = v.dot(F.rd) - cx, y = v.dot(F.bk) - cy; if (Math.hypot(x, y) > 0.085) continue; n++; const k = Math.floor((Math.atan2(y, x) / (2 * Math.PI) + 1) * SECTORS) % SECTORS; most[k] = Math.max(most[k]!, s); }
+  if (n < 40) return null; const all = [...most].filter((x) => x > -1).sort((a, b) => a - b), mid = all[all.length >> 1]!; for (let k = 0; k < SECTORS; k++) most[k] = most[k]! < -1 ? mid : Math.max(mid - 0.045, Math.min(mid + 0.03, most[k]!)); // one stray thread is no hem
+  const soft = most.map((_, k) => Math.min(most[k]!, (most[(k + 1) % SECTORS]! + most[(k + SECTORS - 1) % SECTORS]!) / 2)); return (f) => { const a = (f / (2 * Math.PI) + 1) * SECTORS - 0.5, i = Math.floor(a), u = a - i; return soft[((i % SECTORS) + SECTORS) % SECTORS]! * (1 - u) + soft[(((i + 1) % SECTORS) + SECTORS) % SECTORS]! * u; };
 }
 
 /** Fragment code: what makes it skin and not wax. Needs `varying vec4 vArm`. */

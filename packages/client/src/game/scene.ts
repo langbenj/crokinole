@@ -373,7 +373,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     }
     if (e.button === 0 && onDog(e)) { e.stopImmediatePropagation(); api.pet(); } else view.hurry(); }, { capture: true });
   const hurried = (e: KeyboardEvent) => { if (/^( |Enter|Arrow.*|[adAD])$/.test(e.key) && (e.target === document.body || e.target === canvas)) view.hurry(); }; addEventListener('keydown', hurried, { capture: true });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (!mine || view.kind !== 'match') && !e.buttons && e.timeStamp - hoverAt > 70) { hoverAt = e.timeStamp; canvas.style.cursor = onDog(e) ? 'pointer' : 'default'; } });
+  // At the table the disc, the arrow and the hand show where the mouse is: no pointer over the game, except on the dog, who can be petted. The things to press have their own.
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || e.buttons || e.timeStamp - hoverAt <= 70) return; hoverAt = e.timeStamp; const dog = onDog(e); canvas.classList.toggle('bare', view.kind === 'match' && !dog); if (dog || !mine || view.kind !== 'match') canvas.style.cursor = dog ? 'pointer' : 'default'; });
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   // --- parts ---------------------------------------------------------------------------------------------------------------
@@ -551,7 +552,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     rub() { if (powder.job || !powder.left || waxed || !(mine && nextId !== null && !run && !spent && shooter)) return; controls.cancel(); rubFrom = powder.left; powder.start('rub', { x: inHand.x * side(), y: inHand.y, z: inHand.z }, o.reducedMotion); },
     pet() { if (!film || view.kind === 'boards') return; controls.cancel(); film.fetch(); petWish = 12; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
-    setView(k) { view.kind = k; if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
+    setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
