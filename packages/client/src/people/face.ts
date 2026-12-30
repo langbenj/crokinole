@@ -273,6 +273,8 @@ export class Face {
     this.lids[0] = clamp(Math.max(bl, this.lid[0]!.x)); this.lids[1] = clamp(Math.max(bl * 0.98, this.lid[1]!.x));
   }
   private show = new Spring(0.84, 14);
+  /** How fast the upper lid gains on the iris as the eyes go down: cast.ts. */
+  droop = 0.75;
   readonly lids: [number, number] = [0, 0];
   /**
    * The upper lid rides on the eye: wherever the eye turns, in the very same moment, its edge lies the same way across the iris, so white never shows above it.
@@ -281,7 +283,7 @@ export class Face {
   private follow(at: [number, number], weights: (lids: [number, number], set: (n: string, w: number) => void) => void): void {
     const E = this.edges!, own: [number, number] = [this.lids[0], this.lids[1]];
     for (const s of [0, 1] as const) {
-      const want = at[s] + E.iris * (this.show.x - 0.75 * clamp(-at[s] - 0.06, 0, 0.45)), up = (x: number) => { const l: [number, number] = [own[0], own[1]]; l[s] = x; return E.edge(s, true, (set) => weights(l, set)); };
+      const want = at[s] + E.iris * (this.show.x - this.droop * clamp(-at[s] - 0.06, 0, 0.45)), up = (x: number) => { const l: [number, number] = [own[0], own[1]]; l[s] = x; return E.edge(s, true, (set) => weights(l, set)); };
       if (up(own[s]) <= want) continue; let a = own[s], b = 1; for (let i = 0; i < 9; i++) { const c = (a + b) / 2; if (up(c) > want) a = c; else b = c; } this.lids[s] = b;
     }
   }
