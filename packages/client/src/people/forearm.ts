@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Arm } from './arm.ts';
+import type { Coarse } from './levels.ts';
 import type { Rig } from './rig.ts';
 
 const ease = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -41,14 +42,17 @@ function carve(p: THREE.Vector3, F: Frame, out: number[], B: Build): number {
   out[0] = x + (X - x) * k; out[1] = y + (Y - y) * k; out[2] = s; out[3] = ease(t, -0.32, -0.1) * (1 - ease(t, 0.96, 1.08)); return Math.max(k, 1e-3);
 }
 
+/** How far an arm divided once or twice lies from the finest one, metres (test/people/levels.test.ts). */
+const STEP = [0, 0.0006, 0.0002];
 /** levels: how often the skin of the forearm is divided. 0 only moves what is there. */
 export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], levels: number, build: Build = { size: 1, muscle: 1 }): void {
   rig.root.updateMatrixWorld(true); const to = new THREE.Matrix4().copy(rig.root.matrixWorld).invert().multiply(mesh.matrixWorld), back = to.clone().invert(), frames = arms.map((a) => frame(rig, a)), v = new THREE.Vector3(), g0 = mesh.geometry;
   type A = { name: string; size: number; data: number[]; norm: boolean; ctor: string }; const atts: A[] = Object.entries(g0.attributes).filter(([n]) => n !== '_arm').map(([name, a]) => { const data = new Array<number>(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) data[i * a.itemSize + c] = a.getComponent(i, c); return { name, size: a.itemSize, data, norm: false, ctor: '' }; });
   const get = (n: string) => atts.find((a) => a.name === n)!, P = get('position'), J = get('skinIndex'), W = get('skinWeight'), N = get('normal'); let idx = g0.index ? Array.from(g0.index.array) : Array.from({ length: g0.attributes.position!.count }, (_, i) => i), count = P.data.length / 3;
   const span = (i: number) => { v.fromArray(P.data, i * 3).applyMatrix4(to); for (const F of frames) { if (v.x * F.side < 0) continue; v.sub(F.E); const t = v.dot(F.along) / F.L; const off = v.addScaledVector(F.along, -v.dot(F.along)).length(); return off < 0.075 ? t : 9; } return 9; };
+  const steps: number[][] = [];
   for (let l = 0; l < levels; l++) {
-    const near = Array.from({ length: count }, (_, i) => { const t = span(i); return t > -0.34 && t < 1.03; }), mids = new Map<number, number>();
+    if (l) steps.push(idx); const near = Array.from({ length: count }, (_, i) => { const t = span(i); return t > -0.34 && t < 1.03; }), mids = new Map<number, number>();
     const mid = (a: number, b: number): number => { // -1: this edge stays whole
       if (!near[a] || !near[b]) return -1; const key = a < b ? a * 1e6 + b : b * 1e6 + a, old = mids.get(key); if (old !== undefined) return old; const m = count++; mids.set(key, m);
       for (const at of atts) { if (at === J || at === W) continue; for (let c = 0; c < at.size; c++) at.data.push((at.data[a * at.size + c]! + at.data[b * at.size + c]!) / 2); }
@@ -70,6 +74,8 @@ export function sculptForearms(mesh: THREE.SkinnedMesh, rig: Rig, arms: Arm[], l
   for (let i = 0; i < idx.length; i += 3) { if (!moved[idx[i]!] && !moved[idx[i + 1]!] && !moved[idx[i + 2]!]) continue; a.fromArray(P.data, idx[i]! * 3); b.fromArray(P.data, idx[i + 1]! * 3).sub(a); c.fromArray(P.data, idx[i + 2]! * 3).sub(a); b.cross(c); for (let k = 0; k < 3; k++) { const q = key(idx[i + k]!), s = sum.get(q); if (s) s.add(b); else sum.set(q, b.clone()); } }
   const nn = g.attributes.normal as THREE.BufferAttribute; for (let i = 0; i < count; i++) { if (!moved[i]) continue; const s = sum.get(key(i)); if (!s || !s.lengthSq()) continue; a.copy(s).normalize(); b.fromArray(N.data, i * 3).normalize(); const w = Math.min(1, arm[i * 4 + 3]! * 1.0); a.lerp(b, 1 - w).normalize(); nn.setXYZ(i, a.x, a.y, a.z); }
   g0.dispose(); mesh.geometry = g;
+  // every step on the way is a coarser level of the same arm: its points are all still there, moved along
+  if (levels) mesh.userData['coarse'] = [...((mesh.userData['coarse'] as Coarse[] | undefined) ?? []).filter((c) => c.shadow), ...steps.map((index, i): Coarse => ({ index, err: STEP[i + 1]! }))];
 }
 
 /**
@@ -89,7 +95,8 @@ export function trimForearms(mesh: THREE.SkinnedMesh, cloth: THREE.SkinnedMesh, 
     }
   }
   Ps.needsUpdate = true; mesh.geometry.setAttribute('_inside', new THREE.BufferAttribute(inside, 1));
-  const ix = mesh.geometry.index!, keep: number[] = []; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); if (!(hidden[a] && hidden[b] && hidden[c])) keep.push(a, b, c); } mesh.geometry.setIndex(keep);
+  const out = (ix: ArrayLike<number>) => { const keep: number[] = []; for (let i = 0; i < ix.length; i += 3) { const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!; if (!(hidden[a] && hidden[b] && hidden[c])) keep.push(a, b, c); } return keep; };
+  mesh.geometry.setIndex(out(mesh.geometry.index!.array)); for (const c of (mesh.userData['coarse'] as Coarse[] | undefined) ?? []) c.index = out(c.index);
 }
 /** How far down the arm the sleeve reaches at each angle round it, metres from the elbow. */
 export function hemOf(F: Frame, P: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, to: THREE.Matrix4, build: Build): ((f: number) => number) | null {

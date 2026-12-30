@@ -19,6 +19,7 @@ import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
+import { Shade, smoothShadows } from './shade.ts';
 import { seated, type Drawn } from './seated.ts';
 import { TwentyGlow } from './twenty.ts';
 import { Fountain } from './fountain.ts';
@@ -61,13 +62,7 @@ export interface GameScene extends SceneApi {
 }
 /** A room that has been built, or is being built. urgent: somebody is waiting for it. */
 interface Kept { made: Promise<RoomView>; view: RoomView | null; urgent: boolean; used: number; stale: boolean }
-export interface SceneDebug { readonly person: PersonView | null; view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; readonly post: Post | null; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
-
-/** Three takes five noisy taps for a soft shadow, which shows as grain in a wide penumbra. Take more where there is power for it. */
-function smoothShadows(taps: number) {
-  const k = 'shadowmap_pars_fragment', src = THREE.ShaderChunk[k], a = src.indexOf('shadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5'), end = ') * 0.2;', b = src.indexOf(end, a); if (a < 0 || b < 0) return;
-  (THREE.ShaderChunk as Record<string, string>)[k] = `${src.slice(0, a)}shadow = 0.0; for ( int i = 0; i < ${taps}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${taps}, phi ) * radius, shadowCoord.z ) ); shadow /= ${taps.toFixed(1)};${src.slice(b + end.length)}`;
-}
+export interface SceneDebug { readonly person: PersonView | null; view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; readonly post: Post | null; readonly shade: Shade; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
 
 /** software: no graphics chip at all. weak: old or entry-level ones. Unknown names count as strong; the frame timer corrects a wrong guess. */
 function gpuClass(r: THREE.WebGLRenderer): 'software' | 'weak' | 'strong' {
@@ -100,7 +95,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   if (chip !== 'strong' && o.quality === 'high') o.quality = 'low';
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
-  if (o.quality === 'high' && !small) smoothShadows(16);
+  smoothShadows(o.quality === 'low' ? 'low' : small ? 'phone' : 'fine'); renderer.shadowMap.autoUpdate = false; const shade = new Shade(Math.min(4096, renderer.capabilities.maxTextureSize)); // the shadow map is drawn when shade.ts says so
   const scene = new THREE.Scene(), view = new View(), lean = new Lean(), guides = new Guides(), marks = new Marks(guides.gain), lights = new Lights(guides.gain), twenty = new TwentyGlow(), fountain = new Fountain(guides.gain), tabletop = new Tabletop(); scene.add(guides.root, marks.root, lights.root, fountain.root, tabletop.root);
   view.reduced = o.reducedMotion;
   let post: Post | null = null;
@@ -321,11 +316,11 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     // Effects go before sharpness: thin lines on the board matter more than soft corners.
     if (slow > 500) { if (raised) { raised = false; top = Math.max(0.6, scale / 1.08); } /* that was too much for it: do not try it again and again */ slow = 0; tuned = 0; avg = target; if (post?.fine) { post.fine = false; resize(true); } else if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
     // A good machine that had a bad moment gets its picture back, twice at most.
-    else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = top; renderer.shadowMap.autoUpdate = true; setQuality(); }
+    else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = top; shade.slow = false; setQuality(); }
     else if (quick > 6000 && scale < top) { quick = 0; tuned = 0; raised = true; scale = Math.min(top, scale * 1.08); resize(true); }
   }
   let stalls = 0, restores = 0, top = 1, raised = false;
-  function shed() { if (post) { post.dispose(); post = null; } else renderer.shadowMap.autoUpdate = false; scale = 0.6; resize(true); }
+  function shed() { if (post) { post.dispose(); post = null; } else shade.slow = true; scale = 0.6; resize(true); }
   function setQuality() { if (o.quality === 'high' && !post) { post = new Post(renderer); } else if (o.quality === 'low' && post) { post.dispose(); post = null; } resize(true); }
 
   // --- frame ---------------------------------------------------------------------------------------------------------------
@@ -365,13 +360,13 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const seen: Seen[] = [];
   /** What he can follow: the discs on the board, and mine while I set it down. */
   function allDiscs() { let n = 0; const add = (id: number, m: THREE.Vector3) => { const q = (seen[n++] ??= { id: 0, x: 0, y: 0, z: 0 }); q.id = id; q.x = m.x; q.y = m.y; q.z = m.z; }; for (const p of pieces.values()) add(p.id, p.mesh.position); if (!run && mine && shooter && nextId !== null) add(nextId, shooter.mesh.position); seen.length = n; return seen; }
-  function draw() { refit(); renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  function draw() { refit(); scene.updateMatrixWorld(); if (shade.look(scene, renderer.shadowMap.needsUpdate)) renderer.shadowMap.needsUpdate = true; scene.matrixWorldAutoUpdate = false; /* once is enough */ renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } scene.matrixWorldAutoUpdate = true; frames++; }
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
     const ms = Math.max(0, now - last); last = now; const t0 = performance.now(); resize(); step(Math.min(0.1, ms / 1000));
     // A machine that needs a quarter of a second for a picture gets as long again for clicks and keys before the next one.
-    if (!document.hidden && now >= restUntil && !blind) { draw(); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
+    if (!document.hidden && now >= restUntil && !blind) { draw(); liftVeil(); drew = true; } else drew = false;
     busy = performance.now() - t0; if (was && ms > 120) restUntil = now + Math.min(ms, 700); if (was) tune(ms); was = drew;
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
@@ -576,7 +571,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
-    debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
+    debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, shade, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
       stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
   const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn, hand: Promise.all([ready, firstRoom]).then(() => nap(1500)).then(putHand) });

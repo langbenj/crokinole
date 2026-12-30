@@ -4,6 +4,7 @@ import { headTransform, type AimPreview, type Pose } from '@crok/shared';
 import type { HandView, Quality } from '../contracts.ts';
 import { Arm, SHAPES, mix, type HandShape } from './arm.ts';
 import { between, carryPose, discAt, FLICK, flickPose, type FlickPose } from './aimpose.ts';
+import { dressLevels } from './levels.ts';
 import { loadPerson } from './load.ts';
 import { handMaterials, type FaceLight } from './materials.ts';
 import { clamp, drift, lerp, smooth, solidAt, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
@@ -37,7 +38,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const root = new THREE.Group(); root.name = 'player-hand'; root.add(model);
   const rig = new Rig(root, model), arm = new Arm(rig, 'r', v(0, 0, -1)); // bind pose: arm straight up, palm to -z
   const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
-  arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
+  dressLevels(meshes); arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
   const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, strike: number = FLICK.strike, salt: number | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
   let aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, flickT = -1, clearAim = false, time = 0, lean = headTransform({ side: 0, forward: 0, rise: 0, yaw: 0 });

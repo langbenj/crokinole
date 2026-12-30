@@ -12,6 +12,7 @@ import { Face, type Body } from './face.ts';
 import { Lids } from './lids.ts';
 import { fitSmile } from './smile.ts';
 import { Gaze, type Seen } from './gaze.ts';
+import { dressLevels } from './levels.ts';
 import { loadPerson } from './load.ts';
 import { manMaterials, type ExprUniforms, type FaceLight } from './materials.ts';
 import { CHAIR_Z, clamp, drift, FLOOR, Glide, HandGround, lerp, rng, SEAT_TOP, smooth, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
@@ -86,6 +87,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   face.whole = !!who.ownSmile; face.droop = who.face.droop ?? 0.75;
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
   sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); trimForearms(skin, cloth, rig, [arms.r, arms.l], who.arms); } } // the few points are enough to know where they touch
+  dressLevels(meshes);
   for (const a of [arms.r, arms.l]) { a.front = who.build.front ?? a.front; a.roll = { upper: 0, lower: 0.42, twist: 0.88 }; }
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
