@@ -63,7 +63,7 @@ describe('bot', () => {
     expect(left.reduce((n, m) => n + openTo(m.b, m.d!, 1), 0) / left.length).toBeLessThan(0.2);
   });
   test('a peg in front hides a disc, open board does not', () => {
-    const open = at(1, 0, 0, -0.17), hid = at(2, 0, -0.05, 0.12); expect(openTo([open], open, 1)).toBeGreaterThan(0.8); expect(openTo([hid], hid, 1)).toBeLessThan(0.2);
+    const open = at(1, 0, 0, -0.17), hid = at(2, 0, -0.05, 0.12); expect(openTo([open], open, 1)).toBeGreaterThan(0.8); for (let id = 0; id < 8; id++) expect(openTo([{ ...hid, id }], { ...hid, id }, 1)).toBeLessThan(0.2); // whatever its number: pegs have the same ones
   });
   test('ahead with one shot to come, Vera often peels and leaves nothing to shoot at', () => {
     const s = board([at(1, 0, 0.05, 0.03), at(2, 1, -0.1, -0.12)], [1, 1], [1, 0]), all = meant(s, 'hard');

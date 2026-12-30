@@ -28,7 +28,7 @@ export const PLAYERS: Record<BotLevel, Player> = {
   easy: { tries: 10, knows: ['ricochet', 'raise'], named: 2, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: { ricochet: 3, raise: 2 }, aimSd: 0.055, powerSd: 0.14, flub: 0.10, nerves: 0 },
   // Ray: hit it full, take its place.
   medium: { tries: 7, knows: ['draw', 'stay'], named: 1, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: { stay: 1 }, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0 },
-  // Measured over 500 games against the easy of old: points a round about 9 for Vera, 6 for Ray, -1 for Milo; a disc knocked off with 32%, 29% and 24% of the shots at one.
+  // Measured over 500 games against the easy of old: points a round about 8 for Vera, 6 for Ray, -1 for Milo; a disc knocked off with 32%, 29% and 24% of the shots at one.
   // Vera has Ray's hand and misses as he does; only her choices are better. If she ever gets too strong, let her think less: more of anything here but `nerves` and `flub` makes her stronger.
   hard: { tries: 2, knows: ['draw', 'raise', 'stay', 'peel', 'ricochet', 'through'], named: 4, finalists: 2, slips: 1, shelter: 0.35, late: 3, replies: 1, heed: 1, likes: {}, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0.4 },
 };
@@ -51,7 +51,7 @@ export function openTo(board: readonly Disc[], d: Disc, foe: Seat): number {
   for (let i = -2; i <= 2; i++) {
     const place = (i / 2) * PLACE_MAX, p = placePosition(foe, place), dist = far({ x: d.x - p.x, z: d.z - p.z });
     if (dist <= D) { n += 3; continue; }
-    for (let c = -1; c <= 1; c++) if (firstContact(board, foe, place, aimAt(foe, place, d.x, d.z) + c * Math.asin((0.6 * D) / dist)).id === d.id) n++;
+    for (let c = -1; c <= 1; c++) { const hit = firstContact(board, foe, place, aimAt(foe, place, d.x, d.z) + c * Math.asin((0.6 * D) / dist)); if (hit.kind === 'disc' && hit.id === d.id) n++; } // pegs have numbers too
   }
   return n / 15;
 }
@@ -159,7 +159,7 @@ export function think(state: GameState, seat: Seat, level: BotLevel, rand: () =>
     if (targets.length === 0) return 5;
     let worst = 0;
     for (const { d } of targets) for (const place of [0, 0.5, -0.5]) {
-      const aim = aimAt(foe, place, d.x, d.z), hit = firstContact(r.board, foe, place, aim); if (hit.id !== d.id) continue;
+      const aim = aimAt(foe, place, d.x, d.z), hit = firstContact(r.board, foe, place, aim); if (hit.kind !== 'disc' || hit.id !== d.id) continue;
       const q = placePosition(foe, place), e = after(r.board, foe, { place, aim, speed: Math.sqrt(1.6 + DRAG * far({ x: d.x - q.x, z: d.z - q.z })) }, id + 1);
       worst = Math.max(worst, now - worth(e.board, [r.twenties[0] + e.twenties[0], r.twenties[1] + e.twenties[1]])); break;
     }
