@@ -1,6 +1,6 @@
 /**
- * The player's dog, filmed. He is on film all the time: a clip of him sitting there, and two takes of a real-looking hand petting him, made from
- * the player's own eyes. All three begin and end in one and the same picture, so there is never a change of dog, only a film that goes on.
+ * The player's dog, filmed. He is on film all the time: a clip of him sitting there, two takes of a real-looking hand petting him and one
+ * in which he gives his paw, made from the player's own eyes. All of them begin and end in one and the same picture, so there is never a change of dog, only a film that goes on.
  * The picture hangs where his head is and turns to whoever looks; from the place of the petting it is exactly what was filmed.
  * Where no video will play he sits there as a photograph.
  */
@@ -14,14 +14,14 @@ import { filmMaterials, type FilmUniforms } from '../rooms/film.shader.ts';
 export const LENS = 38.65; const FAR = 1.15, SHAPE = 16 / 9;
 /** He looks away between these moments (seconds) of the sitting clip; at any other he sits as the takes begin. */
 const AWAY = [1.75, 5.5] as const, HURRY = 4;
-const TAKES = ['dog/pet1.mp4', 'dog/pet2.mp4'], IN = 0.26, OUT = 0.3, PATIENCE = 6000;
+const TAKES = ['dog/pet1.mp4', 'dog/pet2.mp4', 'dog/paw.mp4'], IN = 0.26, OUT = 0.3, PATIENCE = 6000;
 /** The takes were lit evenly; each room has its own light. */
 const LIGHT: Record<EnvironmentId, { exposure: number; tint: [number, number, number] }> = { bar: { exposure: 0.8, tint: [1, 0.8, 0.58] }, kitchen: { exposure: 1.15, tint: [1, 0.97, 0.9] }, cottage: { exposure: 0.95, tint: [1, 0.86, 0.66] }, hall: { exposure: 0.95, tint: [1, 0.98, 0.92] }, cafe: { exposure: 0.95, tint: [1, 0.97, 0.94] } };
 
 export class PetFilm {
   readonly root = new THREE.Group(); /** The dark under him, on the floor. */ readonly shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; void main(){ float r=length(u-.5)*2.; gl_FragColor=vec4(0.,0.,0.,.62*pow(max(0.,1.-r),1.4)); }' }));
   private u: FilmUniforms; private show: { value: number }; private geo: THREE.PlaneGeometry; private mats: THREE.Material[];
-  private reels: { el: HTMLVideoElement; tex: THREE.VideoTexture; seen: boolean; bad: boolean; run: number; held: boolean }[] = []; private on = -1; private asked = 0; private more = false; private last = Math.random() < 0.5 ? 0 : 1;
+  private reels: { el: HTMLVideoElement; tex: THREE.VideoTexture; seen: boolean; bad: boolean; run: number; held: boolean }[] = []; private on = -1; private asked = 0; private more = false; private last = -1;
   private sit: PetFilm['reels'][number]; private photo: THREE.Texture | null = null; private live = false; private calm = true;
   /** Resolves when his picture is there. */ readonly still: Promise<void>;
   /** He can be seen. */
@@ -48,7 +48,7 @@ export class PetFilm {
     if (v.currentTime > 0.02 && v.readyState >= 2) { this.u.b.value = r.tex; (this.u.rows.value as THREE.Vector2).y = 2 / Math.max(2, v.videoHeight); (this.u.still.value as THREE.Vector2).y = 0; if (left < IN && !this.back) { this.back = true; this.sit.el.currentTime = 0; } this.show.value = Math.max(0, Math.min(1, this.show.value + (this.back ? -dt : dt) / IN)); }
     if (this.back && this.show.value === 0) { v.pause(); this.mood = null; }
   }
-  /** The two takes are fetched when the game stands, or as soon as somebody wants to pet him. */
+  /** The takes are fetched when the game stands, or as soon as somebody wants to pet him. */
   fetch(): void { for (const r of [...this.reels, ...this.moods]) if (r.el.preload === 'none') { r.el.preload = 'auto'; r.el.load(); } }
   /** One of the takes has arrived far enough to be played through. */
   get able(): boolean { return this.reels.some((r) => !r.bad && r.el.readyState >= 3); }
@@ -59,7 +59,8 @@ export class PetFilm {
   /** Again while it runs: another take follows this one. */
   start(): void { if (this.mood) { this.mood.el.pause(); this.mood = null; this.show.value = 0; } if (this.asked) { this.more = true; this.leaving = false; } else { this.asked = performance.now(); this.more = this.leaving = false; this.take(); } }
   private take(): void {
-    const good = this.reels.map((r, i) => ({ r, i })).filter(({ r }) => !r.bad && r.el.readyState >= 2), next = good.find(({ i }) => i !== this.last) ?? good[0]; if (!next) { this.on = -1; return; }
+    const good = this.reels.map((r, i) => ({ r, i })).filter(({ r }) => !r.bad && r.el.readyState >= 2), others = good.filter(({ i }) => i !== this.last), next = others[Math.floor(Math.random() * others.length)] ?? good[0]; // any of them, never the same twice in a row
+    if (!next) { this.on = -1; return; }
     const r = next.r, me = ++r.run, v = r.el, chained = this.show.value > 0.9; this.on = this.last = next.i; r.seen = false; r.held = !chained; v.currentTime = 0;
     const there = () => { if (me !== r.run || r.seen) return; r.seen = true; r.tex.needsUpdate = true; if (r.held) { v.pause(); v.currentTime = 0; } }; // his first picture stands still until the eyes are there
     if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(there); else (v as HTMLVideoElement).addEventListener('timeupdate', there, { once: true });
@@ -86,7 +87,7 @@ export class PetFilm {
     if (r.held && r.seen && this.show.value >= 1 && eyes > 0.995) { r.held = false; this.play(r); }
     if (r.seen) { this.u.b.value = r.tex; (this.u.rows.value as THREE.Vector2).y = 2 / Math.max(2, r.el.videoHeight); (this.u.still.value as THREE.Vector2).y = 0; }
     const left = r.held ? 9 : r.el.ended ? 0 : r.el.duration - r.el.currentTime;
-    if (this.more && left < 0.09) { this.more = false; this.take(); } // both takes begin and end in one and the same picture
+    if (this.more && left < 0.09) { this.more = false; this.take(); } // all takes begin and end in one and the same picture
     if (!this.more && r.seen && left < 0.12 && !this.leaving) { this.leaving = true; this.sit.el.currentTime = 0; } // he sits as he sat at the start: the eyes may go home
     this.show.value = this.leaving ? Math.max(0, this.show.value - dt / OUT) : r.seen && this.calm && r.el.readyState >= 2 && !r.el.seeking ? Math.min(1, this.show.value + dt / IN) : this.show.value;
     return 'on';
