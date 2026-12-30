@@ -9,6 +9,7 @@ import { Speed, wanted } from './speed.ts';
 import { shotDir } from './aim.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
+import { ArmShade } from './armshade.ts';
 import { PetFilm } from '../people/petfilm.ts';
 import { judgeShot, type Moment } from '../people/moments.ts';
 import type { Seen } from '../people/gaze.ts';
@@ -137,7 +138,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const along = (i: number, side: 1 | -1, row = 0) => { const d = 0.0345, r = 0.455 + row * d, a = side * (A + (i - 1.5) * (d / r)); return [Math.sin(a) * r, Math.cos(a) * r] as const; };
   const traySpot = (s: Seat, i: number) => { const [x, z] = along(3 - (i % 4), 1, Math.floor(i / 4) % 2); return spot(s, x, z, TABLE + 0.0065 + TOP + Math.floor(i / 8) * DISC.h); };
   const spareSpot = (s: Seat, i: number) => { const [x, z] = along(1 + (i >> 2), -1); return spot(s, x, z, TABLE + TOP + (i % 4) * DISC.h); };
-  const trays = new THREE.Group(); scene.add(trays);
+  const trays = new THREE.Group(); scene.add(trays); const armShade = new ArmShade(); scene.add(armShade.mesh);
   function buildTrays() {
     const mat = new THREE.MeshStandardMaterial({ color: 0x3b2112, roughness: 0.42 }), felt = new THREE.MeshStandardMaterial({ color: 0x1d2a22, roughness: 1 });
     for (const s of [0, 1] as Seat[]) {
@@ -367,7 +368,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const seen: Seen[] = [];
   /** What he can follow: the discs on the board, and mine while I set it down. */
   function allDiscs() { let n = 0; const add = (id: number, m: THREE.Vector3) => { const q = (seen[n++] ??= { id: 0, x: 0, y: 0, z: 0 }); q.id = id; q.x = m.x; q.y = m.y; q.z = m.z; }; for (const p of pieces.values()) add(p.id, p.mesh.position); if (!run && mine && shooter && nextId !== null) add(nextId, shooter.mesh.position); seen.length = n; return seen; }
-  function draw() { refit(); scene.updateMatrixWorld(); if (shade.look(scene, renderer.shadowMap.needsUpdate)) renderer.shadowMap.needsUpdate = true; scene.matrixWorldAutoUpdate = false; /* once is enough */ renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion, room?.root ?? null); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } scene.matrixWorldAutoUpdate = true; frames++; }
+  function draw() { refit(); scene.updateMatrixWorld(); armShade.update(); if (shade.look(scene, renderer.shadowMap.needsUpdate)) renderer.shadowMap.needsUpdate = true; scene.matrixWorldAutoUpdate = false; /* once is enough */ renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion, room?.root ?? null); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } scene.matrixWorldAutoUpdate = true; frames++; }
   /** For the readout: what pace.ts has chosen, in a few words. */
   function how() { const l = pace.now, d = post?.did; return `scale ${l.scale.toFixed(2)}, step ${pace.level}, aim ${Math.round(1000 / pace.goal)} of ${Math.round(1000 / pace.beat)}${d ? `, room ${d.way}` : ''}`; }
   const speed = wanted(location.search) ? new Speed(canvas.parentElement ?? document.body, renderer, () => `${o.quality}${post ? '' : ' light'}, ${how()}`) : null;
@@ -495,14 +496,14 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     who = id; if (coming?.id === id) return coming.done; if (sitting === id) { coming = null; return Promise.resolve(); }
     const mine: Coming = { id, done: Promise.resolve() }; coming = mine; mine.done = (async () => {
       const p = await meet(id); if (!disposed && coming === mine) await warm(p.root); if (disposed || coming !== mine) return;
-      coming = null; if (person && person !== p) scene.remove(person.root); person = p; sitting = id; view.tall = (p as PersonView & { crown?: number }).crown ?? 0.6; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); facing(); renderer.shadowMap.needsUpdate = true;
+      coming = null; if (person && person !== p) scene.remove(person.root); person = p; sitting = id; view.tall = (p as PersonView & { crown?: number }).crown ?? 0.6; if (asLast.pose) p.setPose(clampPose(asLast.pose)); if (asLast.mood) p.setMood(asLast.mood); p.root.visible = here; scene.add(p.root); armShade.set('his', p.root); facing(); renderer.shadowMap.needsUpdate = true;
     })(); return mine.done;
   }
   /** Only the player's own hand. The chair across stays empty until somebody has been chosen: seatPerson. */
   async function putHand() {
     await Promise.race([firstRoom, nap(60_000)]);
     const h = await loadHand(o.quality); if (disposed) { h.dispose(); return; }
-    await warm(h.root); if (disposed) return; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); handKey = '?'; facing();
+    await warm(h.root); if (disposed) return; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); armShade.set('mine', h.root, ['r']); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
@@ -581,7 +582,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); speed?.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; armShade.dispose(); cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); speed?.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; },
       get speed(): HowDrawn {
         const l = pace.now, z = post?.size, c = [canvas.width, canvas.height], d = post?.did, i = renderer.info.render;
