@@ -7,7 +7,7 @@ import type { Disc, GameState, Seat, Shot } from './types.ts';
 export type BotLevel = 'easy' | 'medium' | 'hard';
 
 /** What a shot is meant to do. `any` is one tried on a hunch. */
-type Kind = 'draw' | 'raise' | 'stay' | 'peel' | 'ricochet' | 'through' | 'any';
+export type Kind = 'draw' | 'raise' | 'stay' | 'peel' | 'ricochet' | 'through' | 'any';
 
 /** How somebody plays: what comes to mind, how well it is thought over, and how steady the hand is. */
 interface Player {
@@ -24,19 +24,20 @@ interface Player {
   /** the error grows by this share for each 20 already made this round (two at most): nobody sinks one after another */ nerves: number;
 }
 export const PLAYERS: Record<BotLevel, Player> = {
-  // Milo: all for the fun of it. Sees the shot of his life in every cut, never the miss, and does not look behind him.
-  easy: { tries: 12, knows: [], named: 0, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: {}, aimSd: 0.055, powerSd: 0.14, flub: 0.10, nerves: 0 },
+  // Milo: all for the fun of it. Sees the shot of his life in a ricochet, never the miss, and does not look behind him.
+  easy: { tries: 10, knows: ['ricochet', 'raise'], named: 2, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: { ricochet: 3, raise: 2 }, aimSd: 0.055, powerSd: 0.14, flub: 0.10, nerves: 0 },
   // Ray: hit it full, take its place.
-  medium: { tries: 18, knows: [], named: 0, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: {}, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0 },
-  // Vera chooses best. Her hand is no steadier than Ray's.
-  hard: { tries: 40, knows: [], named: 0, finalists: 3, slips: 2, shelter: 0, late: 0, replies: 0, heed: 1, likes: {}, aimSd: 0.047, powerSd: 0.13, flub: 0.16, nerves: 0.4 },
+  medium: { tries: 7, knows: ['draw', 'stay'], named: 1, finalists: 1, slips: 0, shelter: 0, late: 0, replies: 0, heed: 1, likes: { stay: 1 }, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0 },
+  // Measured over 500 games against the easy of old: points a round about 9 for Vera, 6 for Ray, -1 for Milo; a disc knocked off with 32%, 29% and 24% of the shots at one.
+  // Vera has Ray's hand and misses as he does; only her choices are better. If she ever gets too strong, let her think less: more of anything here but `nerves` and `flub` makes her stronger.
+  hard: { tries: 2, knows: ['draw', 'raise', 'stay', 'peel', 'ricochet', 'through'], named: 4, finalists: 2, slips: 1, shelter: 0.35, late: 3, replies: 1, heed: 1, likes: {}, aimSd: 0.046, powerSd: 0.13, flub: 0.10, nerves: 0.4 },
 };
 /** Errors a shot is thought over with, in parts of one's own usual error: aim, speed. The same for every shot, so the shots are compared and not the luck. */
 const SLIPS = [[0.8, -0.6], [-0.8, 0.6], [0.35, 1.1], [-0.35, -1.1], [1.5, 0.3], [-1.5, -0.3]] as const;
 /** Twice friction times gravity: v^2 lost for every metre of sliding. */
 const DRAG = 4.34, D = 2 * DISC.r;
 
-interface Plan { kind: Kind; place: number; aim: number; speed: number; score: number }
+export interface Plan { kind: Kind; place: number; aim: number; speed: number; score: number }
 
 const other = (s: Seat): Seat => (s === 0 ? 1 : 0), far = (d: { x: number; z: number }): number => Math.sqrt(d.x * d.x + d.z * d.z);
 /** Aim angle from a place to a point, in the shooter's terms. */
@@ -55,11 +56,13 @@ export function openTo(board: readonly Disc[], d: Disc, foe: Seat): number {
   return n / 15;
 }
 
-/** Pick a shot. `rand` returns numbers in [0, 1); the same sequence always gives the same shot. */
-export function chooseShot(state: GameState, seat: Seat, level: BotLevel, rand: () => number): Shot {
+/** Normally spread around 0. */
+const normal = (rand: () => number): number => Math.sqrt(-2 * Math.log(1 - clamp(rand(), 0, 0.999999))) * Math.cos(2 * Math.PI * rand());
+
+/** The shot that is meant, before the hand has its say. */
+export function think(state: GameState, seat: Seat, level: BotLevel, rand: () => number): Plan {
   const me = PLAYERS[level], board = state.board, id = state.nextDiscId, side = seat === 0 ? 1 : -1, foe = other(seat);
   const mineLeft = state.shotsLeft[seat] - 1, theirsLeft = state.shotsLeft[foe]; // once this shot is played
-  const gauss = (): number => Math.sqrt(-2 * Math.log(1 - clamp(rand(), 0, 0.999999))) * Math.cos(2 * Math.PI * rand());
   const pick = <T>(a: readonly T[]): T => a[Math.min(a.length - 1, Math.floor(rand() * a.length))]!;
 
   /** A board as this player sees it. `made`: 20s this shot has brought. */
@@ -105,7 +108,7 @@ export function chooseShot(state: GameState, seat: Seat, level: BotLevel, rand: 
       for (const f of foes) {
         const dx = f.x - p.x, dz = f.z - p.z, dist = far({ x: dx, z: dz }), ux = dx / dist, uz = dz / dist; if (dist < 1.1 * D) continue;
         const along = f.x * ux + f.z * uz, out = Math.sqrt(Math.max(0, along * along + BOARD.outerLineR ** 2 - far(f) ** 2)) - along; // how far it has to slide to be off
-        to('stay', place, { x: f.x - ux * D, z: f.z - uz * D }, f, 1.12 * Math.sqrt(0.1 + DRAG * out));
+        to('stay', place, { x: f.x - ux * D, z: f.z - uz * D }, f, 1.3 * Math.sqrt(0.1 + DRAG * out)); // hard enough that a weak one still clears it
         for (const s of [-1, 1]) { const q = Math.sqrt(1 - 0.45 ** 2); to('peel', place, { x: f.x - (ux * q - uz * 0.45 * s) * D, z: f.z - (uz * q + ux * 0.45 * s) * D }, f, 2.7); }
         // The disc that shoots leaves along the tangent: the touch must be where the tangent runs through the hole.
         const r = far(f);
@@ -167,14 +170,19 @@ export function chooseShot(state: GameState, seat: Seat, level: BotLevel, rand: 
   let best = plans[0]!, bestMean = -Infinity;
   if (me.slips > 0) {
     // At most two of a kind: five cuts that differ by a hair are one idea.
-    const seen: Partial<Record<Kind, number>> = {}, last: Plan[] = [];
+    const seen: Partial<Record<Kind, number>> = {}, way = rand() < 0.5 ? -1 : 1, last: Plan[] = [];
     for (const p of plans) { const k = (seen[p.kind] = (seen[p.kind] ?? 0) + 1); if (last.length < me.finalists && (p.kind === 'any' || k <= 2)) last.push(p); }
     for (const p of last) {
-      let sum = p.score; for (const [a, v] of SLIPS.slice(0, me.slips)) sum += play(p, a * me.aimSd, v * me.powerSd) + (me.likes[p.kind] ?? 0);
+      let sum = p.score; for (const [a, v] of SLIPS.slice(0, me.slips)) sum += play(p, way * a * me.aimSd, v * me.powerSd) + (me.likes[p.kind] ?? 0);
       const mean = sum / (me.slips + 1) - (me.replies > 0 ? answer(p) : 0);
       if (mean > bestMean) { bestMean = mean; best = p; }
     }
   }
-  const off = (rand() < me.flub ? 2.2 : 1) * (1 + me.nerves * Math.min(2, state.twenties[seat]));
-  return resolveShot(board, seat, { place: best.place, aim: best.aim + gauss() * me.aimSd * off, power: speedToPower(best.speed * Math.max(0.4, 1 + gauss() * me.powerSd * off)) });
+  return best;
+}
+
+/** Pick a shot. `rand` returns numbers in [0, 1); the same sequence always gives the same shot. */
+export function chooseShot(state: GameState, seat: Seat, level: BotLevel, rand: () => number): Shot {
+  const me = PLAYERS[level], best = think(state, seat, level, rand), off = (rand() < me.flub ? 2.2 : 1) * (1 + me.nerves * Math.min(2, state.twenties[seat]));
+  return resolveShot(state.board, seat, { place: best.place, aim: best.aim + normal(rand) * me.aimSd * off, power: speedToPower(best.speed * Math.max(0.4, 1 + normal(rand) * me.powerSd * off)) });
 }
