@@ -22,8 +22,8 @@ const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 /** The board view while he plays: sitting back at about my own eye height, the lowest from which the discs still read and the farthest the rooms allow, or his eyes would be out at the top; the board this share of a 16:9 picture's width and never more than most. */
 const CLOSE = { y: 0.57, z: 1.06, share: 0.525, most: 0.62 }; // wider (0.61) is only to be had from lower down, with his eyes still in the picture, and then the discs hide behind each other
 
-/** The same on an upright phone: sitting back as far as the rooms allow, for the farther the eyes, the larger he is beside the board. sign: the foot of the picture that sign and tray need, CSS pixels. air: how much of the round board has to be in the width. */
-const TALL = { y: 0.7, z: 1.06, sign: 128, air: 0.965 };
+/** The same on an upright phone, through a longer lens from further back: that brings him and the board up together and leaves the room out. sign: the foot of the picture that sign and tray need, CSS pixels. air: how much of the board, from its middle to the outer line, has to be in half the width. */
+const TALL = { y: 0.8, z: 1.7, near: 1.05, lift: 0.45, sign: 125, air: 1.025 };
 
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
@@ -44,6 +44,8 @@ interface Rig { x: number; y: number; z: number; pitch: number; yaw: number; t: 
 const RIG = ['x', 'y', 'z', 'pitch', 'yaw', 't'] as const;
 /** The board with its rim and side, as far as it has to be in the picture: radius and height. */
 export const EDGE = [[0.401, 0.022], [0.405, -0.05]] as const;
+/** How much of the picture's height is seen where he sits, instead of the lens; and back. Carried along a move, he only ever grows or shrinks, however far the eyes travel meanwhile. */
+const off = (r: Rig) => Math.max(0.3, (r.z + 0.55) * Math.cos(r.pitch) + (r.y - 0.3) * Math.sin(r.pitch)), seen = (r: Rig): Rig => ({ ...r, t: r.t * off(r) }), lens = (r: Rig): Rig => ({ ...r, t: r.t / off(r) });
 const soft = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
 const slide = (v: number, to: number, by: number) => v + Math.sign(to - v) * Math.min(Math.abs(to - v), by);
 /** From these eyes: the gaze and the picture height that make the board this wide (share of the width) with its near side just above the foot of the picture. */
@@ -87,7 +89,7 @@ export class View {
     const tall = Math.min(1, Math.max(0, (1.5 - aspect) / 0.8)), half = Math.tan(this.fov / 2), mix = (a: number, b: number) => a + (b - a) * tall;
     // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one:
     // as near as the width of the board allows, and turned down so far that the picture ends just above his head. More was ceiling. Over the edge of the table, not behind it: from there the foot of the picture was floor.
-    const phone = { y: TALL.y, z: TALL.z, ...this.under(TALL.y, TALL.z, aspect) }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
+    const phone = this.tallRig(aspect), at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
     const up = Math.min(1, Math.max(0, (0.8 - aspect) / 0.2)), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
     // On a wide screen too the picture reaches over his head, also when he bends to the disc: from the near side of the board to there is the least it has to hold.
     { const foot = Math.max(...EDGE.map(([r, h]) => Math.atan2(y - h, z - r))), head = Math.atan2(y - this.crown - 0.01, z + 0.55), least = Math.tan((foot - head) / 2) / 0.975; if (this.h >= 500 /* on a phone on its side the sign has to stay readable */ && f.t < least) { f.t = least; f.pitch = (foot + head) / 2; } }
@@ -100,12 +102,17 @@ export class View {
   private crown = 0.6; set tall(y: number) { if (Math.abs(y - this.crown) > 0.002) { this.crown = y; this.resize(this.w, this.h); } }
   /**
    * From these eyes on a narrow screen: he is as large as the picture takes him. The top of his head lies just under the buttons, the near side of the board just
-   * above the sign and the tray, and what the width cannot hold of the rim is left out: the numbers count on the round part inside it, and that stays.
+   * above the sign and the tray, and what the width cannot hold of the rim is left out: everything inside the outer line stays.
    */
-  private under(y: number, z: number, aspect: number): { pitch: number; t: number } {
+  private tallRig(aspect: number): { y: number; z: number; pitch: number; t: number } {
+    // The longer the screen for its width, the nearer and higher the eyes: the board stands up and fills the height, where from further back floor would show.
+    let near: number = TALL.near, far: number = TALL.z; const at = (z: number) => { const y = TALL.y + (TALL.z - z) * TALL.lift; return { y, z, ...this.under(y, z, aspect) }; };
+    for (let i = 0; i < 24; i++) { const z = (near + far) / 2; if (at(z).tight) far = z; else near = z; } const { y, z, pitch, t } = at((near + far) / 2); return { y, z, pitch, t };
+  }
+  private under(y: number, z: number, aspect: number): { pitch: number; t: number; tight: boolean } {
     const top = 1 - 2 * Math.max(0.035, aspect < 0.8 ? 84 / this.h : 0), foot = 2 * (1 - Math.max(TALL.sign + Math.min(40, Math.max(0, this.h - 790)) /* a tall phone keeps a strip along the foot for itself */, this.w * 0.21) / Math.max(560, this.h)) - 1, head = Math.atan2(y - this.crown, z + 0.7), near = Math.atan2(y - EDGE[0][1], z - EDGE[0][0]);
     let lo = 0.1, hi = 1.6; for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (Math.atan(t * top) + Math.atan(t * foot) < near - head) lo = t; else hi = t; }
-    const t = Math.max(hi, BOARD.surfaceR * TALL.air / (aspect * Math.hypot(y, z))); return { pitch: head + Math.atan(t * top), t }; // 84 pixels: the buttons at the top right reach over the middle, his head begins under them
+    const wide = BOARD.outerLineR * TALL.air / (aspect * Math.hypot(y, z)), t = Math.max(hi, wide); return { pitch: head + Math.atan(t * top), t, tight: wide > hi }; // 84 pixels: the buttons at the top right reach over the middle, his head begins under them
   }
 
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */
@@ -141,14 +148,14 @@ export class View {
   /** Set off for another station, or for the same one faster, from wherever the eyes are and at the speed they have: a turn cut short never makes them jump. */
   private go(to: Station, span: number, again = false) {
     const u = this.u, f = this.from, V = this.speed, moving = u < 1 && !!f && !!V; if (to === this.station && !again && (!moving || (1 - u) * this.span <= span)) return;
-    const w = this.weight(), was = this.goal(), now = moving ? this.along(was) : { ...this.now }, next = this.goal(to), T = this.reduced ? 0.001 : span, v = {} as Rig;
+    const w = this.weight(), was = seen(this.goal()), now = seen(moving ? this.along(this.goal()) : this.now), next = seen(this.goal(to)), T = this.reduced ? 0.001 : span, v = {} as Rig;
     for (const k of RIG) { // the speed now; what would carry the eyes past their end is taken off it
       const s = moving ? ((was[k] - f[k]) * 30 * u * u * (1 - u) ** 2 + V[k] * this.span * (1 - u) ** 2 * (1 + 2 * u - 15 * u * u)) / this.span : 0, most = (2.5 * Math.abs(next[k] - now[k])) / T; v[k] = s * (next[k] - now[k]) > 0 ? Math.sign(s) * Math.min(Math.abs(s), most) : s;
     }
     this.away0 = w; this.from = now; this.speed = v; this.station = to; this.span = T; this.u = 0;
   }
   /** On the way: the smoothest curve that starts with the speed there was and ends at rest. */
-  private along(to: Rig): Rig { const u = this.u, h = soft(u), q = u * (1 - u) ** 3 * (1 + 3 * u) * this.span, o = {} as Rig; for (const k of RIG) o[k] = this.from![k] + (to[k] - this.from![k]) * h + this.speed![k] * q; return o; }
+  private along(goal: Rig): Rig { const to = seen(goal), u = this.u, h = soft(u), q = u * (1 - u) ** 3 * (1 + 3 * u) * this.span, o = {} as Rig; for (const k of RIG) o[k] = this.from![k] + (to[k] - this.from![k]) * h + this.speed![k] * q; return lens(o); }
   /** 0 = in my own chair, 1 = away from it. */
   private weight() { const to = this.station === 'seat' ? 0 : 1; return this.u >= 1 ? to : this.away0 + (to - this.away0) * soft(this.u); }
   /** The player reaches for the disc or a key: he need not wait for the eyes. */
