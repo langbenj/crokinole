@@ -51,7 +51,7 @@ describe('when the eyes move', () => {
   test('no glance and no slide for somebody who wants no movement', () => { const { out } = film(960, 540, 60, TURN, { reduced: true }); expect(out.some((x) => x.station === 'look')).toBe(false); let moves = 0; for (let i = 150; i < out.length; i++) if (step(out[i]!.c, out[i - 1]!.c) > 1e-6) moves++; expect(moves).toBeLessThanOrEqual(2); });
   test('an upright phone ends just above his head, whoever it is, and stays where it is for the count', () => {
     for (const [w, h] of [[390, 760], [430, 932], [360, 640]] as const) for (const crown of [0.49, 0.6]) {
-      const v = new View(); v.resize(w, h); v.tall = crown; v.play = { ...REST, id: 2 }; for (let i = 0; i < 240; i++) v.update(1 / 60, UPRIGHT); const top = v.project(0, crown, -0.7).y / h, b = board(v, w, h); expect(top).toBeGreaterThan(0.02); expect(top).toBeLessThan(0.07); expect(b.inside).toBe(true);
+      const v = new View(); v.resize(w, h); v.tall = crown; v.play = { ...REST, id: 2 }; for (let i = 0; i < 240; i++) v.update(1 / 60, UPRIGHT); const top = v.project(0, crown, -0.7).y, b = board(v, w, h); expect(top).toBeGreaterThan(78); expect(top).toBeLessThan(96); /* under the buttons */ expect(b.inside).toBe(true);
       const at = [...v.cam.position.toArray(), v.cam.rotation.x]; v.play = { ...REST, id: null }; v.covered = { left: 0, bottom: h * 0.4 }; for (let i = 0; i < 120; i++) v.update(1 / 60, UPRIGHT); expect(step(at, [...v.cam.position.toArray(), v.cam.rotation.x])).toBeLessThan(1e-9); expect(v.upright).toBe(true);
     }
   });

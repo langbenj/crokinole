@@ -54,12 +54,17 @@ describe('what it comes to', () => {
 });
 
 describe('the board beside the count', () => {
-  for (const [w, h, left, bottom] of [[960, 540, 330, 0], [1920, 1080, 640, 0], [390, 760, 0, 330], [360, 640, 0, 330], [844, 390, 330, 0]] as const) test(`all of it and both trays are clear of the panel at ${w} by ${h}`, () => {
+  for (const [w, h, left, bottom] of [[960, 540, 330, 0], [1920, 1080, 640, 0], [844, 390, 330, 0]] as const) test(`all of it and both trays are clear of the panel at ${w} by ${h}`, () => {
     const v = new View(); v.resize(w, h); v.covered = { left, bottom }; const pose = { side: 0, forward: 0, rise: 0, yaw: 0 }; for (let i = 0; i < 90; i++) v.update(1 / 30, pose); v.overTo = 1; for (let i = 0; i < 90; i++) v.update(1 / 30, pose);
     const R = BOARD.surfaceR + BOARD.ditchWidth + BOARD.railWidth, at = (r: number, a: number, y: number) => { const q = v.project(Math.sin(a) * r, y, Math.cos(a) * r); expect(q.x).toBeGreaterThan(left); expect(q.x).toBeLessThan(w); expect(q.y).toBeGreaterThan(0); expect(q.y).toBeLessThan(h - bottom); };
     for (let a = 0; a < 6.3; a += 0.1) at(R, a, 0.02); for (const a of [0.70, 1.02]) for (const s of [0, Math.PI]) at(0.511, a + s, -0.045);
     v.overTo = 0; for (let i = 0; i < 90; i++) v.update(1 / 30, pose); const b = new View(); b.resize(w, h); for (let i = 0; i < 180; i++) b.update(1 / 30, pose); expect(v.cam.position.distanceTo(b.cam.position)).toBeLessThan(1e-3); expect(v.cam.fov).toBeCloseTo(b.cam.fov, 3);
   });
+});
+
+test('on an upright phone nothing moves for the count, and the strip that counts leaves the board in sight', () => {
+  for (const [w, h] of [[390, 760], [360, 640], [412, 915]] as const) { const v = new View(); v.resize(w, h); v.play = { ...v.play, id: 2 }; const pose = { side: 0, forward: 0, rise: 0, yaw: 0 }; for (let i = 0; i < 180; i++) v.update(1 / 30, pose); expect(v.upright).toBe(true);
+    const R = BOARD.surfaceR; for (let a = 0; a < 6.3; a += 0.1) expect(v.project(Math.sin(a) * R, 0, Math.cos(a) * R).y).toBeLessThan(h - 106); }
 });
 
 test('the table tells the new match score only when the count has come to it', () => {

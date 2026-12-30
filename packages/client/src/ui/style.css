@@ -161,6 +161,8 @@
    .ui .picks label { min-height: 44px; } .ui .picks .chip { width: 34px; height: 34px; }  .ui .choose .lead { margin-bottom: 10px; } .ui .v-loading { padding-bottom: 60px; }
   .ui .panel.v-round { padding-top: 14px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); } .ui .v-round .title { font-size: 23px; position: absolute; } .ui .v-round .count { margin-top: 0; font-size: 16px; } .ui .v-round .count tbody :is(th, td) { padding: 2px 0; } .ui .v-round .count tfoot :is(th, td) { padding-top: 3px; border-top-width: 2px; } .ui .v-round .count tfoot .sum { font-size: 28px; }
   .ui .v-round .count.award { margin-top: 6px; } .ui .v-round .count.award th { padding: 5px 0 5px 10px; } .ui .v-round .count.award td:last-child { padding-right: 10px; } .ui .v-round .verdict { font-size: 19px; margin-top: 8px; min-height: 2.5em; } .ui .v-round .more { font-size: 15px; margin-top: 0; }
+  /* while the round is counted the board stays in sight: only the line that is being counted and the sums; the whole sheet comes when all is counted */
+  .ui .panel.v-round:not(.done) { padding-top: 8px; } .ui .panel.v-round:not(.done) :is(.title, .verdict, .more, .count.award, .count tbody tr:not(.now)) { display: none; }
   .ui .code span { font-size: 62px; }
   .ui .says .ruling { white-space: normal; } /* three lines, not four */
   .ui .settings .body > * { padding: 3px 0; } .ui .settings .body > .pick { padding: 8px 0; } .ui .settings .check .note { margin-top: -8px; padding: 0 0 6px 33px; }
