@@ -22,7 +22,7 @@ export class FaceLight {
   readonly bounce = { dir: new THREE.Vector3(0, -0.5, -0.86).normalize(), color: new THREE.Color(1, 0.8, 0.58), intensity: 0.5 };
   readonly uniforms = {
     fBncDir: { value: new THREE.Vector3() }, fBncCol: { value: new THREE.Color() }, fKeyDir: { value: new THREE.Vector3() }, fKeyCol: { value: new THREE.Color() }, fRimDir: { value: new THREE.Vector3() }, fRimCol: { value: new THREE.Color() },
-    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 }, fWarm: { value: 0.27 }, fSideDir: { value: new THREE.Vector3() }, fShape: { value: 1 },
+    fCatDir: { value: new THREE.Vector3() }, fCatCol: { value: new THREE.Color() }, fExpo: { value: 1 }, fWarm: { value: 0.27 }, fSideDir: { value: new THREE.Vector3() }, fShape: { value: 1 }, /** One pixel's share of the picture's height, times two. */ fPixel: { value: 0.002 },
   };
   /** From where the light on a face comes that gives it its form: a little from the side, so one cheek is lit and the other turns away into shade. */
   readonly side = new THREE.Vector3(0.55, 0.5, -0.67).normalize();
@@ -87,11 +87,12 @@ const skinLights = (() => {
 })();
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
-interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; head?: string; color?: string; normal?: string; skin?: boolean; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
+interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; /** moves the resting point, before the bones do */ vertexMove?: string; head?: string; color?: string; normal?: string; skin?: boolean; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
 function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
   m.onBeforeCompile = (s: Shader) => {
     Object.assign(s.uniforms, light.uniforms, p.uniforms);
     if (p.vertexHead) s.vertexShader = p.vertexHead + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n${p.vertexUv ?? ''}`);
+    if (p.vertexMove) s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `${p.vertexMove}\n#include <skinning_vertex>`);
     let f = s.fragmentShader;
     f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : chunk) + LIGHTS + (p.head ?? ''));
     if (p.color) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n${p.color}`);
@@ -168,7 +169,10 @@ vec3 expression() {
   // clear coat of the eye: only its reflections are added on top of what lies behind
   const film = (n: string, rough: number, person: string) => { const m = named(n, new THREE.MeshPhysicalMaterial({ color: 0, roughness: rough, ior: 1.38, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); patch(m, light, { person, flat: true }); return m; };
   const cornea = film('cornea', 0.1, 'PERSON_LIGHT( fCatDir, fCatCol * 2.2 )'), wet = film('wet', 0.12, 'PERSON_LIGHT( fCatDir, fCatCol * 0.6 ) PERSON_LIGHT( fKeyDir, fKeyCol * 0.5 )');
-  const lash = named('lash', new THREE.MeshStandardMaterial({ color: who.colors.lash, roughness: 0.7, side: THREE.DoubleSide })); patch(lash, light, {});
+  cornea.polygonOffset = true; cornea.polygonOffsetFactor = 0; cornea.polygonOffsetUnits = 500; // half a millimeter further back: looking down, its bulge shone through the lower lid
+  const lash = named('lash', new THREE.MeshStandardMaterial({ color: who.colors.lash, roughness: 0.7, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+  // A hair is a twelfth of a millimeter wide, far less than a pixel: drawn as it is, it broke up into black specks on lids and cheeks. So it is never drawn narrower than a pixel, and fades by as much as it was widened.
+  patch(lash, light, { vertexHead: 'attribute vec3 _half;\nuniform float fPixel;\nvarying float vThin;\n', vertexUv: 'vThin = 1.0;', vertexMove: '{ float px = fPixel / projectionMatrix[ 1 ][ 1 ] * max( 0.1, - ( modelViewMatrix * vec4( transformed, 1.0 ) ).z ), k = max( 1.0, px / 0.000085 ); transformed += _half * ( k - 1.0 ); vThin = min( 1.0, 1.7 / k ); }', head: 'varying float vThin;', color: 'diffuseColor.a *= vThin;' });
   const shade = named('lidshade', new THREE.MeshBasicMaterial({ color: 0x1c0806, transparent: true, depthWrite: false }));
   shade.onBeforeCompile = (s) => {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');

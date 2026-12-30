@@ -187,8 +187,8 @@ vec3 crokAmbient(vec3 viewN) {
       l.shadow.camera.near = 0.15;
       l.shadow.camera.far = o.far ?? 3.2;
       l.shadow.bias = -0.0004;
-      l.shadow.normalBias = 0.006;
-      l.shadow.radius = o.radius ?? 5;
+      l.shadow.normalBias = quality === 'high' ? 0.006 : 0.014; // half as fine a shadow map needs twice the distance, or skin gets speckles
+      l.shadow.radius = (o.radius ?? 5) * (quality === 'high' ? 1 : 0.4); // the soft edge is made of scattered dots, which nothing smooths afterwards on a phone
       g.add(l, l.target);
       disposables.add(l);
       return g;

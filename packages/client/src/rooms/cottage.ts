@@ -31,7 +31,7 @@ export async function build(ctx: RoomCtx): Promise<BuiltRoom> {
   sun.shadow.mapSize.set(kit.high ? 2048 : 1024, kit.high ? 2048 : 1024);
   const c = sun.shadow.camera;
   c.left = -1.5; c.right = 1.5; c.top = 1.1; c.bottom = -1.1; c.near = 1; c.far = 15;
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 6;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = kit.high ? 0.012 : 0.02; sun.shadow.radius = kit.high ? 6 : 2.4;
   root.add(sun, sun.target);
   const first = await cottageGags(ctx, room.probe), busy = new Busy(); let now = 0;
   // who may not be in two jokes at once

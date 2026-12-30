@@ -22,6 +22,9 @@ const START = { y: 0.62, z: 0.8, low: 70.5 * D, lowWide: 67.5 * D };
 /** The board view while he plays: sitting back at about my own eye height, the lowest from which the discs still read and the farthest the rooms allow, or his eyes would be out at the top; the board this share of a 16:9 picture's width and never more than most. */
 const CLOSE = { y: 0.57, z: 1.06, share: 0.525, most: 0.62 }; // wider (0.61) is only to be had from lower down, with his eyes still in the picture, and then the discs hide behind each other
 
+/** The same on an upright phone: sitting back as far as the rooms allow, for the farther the eyes, the larger he is beside the board. sign: the foot of the picture that sign and tray need, CSS pixels. air: how much of the round board has to be in the width. */
+const TALL = { y: 0.7, z: 1.06, sign: 128, air: 0.965 };
+
 /** place: standing back behind the chair, to see the whole room. Menus only. */
 export type ViewKind = 'match' | 'home' | 'boards' | 'place';
 /**
@@ -84,7 +87,7 @@ export class View {
     const tall = Math.min(1, Math.max(0, (1.5 - aspect) / 0.8)), half = Math.tan(this.fov / 2), mix = (a: number, b: number) => a + (b - a) * tall;
     // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one:
     // as near as the width of the board allows, and turned down so far that the picture ends just above his head. More was ceiling. Over the edge of the table, not behind it: from there the foot of the picture was floor.
-    const phone = { y: 0.86, z: 0.74, ...this.under(0.86, 0.74, aspect) }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
+    const phone = { y: TALL.y, z: TALL.z, ...this.under(TALL.y, TALL.z, aspect) }, at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
     const up = Math.min(1, Math.max(0, (0.8 - aspect) / 0.2)), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
     // On a wide screen too the picture reaches over his head, also when he bends to the disc: from the near side of the board to there is the least it has to hold.
     { const foot = Math.max(...EDGE.map(([r, h]) => Math.atan2(y - h, z - r))), head = Math.atan2(y - this.crown - 0.01, z + 0.55), least = Math.tan((foot - head) / 2) / 0.975; if (this.h >= 500 /* on a phone on its side the sign has to stay readable */ && f.t < least) { f.t = least; f.pitch = (foot + head) / 2; } }
@@ -95,11 +98,14 @@ export class View {
 
   /** How high the top of his head is, metres above the board; the scene knows who sits there. */
   private crown = 0.6; set tall(y: number) { if (Math.abs(y - this.crown) > 0.002) { this.crown = y; this.resize(this.w, this.h); } }
-  /** From these eyes on a narrow screen: the board as wide as the picture takes it, and the top of the picture just over his head. */
+  /**
+   * From these eyes on a narrow screen: he is as large as the picture takes him. The top of his head lies just under the buttons, the near side of the board just
+   * above the sign and the tray, and what the width cannot hold of the rim is left out: the numbers count on the round part inside it, and that stays.
+   */
   private under(y: number, z: number, aspect: number): { pitch: number; t: number } {
-    let t = 0.9, pitch = 0.7; const share = Math.min(0.92, Math.max(0.66, 0.92 - (aspect - 0.52) * 1.15)) /* the shorter the screen, the more has to be left before the board for the sign and the tray */, down = Math.atan2(y - this.crown, z + 0.7);
-    for (let i = 0; i < 12; i++) { let w = 0; const c = Math.cos(pitch), s = Math.sin(pitch); for (const [r, h] of EDGE) for (let a = 0; a <= 48; a++) { const n = (a / 48) * Math.PI, d = (z - r * Math.cos(n)) * c + (y - h) * s; if (d > 0.05) w = Math.max(w, (r * Math.sin(n)) / d); } t = w / (Math.min(1, aspect) * share); pitch = down + Math.atan(t * (1 - 2 * Math.max(0.035, aspect < 0.8 ? 84 / this.h : 0))); } // 84 pixels: the buttons at the top right reach over the middle, his head begins under them
-    return { pitch, t };
+    const top = 1 - 2 * Math.max(0.035, aspect < 0.8 ? 84 / this.h : 0), foot = 2 * (1 - Math.max(TALL.sign + Math.min(40, Math.max(0, this.h - 790)) /* a tall phone keeps a strip along the foot for itself */, this.w * 0.21) / Math.max(560, this.h)) - 1, head = Math.atan2(y - this.crown, z + 0.7), near = Math.atan2(y - EDGE[0][1], z - EDGE[0][0]);
+    let lo = 0.1, hi = 1.6; for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (Math.atan(t * top) + Math.atan(t * foot) < near - head) lo = t; else hi = t; }
+    const t = Math.max(hi, BOARD.surfaceR * TALL.air / (aspect * Math.hypot(y, z))); return { pitch: head + Math.atan(t * top), t }; // 84 pixels: the buttons at the top right reach over the middle, his head begins under them
   }
 
   /** Seat-frame head and gaze. Pure: the fuzz test calls it too. */

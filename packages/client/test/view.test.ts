@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { EDGE, PACE, View, type Play } from '../src/game/view.ts';
+import { BOARD } from '../src/game/core.ts';
 import { UPRIGHT } from '../src/game/lean.ts';
 
 const REST: Play = { mine: false, id: 1, running: false, spent: false, power: false, loading: false, remark: false };
@@ -19,7 +20,7 @@ function board(v: View, w: number, h: number) {
 const TURN: Array<[number, Partial<Play>]> = [[3, { mine: true, id: 1 }], [1.6, { mine: true, id: 1, loading: true }], [1.4, { mine: true, id: 1, running: true }], [2.9, { id: 2 }], [0.7, { id: 2, power: true }], [1.5, { id: 2, running: true }], [0.62, { id: 2, spent: true }], [3, { mine: true, id: 3 }]];
 
 describe('the board while he plays', () => {
-  for (const [w, h, lo, hi] of [[960, 540, 0.46, 0.7], [1920, 1080, 0.46, 0.7], [1024, 768, 0.55, 0.76], [800, 800, 0.55, 0.8], [768, 1024, 0.55, 0.8], [390, 760, 0.86, 0.96], [2560, 1080, 0.34, 0.6]] as const) test(`${w} x ${h}`, () => {
+  for (const [w, h, lo, hi] of [[960, 540, 0.46, 0.7], [1920, 1080, 0.46, 0.7], [1024, 768, 0.55, 0.76], [800, 800, 0.55, 0.8], [768, 1024, 0.55, 0.8], [2560, 1080, 0.34, 0.6]] as const) test(`${w} x ${h}`, () => {
     const { v } = film(w, h, 30, [[2, { mine: true }], [5, { id: 2 }]]), b = board(v, w, h); expect(v.station).toBe('play'); expect(b.inside).toBe(true); expect(b.share).toBeGreaterThan(lo); expect(b.share).toBeLessThan(hi); expect(b.middle).toBeCloseTo(0.5, 6);
     const eyes = v.project(0, 0.49, -0.55); expect(eyes.y).toBeGreaterThan(0); // his eyes, measured in a picture
     if (process.env.SHOW) console.log(`${w}x${h}: board ${(b.share * 100).toFixed(1)}% of the width`);
@@ -51,7 +52,9 @@ describe('when the eyes move', () => {
   test('no glance and no slide for somebody who wants no movement', () => { const { out } = film(960, 540, 60, TURN, { reduced: true }); expect(out.some((x) => x.station === 'look')).toBe(false); let moves = 0; for (let i = 150; i < out.length; i++) if (step(out[i]!.c, out[i - 1]!.c) > 1e-6) moves++; expect(moves).toBeLessThanOrEqual(2); });
   test('an upright phone ends just above his head, whoever it is, and stays where it is for the count', () => {
     for (const [w, h] of [[390, 760], [430, 932], [360, 640]] as const) for (const crown of [0.49, 0.6]) {
-      const v = new View(); v.resize(w, h); v.tall = crown; v.play = { ...REST, id: 2 }; for (let i = 0; i < 240; i++) v.update(1 / 60, UPRIGHT); const top = v.project(0, crown, -0.7).y, b = board(v, w, h); expect(top).toBeGreaterThan(78); expect(top).toBeLessThan(96); /* under the buttons */ expect(b.inside).toBe(true);
+      const v = new View(); v.resize(w, h); v.tall = crown; v.play = { ...REST, id: 2 }; for (let i = 0; i < 240; i++) v.update(1 / 60, UPRIGHT); const top = v.project(0, crown, -0.7).y, b = board(v, w, h); expect(top).toBeGreaterThan(78); expect(top).toBeLessThan(96); /* under the buttons */
+      const R = BOARD.surfaceR, x = Array.from({ length: 63 }, (_, i) => v.project(Math.sin(i / 10) * R, 0, Math.cos(i / 10) * R)); /* the round board is whole; the rim may reach past the sides */ for (const q of x) { expect(q.x).toBeGreaterThan(-w * 0.02); expect(q.x).toBeLessThan(w * 1.02); expect(q.y).toBeLessThan(h - 100); }
+      const wide = v.project(0.24, 0.3, -0.7).x - v.project(-0.24, 0.3, -0.7).x; expect(wide, 'his shoulders').toBeGreaterThan(w * 0.5); void b;
       const at = [...v.cam.position.toArray(), v.cam.rotation.x]; v.play = { ...REST, id: null }; v.covered = { left: 0, bottom: h * 0.4 }; for (let i = 0; i < 120; i++) v.update(1 / 60, UPRIGHT); expect(step(at, [...v.cam.position.toArray(), v.cam.rotation.x])).toBeLessThan(1e-9); expect(v.upright).toBe(true);
     }
   });
