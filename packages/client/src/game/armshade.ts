@@ -26,7 +26,7 @@ export class ArmShade {
     this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
       uniforms: { uA: { value: this.A }, uB: { value: this.B }, uBox: { value: this.box } }, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
       vertexShader: `uniform vec4 uBox[${ARMS}]; varying vec2 p; varying float arm; void main(){ vec4 b = uBox[gl_InstanceID]; p = mix(b.xy, b.zw, position.xz); arm = float(gl_InstanceID); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, ${(TOP + 0.0003).toFixed(5)}, p.y, 1.); }`,
-      fragmentShader: `uniform vec4 uA[${N * ARMS}], uB[${N * ARMS}]; varying vec2 p; varying float arm;
+      fragmentShader: `uniform vec4 uBox[${ARMS}], uA[${N * ARMS}], uB[${N * ARMS}]; varying vec2 p; varying float arm;
 void main(){ float k = 1.; int at = int(arm + .5) * ${N};
   for (int i = 0; i < ${N}; i++) { vec4 a = uA[at + i]; vec3 v = uB[at + i].xyz - a.xyz, q = vec3(p.x, 0., p.y) - a.xyz; vec3 d = a.xyz + v * clamp(dot(q, v) / (dot(v, v) + 1e-9), 0., 1.) - vec3(p.x, 0., p.y); d.y = max(d.y, a.w * .8); float l = dot(d, d); k *= 1. - min(.85, ${SHADE.over.toFixed(3)} * a.w * a.w * d.y / (l * sqrt(l))); }
   vec2 e = (${HALF} - abs(p)) / .006; vec4 b = uBox[int(arm + .5)]; vec2 s = min(p - b.xy, b.zw - p) / .02; // the table ends, and so does the square: softly
