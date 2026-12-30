@@ -36,6 +36,10 @@ def fixall(P):
     Q = P.copy()
     for C in eyes.values(): Q[lidv] = clear(Q[lidv], C)
     return Q
+if mine('EVEN_EYES'): # where the ball pushes a lid out the skin beside it comes along: no ditch round the eye. Only in depth, so what the photograph shows stays in its place
+    of0 = hf[main]; e0 = np.r_[of0[:, [0, 1]], of0[:, [1, 2]], of0[:, [2, 0]]]; A0 = sp.coo_matrix((np.ones(2 * len(e0)), (np.r_[e0[:, 0], e0[:, 1]], np.r_[e0[:, 1], e0[:, 0]])), (len(V), len(V))).tocsr(); A0.data[:] = 1; A0 = sp.diags(1 / np.maximum(np.asarray(A0.sum(1)).ravel(), 1)) @ A0
+    r0 = np.concatenate([rim[(np.linalg.norm(V[rim] - C, axis=1) < .024) & (V[rim, 1] < C[1] + .002)] for C in eyes.values()]); d0 = cKDTree(V[r0][:, [0, 2]]).query(V[:, [0, 2]])[0]; k0 = np.clip((.019 - d0) / .008, 0, 1) * np.clip(d0 / .002, .25, 1) * (V[:, 1] < -.055) * np.isin(np.arange(len(V)), mv)
+    for _ in range(14): V = fixall(V); V[:, 1] += .6 * k0 * (A0 @ V[:, 1] - V[:, 1])
 V1 = fixall(V)
 # close the rim gap: margin vertices sit right on the ball
 def seat(P):
