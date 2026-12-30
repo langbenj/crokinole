@@ -15,4 +15,4 @@ it("a man's fingers let some light through", async () => {
   const { meshes } = (await loadPerson('hand_low')) as { meshes: THREE.SkinnedMesh[] }, m = meshes.find((x) => (x.material as THREE.Material).name === 'myhand')!; thinSkin(m, FINGER); const t = m.geometry.getAttribute('_thin'); let n = 0, top = 0; for (let i = 0; i < t.count; i++) { if (t.getX(i) > 0.1) n++; top = Math.max(top, t.getX(i)); }
   expect(t.count).toBe(m.geometry.getAttribute('position').count); expect(n).toBeGreaterThan(40); expect(n).toBeLessThan(t.count * 0.7); expect(top).toBeLessThan(0.9);
 });
-it('every kind of lamp has its warm shadow rim', () => { expect(skinShadows.match(/skinShade\(/g)?.length).toBe(3); });
+it('every kind of lamp has its warm shadow rim', () => { expect(skinShadows.match(/skinShade\(/g)?.length).toBe(skinShadows.match(/get\w*Shadow\(/g)?.length); expect(skinShadows).toContain('skinShade(' ); });
