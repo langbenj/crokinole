@@ -11,7 +11,7 @@ from wrap import LIDS, LIPS, D
 from who import WHO
 from ras import *
 from who import own
-NAMES = ['neutral', 'concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow']
+from expr_names import NAMES
 N = 1168; F0 = 10.0
 UP_L, LO_L = [398, 384, 385, 386, 387, 388, 466], [382, 381, 380, 374, 373, 390, 249]
 UP_R, LO_R = [173, 157, 158, 159, 160, 161, 246], [155, 154, 153, 145, 144, 163, 7]
