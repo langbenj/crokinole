@@ -10,7 +10,7 @@ import { FINGERS, type BoneMap } from './bonemap.ts';
 import { RAY, type Character } from './cast.ts';
 import { Face, type Body } from './face.ts';
 import { Lids } from './lids.ts';
-import { liftSmile } from './smile.ts';
+import { fitSmile } from './smile.ts';
 import { Gaze, type Seen } from './gaze.ts';
 import { loadPerson } from './load.ts';
 import { manMaterials, type ExprUniforms, type FaceLight } from './materials.ts';
@@ -69,7 +69,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const { cheek: CHEEK, hipH: HIP_H, seatUp, head: headAt, reach: REACH_L, hem } = who.build, rests = { ...RESTS, ...who.rests };
   /** Where his eyes belong: the player's place in the other chair, less what he is smaller. */
   const toward = new Spring(0, 5), inPlace = (p: Pose) => { const t = headTransform(p), f = who.build.follow; t.y += headAt[0]; t.z -= headAt[1]; if (f) { t.x = clamp(t.x + f[0] * toward.x * discAt(as.place.x).x, -0.24, 0.24); t.z -= f[1] * toward.x; } return t; };
-  if (!who.face.ownSmile) liftSmile(meshes);
+  if (!who.face.ownSmile) fitSmile(meshes);
   const root = new THREE.Group(); root.name = 'opponent';
   model.rotation.y = Math.PI; root.add(model); // files face +z
   const rig = new Rig(root, model, o.bones);
