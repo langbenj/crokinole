@@ -12,6 +12,7 @@ if own('LOOKS'): # twelve photographs of one camera: the same move for all, take
     blur = lambda i: cv2.GaussianBlur(i, (0, 0), 1.) # 2.5 pixels become one
     for i, im in enumerate(frame([blur(x) for x in ims], ((465.6, 494), (698.5, 494)), 1168)): cv2.imwrite(D + f'ex{i}.png', im); l = lm(im); np.save(D + f'exlm{i}.npy', l); print(i, NAMES[i], l[[468, 473, 13, 152, 6, 1], :2].round().tolist())
     raise SystemExit
-at_face, at_tile = own('PUPILS') or ((lambda man: (man[468, :2], man[473, :2]))(lm(cv2.imread(C + 'man_face.png'))), ((465.6, 496.2), (698.5, 495.7))); face, = frame([cv2.imread(C + f'cast/{WHO}_face.png')], at_face, 2048); cv2.imwrite(D + 'face.png', face); np.save(D + 'photo_lm.npy', lm(face))
-s = cv2.imread(SRC['sheet']); n = s.shape[1] // 4; cells = [s[r * n:(r + 1) * n, c * n:(c + 1) * n] for r in range(3) for c in range(4)]
+at_face, at_tile = own('PUPILS') or ((lambda man: (man[468, :2], man[473, :2]))(lm(cv2.imread(C + 'man_face.png'))), ((465.6, 496.2), (698.5, 495.7))); look = lambda n: cv2.imread(C + f'look/{WHO}-{n}.png'); face, = frame([look('front') if own('LOOK') else cv2.imread(C + f'cast/{WHO}_face.png')], at_face, 2048); cv2.imwrite(D + 'face.png', face); np.save(D + 'photo_lm.npy', lm(face))
+if own('LOOK'): cells = [cv2.resize(look(n), (1440, 1440), interpolation=cv2.INTER_AREA) for n in ('front', 'concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow')]
+else: s = cv2.imread(SRC['sheet']); n = s.shape[1] // 4; cells = [s[r * n:(r + 1) * n, c * n:(c + 1) * n] for r in range(3) for c in range(4)]
 for i, im in enumerate(frame(cells, at_tile, 1168)): cv2.imwrite(D + f'ex{i}.png', im); l = lm(im); np.save(D + f'exlm{i}.npy', l); print(i, l[[468, 473, 13, 152, 6, 1], :2].round().tolist())

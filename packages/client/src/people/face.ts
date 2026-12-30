@@ -286,12 +286,15 @@ export class Face {
     }
   }
 
+  /** Shapes taken whole from photographs: smile, grin and laugh together are never more than one full look. */
+  whole = false;
   /** Hands the weights to the shapes and to the skin shader. */
   apply(meshes: THREE.Mesh[], x: ExprUniforms, at?: [number, number]): void {
     const s = EXPR.indexOf('shut');
     for (let i = 0; i < EXPR.length; i++) { x.wU.value[i] = clamp(this.U[i]!.x, -0.9, 1.1); x.wL.value[i] = clamp(this.L[i]!.x, -0.9, 1.1); } // taking a look away (below zero) is how BLENDS work
     // the jaw drops on every ha and comes part of the way back between them
     const li = EXPR.indexOf('laugh'), gi = EXPR.indexOf('grin'), open = x.wL.value[li]!, sh = clamp(this.shake * 1.3) * (1 - clamp(this.ha * 1.25)) * 0.42; x.wL.value[li] = open * (1 - sh); x.wL.value[gi] = Math.min(1.1, x.wL.value[gi]! + open * sh * 0.6);
+    if (this.whole) for (const w of [x.wU.value, x.wL.value]) { const m = [EXPR.indexOf('smile'), gi, li], sum = m.reduce((a, i) => a + Math.max(0, w[i]!), 0); if (sum > 1) for (const i of m) if (w[i]! > 0) w[i]! /= sum; }
     const weights = (lids: [number, number], set: (n: string, v: number) => void) => {
       // shapes that open or narrow the eye give way as the lids close, so shut lids always meet
       const eyes = 1 - Math.max(lids[0], lids[1]);
