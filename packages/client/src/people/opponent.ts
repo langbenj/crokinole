@@ -82,7 +82,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);
   const arms = { r: new Arm(rig, 'r', v(0, 0, -1)), l: new Arm(rig, 'l', v(0, 0, -1)) }, hands = { r: new Hand('r', arms.r, 1), l: new Hand('l', arms.l, -1) }, skin = meshes.find((m) => (m.material as THREE.Material).name === 'hands' || m.name === 'hands'), face = new Face(who.scripts, who.moods, who.tense, who.face.lids?.[2], new Lids(meshes, rig, who.face.iris), who.face.open), rand = rng(7);
   if (!skin) throw new Error('people: no hands mesh');
-  face.whole = !!who.ownSmile;
+  face.whole = !!who.ownSmile; face.droop = who.face.droop ?? 0.75;
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
   sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); } if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
   for (const a of [arms.r, arms.l]) { a.front = who.build.front ?? a.front; a.roll = { upper: 0, lower: 0.42, twist: 0.88 }; }
