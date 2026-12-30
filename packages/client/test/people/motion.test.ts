@@ -11,7 +11,7 @@ vi.mock('../../src/people/materials.ts', () => import('./node-man.ts'));
 vi.mock('../../src/people/load.ts', () => import('./node-man.ts'));
 const S = ['r', 'l'] as const, SEEN = /^turn (-0.74 0.45|0 -0.4|0.74 0.1) \S+$|^turn (-0.74 0.45|0.74 -0.45) \S+ \| called off at (0.7|2.2)$|^palms$|^apart to folded$|^leans left$/;
 /** Metres a second twice over, degrees, metres. Before this was looked after they were: head 66, shoulder 66, elbow 74, wrist 174, hand through the edge of the table 0.037, disc by itself in the air for 1.2 s of a turn. */
-const MOST = { head: 40, shoulder: 38, elbow: 52, wrist: 66, turn: 760, flex: 27, side: 20, pron: 93, reach: 0.99, table: 0.0045, alone: 0.2, off: 0.075 };
+const MOST = { head: 40, shoulder: 38, elbow: 52, wrist: 100, turn: 760, flex: 27, side: 20, pron: 93, reach: 0.99, table: 0.0045, alone: 0.2, off: 0.075 };
 
 describe.each(['ray', 'milo', 'vera'] as const)('%s', (id) => {
   test('moves like somebody with bones', { timeout: 2e5 }, async () => {

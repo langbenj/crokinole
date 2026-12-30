@@ -14,15 +14,17 @@ export type Curl = [number, number, number, number];
 export type Thumb = [[number, number, number], [number, number, number], [number, number, number]];
 export interface HandShape { index: Curl; middle: Curl; ring: Curl; pinky: Curl; thumb: Thumb }
 
-export const SHAPES: Record<'relaxed' | 'flat' | 'loaded' | 'released' | 'drape' | 'over' | 'chin' | 'offer', HandShape> = {
+export const SHAPES: Record<'relaxed' | 'flat' | 'loaded' | 'released' | 'drape' | 'over' | 'under' | 'chin' | 'offer', HandShape> = {
   relaxed: { index: [16, 26, 14, 2], middle: [22, 32, 16, 0], ring: [26, 36, 18, 1], pinky: [28, 38, 20, 6], thumb: [[0.66, -0.3, 0.69], [0.84, -0.26, 0.48], [0.93, -0.24, 0.28]] },
   flat: { index: [3, 8, 5, 5], middle: [2, 7, 5, 0], ring: [3, 8, 5, 4], pinky: [4, 10, 6, 11], thumb: [[0.55, -0.12, 0.83], [0.72, -0.1, 0.69], [0.82, -0.08, 0.57]] },
   drape: { index: [14, 18, 10, 2], middle: [16, 20, 10, 0], ring: [18, 24, 12, 1], pinky: [20, 26, 14, 4], thumb: [[0.7, -0.22, 0.68], [0.86, -0.22, 0.46], [0.93, -0.2, 0.3]] },
   // index and thumb close a ring, the others stay loosely open and out of the way (the thumb is solved onto the nail at run time)
   loaded: { index: [56, 46, 22, 0], middle: [-4, 20, 10, 0], ring: [-6, 24, 12, 2], pinky: [-12, 24, 12, 7], thumb: [[0.62, -0.62, 0.48], [0.8, -0.6, 0.05], [0.82, -0.5, -0.28]] },
   released: { index: [2, 6, 4, 1], middle: [-2, 16, 8, 0], ring: [0, 20, 10, 2], pinky: [-4, 22, 11, 8], thumb: [[0.55, -0.42, 0.72], [0.74, -0.36, 0.56], [0.86, -0.26, 0.42]] },
-  // lying over the other hand
-  over: { index: [16, 24, 12, 3], middle: [20, 28, 13, 0], ring: [22, 33, 15, 1], pinky: [21, 36, 17, 5], thumb: [[0.7, -0.3, 0.64], [0.85, -0.3, 0.43], [0.92, -0.3, 0.24]] },
+  // lying across the back of the other hand: fingers together, bending down over its edge
+  over: { index: [22, 28, 13, -4], middle: [26, 32, 15, 0], ring: [30, 36, 17, -3], pinky: [33, 40, 19, -7], thumb: [[0.78, -0.3, 0.55], [0.9, -0.3, 0.3], [0.94, -0.3, 0.1]] },
+  // and the one that lies on the table under it
+  under: { index: [18, 28, 14, -3], middle: [21, 31, 15, 0], ring: [24, 34, 16, -3], pinky: [27, 36, 17, -7], thumb: [[0.78, -0.26, 0.57], [0.91, -0.26, 0.32], [0.96, -0.22, 0.12]] },
   // a loose fist to lean the chin on, index a little straighter
   chin: { index: [48, 62, 30, 1], middle: [58, 74, 38, 0], ring: [63, 78, 40, 0], pinky: [64, 74, 38, 1], thumb: [[0.68, -0.34, 0.65], [0.86, -0.36, 0.36], [0.94, -0.33, 0.1]] },
   // palm up in a shrug

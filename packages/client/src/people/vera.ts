@@ -181,14 +181,14 @@ export const VERA_SCRIPTS: Record<string, Script[]> = {
 };
 
 const T = TABLE_TOP, YOU: V3 = [0, 0.45, -0.66];
-const foldR = lie(0.13, 0.555, 0.27, SHAPES.over, [0.8, -0.7, 0.3]), foldL = lie(0.092, 0.547, 0.27, SHAPES.relaxed, [0.8, -0.7, 0.3]), OUT: V3 = [0.8, -0.74, 0.24]; // her elbows go round her, not into her
+const foldR = lie(0.09, 0.545, 0.4, SHAPES.over, [1, -0.7, -0.05]), foldL = lie(0.06, 0.54, 0.3, SHAPES.under, [1, -0.7, -0.05]), OUT: V3 = [0.8, -0.74, 0.24]; // her elbows go round her, not into her
 const sideR = lie(0.32, 0.549, 0.14, SHAPES.drape, OUT), sideL = lie(0.31, 0.545, 0.16, SHAPES.relaxed, OUT), flatR = lie(0.285, 0.548, 0.14, SHAPES.flat, OUT);
 /** She keeps her hands folded and still; what she does with them is one thing at a time. Everything stays on the table. */
 export const VERA_MOVES: Record<string, Move> = {
   // Ray's fidgeting is not hers
   drum: { len: 1, often: 0, keys: [{ at: 0 }] }, loosen: { len: 1, often: 0, keys: [{ at: 0 }] }, sigh: { len: 1, often: 0, keys: [{ at: 0 }] },
   // reads the board from where she sits: the head goes over to one side, then the other; she never gets down low for it
-  sight: { len: 6.4, often: 1.3, pace: 4, keys: [{ at: 0, r: foldR, l: foldL, body: { roll: 0.09, yaw: 0.05, z: -0.025 }, look: [0.08, 0, 0.06] }, { at: 2, body: { roll: 0.04, z: -0.03, pitch: 0.02 }, look: [0, 0, -0.04] }, { at: 3.6, body: { roll: -0.07, yaw: -0.05, z: -0.02 }, look: [-0.1, 0, -0.08] }, { at: 5.4, body: {} }] },
+  sight: { len: 6.4, often: 1.3, pace: 4, keys: [{ at: 0, r: foldR, l: foldL, body: { roll: 0.09, yaw: 0.05, pitch: 0.03 }, look: [0.08, 0, 0.06] }, { at: 2, body: { roll: 0.04, pitch: 0.04 }, look: [0, 0, -0.04] }, { at: 3.6, body: { roll: -0.07, yaw: -0.05, pitch: 0.03 }, look: [-0.1, 0, -0.08] }, { at: 5.4, body: {} }] },
   // glances at the room, once, and is done with it
   around: { len: 3.4, often: 0.8, keys: [{ at: 0, body: { yaw: 0.24, turn: 0.05 }, look: [1.4, 0.35, -0.9] }, { at: 1.8, body: { yaw: 0.03 }, look: [0, 0, 0] }, { at: 2.6, body: {} }] },
   // a long level look at you: she would like to know what you are up to

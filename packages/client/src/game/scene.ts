@@ -6,7 +6,7 @@ import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
 import { Meter, dial } from './meter.ts';
 import { Speed, wanted } from './speed.ts';
-import { shotDir } from './aim.ts';
+import { pullFor, shotDir } from './aim.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
 import { PetFilm } from '../people/petfilm.ts';
@@ -231,8 +231,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
-    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, s.power); // what fades out, and where the finger goes, is the shot itself
-      safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: s.power }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: powerToSpeed(s.power), pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: true }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
+    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, pullFor(s.power)); // what fades out, and where the finger goes, is the shot itself
+      safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: pullFor(s.power) }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: powerToSpeed(s.power), pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: true }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
 
   let poseAt = 0, poseKey = '', handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);

@@ -52,6 +52,14 @@ export class PointFilter {
   get u() { return this.x; } get v() { return this.y; }
 }
 
+/**
+ * How hard a pull shoots. pull: 0..1, what the meter beside the disc shows. The answer is Shot.power, of which the middle hole wants 0.4 to 0.45 and half sends most discs off the board:
+ * taken one to one, the upper half of the pull was only good for that. So the first four fifths of the way cover what one plays with, and the hard shots lie at its end.
+ */
+export const strength = (pull: number): number => { const p = clamp(pull, 0, 1); return 0.56 * p + 0.24 * p ** 9; };
+/** The pull that gives this much. */
+export function pullFor(power: number): number { let a = 0, b = 1; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (strength(m) < power) a = m; else b = m; } return (a + b) / 2; }
+
 export interface AimState { place: number; aim: number; power: number | null }
 
 /** Pull back and let go. */
@@ -180,7 +188,7 @@ export class FlickAim {
     const e = pts[pts.length - 1]; if (!e) return 0; let a = e; for (let i = pts.length - 1; i >= 0; i--) { a = pts[i]!; if (e.t - a.t >= 60) break; }
     return (Math.hypot(e.x - a.x, e.y - a.y) / Math.max(45, e.t - a.t)) * 1000;
   }
-  static power(px: number) { return clamp(0.19 + px * 0.00021, FEEL.flickLeast, 1); }
+  static power(px: number) { return pullFor(clamp(0.19 + px * 0.00018, FEEL.flickLeast, strength(1))); }
   get power() { return FlickAim.power(this.peak); }
   move(p: Vec2 & { x: number; y: number; t: number }): Shot | null {
     if (!this.active || !Number.isFinite(p.u) || !Number.isFinite(p.v)) return null; const a = this.pts[0]!; this.pts.push(p);

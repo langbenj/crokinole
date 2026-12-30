@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { strength } from '../src/game/aim.ts';
 import { Controls } from '../src/game/controls.ts';
 import type { MethodId } from '../src/game/methods.ts';
 import { Lean } from '../src/game/lean.ts';
@@ -27,7 +28,7 @@ describe('pull: the hand on the disc', () => {
     const t = table(), [x, y] = t.down(); expect(t.c.stage).toBe('set'); t.ev('pointerdown', x, y); t.ev('pointerup', x, y);
     expect(t.c.stage).toBe('armed'); expect(t.c.led).toBe('mouse'); expect(t.c.power).toBeNull();
     t.go(x, y, x, y + 20); const low = t.c.power!; expect(low).toBeGreaterThan(0); expect(low).toBeLessThan(0.15); t.go(x, y + 20, x, y + 100); t.step(0.2); expect(t.c.power!).toBeGreaterThan(low); const aim = t.c.aim;
-    expect(t.shots).toEqual([]); t.ev('pointerdown', x + 6, y + 97); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(aim, 3); expect(t.shots[0]!.power).toBeGreaterThan(0.3); t.ev('pointerup', x + 6, y + 97); expect(t.shots.length).toBe(1);
+    expect(t.shots).toEqual([]); t.ev('pointerdown', x + 6, y + 97); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(aim, 3); expect(t.shots[0]!.power).toBeGreaterThan(strength(0.3)); t.ev('pointerup', x + 6, y + 97); expect(t.shots.length).toBe(1);
   });
   test('the camera stays still and nobody falls while the hand is on the disc', () => { const t = table(), [x, y] = t.down(); t.ev('pointerdown', x, y); t.ev('pointerup', x, y); const px = t.c.peer.x; t.go(x, y, 1270, 700); t.step(3); expect(t.c.peer.x).toBe(px); });
   test('no power: a click shoots nothing and says so', () => { const t = table(), [x, y] = t.down(); t.ev('pointerdown', x, y); t.ev('pointerup', x, y); t.ev('pointerdown', x, y); t.ev('pointerup', x, y); expect(t.shots).toEqual([]); expect(t.nothing).toBe(1); expect(t.c.stage).toBe('armed'); });
@@ -70,18 +71,18 @@ describe('pointing methods', () => {
   test('the keyboard aims after one Enter', () => { const t = table({}); t.step(0.5); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); expect(t.c.say).toBe('aim.keys'); t.key('keydown', 'Escape'); expect(t.c.stage).toBe('float'); });
   test('lock: point at a thing, click, pull back, click', () => {
     const t = table({ control: 'lock' }), [x, y] = on(t), q = spot(t, 0.08, -0.1); t.go(x, y, q.x, q.y); still(t, q.x, q.y); expect(t.c.aim).toBeCloseTo(q.aim, 3); expect(t.c.target!.x).toBeCloseTo(0.08, 2); t.ev('pointerdown', q.x, q.y); t.ev('pointerup', q.x, q.y); expect(t.shots).toEqual([]); expect(t.c.loading).toBe(true); expect(t.c.power).toBeNull();
-    t.go(q.x, q.y, q.x + 60, q.y + 130); still(t, q.x + 60, q.y + 130); const p = t.c.power!; expect(p).toBeGreaterThan(0.2); expect(p).toBeLessThan(0.7); t.ev('pointerdown', q.x + 60, q.y + 133); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(q.aim, 3); expect(t.shots[0]!.power).toBeCloseTo(p, 2);
+    t.go(q.x, q.y, q.x + 60, q.y + 130); still(t, q.x + 60, q.y + 130); const p = t.c.power!; expect(p).toBeGreaterThan(0.2); expect(p).toBeLessThan(0.7); t.ev('pointerdown', q.x + 60, q.y + 133); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(q.aim, 3); expect(t.shots[0]!.power).toBeCloseTo(strength(p), 2);
   });
   test('pointing works over the far side and above the board', () => { const t = table({ control: 'lock' }), [x, y] = on(t); let was = -9; for (const px of [200, 500, 640, 800, 1100]) { t.go(x, y, px, 6, 0.1); expect(t.c.aim).toBeGreaterThan(was); was = t.c.aim; } expect(t.c.target).toBeNull(); });
   test('lock: right-click goes back to pointing, then picks the disc up', () => { const t = table({ control: 'lock' }), [x, y] = on(t); t.go(x, y, 640, 200); t.ev('pointerdown', 640, 200); t.ev('pointerup', 640, 200); t.go(640, 200, 640, 400); t.ev('pointerdown', 640, 400, 2); expect(t.c.stage).toBe('armed'); expect(t.c.loading).toBe(false); t.ev('pointerdown', 640, 400, 2); expect(t.c.stage).toBe('float'); expect(t.shots).toEqual([]); });
   test('point: hold, let go', () => {
-    const t = table({ control: 'point' }), [x, y] = on(t), q = spot(t, -0.05, 0.05); t.go(x, y, q.x, q.y); still(t, q.x, q.y); t.ev('pointerdown', q.x, q.y); t.go(q.x, q.y, q.x + 40, q.y + 30, 0.7); expect(t.c.power!).toBeGreaterThan(0.3); expect(t.shots).toEqual([]); t.ev('pointerup', q.x + 40, q.y + 30); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(q.aim, 3); expect(t.shots[0]!.power).toBeCloseTo((0.7 / 1.4) ** 1.35, 1);
+    const t = table({ control: 'point' }), [x, y] = on(t), q = spot(t, -0.05, 0.05); t.go(x, y, q.x, q.y); still(t, q.x, q.y); t.ev('pointerdown', q.x, q.y); t.go(q.x, q.y, q.x + 40, q.y + 30, 0.7); expect(t.c.power!).toBeGreaterThan(0.3); expect(t.shots).toEqual([]); t.ev('pointerup', q.x + 40, q.y + 30); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(q.aim, 3); expect(t.shots[0]!.power).toBeCloseTo(strength((0.7 / 1.4) ** 1.35), 1);
   });
   test('point: the right button, a short tap or a lost window shoot nothing', () => {
     const t = table({ control: 'point' }), [x, y] = on(t); t.go(x, y, 640, 200); t.ev('pointerdown', 640, 200); t.step(0.05); t.ev('pointerup', 640, 200); expect(t.nothing).toBe(1);
     t.ev('pointerdown', 640, 200); t.step(0.5); t.ev('pointerdown', 640, 200, 2); t.step(0.3); t.ev('pointerup', 640, 200); t.ev('pointerdown', 640, 200); t.step(0.5); t.win.dispatchEvent(new Event('blur')); t.ev('pointerup', 640, 200); expect(t.shots).toEqual([]); expect(t.c.stage).toBe('armed');
   });
-  test('meter: two clicks', () => { const t = table({ control: 'meter' }), [x, y] = on(t); t.go(x, y, 640, 200); still(t, 640, 200); t.ev('pointerdown', 640, 200); t.ev('pointerup', 640, 200); t.step(0.45); t.ev('pointerdown', 640, 200); expect(t.shots.length).toBe(1); expect(t.shots[0]!.power).toBeGreaterThan(0.3); expect(t.shots[0]!.power).toBeLessThan(0.6); });
+  test('meter: two clicks', () => { const t = table({ control: 'meter' }), [x, y] = on(t); t.go(x, y, 640, 200); still(t, 640, 200); t.ev('pointerdown', 640, 200); t.ev('pointerup', 640, 200); t.step(0.45); t.ev('pointerdown', 640, 200); expect(t.shots.length).toBe(1); expect(t.shots[0]!.power).toBeGreaterThan(strength(0.3)); expect(t.shots[0]!.power).toBeLessThan(strength(0.6)); });
   test('the camera stands still from the hand on the disc to the shot', () => { for (const control of ['lock', 'point', 'meter'] as const) { const t = table({ control }), [x, y] = on(t), px = t.c.peer.x; t.go(x, y, 1270, 20); t.step(3); expect(t.c.peer.x).toBe(px); } });
   test('another method chosen in the middle of it takes the hand off, and the next click uses the new one', () => { const o: { control: MethodId } = { control: 'lock' }, t = table(o); on(t); o.control = 'point'; t.step(0.1); expect(t.c.stage).toBe('set'); });
   test('the same from the other chair', () => { const t = table({ control: 'lock' }, 1), [x, y] = on(t), q = t.view.project(0, DISC.h / 2, 0); t.go(x, y, q.x, q.y); still(t, q.x, q.y); expect(t.c.aim).toBeCloseTo(0, 3); t.go(q.x, q.y, q.x + 80, q.y); expect(t.c.aim).toBeGreaterThan(0.1); });

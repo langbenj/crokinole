@@ -28,14 +28,19 @@ const beside = (y = 0.36): Rest => free([0.27, y, 0.66], [-0.25, 0.9, 0.1], [0.7
 const apartR = lie(0.325, 0.55, 0.12, SHAPES.drape), apartL = lie(0.33, 0.542, 0.15, SHAPES.relaxed), wideR = lie(0.36, 0.535, 0.05, SHAPES.flat, [0.7, -0.75, 0.3]);
 const tapR = lie(0.3, 0.548, 0.14, SHAPES.drape), openR = free([0.33, TABLE_TOP + 0.02, 0.53], [0.12, 0.05, -0.99], [0.5, -0.86, 0], SHAPES.offer);
 
+/**
+ * One hand over the other. Between the board and the edge of the table there is no more than a hand's breadth of wood: fingers that pointed forward came to lie on the rail, and both hands hung in the air
+ * ten centimeters above the table. So the forearms lie along the edge and the hands across, the lower one flat on the wood.
+ */
+export const FOLDED: { r: Rest; l: Rest } = { r: lie(0.09, 0.545, 0.4, SHAPES.over, [1, -0.7, -0.05]), l: lie(0.06, 0.54, 0.3, SHAPES.under, [1, -0.7, -0.05]) };
 /** His hands stay on the table: lifted to his face, clapping or drawing in the air they never looked right. */
 export const MOVES: Record<string, Move> = {
   // drums with his fingers
   drum: { len: 5, often: 1.2, keys: [{ at: 0, r: lie(0.27, 0.545, 0.16, SHAPES.relaxed), l: apartL, body: { roll: 0.03 } }, { at: 0.7, drum: 1 }, { at: 2.4, drum: 0, body: { roll: 0.05, yaw: 0.06 } }, { at: 2.9, drum: 1 }, { at: 4.3, drum: 0, body: {} }] },
   // stiff neck: ear to one shoulder, then the other, shoulders up and round
   loosen: { len: 5.6, often: 1, keys: [{ at: 0, r: wideR, l: wideR, body: { roll: 0.4, yaw: 0.05, pitch: 0.03 } }, { at: 1.2, body: { roll: -0.4, yaw: -0.05, pitch: 0.05 } }, { at: 2.5, body: { shrug: 0.034, pitch: -0.05, y: 0.004 } }, { at: 3.2, body: { shrug: 0.03, z: 0.025, pitch: -0.1 } }, { at: 3.8, body: { shrug: -0.004, y: -0.012, pitch: 0.03 } }, { at: 4.7, body: {} }] },
-  // gets down low and looks along the line, from one side and then the other
-  sight: { len: 6.8, often: 1.5, pace: 5.5, keys: [{ at: 0, r: wideR, l: wideR, body: { z: -0.07, y: -0.06, x: 0.05, roll: 0.1, turn: -0.06 }, look: [0.05, 0, 0.1] }, { at: 1.5, body: { z: -0.1, y: -0.09, x: 0.1, roll: 0.17, turn: -0.1 }, look: [0, 0, 0] }, { at: 3, body: { z: -0.09, y: -0.08, x: -0.09, roll: -0.14, turn: 0.1 }, look: [-0.05, 0, -0.1] }, { at: 4.6, body: { z: -0.03, y: -0.02, pitch: 0.06 } }, { at: 5.4, body: {}, r: apartR, l: apartL }] },
+  // reads the board: the head goes over to one side, then the other, chin in. Getting down low for it only pushed the chin out
+  sight: { len: 6.2, often: 1.2, pace: 5, keys: [{ at: 0, r: wideR, l: wideR, body: { roll: 0.1, x: 0.03, pitch: 0.05 }, look: [0.05, 0, 0.1] }, { at: 1.6, body: { roll: 0.05, x: 0.01, pitch: 0.06 }, look: [0, 0, -0.04] }, { at: 3.1, body: { roll: -0.1, x: -0.03, pitch: 0.05 }, look: [-0.06, 0, 0.06] }, { at: 4.9, body: {}, r: apartR, l: apartL }] },
   // sees what goes on in the room behind you, and to the side
   around: { len: 6, often: 1.2, keys: [{ at: 0, r: apartR, l: apartL, body: { yaw: 0.42, turn: 0.16, x: 0.015, pitch: -0.03 }, look: [1.6, 0.4, -0.6] }, { at: 2, body: { yaw: 0.3, turn: 0.1, pitch: 0 }, look: [1.2, 0.1, -1.1] }, { at: 3, body: { yaw: -0.34, turn: -0.14, x: -0.015 }, look: [-1.5, 0.35, -0.7] }, { at: 4.8, body: {} }] },
   // a deep breath and a sigh
@@ -49,7 +54,7 @@ export const MOVES: Record<string, Move> = {
   // opens his hands on the table: nothing to be done
   palms: { len: 2.6, often: 0, pace: 6, keys: [{ at: 0, r: openR, l: openR }, { at: 1.8, r: apartR, l: apartL }] },
   // folds his hands
-  fold: { len: 4, often: 0, pace: 4.5, keys: [{ at: 0, r: lie(0.135, 0.553, 0.27, SHAPES.over, [0.6, -0.75, 0.45]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [0.6, -0.75, 0.45]) }] },
+  fold: { len: 4, often: 0, pace: 4.5, keys: [{ at: 0, ...FOLDED }] },
 };
 export const IDLE = Object.keys(MOVES).filter((k) => MOVES[k]!.often > 0);
 

@@ -11,7 +11,7 @@
  * The camera can only be reached through Lean and Peer.
  */
 import { BOARD, DISC, clampPlace, nearestFreePlace, placePosition, type Disc, type Pose, type Seat, type Shot } from './core.ts';
-import { FEEL, FlickAim, PullAim, SwipeAim, type Vec2 } from './aim.ts';
+import { FEEL, FlickAim, PullAim, SwipeAim, strength, type Vec2 } from './aim.ts';
 import { HoldMethod, LockMethod, makeMethod, turnBy, type MethodId, type PointMethod } from './methods.ts';
 import type { Lean } from './lean.ts';
 import { BENT, Peer, WARN } from './peer.ts';
@@ -329,7 +329,7 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
     this.drags.delete(id); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false);
   }
   /** The clock may have run out, or a menu come up, between the pull and the letting go: then nothing is shot. */
-  private fire(s: Shot) { const ok = this.h.ready(); this.cancel(); if (ok) this.h.shoot(s); }
+  private fire(s: Shot) { const ok = this.h.ready(); this.cancel(); if (ok) this.h.shoot({ ...s, power: strength(s.power) }); }
   private nudge(r: number) { if (this.m?.active) { this.m.nudge(r, performance.now()); this.aim = this.m.aim; } else if (this.pull.active) { this.pull.nudge(r); this.aim = this.pull.aim; } else if (this.swipe.active) { this.swipe.nudge(r); this.aim = this.swipe.aim; } }
 
   setPlace(want: number) { const p = nearestFreePlace(this.h.board(), this.h.seat(), clampPlace(want)); if (Math.abs(p - this.place) < 0.05 && Math.abs(this.shown - this.place) < 0.002) this.shown = p; this.place = p; this.aim = 0; }

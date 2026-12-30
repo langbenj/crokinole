@@ -181,27 +181,27 @@ const MOODS: Record<Mood, MoodLook> = {
 };
 
 const flatR = lie(0.24, 0.545, 0.1, SHAPES.flat), flatL = lie(0.245, 0.54, 0.12, SHAPES.flat), apartR = lie(0.235, 0.55, 0.14, SHAPES.drape), apartL = lie(0.24, 0.545, 0.17, SHAPES.relaxed), tapR = lie(0.22, 0.548, 0.16, SHAPES.drape);
-const openR = free([0.25, TABLE_TOP + 0.022, 0.54], [0.14, 0.05, -0.99], [0.5, -0.86, 0], SHAPES.offer), foldR = lie(0.092, 0.545, 0.3, SHAPES.over, [0.6, -0.75, 0.45]), foldL = lie(0.066, 0.54, 0.3, SHAPES.relaxed, [0.6, -0.75, 0.45]);
+const openR = free([0.25, TABLE_TOP + 0.022, 0.54], [0.14, 0.05, -0.99], [0.5, -0.86, 0], SHAPES.offer), foldR = lie(0.07, 0.535, 0.4, SHAPES.over, [1, -0.7, -0.05]), foldL = lie(0.045, 0.53, 0.3, SHAPES.under, [1, -0.7, -0.05]);
 const never = (n: string): Move => ({ ...MOVES[n]!, often: 0 });
 /** What he does while he waits, which is hard: he drums faster than anybody, bounces, wriggles, and lies almost on the table to see better. */
 const HABITS: Record<string, Move> = {
   loosen: never('loosen'), sigh: never('sigh'),
   drum: { len: 3.6, often: 1.2, keys: [{ at: 0, r: tapR, l: apartL, body: { roll: 0.05 } }, { at: 0.4, drum: 1 }, { at: 1.3, drum: 0, body: { roll: -0.05, yaw: 0.05 } }, { at: 1.6, drum: 1 }, { at: 2.7, drum: 0, body: {} }] },
-  // nose nearly on the rail, one eye along the line, then from the other side
-  sight: { len: 5.4, often: 1.6, pace: 6, keys: [{ at: 0, r: flatR, l: flatL, body: { z: -0.06, y: -0.07, x: 0.04, roll: 0.12 }, look: [0.05, 0, 0.1] }, { at: 1.1, body: { z: -0.08, y: -0.11, x: 0.08, roll: 0.2, turn: -0.08 }, look: [0, 0, 0] }, { at: 2.3, body: { z: -0.08, y: -0.1, x: -0.08, roll: -0.18, turn: 0.08 }, look: [-0.05, 0, -0.1] }, { at: 3.6, body: { z: -0.02, y: 0.004 } }, { at: 4.3, body: {}, r: apartR, l: apartL }] },
+  // looks the board over with his head on one side, then on the other, chin in
+  sight: { len: 5, often: 1.3, pace: 6, keys: [{ at: 0, r: flatR, l: flatL, body: { y: -0.012, x: 0.04, roll: 0.16, pitch: 0.06 }, look: [0.05, 0, 0.1] }, { at: 1.5, body: { y: -0.012, x: 0.01, roll: 0.05, pitch: 0.07 }, look: [0, 0, 0] }, { at: 2.6, body: { y: -0.012, x: -0.04, roll: -0.15, pitch: 0.06 }, look: [-0.05, 0, 0.08] }, { at: 4.1, body: {}, r: apartR, l: apartL }] },
   // what is that over there? And there?
   around: { len: 4.8, often: 1.3, keys: [{ at: 0, r: apartR, l: apartL, body: { yaw: 0.46, turn: 0.2, x: 0.02, y: 0.008 }, look: [1.6, 0.4, -0.6] }, { at: 1.4, body: { yaw: -0.4, turn: -0.18, x: -0.02, y: 0.008 }, look: [-1.5, 0.35, -0.7] }, { at: 3, body: { roll: 0.08 } }, { at: 3.8, body: {} }] },
   // sits on his hands' behalf: up and down, up and down
   bob: { len: 3.4, often: 1.3, keys: [{ at: 0, r: flatR, l: flatL, body: { y: 0.004 } }, { at: 0.3, bounce: 0.011 }, { at: 1.4, bounce: 0, body: { roll: 0.07 } }, { at: 1.9, bounce: 0.011, body: { roll: -0.05 } }, { at: 2.8, bounce: 0, body: {} }] },
   // from one cheek to the other: is it my turn yet
-  fidget: { len: 4, often: 1.2, keys: [{ at: 0, r: apartR, l: apartL, body: { x: 0.045, roll: 0.1 } }, { at: 0.8, body: { x: -0.045, roll: -0.1 } }, { at: 1.6, body: { x: 0.035, roll: 0.06, shrug: 0.016 } }, { at: 2.4, body: { z: -0.03, y: -0.02, pitch: 0.04 } }, { at: 3.2, body: {} }] },
+  fidget: { len: 4, often: 1.2, keys: [{ at: 0, r: apartR, l: apartL, body: { x: 0.045, roll: 0.1 } }, { at: 0.8, body: { x: -0.045, roll: -0.1 } }, { at: 1.6, body: { x: 0.035, roll: 0.06, shrug: 0.016 } }, { at: 2.4, body: { y: -0.012, pitch: 0.05 } }, { at: 3.2, body: {} }] },
 
   // ---- gestures
   bounce: { len: 2.1, often: 0, keys: [{ at: 0, r: flatR, l: flatL, bounce: 0.02 }, { at: 1.3, bounce: 0.009 }, { at: 1.75, bounce: 0 }] },
   wriggle: { len: 1.7, often: 0, keys: [{ at: 0, r: apartR, l: apartL, body: { x: 0.02, roll: 0.09, shrug: 0.02 } }, { at: 0.35, body: { x: -0.02, roll: -0.09, shrug: 0.022 } }, { at: 0.7, body: { x: 0.016, roll: 0.07, shrug: 0.018 } }, { at: 1.05, body: {} }] },
   // everything goes out of him: down in the seat, hands slid out over the table
   flop: { len: 2.4, often: 0, pace: 6, keys: [{ at: 0, r: flatR, l: flatL, body: { y: -0.045, z: -0.01, shrug: -0.008 } }, { at: 1.5, body: { y: -0.02 } }, { at: 1.95, body: {}, r: apartR, l: apartL }] },
-  peer: { len: 1.9, often: 0, keys: [{ at: 0, r: flatR, l: flatL, body: { z: -0.07, y: -0.055 } }, { at: 1.3, body: {} }] },
+  peer: { len: 1.9, often: 0, keys: [{ at: 0, r: flatR, l: flatL, body: { y: -0.02, pitch: 0.08 } }, { at: 1.3, body: {} }] },
   tap: { len: 1.7, often: 0, keys: [{ at: 0, r: tapR, l: apartL }, { at: 0.25, drum: 0.9 }, { at: 1.2, drum: 0 }] },
   pat: { len: 1.7, often: 0, keys: [{ at: 0, r: tapR, l: apartL }, { at: 0.3, pat: 3 }] },
   palms: { len: 2.5, often: 0, pace: 7, keys: [{ at: 0, r: apartR, l: apartL } /* folded hands come apart before they turn over */, { at: 0.35, r: openR, l: openR }, { at: 1.8, r: apartR, l: apartL }] },
