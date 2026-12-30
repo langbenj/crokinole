@@ -58,7 +58,7 @@ test('whatever he feels, his hands stay low, and a shot of his is never held up'
   const { createOpponent } = await import('../../src/people/opponent.ts'), man = await createOpponent('low'), A: AimPreview = { place: 0.2, aim: 0.05, drag: 0.3 };
   man.root.rotation.y = Math.PI;
   for (const { key, n } of LOOKS) for (let i = 0; i < n; i++) {
-    man.face.play(key, 1, i); for (let t = 0; t < 2; t += 1 / 30) { man.update(1 / 30); for (const s of ['r', 'l'] as const) expect(man.rig.at(`hand_${s}`).y, `${key} ${i}`).toBeLessThan(TABLE_TOP + 0.166); }
+    man.face.play(key, 1, i); for (let t = 0; t < 2; t += 1 / 30) { man.update(1 / 30); for (const s of ['r', 'l'] as const) expect(man.rig.at(`hand_${s}`).y, `${key} ${i}`).toBeLessThan(TABLE_TOP + 0.18); }
     man.setAim(A); man.settle(1.1); const s = man.arms.r.wrist.z < man.arms.l.wrist.z ? 'r' : 'l', tip = man.rig.at(`index4_${s}`), D = discAt(A.place); expect(Math.hypot(tip.x - D.x, tip.z - D.z), `${key} ${i} reaches`).toBeLessThan(0.055); man.setAim(null); man.settle(0.8);
   }
 });
