@@ -69,7 +69,7 @@ export class View {
   private t = 0;
   /** Part of the screen covered by a menu, CSS pixels; the picture moves aside for it. In a match only between rounds and at the end: never while somebody plays. */
   covered = { left: 0, bottom: 0 }; private offX = 0; private offY = 0;
-  reduced = false; seat: Seat = 0;
+  reduced = false; seat: Seat = 0; /** The loading screen is over the picture: no look at the room begins or goes on behind it. */ hold = false;
   /** 0 = watching, 1 = my turn: bent over the board. look: the spot being looked at, seat frame. */
   close = 0; closeTo = 0; look = { x: 0, z: 0 }; private lookNow = { x: 0, z: 0 }; private wide = 0; private den = 1; private zoom = ZOOM;
   /** Turning to the dog beside the chair: 0..1, and where his head is, seat frame. */
@@ -165,6 +165,7 @@ export class View {
   private direct(dt: number) {
     const p = this.play, still = p.running || p.spent || p.loading || !p.mine; if (this.still && !still && this.station === 'seat' && this.u >= 1) { this.still = false; this.go('seat', PACE.hurry, true); } this.still = still;
     if (this.kind === 'home') { this.begin = true; this.turnKey = ''; this.station = 'room'; this.u = 1; }
+    if (this.hold && this.kind === 'match' && this.begin) { const g = this.goal(); this.now = { ...g }; return; }
     let rest = this.kind === 'match' ? dt : 0; if (this.kind !== 'match') this.u = Math.min(1, this.u + dt / this.span);
     for (let i = 0; rest > 0 && i < 8; i++) {
       const wait = this.decide(p), left = (1 - this.u) * this.span, d = Math.min(rest, Math.max(1e-6, wait)); this.u = d >= left - 1e-9 ? 1 : this.u + d / this.span;

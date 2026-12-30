@@ -107,8 +107,13 @@ function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
 export interface ExprUniforms { wU: { value: number[] }; wL: { value: number[] }; wB: { value: THREE.Vector2 } }
 export interface Look { byName: Record<string, THREE.Material>; expr: ExprUniforms; light: FaceLight; textures: THREE.Texture[] }
 
+/** A phone's screen is smaller than the finest pictures: they would only fill its memory and be sent up in one lump. Half the size is still finer than what it shows. */
+const HALF = new Set(['head_color', 'head_orm', 'hair_color', 'cloth_color', 'cloth_normal', 'hands_color', 'myhand_color', 'myhand_normal']);
+export function sizeFor(name: string, quality: Quality, screen: { width: number; height: number } | undefined): 'low' | 'mid' | 'high' {
+  if (quality === 'low' || !screen || Math.min(screen.width, screen.height) >= 600) return quality; const n = name.split('/').pop()!; return n === 'head_normal' ? 'mid' : HALF.has(n) ? 'low' : 'high';
+}
 export async function loadTexture(name: string, quality: Quality, srgb: boolean): Promise<THREE.Texture> {
-  const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/people/${name}_${quality}.webp`);
+  const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/people/${name}_${sizeFor(name, quality, globalThis.screen)}.webp`);
   t.flipY = false; t.anisotropy = quality === 'high' ? 8 : 2; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

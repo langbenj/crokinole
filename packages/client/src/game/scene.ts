@@ -50,6 +50,8 @@ export interface GameScene extends SceneApi {
   setDiscs(ids: [DiscId, DiscId]): void;
   /** Who sits across the table; resolves when he is there. The chair is empty until then. */
   seatPerson(who: WhoId): Promise<void>;
+  /** Something lies over the game: the first look at the room waits until it can be seen. */
+  waiting(on: boolean): void;
   /** Resolves when the player's own hand is there: it is fetched while the start screen is already up. */
   readonly hand: Promise<void>;
   /** Resolves when the board, room and people are in place. */
@@ -452,7 +454,8 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
         try { renderer.compile(part, view.cam, scene); } catch (e) { console.warn('[game] warm-up', e); return; } finally { renderer.toneMapping = tm; renderer.setRenderTarget(null); if (now) now.visible = true; scene.environment = env; }
         if (one?.left) await one.drain(); if (urgent()) await breathe(); else await nap(24);
       }
-      if (as) for (const x of list) for (const m of [(x as THREE.Mesh).material].flat()) for (const t of Object.values(m)) if ((t as THREE.Texture | null)?.isTexture && (t as THREE.Texture).image && !(t as THREE.Texture).isRenderTargetTexture && !seen.has(t)) {
+      // The pictures go up one at a time as well. Left to the first picture with the newcomer in it, all of them at once made the game stand still for half a second.
+      for (const x of list) for (const t of [...[(x as THREE.Mesh).material].flat().flatMap((m) => Object.values(m)), ...((root.userData['textures'] as unknown[] | undefined) ?? [])]) if ((t as THREE.Texture | null)?.isTexture && (t as THREE.Texture).image && !(t as THREE.Texture).isRenderTargetTexture && !seen.has(t)) {
         if (disposed) return; seen.add(t); try { renderer.initTexture(t as THREE.Texture); } catch { /* it goes up with the first picture instead */ } if (urgent()) await breathe(); else await nap(24);
       }
     };
@@ -526,7 +529,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
-    patient: !!one, veiled: hide, async setRoom(env) { await putRoom(env); }, seatPerson,
+    patient: !!one, veiled: hide, waiting(on) { view.hold = on; }, async setRoom(env) { await putRoom(env); }, seatPerson,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
       if (one && blind) { // first everything that can ever be seen, then a few pictures nobody sees, and only then the canvas comes back, still behind the loading screen
         await warm(scene, undefined, () => true, true); for (let k = 0, good = 0; k < 10 && good < 2 && !disposed; k++) { const t = performance.now(); renderer.shadowMap.needsUpdate = true; const h = hand?.root, v = h?.visible; if (h) h.visible = true; /* its shadow has programs of its own */ draw(); if (h) h.visible = v!; await one.through(); await one.drain(); good = performance.now() - t < 140 ? good + 1 : 0; }

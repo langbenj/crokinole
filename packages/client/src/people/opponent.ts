@@ -77,7 +77,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   /** Where his eyes belong: the player's place in the other chair, less what he is smaller. */
   const toward = new Spring(0, 5), inPlace = (p: Pose) => { const t = headTransform(p), f = who.build.follow; t.y += headAt[0]; t.z -= headAt[1]; if (f) { t.x = clamp(t.x + f[0] * toward.x * discAt(as.place.x).x, -0.24, 0.24); t.z -= f[1] * toward.x; } return t; };
   if (!who.ownSmile) fitSmile(meshes);
-  const root = new THREE.Group(); root.name = 'opponent';
+  const root = new THREE.Group(); root.name = 'opponent'; root.userData['textures'] = look.textures;
   model.rotation.y = Math.PI; root.add(model); // files face +z
   const rig = new Rig(root, model, o.bones);
   if (rig.missing.length) throw new Error(`people: skeleton lacks ${rig.missing.join(', ')}`);

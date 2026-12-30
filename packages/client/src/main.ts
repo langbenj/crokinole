@@ -76,7 +76,7 @@ let arriving: Promise<void> = Promise.resolve();
 function sitDown(who: WhoId, tell = false) { if (tell) (ui as RealUi).expect?.(WHO_NAMES[who]); arriving = Promise.all([scene?.seatPerson(who), scene?.hand]).then(() => {}).catch((e) => console.warn('[game] opponent', e)); }
 /** A table in another place: the curtain stays down until that place is ready, but never so long that the turn is lost. */
 let dressing: Promise<void> = Promise.resolve();
-function curtain(p: Promise<void>, most = 15_000) { dressing = p; let done = false; void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (done || dressing !== p) return; (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, most))]).then(() => scene?.steady()).then(() => { if (dressing === p) (ui as RealUi).cover?.(false); }); }, 60); }
+function curtain(p: Promise<void>, most = 15_000) { dressing = p; let done = false; scene?.waiting(true); void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (dressing !== p) return; if (done) { scene?.waiting(false); return; } (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, most))]).then(() => scene?.steady()).then(() => { if (dressing === p) { (ui as RealUi).cover?.(false); scene?.waiting(false); } }); }, 60); }
 /** Has somebody been fetched for this online table? */
 let faced = false;
 function endTable() { faced = false; table?.close(); table = null; brought = null; changed = false; chosen = {}; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }

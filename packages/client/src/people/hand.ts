@@ -35,7 +35,7 @@ function shoulder(rig: Rig, meshes: THREE.SkinnedMesh[]): THREE.Mesh | null {
 }
 export async function createHand(quality: Quality): Promise<PlayerHand> {
   const look = await handMaterials(quality), { model, meshes } = await loadPerson(`hand_${quality}`, look.byName, look.light);
-  const root = new THREE.Group(); root.name = 'player-hand'; root.add(model);
+  const root = new THREE.Group(); root.name = 'player-hand'; root.userData['textures'] = look.textures; root.add(model);
   const rig = new Rig(root, model), arm = new Arm(rig, 'r', v(0, 0, -1)); // bind pose: arm straight up, palm to -z
   const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
   dressLevels(meshes); arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
