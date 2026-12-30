@@ -153,7 +153,7 @@ add('lash', cat(LP), LF, z(LF), one(no, 'head'), {k: cat(LM[k]) for k in eyeM}, 
 add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, color=cat(OC)[:, None]); add('wet', cat(WP), WF, z(WF), cat(WW), {k: cat(WM[k]) for k in eyeM})
 # --- hair lies closer to the skull than the source sculpt has it
 def settle(P):
-    if own('CURLS'): return P # these locks are the skull's own
+    if own('CURLS') or own('COMBED'): return P # these locks are the skull's own
     c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * (.0015 if WHO == 'vera' else own('HAIR_IN', .0060)) * k * k * (3 - 2 * k)
 _h = np.load(D + 'head_src.npz'); st_skin = cKDTree(_h['v'][np.setdiff1d(np.unique(_h['f']), np.unique(s['hairfull_F']))])
 # --- hair follows the skull; the nape moves a little with the neck
@@ -161,6 +161,7 @@ hk = 'hair' if HI else 'hairlo'
 def soft_hair(P, F): # light runs over hair as over one soft body: every sharp strand of the scan catching the lamp by itself looked like bark
     if not own('HAIR_SOFT'): return None
     N = normals(P, F); r = P - [0, .02, 1.655]; r /= np.linalg.norm(r, axis=1, keepdims=True); d, j = cKDTree(P).query(P, 40); n = N[j] * np.sign((N[j] * r[:, None]).sum(2, keepdims=True)); n = n.mean(1) + .35 * r; n /= np.linalg.norm(n, axis=1, keepdims=True); N = N * np.sign((N * r).sum(1, keepdims=True) + 1e-9); n = N * (1 - own('HAIR_SOFT')) + n * own('HAIR_SOFT'); return n / np.linalg.norm(n, axis=1, keepdims=True)
+if own('COMBED'): s = dict(s) | dict(np.load(D + 'comb_mesh.npz')) # combed.py
 if WHO != 'vera': hv = settle(s[hk + '_V']); d, j = cKDTree(HV).query(hv, 4); hw = HW[j].mean(1); lowh = np.clip((1.60 - hv[:, 2]) / .06, 0, 1)[:, None]; hw = one(len(hv), 'head') * (1 - lowh) + hw * lowh; hF_, hU_ = s[hk + '_F'], s[hk + '_U']
 if own('BY_FORM'): # hair that runs into the skin would show through it in specks: over the forehead it goes, at the temples it is lifted onto the skin
     o_ = HF[~fi]; sk_ = trimesh.Trimesh(HV, o_, process=False); z_ = np.nonzero((hv[:, 1] < -.01) & (hv[:, 2] < 1.735))[0]; p_, d_, t_ = trimesh.proximity.closest_point(sk_, hv[z_]); n_ = sk_.face_normals[t_]; sd = np.full(len(hv), 1.); sd[z_] = ((hv[z_] - p_) * n_).sum(1); fore = (np.abs(hv[:, 0]) < .052) & (hv[:, 1] < -.05); gone = ((sd < .0016) & fore)[hF_].any(1); side_ = ~fore[z_] & (sd[z_] < .0014) & (sd[z_] > -.008); hv = hv.copy(); hv[z_[side_]] += n_[side_] * (.0014 - sd[z_[side_]])[:, None]; hF_, hU_ = hF_[~gone], hU_[~gone]; print('hair scraps off the forehead', gone.sum(), 'lifted', side_.sum())

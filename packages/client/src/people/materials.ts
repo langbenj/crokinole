@@ -174,7 +174,7 @@ vec3 expression() {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= min( 1.0, vShade * 1.35 );');
   };
-  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide }));
+  const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide, alphaTest: who.colors.hairCut ? 0.5 : 0 }));
   const cool = who.colors.hairCool ? `diffuseColor.rgb *= 1.0 + ( 0.06 + 1.3 * fWarm ) * ${who.colors.hairCool.toFixed(3)} * vec3( -0.14, -0.05, 0.75 );` : '', key = cool ? '-cool' : '';
   if (who.colors.twists) patch(hair, light, { key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
   else if (!cool && !who.colors.hairFray) patch(hair, light, {}); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end

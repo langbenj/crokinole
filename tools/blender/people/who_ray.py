@@ -2,7 +2,7 @@
 L = '/home/claude/concepts/look/ray-'
 OWN = dict(
     LOOKS=L, CUBIC=True, SKIN_A=9, SCAN_A=11, WEAVE='/home/claude/concepts/look/denim.png',
-    HAIR_TONE=[31., 5.5, 11.], OWN_SMILE=True, LID_LINE=True, EVEN_EYES=.0022, LID_OUT=.0011, FLAT=.92, LASH_LINE=0, CORNERS=60, FOLD_SHADE=.75, BITE_MOVE=(.0011, 0), LIDS=1.4, HAIR_CONTRAST=.8, CROWN=(.012, .075, 1.755), COMBED=(620, 520), TIGHT=True, EDGES=True, SCALP_L=-6, SIDEBURN=([1.604, 1.656], [-.010, -.046]), LAUGH=.88, HAIR_SOFT=.72, HAIR_IN=.0025, # ash brown like the portrait; his smiles are the photographs', smile.ts adds nothing
+    HAIR_TONE=[39.5, 6., 13.2], RELIEF=2.2e-5, OWN_SMILE=True, LID_LINE=True, EVEN_EYES=.0022, LID_OUT=.0011, FLAT=.92, LASH_LINE=0, CORNERS=60, FOLD_SHADE=.75, BITE_MOVE=(.0011, 0), LIDS=1.4, HAIR_CONTRAST=.8, CROWN=(.012, .075, 1.755), COMBED=(1500, 460, 45), EDGE_HAIRS=700, TIGHT=True, EDGES=True, SCALP_L=-6, SIDEBURN=([1.604, 1.656], [-.010, -.046]), LAUGH=.88, HAIR_SOFT=.72, HAIR_IN=.0025, # ash brown like the portrait; his smiles are the photographs', smile.ts adds nothing
 )
 def _dye(a):
     """The scan's shirt is a pale even blue: here it gets the mid blue of the portrait, and what the scan has of folds, wear and seams comes out more strongly. T-shirt, jeans and boots stay as they are."""
