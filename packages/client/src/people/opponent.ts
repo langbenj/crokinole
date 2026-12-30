@@ -247,7 +247,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     const top = rig.has('spine3') ? 'spine3' : 'spine1', br = breath * B.breath, shrug = B.shrug + W.shrug + laugh * 0.0085;
     rig.delta(top).multiply(tq.setFromAxisAngle(AX, br * 0.008 - laugh * 0.03)); // the belly jerks, the chest follows
     // an arm that goes out or forward takes its collarbone along: nothing for the first 25 degrees, then a third of the way. Without it the line from neck to elbow was one straight slope
-    for (const sd of ['l', 'r'] as const) { const S = rig.at(`upperarm_${sd}`), E1 = arms[sd].elbow, d = S.distanceTo(E1), up = d > 0.05 && d < 0.6 ? Math.acos(clamp((S.y - E1.y) / d, -1, 1)) : 0; hands[sd].lift.step(clamp((up - 0.44) * 0.34, 0, 0.3), dt); }
+    for (const sd of ['l', 'r'] as const) { const S = rig.at(`upperarm_${sd}`), E1 = arms[sd].elbow, d = S.distanceTo(E1), up = d > 0.05 && d < 0.6 ? Math.acos(clamp((S.y - E1.y) / d, -1, 1)) : 0; hands[sd].lift.step(clamp((up - 0.44) * 0.26, 0, 0.24), dt); }
     for (const sd of ['l', 'r'] as const) rig.set(`clavicle_${sd}`, q().copy(rig.delta(top)).multiply(tq.setFromAxisAngle(AZ, (sd === 'r' ? 1 : -1) * (br * 0.012 + shrug * 5.5 + hands[sd].lift.x - 0.05 * hands[sd].reach.x * (1 - hands[sd].on.x)))).multiply(tq.setFromAxisAngle(AY, (sd === 'r' ? 1 : -1) * (0.16 + 0.24 * hands[sd].reach.x))));
     // the last millimetres are the give of the cushion and of the back
     eye.copy(rig.carry('head', eyeBind)); const give = E.clone().sub(eye).clampLength(0, 0.03); give.y = clamp(give.y, -0.012, 0.012); pel.pos.add(give); eye.copy(rig.carry('head', eyeBind));
