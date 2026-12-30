@@ -78,7 +78,7 @@ def main():
     # keep the mouth bag and the sockets under the skin, deeper the further they are from the opening
     from scipy.sparse.csgraph import dijkstra
     ln = np.linalg.norm(X[E[:, 0]] - X[E[:, 1]], axis=1); g = sp.coo_matrix((np.r_[ln, ln], (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (n, n)).tocsr()
-    outer = (open_ > .3) & ~inside; geo = dijkstra(g, indices=np.nonzero(outer)[0], min_only=True); inn = np.nonzero(~outer & (geo < .2))[0]
+    outer = (open_ > .3) & ~inside; geo = dijkstra(g, indices=np.nonzero(outer)[0], min_only=True); inn = np.nonzero(~outer & (geo < .2) & (inside | (not own('THIN'))))[0]
     for _ in range(3):
         p, dist, tri = trimesh.proximity.closest_point(scan, X[inn]); sd = ((X[inn] - p) * sn[tri]).sum(1); want = -np.minimum(.0045, .9 * np.maximum(0, geo[inn] - .003)); push = np.minimum(0, want - sd); X[inn] += sn[tri] * push[:, None] * .9
     V[used] = X
