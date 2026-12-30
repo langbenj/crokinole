@@ -2,7 +2,7 @@
 import { sculptForearms, trimForearms } from './forearm.ts';
 import { fitCuffs } from './cuff.ts';
 import * as THREE from 'three';
-import { HEAD_REST, headTransform, seatEffort, type AimPreview, type Pose } from '@crok/shared';
+import { BOARD, HEAD_REST, headTransform, seatEffort, type AimPreview, type Pose } from '@crok/shared';
 import type { Mood, PersonView, Quality } from '../contracts.ts';
 import { Arm, bend, EASY, REACH, SHAPES, mix, type Curl, type Ground, type HandShape, type Limits, type Thumb } from './arm.ts';
 import { between, carryPose, DIP, discAt, FLICK, flickPose, shotDir } from './aimpose.ts';
@@ -12,7 +12,7 @@ import { Face, type Body } from './face.ts';
 import { Gaze, type Seen } from './gaze.ts';
 import { loadPerson } from './load.ts';
 import { manMaterials, type ExprUniforms, type FaceLight } from './materials.ts';
-import { CHAIR_Z, clamp, drift, FLOOR, HandGround, lerp, rng, SEAT_TOP, smooth, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
+import { CHAIR_Z, clamp, drift, FLOOR, Glide, HandGround, lerp, rng, SEAT_TOP, smooth, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
 import { free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3 } from './moves.ts';
 import type { Moment } from './moments.ts';
 import { Rig, turn } from './rig.ts';
@@ -33,6 +33,10 @@ const SPINE = ['pelvis', 'spine1', 'spine2', 'spine3', 'neck', 'head'] as const;
 const HINGE = [0.5, 0.82, 1.08, 1.3, 0.95], CURL = [-0.4, -0.12, 0.35, 0.8, 1.15], ROLL = [0.35, 1.22, 1.5, 0.74, 0.22], TURN = [0.12, 0.35, 0.65, 1, 0.8];
 
 const T = TABLE_TOP;
+/** How far a lying hand may be from where it would like to be before he bothers to move it, metres. */
+const STAY = 0.03;
+/** Where his next disc comes from, beside the board (scene.ts), and how long before it is there he reaches for it, seconds. */
+const TRAY = v(0.3, -0.012, 0.455), FETCH = 0.48;
 const RESTS: Record<string, { r: Rest; l: Rest }> = {
   folded: { r: lie(0.135, 0.553, 0.27, SHAPES.over, [0.6, -0.75, 0.45]), l: lie(0.095, 0.545, 0.27, SHAPES.relaxed, [0.6, -0.75, 0.45]) },
   apart: { r: lie(0.325, 0.55, 0.12, SHAPES.drape), l: lie(0.33, 0.542, 0.15, SHAPES.relaxed) },
@@ -40,21 +44,23 @@ const RESTS: Record<string, { r: Rest; l: Rest }> = {
   open: { r: free([0.31, 0.035, 0.585], [0.3, 0.14, -0.94], [0.45, -0.85, -0.05], SHAPES.offer), l: free([0.31, 0.035, 0.585], [0.3, 0.14, -0.94], [0.45, -0.85, -0.05], SHAPES.offer) },
 };
 
-/** Every number of a resting hand on its own spring, so any rest flows into any other. */
+/** Every number of a resting hand on its own spring, so any rest flows into any other. The elbow leads, the wrist goes along, the hand turns after it and the fingers settle last: nothing in an arm stops all at once. */
 class RestSpring {
-  private s: Spring[] = []; /** speed of the wrist over the table */ speed = 0; /** lies on the table: 1 */ lay = 1;
+  private s: Glide[] = []; /** speed of the wrist over the table */ speed = 0; /** lies on the table: 1 */ lay = 1;
   step(h: Rest, dt: number, omega: number): Rest {
     const f = [...h.pos, h.turn, ...h.fwd, ...h.back, h.lay, h.head, ...h.elbow, ...h.shape.index, ...h.shape.middle, ...h.shape.ring, ...h.shape.pinky, ...h.shape.thumb.flat()];
-    if (!this.s.length) this.s = f.map((x) => new Spring(x));
-    const a = f.map((x, i) => this.s[i]!.step(x, dt, omega)), c = (i: number) => a.slice(i, i + 4) as unknown as Curl, t = (i: number) => a.slice(i, i + 3) as V3; this.speed = Math.hypot(this.s[0]!.v, this.s[2]!.v); this.lay = a[10]!;
+    if (!this.s.length) this.s = f.map((x) => new Glide(x));
+    // the way a free hand points only counts off the table: it is there from the start and stays to the end, so that `lay` alone turns the hand over, evenly. Both at once whirled it round
+    for (let i = 4; i < 10; i++) if (h.lay > 0.5) f[i] = this.s[i]!.x; else if (this.s[10]!.x > 0.98) this.s[i]!.snap(f[i]!);
+    const a = f.map((x, i) => this.s[i]!.step(x, dt, omega * (i < 3 ? 1 : i < 12 ? 0.88 : i < 15 ? 1.1 : 0.8))), c = (i: number) => a.slice(i, i + 4) as unknown as Curl, t = (i: number) => a.slice(i, i + 3) as V3; this.speed = Math.hypot(this.s[0]!.v, this.s[2]!.v); this.lay = a[10]!;
     return { pos: t(0), turn: a[3]!, fwd: t(4), back: t(7), lay: a[10]!, head: a[11]!, elbow: t(12), shape: { index: c(15), middle: c(19), ring: c(23), pinky: c(27), thumb: [t(31), t(34), t(37)] as unknown as Thumb } };
   }
 }
 /** What one arm is up to. `on` runs from 0 (resting) to 1 (hand behind the disc). */
 class Hand {
-  readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false; /** last answer of the fingertips, and pictures since */ felt: number[] | null = null; wait = 0;
+  readonly rest = new RestSpring(); readonly on = new Spring(0, 9); readonly grip = new Spring(0, 11); readonly reach = new Spring(0, 8); readonly up = new Spring(0, 14); readonly fingers = [0, 1, 2, 3].map(() => new Spring(0, 18)); started = false; /** 1 from the moment he reaches out: chest and shoulder begin with the hand, not after it */ out = 0; /** last answer of the fingertips, and pictures since */ felt: number[] | null = null; wait = 0;
   /** seconds into his last flick, kept until the hand is back so that the open hand never snaps shut; `old` fades out when he aims again before that */ t = -1; last: HandShape = SHAPES.relaxed; old: HandShape | null = null; readonly fade = new Spring(0, 12); readonly clear = new Spring(0, 7); /** how much further down the hand points so that the nail comes to the disc though the palm lies over the rail, and what is still missing (metres) */ readonly dip = new Spring(0, 9); high = 0;
-  /** the place this hand is at; it stays there while the other hand goes elsewhere */ readonly place = new Spring(0, 14); readonly aim = new Spring(0, 16); readonly drag = new Spring(0, 22); readonly x = new Spring(0, 15); readonly z = new Spring(0, 15);
+  /** the place this hand is at; it stays there while the other hand goes elsewhere */ readonly place = new Spring(0, 14); readonly aim = new Spring(0, 16); readonly drag = new Spring(0, 22); readonly x = new Glide(0, 14); readonly z = new Glide(0, 14); /** where it was put down on the table, and whether it is being put somewhere else just now */ readonly put = new THREE.Vector2(); readonly was = new THREE.Vector2(); off = false; readonly hop = new Spring(0, 26); /** how fast the wrist goes, smoothed, 0..1 */ readonly hurry = new Spring(0, 14); readonly last3 = new THREE.Vector3();
   constructor(readonly side: 'l' | 'r', readonly arm: Arm, readonly m: number) {}
 }
 
@@ -75,7 +81,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   if (!skin) throw new Error('people: no hands mesh');
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
   sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); } if (cloth) trimForearms(skin, cloth, rig, [arms.r, arms.l]); } // the few points are enough to know where they touch
-  for (const a of [arms.r, arms.l]) a.roll = { upper: 0, lower: 0.42, twist: 0.88 };
+  for (const a of [arms.r, arms.l]) { a.front = who.build.front ?? a.front; a.roll = { upper: 0, lower: 0.42, twist: 0.88 }; }
   const ground = new HandGround();
   const bind = SPINE.map((n) => rig.bind(rig.has(n) ? n : 'spine1').clone());
   const eyeBind = rig.has('eye_l') ? rig.bind('eye_l').clone().add(rig.bind('eye_r')).multiplyScalar(0.5) : bind[5]!.clone().add(v(0, 0.05, -0.1)); eyeBind.z -= 0.011;
@@ -83,11 +89,11 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const hipDrop = bind[0]!.y - (rig.bind('thigh_l').y + rig.bind('thigh_r').y) / 2;
 
   let pose: Pose = { side: 0, forward: 0, rise: 0, yaw: 0 }, aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, mood: Mood = 'waiting', forced: string | null = null;
-  let flickT = -1, time = 0, target: THREE.Vector3 | null = null, clearAim = false, held: THREE.Vector3 | null = null; const heldAt = v(0, 0.03, 0.3);
+  let flickT = -1, time = 0, target: THREE.Vector3 | null = null, clearAim = false, held: THREE.Vector3 | null = null, fetchAt = 1e9; const heldAt = v(0, 0.03, 0.3), heldV = v(); let carried = false, /** how fast the disc in his hand goes along the line, radians a second */ swing = 0;
   const eyes = new Gaze(rng(53)), discs: Seen[] = [], youAt = v(); let youKnown = false, calmed = false, aimSpot = 0, aimNext = 0, later: { m: Moment; at: number } | null = null, acted = false;
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
-  const chest = new Spring(0, 7), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true, coverAge = 99; const covered = v(9, 9, 9);
+  const chest = new Glide(0, 6.5), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true, coverAge = 99; const covered = v(9, 9, 9); let coverStill = 1; const covering = new Spring(0, 10);
   const mover = new Mover(rng(41), { ...MOVES, ...who.moves }), hop = new Spring(0, 9), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
   const eye = v(), s = { a: 0.2, c: 0.35, r: 0 };
@@ -109,6 +115,8 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     return tmp.subVectors(eyeBind, bind[5]!).applyQuaternion(headQ).add(Pn[5]!);
   }
 
+  /** From his hips to his eyes when he sits as straight as he can. */
+  const TALL = (() => { hip0.set(0, 0, 0); let l = 9; for (const a of [0, 0.3, 0.6]) l = Math.min(l, stack(a, -0.1, 0, 0, 0).distanceTo(Pn[0]!)); return l; })();
   const spot = v();
   /** How far along his line the first disc lies, or the middle of the board. */
   function reachOf(d: THREE.Vector3, dir: THREE.Vector3): number { let best = Math.max(0.2, -(d.x * dir.x + d.z * dir.z)); for (const q of discs) { const x = q.x - d.x, z = q.z - d.z, s = x * dir.x + z * dir.z; if (s > 0.05 && s < best && Math.abs(x * dir.z - z * dir.x) < 0.032) best = s; } return best; }
@@ -139,52 +147,63 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const trunk = ['pelvis', 'spine1', 'spine2', 'spine3'].map(() => v());
   /** Which hand takes the shot. Discs on his left and lines to his right suit the left hand: thumb side up, forearm behind the disc. He keeps the hand he began with unless it gets awkward. */
   function choose(act: boolean): void {
-    if (!act || flickT >= 0) return; const p = last.place, line = last.aim - p, want = line - 0.8 * p, idle = hands.l.on.x < 0.08 && hands.r.on.x < 0.08, keep = idle ? 0.1 : last.drag > 0.08 ? 0.75 : 0.42;
+    if (!act || flickT >= 0) return; const p = last.place + (held ? clamp(swing * 0.42, -0.4, 0.4) : 0) /* where the disc is going, so that the other hand is there in time */, line = last.aim - p, want = line - 0.8 * p, idle = hands.l.on.x < 0.08 && hands.r.on.x < 0.08, keep = idle ? 0.1 : last.drag > 0.08 ? 0.75 : held ? 0.3 : 0.42;
     if (shooter === 'r' ? want > keep : want < (idle ? keep : -keep)) shooter = shooter === 'r' ? 'l' : 'r';
   }
+  const ahead = v();
   const lying = (A: Arm, m: number, l: THREE.Vector3, turnIn: number, tilt: number) => { // heads on from the forearm, flat on the table with the thumb side a little higher
     const a = Math.atan2(l.x * m, -l.z) - turnIn, f = v(Math.sin(a) * m * Math.cos(tilt), -Math.sin(tilt), -Math.cos(a) * Math.cos(tilt)), out = v(Math.cos(a) * m, 0, Math.sin(a)); return A.orient(f, v(0, 1, 0).addScaledVector(out, 0.13).addScaledVector(f, Math.sin(tilt)).normalize());
   };
   function moveArm(H: Hand, rest: Rest, sway: number, dt: number, under: Ground, brace: boolean): void {
-    const { arm: A, m, side: sd } = H, k = smooth(H.on.x), S = rig.at(`upperarm_${sd}`).clone(), R = H.rest.step(rest, dt, mover.name ? mover.pace : 6.5), lay = clamp(R.lay), torso = trunk;
+    const { arm: A, m, side: sd } = H, k = smooth(H.on.x),  S = rig.at(`upperarm_${sd}`).clone(), R = H.rest.step(rest, dt, (mover.name ? mover.pace : 6.5) * (m > 0 ? 0.88 : 1.04) /* never both at once; and the hand that comes to lie on top arrives last */), lay = clamp(R.lay), torso = trunk;
+    ground.hurry = H.hurry.x * (1 - k);
     // the resting wrist goes along with a lean, and never farther than the arm reaches
     const w = v(m * R.pos[0], R.pos[1], R.pos[2]), hd = clamp(R.head); if (hd > 0.001) w.lerp(rig.carry('head', w.clone().sub(headHome).add(bind[5]!)), hd); w.x += sway * lay;
     const free = H.clear.step(brace ? 1 : 0, dt) * lay; w.z = Math.max(w.z, lerp(w.z, 0.578, free * smooth((Math.abs(S.x - w.x) - 0.17) / 0.14))); // a lean lifts this shoulder: the hand comes back to the table edge rather than in toward the board
     const dy = w.y - S.y, far = Math.sqrt(Math.max(0.01, REACH_L ** 2 - dy * dy)), dz = clamp(w.z - S.z, -far, far), dx = Math.sqrt(far * far - dz * dz); w.set(S.x + clamp(w.x - S.x, -dx, dx), w.y, S.z + dz); w.z = Math.max(w.z, lerp(w.z, Math.sqrt(Math.max(0, hem ** 2 - w.x ** 2)) + 0.2, free)); /* and the fingers stay off the rail */ // sideways toward the shoulder first, back from the table only if that is not enough
-    if (!H.started) { H.x.snap(w.x); H.z.snap(w.z); } w.x = H.x.step(w.x, dt); w.z = H.z.step(w.z, dt);
+    // a hand that lies on the table stays where it lies while he sways and leans; when it no longer suits him he picks it up and puts it down elsewhere. It never creeps over the wood
+    if (!H.started) { H.x.snap(w.x); H.z.snap(w.z); H.put.set(w.x, w.z); H.was.copy(H.put); }
+    { const P = H.put, go = Math.hypot(w.x - H.was.x, w.z - H.was.y) / Math.max(dt, 1e-3); H.was.set(w.x, w.z); if (!H.off) H.off = H.rest.speed > 0.1 || Math.hypot(w.x - P.x, w.z - P.y) > STAY * lay * (1 - k) || Math.hypot(P.x - S.x, dy, P.y - S.z) > REACH_L + 0.006; else if (go < 0.03 && H.rest.speed < 0.03 && Math.hypot(H.x.x - w.x, H.z.x - w.z) < 0.004) H.off = false; if (H.off) P.set(w.x, w.z); w.x = H.x.step(P.x, dt); w.z = H.z.step(P.y, dt); }
     if (lay < 0.5) { mover.shaking(sd, shaken); const q = 1 - 2 * lay; w.x += m * shaken[0] * q; w.y += shaken[1] * q; w.z += shaken[2] * q; }
     const fq = A.orient(v(m * R.fwd[0], R.fwd[1], R.fwd[2]).normalize(), v(m * R.back[0], R.back[1], R.back[2]).normalize()); if (hd > 0.001) fq.premultiply(q().slerp(headQ, hd));
     const restQ = (l: THREE.Vector3) => lay > 0.999 ? lying(A, m, l, R.turn + drift(time, 11 + m) * 0.02, 0.05) : fq.clone().slerp(lying(A, m, l, R.turn, 0.05), lay);
     const gr = smooth(H.grip.x), f = k > 0.001 ? between(A, flickPose(A, { place: H.place.x, aim: H.aim.x, drag: H.drag.x }, H.t, S, FLICK.strike, 0.022, H.dip.x), gr > 0.001 ? carryPose(A, heldAt, S) : null!, gr) : null; let base = f ? mix(R.shape, f.shape, k) : R.shape; const gone = H.fade.step(0, dt); if (H.old && gone > 0.002) base = mix(base, H.old, gone); H.last = base;
-    const bent: HandShape = { ...base }; const pat = mover.hand === sd ? mover.lift * lay * (1 - k) : 0, tap = mover.hand === sd ? mover.drum * lay * (1 - k) : 0; FINGERS.forEach((n, i) => { bent[n] = bend(base[n], H.fingers[i]!.x - (tap > 0 ? 11 * tap * Math.max(0, Math.sin(2 * Math.PI * (time * 1.9 + i * 0.17))) ** 2 : 0) - 13 * pat); }); const cloud = A.cloud(bent), palm = [0, 1], all = [0, 1, 2, 3, 4, 5], hop = clamp(H.rest.speed * 0.075, 0, 0.032) * (1 - k);
+    const bent: HandShape = { ...base }; const pat = mover.hand === sd ? mover.lift * lay * (1 - k) : 0, tap = mover.hand === sd ? mover.drum * lay * (1 - k) : 0; FINGERS.forEach((n, i) => { bent[n] = bend(base[n], H.fingers[i]!.x - (tap > 0 ? 11 * tap * Math.max(0, Math.sin(2 * Math.PI * (time * 1.9 + i * 0.17))) ** 2 : 0) - 13 * pat); }); const cloud = A.cloud(bent), palm = [0, 1], all = [0, 1, 2, 3, 4, 5], hop = H.hop.step(0.034 * (1 - Math.exp(-Math.max(H.off ? H.rest.speed : 0, 0.8 * Math.hypot(H.x.v, H.z.v)) * 2.4)) * (1 - k), dt);
     if (!f) H.dip.snap(0); else if (H.t < 0) H.dip.step(k > 0.5 && gr < 0.5 ? clamp(H.dip.x + H.high * DIP.gain, 0, DIP.most * (1 - smooth((Math.abs(H.aim.x) - 0.75) / 0.35))) : 0, dt); const seat = w.clone(); let top = -9; // how high the wrist must be for the skin to clear or touch what is under it
     const at = (h: THREE.Quaternion): THREE.Vector3 => {
       const p = w.clone(); if (lay > 0.001) { const c = p.y + A.lift(cloud, h, p, under, palm); seat.copy(p).setY(c + 0.0022); p.y = lerp(p.y, seat.y, lay); }
-      if (f) { p.lerp(f.at(h), k); p.y += 0.055 * Math.sin(Math.PI * k) + 0.03 * k * gone; } p.y += hop;
+      if (f) { p.lerp(f.at(h), k); p.y += 0.055 * Math.sin(Math.PI * lerp(H.on.x, k, H.on.x)) /* up first, then across */ + 0.03 * k * gone; } p.y += lay > 0.001 ? hop * clamp(1 - (seat.y - TABLE_TOP - 0.045) / 0.05) /* high enough already over the rail or the other hand */ : hop;
       top = p.y + A.lift(cloud, h, p, under, all) + 0.0022; const ax = A.elbow.x - p.x, az = A.elbow.z - p.z, al = Math.hypot(ax, az) || 1; for (let i = 0; i < 4; i++) { const t = (i * 0.03) / A.L2; for (const o of [-1, 0, 1]) top = Math.max(top, under(p.x + ax * t - (az / al) * 0.027 * o, p.z + az * t + (ax / al) * 0.027 * o) + (o ? 0.024 : 0.031) + 0.0015 * i - (A.elbow.y - p.y) * t); } // skin, then the last nine centimetres of forearm, as broad as it is
       return p.setY(H.started ? Math.max(p.y, H.up.x, top - 0.004) : Math.max(p.y, top));
     };
     const lim: Limits = { ...EASY }; for (const n in lim) lim[n as keyof Limits] = lerp(EASY[n as keyof Limits], REACH[n as keyof Limits], Math.max(k, 1 - lay));
     const el = v(m * R.elbow[0], R.elbow[1], R.elbow[2]), Q = A.pose((l) => (f ? restQ(l).slerp(f.q, k) : restQ(l)), at, bent, dt, torso, lim, el, smooth((clamp(R.head) - 0.7) / 0.3) * (1 - lay) * (1 - k));
     H.high = f ? A.wrist.y + A.reach(bent, 'index', Q).y - 0.0135 : 0;
+    // what will be under the hand in a moment already counts: it rises before it gets to the rail or to the other hand, not when it bumps into them
+    let soon = top; if (dt > 1e-4 && H.started) { const vx = (A.wrist.x - H.last3.x) / dt, vz = (A.wrist.z - H.last3.z) / dt, go = Math.hypot(vx, vz); if (go > 0.1 && go < 4) for (const t of [0.09, 0.18]) { ahead.copy(A.wrist); ahead.x += vx * t; ahead.z += vz * t; soon = Math.max(soon, Math.min(ahead.y + A.lift(cloud, Q, ahead, under, all) + 0.0022, top + 0.05) - (t > 0.1 ? 0.006 : 0)); } }
     // rises at once, sinks softly; fingers find the surface by bending at the knuckle
-    if (top > H.up.x) { H.up.step(top, dt, 32); H.up.x = Math.max(H.up.x, top - 0.004); } else H.up.step(top, dt, 14);
+    if (soon > H.up.x) { H.up.step(soon, dt, top > H.up.x ? 32 : 24); H.up.x = Math.max(H.up.x, top - 0.004); } else H.up.step(soon, dt, 14);
     const find = lay * (1 - k) * clamp(1 - H.rest.speed * 3), feel = find > 0.01 && (!H.felt || H.rest.speed > 0.004 || ++H.wait >= (m > 0 ? 5 : 6)); if (feel) { H.wait = 0; H.felt = A.drape(base, Q, seat, under); } if (find <= 0.01) H.felt = null; const want = H.felt ?? [0, 0, 0, 0]; /* a hand that lies still feels the table a dozen times a second, not at every picture */ H.fingers.forEach((s, i) => (H.started ? s.step(want[i]! * find, dt) : s.snap(want[i]! * find))); H.started = true;
-    H.reach.step(clamp((S.distanceTo(A.wrist) - 0.45) * 8) * Math.max(k, lay), dt);
+    if (dt > 1e-4) { H.hurry.step(Math.max(H.out * (1 - H.on.x), 0.55 * smooth((Math.max(H.rest.speed, Math.hypot(A.wrist.x - H.last3.x, A.wrist.z - H.last3.z) / dt) - 0.06) / 0.25)), dt, 26); H.last3.copy(A.wrist); }
+    H.reach.step(clamp((S.distanceTo(A.wrist) / (A.L1 + A.L2) - 0.8) * 5.5) * Math.max(k, lay), dt);
   }
 
   function update(dt: number): void {
     dt = clamp(dt, 0, 0.1); time += dt;
     if (flickT >= 0) { flickT += dt; if (flickT > FLICK.back) { flickT = -1; if (clearAim) { aim = null; clearAim = false; } } }
-    if (held) { heldAt.copy(held); last = { place: Math.atan2(held.x, held.z), aim: 0, drag: 0 }; } else if (aim) last = aim;
-    const act = !!aim || !!held || flickT >= 0; if (aim && !acted) face.hush(); acted = !!aim; /* he can pick up a disc and still smile about the last one, but not line up */ if (later && time > later.at) { const m = later.m; later = null; if (!acted) face.feel(m); } eyes.step(dt, discs, eye); for (const H of [hands.r, hands.l]) { if (H.on.x < 0.05) H.grip.snap(held ? 1 : 0); else H.grip.step(held ? 1 : 0, dt); }
+    if (held || aim || flickT >= 0 || time > fetchAt + FETCH + 0.6) fetchAt = 1e9; const fetch = time >= fetchAt, grab = !!held || fetch;
+    if (held && dt > 0) { if (carried) { heldV.copy(held).sub(heldAt).divideScalar(dt).clampLength(0, 1.2); } carried = true; } else { carried = false; if (!grab && heldV.lengthSq() > 1e-6) { heldAt.addScaledVector(heldV, dt); heldV.multiplyScalar(Math.exp(-14 * dt)); } } // let go in full swing, a hand does not stop dead
+    if (grab) { heldAt.copy(held ?? TRAY); const to = Math.atan2(heldAt.x, heldAt.z); swing += (carried && dt > 0 && Math.abs(Math.hypot(heldAt.x, heldAt.z) - BOARD.outerLineR) < 0.004 ? (to - last.place) / dt - swing : -swing) * Math.min(1, dt * 12); last = { place: Math.atan2(heldAt.x, heldAt.z), aim: 0, drag: 0 }; } else if (aim) last = aim;
+    const act = !!aim || grab || flickT >= 0; if (aim && !acted) face.hush(); acted = !!aim; /* he can pick up a disc and still smile about the last one, but not line up */ if (later && time > later.at) { const m = later.m; later = null; if (!acted) face.feel(m); } eyes.step(dt, discs, eye); for (const H of [hands.r, hands.l]) { if (H.on.x < 0.05) H.grip.snap(grab ? 1 : 0); else H.grip.step(grab ? 1 : 0, dt); }
     
     mover.update(dt, !calmed && !act && !forced && !face.busy && seatEffort(pose) < 0.3 && mood === 'waiting' && hands.r.on.x < 0.02 && hands.l.on.x < 0.02); if (mover.name && (act || forced || (mood !== 'waiting' && mover.moves[mover.name]!.often > 0))) mover.leave();
     const W = {} as Sway; for (const n in sw) W[n as keyof Sway] = sw[n as keyof Sway].step(mover.body[n as keyof Sway], dt, act ? 8 : 4.6);
     choose(act); const onDisc = Math.max(hands.r.on.x, hands.l.on.x);
     if (!act && onDisc < 0.02) { as.place.snap(last.place); as.aim.snap(last.aim); }
     as.place.step(last.place, dt); as.aim.step(last.aim, dt); if (flickT < 0) as.drag.step(aim ? aim.drag : 0, dt);
-    for (const sd of ['r', 'l'] as const) { const H = hands[sd], other = hands[sd === 'r' ? 'l' : 'r'], go = act && !mover.leaving && sd === shooter && other.on.x < 0.3 && (H.on.x > 0.05 || arms.r.wrist.x - arms.l.wrist.x > (sd === 'l' ? 0.3 : 0.2)); if (sd === shooter && flickT >= 0) H.t = flickT; else if (H.t >= 0 && (go || H.on.x < 0.02)) { H.old = H.last; H.fade.snap(1); H.t = -1; } if (sd === shooter && (go || flickT >= 0 || H.on.x < 0.02)) { if (H.on.x < 0.02) { H.place.snap(last.place); H.aim.snap(last.aim); H.drag.snap(0); } H.place.step(last.place, dt); H.aim.step(last.aim, dt); if (flickT < 0) H.drag.step(aim ? aim.drag : 0, dt); } H.on.step(go ? 1 : 0, dt, go ? 7.5 : 6); }
+    // a disc goes from hand to hand: the one that has it holds on until the other has it too
+    const pass = !!held && hands[shooter === 'r' ? 'l' : 'r'].on.x > 0.6 && hands[shooter].on.x < 0.84;
+    for (const sd of ['r', 'l'] as const) { const H = hands[sd], other = hands[sd === 'r' ? 'l' : 'r'], go = (pass && sd !== shooter) || act && !mover.leaving && sd === shooter && (other.on.x < 0.3 || !!held) && (H.on.x > 0.05 || arms.r.wrist.x - arms.l.wrist.x > (sd === 'l' ? 0.3 : 0.2)); if (sd === shooter && flickT >= 0) H.t = flickT; else if (H.t >= 0 && (go || H.on.x < 0.02)) { H.old = H.last; H.fade.snap(1); H.t = -1; } if (sd === shooter && (go || flickT >= 0 || H.on.x < 0.02)) { if (H.on.x < 0.02) { H.place.snap(last.place); H.aim.snap(last.aim); H.drag.snap(0); } H.place.step(last.place, dt); H.aim.step(last.aim, dt); if (flickT < 0) H.drag.step(aim ? aim.drag : 0, dt); } H.on.step(go ? 1 : 0, dt, go ? (pass ? 6.6 : 7.5) : other.on.x > 0.5 ? 5 : 6); H.out = go ? 1 : 0; }
     face.mood = act && !face.busy ? 'aiming' : mood; face.update(dt, clamp((who.face.lids?.[0] ?? 0.25) + Math.max(0, eyePitch.x) * (who.face.lids?.[1] ?? 1.7), 0.1, 0.76));
     if (face.wants) { const n = face.wants; face.wants = null; if (!calmed && !act && !forced && hands.r.on.x < 0.02 && hands.l.on.x < 0.02 && seatEffort(pose) < 0.3) { mover.play(n, shooter === 'l' && rand() < 0.5); if (n === 'fold') { rest = 'folded'; nextRest = time + 10; } else if (n !== 'fold') { rest = 'apart'; nextRest = Math.max(nextRest, time + 5); } } }
     const B = calmed ? calm(face.body) : face.body, breath = Math.sin(time * 1.55) * 0.5 + Math.sin(time * 3.1 - 0.6) * 0.12, laugh = calmed ? 0 : face.ha;
@@ -197,13 +216,15 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // --- hips: how far he goes over follows from where his head has to be; while he lines up he is never on both cheeks. What the roll does not give, a shuffle on the seat does
     const side = Math.abs(h.x) > 0.02 ? Math.sign(h.x) : (act && Math.sign(lean.x)) || (shooter === 'r' ? 1 : -1), over = Math.asin(clamp(Math.abs(h.x) / 0.8, 0, 0.6)), want = lean.step(side * Math.min(0.42, over * 1.18 + (act ? 0.1 * (1 - over * 2.5) : 0) + ps.rise.x * 0.12) + side * balance(act), dt, 6);
     slide.step(clamp(h.x - 0.8 * Math.sin(want) - CHEEK * Math.sign(want) * (1 - Math.cos(want)), -0.075, 0.075), dt); const tl = lift.step(ps.rise.x * 0.14 * side, dt);
-    hip0.set(slide.x, SEAT_TOP + seatUp + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp(0.05 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
+    hip0.set(slide.x, SEAT_TOP + seatUp + HIP_H + 0.018 * ps.rise.x, CHAIR_Z + 0.05 - clamp((who.build.follow ? 0.045 * toward.x : 0) + 0.05 * ps.forward.x + 0.12 * ps.rise.x + 0.05 * Math.abs(ps.side.x), 0, 0.17)); // he shuffles forward on the seat to lean in; never off it
+    // nobody is taller than he is: a place his back cannot reach is brought to where it can, softly. Left out of reach, the solver below had nothing to hold on to and threw him about
+    { const o = Pn[5]!.set(hip0.x, hip0.y + hipDrop, hip0.z), d = E.clone().sub(o), far = Math.max(0, d.length() / TALL - 0.965), l = d.multiply(tmp.set(1 / (1 + 0.4 * far), 1, 1 / (1 + 0.4 * far))).length(), over = l / TALL - 0.965; if (over > 0) /* rather less far forward than sunk down */ E.copy(o).addScaledVector(d, (TALL * (0.965 + 0.035 * (1 - Math.exp(-over / 0.035)))) / l); }
     // --- where he looks decides how the head sits
     const look3 = gazeTarget(), to = look3.clone().sub(eye.lengthSq() ? eye : E), gy = Math.atan2(to.x, -to.z), gp = Math.atan2(-to.y, Math.hypot(to.x, to.z));
     const hy = headYaw.step(clamp(h.yaw + (gy - h.yaw) * 0.55, -0.9, 0.9) + B.yaw + W.yaw, dt, 6.5), hp = headPitch.step(Math.min(clamp(gp * 0.58 - 0.02, -0.25, 0.62) + B.pitch + W.pitch, gp + EYES_UP), dt, gp + 0.1 < headPitch.x ? 10 : 6.5), hr = s.r * 0.3 + B.roll + W.roll + drift(time, 9) * 0.008;
     headQ.setFromAxisAngle(AY, -hy).multiply(tq.setFromAxisAngle(AZ, -hr)).multiply(tq.setFromAxisAngle(AX, -hp + laugh * 0.016));
     // --- shoulders turn into the shot; hinge, curl and roll are solved so that the eyes land exactly on E
-    const far = (m: number) => m * hands[m > 0 ? 'r' : 'l'].on.x * clamp((v(h.x + m * 0.2, 0.2, h.z + 0.08).distanceTo(discAt(as.place.x)) - 0.4) * 2.6, 0, 0.62), ty = chest.step(far(1) + far(-1) - hy * 0.22 - W.turn + drift(time, 3) * 0.02 * still, dt);
+    const far = (m: number) => m * hands[m > 0 ? 'r' : 'l'].out * clamp((v(h.x + m * 0.2, 0.2, h.z + 0.08).distanceTo(discAt(as.place.x)) - 0.78 * REACH_L) * 2.6, 0, 0.62), ty = chest.step(far(1) + far(-1) - hy * 0.22 - W.turn + drift(time, 3) * 0.02 * still, dt);
     const e0 = v(), J = [v(), v(), v()] as [THREE.Vector3, THREE.Vector3, THREE.Vector3], er = v(), d = 1e-3;
     for (let it = 0; it < 6; it++) {
       e0.copy(stack(s.a, s.c, s.r, ty, 0)); er.subVectors(E, e0); if (er.lengthSq() < 1e-9) break;
@@ -235,7 +256,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     // --- arms: the left hand first, since the right one may lie on it
     const own = (mover.leaving || (!act && !forced)) && mover.name, name = forced ?? (act || effort > 0.35 ? 'brace' : rest), hold = rests[name]!, sway = h.x * (name === 'brace' ? 0.2 : 0.5); ['pelvis', 'spine1', 'spine2', 'spine3'].forEach((n, i) => trunk[i]!.copy(rig.at(n)));
     const near = (g: Ground): Ground => (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < TABLE_HALF + 0.03 ? g(x, z) : FLOOR);
-    moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && (below ? arms.l.wrist.y < TABLE_TOP + 0.13 : arms.l.wrist.y < TABLE_TOP + 0.075 && (arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3)) /* never slipped in under a hand that is already down: that threw it up */; { const w = arms.l.wrist, still = below && covered.distanceTo(w) < 0.0008 && ++coverAge < 8; if (!still) { ground.clear(); coverAge = 0; if (below) { ground.cover(rig, 'l', arms.l); covered.copy(w); } else covered.set(9, 9, 9); } } moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
+    moveArm(hands.l, (own && mover.l) || hold.l, sway, dt, ground.table, name === 'brace'); /* only a hand that lies on the table can be lain upon */ below = hands.l.rest.lay > 0.97 && hands.l.on.x < 0.5 && arms.l.wrist.y < TABLE_TOP + 0.2; { const over = arms.r.wrist.y > arms.l.wrist.y + 0.012 || arms.r.wrist.x - arms.l.wrist.x > 0.3; /* found side by side they part gently: at once it threw the upper one up */ ground.sunk = 0.14 * (1 - smooth(covering.step(below ? 1 : 0, dt, !below ? 12 : over ? 10 : 4))); } { const w = arms.l.wrist, calm = 1 - smooth((Math.hypot(hands.r.x.v - hands.l.x.v, hands.r.z.v - hands.l.z.v) - 0.015) / 0.1), still = below && covered.distanceTo(w) < 0.0008 && Math.abs(calm - coverStill) < 0.02 && ++coverAge < 8; if (!still) { ground.clear(); coverAge = 0; if (below) { ground.cover(rig, 'l', arms.l, calm); covered.copy(w); coverStill = calm; } else covered.set(9, 9, 9); } } moveArm(hands.r, (own && mover.r) || hold.r, sway, dt, ground.any, name === 'brace');
 
     // --- eyes do the rest of the looking
     const loc = look3.clone().sub(eye).applyQuaternion(headQ.clone().invert());
@@ -258,7 +279,10 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     feel(m) { if (m.kind === 'round' || m.kind === 'match' || m.kind === 'after') later = { m, at: time + (face.busy ? 0.7 : 0.15) }; else if (!aim) face.feel(m); }, // the last shot has its moment first
     watch(all, you) { discs.length = all.length; for (let i = 0; i < all.length; i++) { const p = inward(all[i]!, tmp); discs[i] = Object.assign(discs[i] ?? { id: 0, x: 0, y: 0, z: 0 }, { id: all[i]!.id, x: p.x, y: p.y, z: p.z }); } youKnown = !!you; if (you) inward(you, youAt); },
     anticipate(t) { face.anticipate(t); },
-    pause() { if (calmed) return 0; const n = mover.name; if (n && mover.moves[n]!.often === 0) return Math.max(0, mover.moves[n]!.len - mover.time - 0.5); const t = face.gestureIn; return t === null ? 0 : t + 1.2; },
+    pause() { // asked once, when his turn begins: his hand sets out so that it is there when the disc is
+      let w = 0; if (!calmed) { const n = mover.name, t = face.gestureIn; if (n && mover.moves[n]!.often === 0) w = Math.max(0, mover.moves[n]!.len - mover.time - 0.5); else if (t !== null) w = t + 1.2; }
+      if (held || aim || calmed) return w; w = clamp(w + FETCH, 0, 1.2); fetchAt = time + w - FETCH; return w;
+    },
     lookAt(t) { target = t ? inward(t, v()) : null; },
     move(n, flip) { if (n) mover.play(n, flip); else mover.leave(); },
     hold(n) { forced = n && rests[n] ? n : null; },

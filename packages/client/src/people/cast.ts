@@ -20,7 +20,7 @@ export interface Character {
   /**
    * How big he is and how he sits. hipH: hip joint over the loaded seat; cheek: middle of the hips to its edge; seatUp: how much higher than the chair he sits (a cushion, his knees);
    * head: where his eyes are from where the player's would be in that place, metres up and toward the board; reach: how far a wrist goes from its shoulder; hem: least distance of a resting wrist from the middle of the board.
-   */ build: { hipH: number; cheek: number; seatUp: number; head: [number, number]; reach: number; hem: number; /** short arms: he leans over to the disc he picks up or shoots, by this share of its way from the middle and so many metres nearer */ follow?: [number, number] };
+   */ build: { hipH: number; cheek: number; seatUp: number; head: [number, number]; reach: number; hem: number; /** belly and chest: how far they reach forward of the spine, room for the arm included; without it 0.215 */ front?: number; /** short arms: he leans over to the disc he picks up or shoots, by this share of its way from the middle and so many metres nearer */ follow?: [number, number] };
   /** The armhole of his shirt as it came, if it has to be cut to size: shirt.ts. */ shirt: Tailoring | null;
   /** Resting places of the hands that differ from the usual: opponent.ts RESTS. */ rests?: Record<string, { r: Rest; l: Rest }>;
   scripts: Record<string, Script[]>; moods: Record<Mood, MoodLook>; /** While a disc is still on its way to the hole; without it Ray's look (face.ts TENSE). */ tense?: MoodLook;
