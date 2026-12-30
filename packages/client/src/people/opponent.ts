@@ -19,6 +19,7 @@ import { CHAIR_Z, clamp, drift, FLOOR, Glide, HandGround, lerp, rng, SEAT_TOP, s
 import { free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3 } from './moves.ts';
 import type { Moment } from './moments.ts';
 import { Rig, turn } from './rig.ts';
+import { swayDepth } from './sway.ts';
 import { tailorShirt } from './shirt.ts';
 export type { Rest } from './moves.ts';
 
@@ -101,6 +102,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
   const chest = new Glide(0, 6.5), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true, coverAge = 99; const covered = v(9, 9, 9); let coverStill = 1; const covering = new Spring(0, 10);
+  { const h = bind[5]!; look.sway.uniforms.hPivot.value.set(-h.x, h.y, -h.z); for (const m of meshes) if (m.name === 'hair' && m.castShadow) m.customDepthMaterial = swayDepth(look.sway); }
   const mover = new Mover(rng(41), { ...MOVES, ...who.moves }), hop = new Spring(0, 9), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
   const eye = v(), s = { a: 0.2, c: 0.35, r: 0 };
@@ -272,7 +274,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -EYES_UP, 0.55), dt, eyePitch.x > 0.12 && loc.y > 0 ? 24 : 75);
     const verge = Math.atan(apart / Math.max(0.3, loc.length())) + (who.face.inward ?? -0.028); // each eye turns in to meet the other on the target; the pupil itself points a little outward of what one looks at
     for (const [n, m] of [['eye_l', 1], ['eye_r', -1]] as const) rig.set(n, q().copy(headQ).multiply(tq.setFromAxisAngle(AY, -eyeYaw.x - m * verge)).multiply(tq.setFromAxisAngle(AX, -eyePitch.x)));
-    rig.commit(); face.apply(meshes, look.expr, [-eyePitch.x, -eyePitch.x]);
+    rig.commit(); { const far = look.sway.step(headQ, rig.at('head'), dt, calmed); for (const m of meshes) if (m.customDepthMaterial) m.userData['sway'] = far; } face.apply(meshes, look.expr, [-eyePitch.x, -eyePitch.x]);
   }
 
   /** Reduced motion: only a quarter of what the body does goes with the face. */
@@ -297,7 +299,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     hold(n) { forced = n && rests[n] ? n : null; },
     update,
     settle(seconds = 2) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
-    dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); } for (const m of new Set(Object.values(look.byName))) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
+    dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); m.customDepthMaterial?.dispose(); } for (const m of new Set(Object.values(look.byName))) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
   };
   look.light.room('bar'); view.settle(0.5);
   return view;
