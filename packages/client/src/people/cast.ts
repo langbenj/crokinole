@@ -31,7 +31,7 @@ export interface Character {
 export const RAY: Character = {
   id: 'ray', name: 'Ray', file: 'man', dir: '',
   face: { open: 0.72, eyes: [698.5, 465.6, 494], mouth: [582, 700], split: [540, 630], tile: [0.2294521, 0.2568493, 0.5410959] },
-  colors: { haircard: 0x8f7457, hairCut: true, hairRough: 0.6, hairShine: 0.6, lash: 0x4a2f1d, neckband: 0x9a9a9c, teeth: 0xcfc3b1, sheen: [0.35, 0.42, 0.5], denim: 0.55 }, ownSmile: true, arms: { hair: 1, veins: 1, muscle: 1, size: 1 },
+  colors: { haircard: 0x8c755c, hairCut: true, hairRough: 0.6, hairShine: 0.6, lash: 0x4a2f1d, neckband: 0x9a9a9c, teeth: 0xcfc3b1, sheen: [0.35, 0.42, 0.5], denim: 0.55 }, ownSmile: true, arms: { hair: 1, veins: 1, muscle: 1, size: 1 },
   build: { hipH: 0.092, cheek: 0.13, seatUp: 0, head: [0, 0], reach: 0.512, hem: 0.41 }, shirt: { x: 0.195, top: 1.475, foot: 1.24, up: 0.09, in: 0.022 },
   scripts: SCRIPTS, moods: MOODS,
 };
