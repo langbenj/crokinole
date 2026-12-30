@@ -22,8 +22,11 @@ for s, ir in (('l', L['irisL']), ('r', L['irisR'])):
     # deepest... the eye sits so that most of the lid margin just clears it
     t = [t for t, g in zip(ts, gap) if g > .0004]; t = min(x for x in t if x > base.mean()); C = cam + d * t; eyes[s] = C
     print('  centre', C, 'lid margin gap mm', np.percentile(np.linalg.norm(V[r] - C, axis=1) - RE, [0, 25, 50, 100]) * 1e3)
+if mine('EVEN_EYES'): # the scan had one eye deeper in than the other: both lie as deep as the two do on the average
+    dy = (eyes['l'][1] + eyes['r'][1]) / 2 + mine('EVEN_EYES') - .001
+    for s in 'lr': C = eyes[s]; eyes[s] = cam + (C - cam) * (dy - cam[1]) / (C[1] - cam[1]); print(s, 'even', eyes[s])
 print('pupil distance mm', (eyes['l'][0] - eyes['r'][0]) * 1e3)
-def clear(P, C, m=.0005, reach=.021):
+def clear(P, C, m=mine('LID_OUT', .0005), reach=.021):
     """Slides points out of the ball toward the viewer (-y), softly around it, so the lid keeps a margin of skin on the eye."""
     v = P - C; n = np.linalg.norm(v, axis=1); front = (v[:, 1] < .004) & (n < reach); need = np.maximum(0, RE + m - n) * front
     rxz = np.hypot(v[:, 0], v[:, 2]); ysurf = -np.sqrt(np.maximum(0, (RE + m) ** 2 - rxz ** 2)); bad = front & (n < RE + m) & (rxz < RE)
@@ -42,7 +45,7 @@ def seat(P):
 V1 = seat(V1)
 sock = ov[np.min([np.linalg.norm(V[ov] - C, axis=1) for C in eyes.values()], 0) < .03]; sock = np.setdiff1d(sock, rim)
 def under(P): # what lies behind the lids stays behind the ball, or it shows as dark splinters on lid and corner
-    if WHO == 'vera':
+    if WHO == 'vera' or mine('EVEN_EYES'):
         for C in eyes.values(): v = P[sock] - C; n = np.linalg.norm(v, axis=1, keepdims=True); near = n[:, 0] < .03; P[sock[near]] = C + (v / n * np.minimum(n, RE * .90))[near] + [0, .0012, 0]
     return P
 V1 = under(V1)
@@ -74,14 +77,14 @@ if mine('LIDS'): # the photographs open and close his two eyes differently: in e
         E1 = V1[near_] + FULL * Dv[8][near_]; Dv[8][near_, 1] = (out(E1, mine('LID_LIFT', .0010)) - V1[near_, 1]) / FULL
         for h in (.5, .3, .7): # a lid runs round the ball, a shape runs straight: half way it needs a push outward
             P = V1[near_] + h * FULL * Dv[8][near_] + 4 * h * (1 - h) * HALF[near_]; HALF[near_, 1] += (out(P, mine('LID_LIFT', .0010) * .8) - P[:, 1]) / (4 * h * (1 - h))
-    if WHO == 'vera': # and the skin round the lids goes along without a crease of its own
+    if WHO == 'vera' or mine('EVEN_EYES'): # and the skin round the lids goes along without a crease of its own
         of_ = hf[main]; e_ = np.r_[of_[:, [0, 1]], of_[:, [1, 2]], of_[:, [2, 0]]]; Ad = sp.coo_matrix((np.ones(2 * len(e_)), (np.r_[e_[:, 0], e_[:, 1]], np.r_[e_[:, 1], e_[:, 0]])), (len(V1), len(V1))).tocsr(); Ad.data[:] = 1; Ad = sp.diags(1 / np.maximum(np.asarray(Ad.sum(1)).ravel(), 1)) @ Ad
         k_ = np.zeros(len(V1))
         for e in eye_: rr = np.r_[e['a'], e['up'], e['lo'], e['b']]; d_ = cKDTree(V1[rr]).query(V1)[0]; k_ = np.maximum(k_, np.clip((d_ - .0015) / .003, 0, 1) * np.clip((.030 - d_) / .010, 0, 1) * np.where(V1[:, 2] < e['C'][2], 1, .35))
         k_[~np.isin(np.arange(len(V1)), mv)] = 0; k_ = k_[:, None]
         for A_ in (Dv[8], HALF):
             for _ in range(14): A_ += k_ * .7 * (Ad @ A_ - A_)
-    if WHO == 'vera': Dv[:, sock] = 0; HALF[sock] = 0 # the flesh behind the lids stays where it is
+    if WHO == 'vera' or mine('EVEN_EYES'): Dv[:, sock] = 0; HALF[sock] = 0 # the flesh behind the lids stays where it is
     print('half way out mm', np.abs(HALF).max() * 1e3)
 if mine('FOLDS'): # a child's cheek has no edge beside the mouth: the movement of nose, cheek and chin is spread over the neighbours; lips and lids keep theirs
     of_ = hf[main]; e_ = np.r_[of_[:, [0, 1]], of_[:, [1, 2]], of_[:, [2, 0]]]; Ad = sp.coo_matrix((np.ones(2 * len(e_)), (np.r_[e_[:, 0], e_[:, 1]], np.r_[e_[:, 1], e_[:, 0]])), (len(V1), len(V1))).tocsr(); Ad = sp.diags(1 / np.maximum(np.asarray(Ad.sum(1)).ravel(), 1)) @ Ad

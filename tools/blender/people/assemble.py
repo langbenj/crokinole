@@ -90,10 +90,10 @@ if WHO == 'vera': # rounder than the scan came: soft jowls and cheeks, a gentle 
     HV = HV + D_ * far_[:, None]; HN = normals(HV, HF)
 def cutq(F): u = np.unique(F); m = -np.ones(len(HV), int); m[u] = np.arange(len(u)); return u, m[F]
 fc = HV[HF].mean(1); deep = np.zeros(len(HF), bool)
-for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] + (.004 if WHO == 'vera' else -.0065)) # sockets behind the balls are never seen
+for sd in 'lr': deep |= (np.linalg.norm(fc - J['eye_' + sd], axis=1) < .03) & (fc[:, 1] > J['eye_' + sd][1] + (.004 if WHO == 'vera' or own('EVEN_EYES') else -.0065)) # sockets behind the balls are never seen
 _h0 = np.load(D + 'head_src.npz'); _hh = np.unique(s['hairfull_F']); _hd = cKDTree(_h0['v'][_hh]).query(fc)[0]; _sd = cKDTree(_h0['v'][np.setdiff1d(np.unique(_h0['f']), _hh)]).query(fc)[0]; bald = ~fi & (_hd < (.05 if WHO == 'vera' else .025)) & (_sd > .030) & (fc[:, 2] > 1.55) & (not own('CURLS')) & (not own('TWISTS')) # scalp far under the hair
-eyef = np.min([np.linalg.norm(fc - J['eye_' + sd], axis=1) for sd in 'lr'], 0) < .03 if WHO == 'vera' else np.zeros(len(HF), bool) # the flesh in the corners of the eyes is pink, not the dark of a mouth
-for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep & ~eyef)) + ((('gum', fi & ~deep & eyef),) if WHO == 'vera' else ()):
+eyef = np.min([np.linalg.norm(fc - J['eye_' + sd], axis=1) for sd in 'lr'], 0) < .03 if WHO == 'vera' or own('EVEN_EYES') else np.zeros(len(HF), bool) # the flesh in the corners of the eyes is pink, not the dark of a mouth
+for nm, sel in (('skin', ~fi & ~bald), ('mouth', fi & ~deep & ~eyef)) + ((('gum', fi & ~deep & eyef),) if WHO == 'vera' or own('EVEN_EYES') else ()):
     u, F2 = cutq(HF[sel]); add(nm, HV[u], F2, HU[sel], HW[u], {k: x[u] for k, x in HM.items()} if nm == 'skin' else {k: x[u] for k, x in HM.items() if k.endswith('_L') or k.startswith(('blink', 'half'))}, uv1=hs['uvp'][u] / 1168)
 # --- eyes
 RE = float(pr['RE']); one = lambda n, k: np.eye(len(names))[[ni[k]] * n]
@@ -153,7 +153,7 @@ add('lidshade', cat(OP), OF, z(OF), cat(OW), {k: cat(OM[k]) for k in eyeM}, colo
 # --- hair lies closer to the skull than the source sculpt has it
 def settle(P):
     if own('CURLS'): return P # these locks are the skull's own
-    c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * (.0015 if WHO == 'vera' else .0060) * k * k * (3 - 2 * k)
+    c = np.array([0, .02, 1.655]); r = P - c; n = np.linalg.norm(r, axis=1, keepdims=True); d = st_skin.query(P)[0][:, None]; k = np.clip((d - .002) / .018, 0, 1); return P - r / n * (.0015 if WHO == 'vera' else own('HAIR_IN', .0060)) * k * k * (3 - 2 * k)
 _h = np.load(D + 'head_src.npz'); st_skin = cKDTree(_h['v'][np.setdiff1d(np.unique(_h['f']), np.unique(s['hairfull_F']))])
 # --- hair follows the skull; the nape moves a little with the neck
 hk = 'hair' if HI else 'hairlo'
@@ -281,3 +281,4 @@ J1 = {k: true_size(J0[k][None], np.eye(len(names))[[ni[k]]])[0] * ALL for k in n
 if WHO and HI: np.savez(D + 'parts.npz', **{f'{p["name"]}_{k}': p[k] for p in parts for k in 'PFUW'}, names=np.array(names), J=np.array([J[k] for k in names]))
 from glb import glb
 glb(OUT + f'{FILE}_{Q}.glb', parts, names, par, J)
+if os.environ.get('CROK_DUMP') and HI: import pickle; pickle.dump(parts, open(D + 'parts.pkl', 'wb')) # for looking at him without the game: look.py

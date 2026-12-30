@@ -28,11 +28,11 @@ if own('FRINGE_OFF'): # locks that hang over his forehead are there in three dim
     top = np.minimum.accumulate(np.interp(np.arange(2048), *(lambda q: (q[:, 0], q[:, 1]))(lp[[70, 63, 105, 66, 107, 336, 296, 334, 293, 300]])))[None] - 46; br = Y < top; br[:, :int(lp[70, 0]) + 30] &= Y[:, :int(lp[70, 0]) + 30] < lp[70, 1] - 110; br[:, int(lp[300, 0]) - 30:] &= Y[:, int(lp[300, 0]) - 30:] < lp[300, 1] - 110; g = cv2.morphologyEx(lab[..., 0], cv2.MORPH_CLOSE, np.ones((9, 9))) - blur(lab[..., 0], .8); lock = br & ((lab[..., 0] < 41) | (g > 4.5)); cv2.imwrite(D + 'lock.jpg', np.where(lock[..., None], ph[..., ::-1] * .5 + [0, 0, .5], ph[..., ::-1]) * 255); painted = blur(cv2.dilate(lock.astype(np.uint8), np.ones((13, 13))).astype(np.float32), 5); skin = np.maximum(skin, (cv2.erode(hull, np.ones((9, 9))) > 0) & (Y > top - 10)); face = skin * (1 - np.clip(painted * 1.4, 0, 1))
 else: painted, face = None, skin
 box = cv2.dilate(hull, np.ones((3, 3)), iterations=1); reach = np.zeros_like(hull); cv2.ellipse(reach, (1020, 1040), (560, 830), 0, 0, 360, 255, -1); face = face * (reach > 0)
-bk = blur(face, 45) + 1e-3; low = blur(lab[..., 0] * face, 45) / bk; ref = np.median(low[(hull > 0)]); lab2 = lab.copy(); lab2[..., 0] = lab[..., 0] + (ref - low) * .72 * np.clip(bk * 1.5, 0, 1)
+bk = blur(face, 45) + 1e-3; low = blur(lab[..., 0] * face, 45) / bk; ref = np.median(low[(hull > 0)]); lab2 = lab.copy(); lab2[..., 0] = lab[..., 0] + (ref - low) * own('FLAT', .72) * np.clip(bk * 1.5, 0, 1)
 # specular glints of the studio light: clamp highlights above the local skin
 loc = blur(lab2[..., 0] * face, 14) / (blur(face, 14) + 1e-3); hi = lab2[..., 0] - loc; lab2[..., 0] = np.where((face > 0) & (hi > 3), loc + 3 + (hi - 3) * .4, lab2[..., 0])
 flat = np.clip(cv2.cvtColor(lab2, cv2.COLOR_LAB2RGB), 0, 1)
-if WHO == 'vera': # painted lashes and the open eye itself would be drawn out over the lid when it closes: plain lid skin there; the lashes are modelled
+if WHO == 'vera' or own('LID_LINE'): # painted lashes and the open eye itself would be drawn out over the lid when it closes: plain lid skin there; the lashes are modelled
     mk = np.zeros((2048, 2048), np.uint8); sh_ = np.zeros((2048, 2048), np.float32)
     for up, lo in (([33, 246, 161, 160, 159, 158, 157, 173, 133], [155, 154, 153, 145, 144, 163, 7]), ([263, 466, 388, 387, 386, 385, 384, 398, 362], [382, 381, 380, 374, 373, 390, 249])):
         cv2.fillPoly(mk, [lp[up + lo].astype(np.int32)], 255); cv2.polylines(mk, [(lp[up] - [0, 13]).astype(np.int32)], False, 255, 32); cv2.polylines(mk, [(lp[[up[0]] + lo[::-1]] + [0, 3]).astype(np.int32)], False, 255, 9); cv2.polylines(sh_, [lp[up].astype(np.int32)], False, 1., 8)
@@ -49,7 +49,7 @@ pv = proj(q, V); pv = pv + fix(np.clip(pv, lp.min(0), lp.max(0))); vd = w['cam']
 ids, _z, bc = uvras(S); del _z; m = ids >= 0; pt = interp(ids, bc, pv[F[ff]].astype(np.float32)); del bc; gc.collect()
 Cp = np.clip(cv2.remap(flat.astype(np.float32), pt[..., 0] - .5, pt[..., 1] - .5, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1); pt2 = cv2.resize(pt, (S2, S2), interpolation=cv2.INTER_NEAREST); del pt
 wp = np.clip((fc - .30) / .34, 0, 1) * cv2.remap(blur(np.maximum(cv2.erode(face, np.ones((15, 15))), cv2.dilate(face, np.ones((9, 9)), iterations=14) * (np.mgrid[0:2048, 0:2048][0] < 820) * (0 if painted is not None else 1) * (cv2.dilate((lab[..., 0] < (90 if WHO == 'vera' else 56)).astype(np.uint8), np.ones((3, 3))) > 0)), 9), pt2[..., 0], pt2[..., 1], cv2.INTER_LINEAR); wp = wp * wp * (3 - 2 * wp); wp[~m2] = 0
-if WHO == 'vera': lid_ = np.max([np.exp(-(np.maximum(0, np.linalg.norm(P2 - C, axis=2) - .021) / .003) ** 2) for C in np.load(D + 'prep.npz')['eyes']], 0) * np.clip((fc - .02) / .10, 0, 1); wp = np.maximum(wp, lid_ * m2) # the lids, steep as they are, only from the photograph
+if WHO == 'vera' or own('LID_LINE'): lid_ = np.max([np.exp(-(np.maximum(0, np.linalg.norm(P2 - C, axis=2) - .021) / .003) ** 2) for C in np.load(D + 'prep.npz')['eyes']], 0) * np.clip((fc - .02) / .10, 0, 1); wp = np.maximum(wp, lid_ * m2) # the lids, steep as they are, only from the photograph
 wp = wp.astype(np.float32)
 # --- the scan for sides, ears, neck and scalp
 s = np.load(D + 'head_src.npz'); sv, sf, su = s['v'], s['f'], s['uv']; himg = srgb(D + 'hhead_Image_0.png'); sN = normals(sv, sf)
@@ -92,7 +92,7 @@ e1, e2 = V[F[ff][:, 1]] - V[F[ff][:, 0]], V[F[ff][:, 2]] - V[F[ff][:, 0]]; u1, u
 tg = (e1 * u2[:, 1:2] - e2 * u1[:, 1:2]) / r[:, None]; bt = (e2 * u1[:, 0:1] - e1 * u2[:, 0:1]) / r[:, None]
 acc = lambda x: (lambda A: [np.add.at(A, F[ff][:, i], x) for i in range(3)] and A)(np.zeros_like(V)); tlen = np.linalg.norm(tg, axis=1); blen = np.linalg.norm(bt, axis=1)
 Tt = T2(acc(tg)); Tt -= N2 * (Tt * N2).sum(2, keepdims=True); Tt /= np.linalg.norm(Tt, axis=2, keepdims=True) + 1e-9; Bt = np.cross(N2, Tt); Bt *= np.sign((Bt * T2(acc(bt))).sum(2, keepdims=True))
-lt3 = np.stack([(hn * Tt).sum(2), (hn * Bt).sum(2), (hn * N2).sum(2)], 2); lt3[..., 2] = np.maximum(lt3[..., 2], .35); lt3 /= np.linalg.norm(lt3, axis=2, keepdims=True); ks = .75 * np.clip((lt3[..., 2] - .6) / .3, 0, 1) * m2 * ((1 - lid_) if WHO == 'vera' else 1)
+lt3 = np.stack([(hn * Tt).sum(2), (hn * Bt).sum(2), (hn * N2).sum(2)], 2); lt3[..., 2] = np.maximum(lt3[..., 2], .35); lt3 /= np.linalg.norm(lt3, axis=2, keepdims=True); ks = .75 * np.clip((lt3[..., 2] - .6) / .3, 0, 1) * m2 * ((1 - lid_) if WHO == 'vera' or own('LID_LINE') else 1)
 gx, gy = up(blur((lt3[..., 0] / lt3[..., 2] * ks).astype(np.float32), 1.2)), up(blur((lt3[..., 1] / lt3[..., 2] * ks).astype(np.float32), 1.2)); del Tt, Bt, lt3, hn, P2; gc.collect()
 mu = np.zeros((S, S), np.float32); mu[m] = tlen[ids[m]] / S; mv = np.zeros((S, S), np.float32); mv[m] = blen[ids[m]] / S; mu, mv = np.maximum(mu, 2e-5), np.maximum(mv, 2e-5); del ids
 Lf = cv2.cvtColor(C.astype(np.float32), cv2.COLOR_RGB2LAB)[..., 0].copy(); band = (blur(Lf, 1.6) - blur(Lf, 9)) + (blur(Lf, 6) - blur(Lf, 26)) * .9; hgt = np.clip(band, -9, 5) * own('WRINKLES', 1) * 2.3e-5 * (.35 + .65 * up(wp)); del Lf
@@ -116,7 +116,7 @@ orm = fill(np.stack([T2(np.clip(acc_t / 8 * 1.6, 0, 1)[:, None])[..., 0], np.cli
 x0, y0, x1, y1 = 268, 300, 900, 932; meta = [x0 / 1168, y0 / 1168, x1 / 1168, y1 / 1168]; tiles = []
 # broad soft shading is the job of the moving shape; creases and flushes stay
 def lids(d, i): # what the photographs have in the opening of the eye and on the narrow lid above it does not fit a lid that comes down: there the change is carried in smoothly from the skin around
-    if WHO != 'vera': return d
+    if WHO != 'vera' and not own('LID_LINE'): return d
     P_ = np.load(D + 'exlm0.npy')[:, :2]; mk = np.zeros((1168, 1168), np.uint8)
     for up, lo in (([33, 246, 161, 160, 159, 158, 157, 173, 133], [155, 154, 153, 145, 144, 163, 7]), ([263, 466, 388, 387, 386, 385, 384, 398, 362], [382, 381, 380, 374, 373, 390, 249])): cv2.fillPoly(mk, [P_[up + lo].astype(np.int32)], 255); cv2.polylines(mk, [(P_[up] - [0, 8]).astype(np.int32)], False, 255, 24); cv2.polylines(mk, [P_[[up[0]] + lo[::-1] + [up[-1]]].astype(np.int32)], False, 255, 8)
     wide = blur(cv2.dilate(mk, np.ones((33, 33))).astype(np.float32) / 255, 6)[..., None]; k = (mk == 0).astype(np.float32); f = blur(d * k[..., None], 11) / (blur(k, 11) + 1e-3)[..., None]; s = blur(1 - k, 3)[..., None]; e = d * (1 - s) + f * s; e = e * (1 - wide) + blur(e, 5) * wide

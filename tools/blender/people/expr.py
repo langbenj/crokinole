@@ -67,7 +67,7 @@ for i in range(1, 12):
     # nothing from inside an open mouth may land on the closed lips: fill the lip line from the skin around it
     ml = (cv2.dilate(poly(P0, mouth_in), np.ones((15, 13))) > 0).astype(np.float32); k1 = 1 - ml; bl = lambda a: cv2.GaussianBlur(a, (0, 0), 7); fil = bl(delta * k1[..., None]) / (bl(k1)[..., None] + 1e-3)
     ms = cv2.GaussianBlur(ml, (0, 0), 2)[..., None]; delta = delta * (1 - ms) + fil * ms
-    if WHO == 'vera' and i == 8: under = np.clip((yy - 512) / 14, 0, 1) * np.clip((590 - yy) / 30, 0, 1); under = under[..., None]; delta = delta * (1 - under) + cv2.GaussianBlur(delta, (0, 0), 9) * under * .6 # the lashes' own shadow stays with the lashes
+    if (WHO == 'vera' or own('LID_LINE')) and i == 8: under = np.clip((yy - 512) / 14, 0, 1) * np.clip((590 - yy) / 30, 0, 1); under = under[..., None]; delta = delta * (1 - under) + cv2.GaussianBlur(delta, (0, 0), 9) * under * .6 # the lashes' own shadow stays with the lashes
     np.save(D + f'delta_{i}.npy', delta.astype(np.float16))
     tot = fld + fl; s = np.stack([cv2.remap(tot[..., c], uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() for c in (0, 1)], 1)
     near_l = np.nonzero(lipw[:, 0] > 0)[0]; fu, fl_ = (RBFInterpolator(P0[k], d[k], smoothing=1.5, kernel='thin_plate_spline', neighbors=50) for k in (setU, setL)); sl = np.where(islow[near_l, None], fl_(uvp[near_l]), fu(uvp[near_l])); s[near_l] = s[near_l] * (1 - lipw[near_l]) + sl * lipw[near_l]
