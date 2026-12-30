@@ -81,7 +81,7 @@ def guides(solid, R, S, near, r, seg, m):
 
 def hang(solid, R, S, rg, steps=420):
     """Chains of points: held at the root, combed away from the parting, drawn to the shoulder they belong to, heavy, and thick, so that they lie on head, neck, shirt and each other."""
-    n, m = len(R), 34; s = S['side']; r = S['r'] * rg.uniform(.88, 1.14, n); L = rg.uniform(*S['long'], n); seg = L / (m - 1); near = (R[:, 0] - S['part']) * s > 0
+    n, m = len(R), 34; s = S['side']; r = S['r'] * rg.uniform(.88, 1.14, n); L = rg.uniform(*S['long'], n); seg = L / (m - 1); near = (R[:, 0] - S['part']) * s > 0; r = r * np.where(near, 1, S.get('thin', 1))
     order = np.argsort(-(R[:, 0] * s) - 1.1 * (R[:, 2] - 1.70) + np.maximum(0, R[:, 1] - .06) * .6 + np.where(near | (R[:, 1] > .06), 0, 9.) + rg.normal(0, .008, n)); front = np.zeros(n, bool); front[order[:round(n * S['over'])]] = True; way = np.where(front, s, np.where(near, s * .6, s * .15)) # those from the other side go round the back
     RR = r[:, None] * swell(np.arange(m)[None] * seg[:, None]); rf = RR.ravel(); g = solid.at(R)[1]; fore = ease(.03 - R[:, 1], 0, .07); comb = np.stack([np.where(near, s * (1 - .45 * fore), -s * .22), np.where(near, .25 + .95 * fore, 1.25), np.where(near, -.2, -.30)], 1) # off the forehead they go back first; comb -= g * (comb * g).sum(1, keepdims=True); comb /= np.linalg.norm(comb, axis=1, keepdims=True)
     P = np.zeros((n, m, 3)); P[:, 0] = R + g * (.10 * r)[:, None]

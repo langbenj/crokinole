@@ -215,7 +215,7 @@ export const VERA_MOVES: Record<string, Move> = {
 export const VERA: Character = {
   ...RAY, id: 'vera', name: 'Vera',
   file: 'vera', dir: 'vera/',
-  colors: { hairRough: 0.5, twists: true, weave: 0.1, haircard: 0x1a1412, lash: 0x0b0706, neckband: 0xd8cbb6, sheen: [0.45, 0.24, 0.18] }, arms: { hair: 0, veins: 0, muscle: 0.08, size: [1, 0.92] },
+  colors: { hairRough: 0.5, twists: true, weave: 0.1, haircard: 0x1a1412, lash: 0x0b0706, teeth: 0xcdc0ad, neckband: 0xd8cbb6, sheen: [0.45, 0.24, 0.18] }, arms: { hair: 0, veins: 0, muscle: 0.08, size: [1, 0.92] },
   face: { ...RAY.face, ownSmile: true, open: 0.75, lids: [0.16, 1.15, 0.6] }, build: { hipH: 0.09, cheek: 0.135, seatUp: 0, head: [-0.02, 0], reach: 0.478, hem: 0.41 }, shirt: { x: 0.188, top: 1.383, foot: 1.155, up: 0.08, in: 0.02 },
   rests: { folded: { r: foldR, l: foldL }, apart: { r: sideR, l: sideL } }, scripts: VERA_SCRIPTS, moves: VERA_MOVES,
   moods: {
