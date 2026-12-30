@@ -47,27 +47,30 @@ def main():
     # --- the picture
     S2 = 2048; P2 = cv2.resize(P.astype(np.float32), (S2, S2), interpolation=cv2.INTER_CUBIC).astype(np.float64); e2 = cv2.resize(e.astype(np.float32), (S2, S2)); N2 = nz(np.cross(np.gradient(P2, axis=1), np.gradient(P2, axis=0))); N2 *= np.sign((N2 * (P2 - C0)).sum(2, keepdims=True)); t = flow(P2); t = nz(t - N2 * (t * N2).sum(2, keepdims=True)); px, py = np.gradient(P2, axis=1), np.gradient(P2, axis=0); a, b, c_ = (px * px).sum(2), (px * py).sum(2), (py * py).sum(2); det = a * c_ - b * b + 1e-24; x, y = (t * px).sum(2), (t * py).sum(2); W = np.stack([(c_ * x - b * y) / det, (a * y - b * x) / det], 2); size = np.sqrt(np.sqrt(det)); del px, py
     rg = np.random.default_rng(12); wave = lambda s, k: (lambda q: q / q.std() * k)(bl(rg.normal(size=(S2, S2)), s)); ang = wave(26, .10) + wave(9, .055); ca, sa = np.cos(ang), np.sin(ang); W = nz(np.stack([W[..., 0] * ca - W[..., 1] * sa, W[..., 0] * sa + W[..., 1] * ca], 2)).astype(np.float32); M = e2 > -9 # locks do not lie quite even
-    line = lambda s, n: (lambda q: q / q[M].std())(drawn((bl(rg.normal(size=(S2, S2)), s) if s else rg.normal(size=(S2, S2))).astype(np.float32), W, M, n)); fine, mid, wide = line(.6, 60), line(1.9, 90), line(6., 120); end = line(1.0, 40); hh = fine * .6 + mid * .65 + wide * .45
-    tone = own('HAIR_TONE'); part = np.exp(-((P2[..., 0] - .043) / .0035) ** 2) * sm((P2[..., 2] - 1.725) / .01) * sm((.045 - P2[..., 1]) / .02); l = tone[0] + np.clip(fine * 4.0 + mid * 2.6 + wide * 1.6, -13, 15) - 5 * part - 5 * sm((1.60 - P2[..., 2]) / .05) - 2.5 * (1 - sm(e2 / 6)); l = np.clip(l, 8, 68); warm = l - tone[0]; ab = np.stack([tone[1] + warm * .06, tone[2] + warm * .22], 2); rgb = np.clip(cv2.cvtColor(np.dstack([l, ab]).astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1)
+    line = lambda s, n: (lambda q: q / q[M].std())(drawn((bl(rg.normal(size=(S2, S2)), s) if s else rg.normal(size=(S2, S2))).astype(np.float32), W, M, n)); fine, mid, wide = line(.6, 60), line(1.9, 90), line(6., 120); end = line(1.0, 40); tuft = line(12., 140); deep = np.clip(.72 + wave(34, .30), .2, 1.15) * (1 - .35 * sm((P2[..., 2] - 1.72) / .03)); hh = (fine * .7 + mid * .55 + wide * .3) * deep
+    tone = own('HAIR_TONE'); part = np.exp(-((P2[..., 0] - .043) / .0035) ** 2) * sm((P2[..., 2] - 1.725) / .01) * sm((.045 - P2[..., 1]) / .02); l = tone[0] + np.clip(fine * 4.0 + mid * 2.6 + wide * 1.6 + tuft * 2.0, -14, 17) - 5 * part - 5 * sm((1.60 - P2[..., 2]) / .05) - 2.5 * (1 - sm(e2 / 6)); l = np.clip(l, 8, 68); warm = l - tone[0]; ab = np.stack([tone[1] + warm * .06 + tuft * .5, tone[2] + warm * .22 + wide * .7], 2); rgb = np.clip(cv2.cvtColor(np.dstack([l, ab]).astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1)
     rank = .5 + .5 * np.tanh(end * .8); alpha = np.clip((e2 - 9.5 * rank ** 1.3 + 1.2) / .8 + .5, 0, 1) # each strand begins somewhere of its own within the last millimetres
     dxy = [cv2.Sobel(hh.astype(np.float32), cv2.CV_32F, *k) / 8 * own('RELIEF', 3.2e-5) / size for k in ((1, 0), (0, 1))]; n3 = nz(np.stack([-np.clip(dxy[0], -.6, .6), np.clip(dxy[1], -.6, .6), np.ones_like(size)], 2)); np.savez(D + 'comb_tex.npz', rgba=(np.dstack([rgb, alpha]) * 255).round().astype(np.uint8), n=((n3 * .5 + .5) * 255).round().astype(np.uint8), rank=rank.astype(np.float32))
     # --- loose hairs, close to the shell
     N1, W1 = (cv2.resize(a.astype(np.float32), (S, S), interpolation=cv2.INTER_AREA) for a in (N2, W)); W1 = nz(W1); O = dict(V=[], F=[], U=[], N=[], C=[]); o = 0; step = mm * 1e-3
-    def card(p, ln, wd, lift, shade, tile, seg, out_):
+    def card(p, ln, wd, lift, shade, tile, seg, out_, way=1.):
         nonlocal o
         q = np.array(p, float); pts, nn = [], []
         for i in range(seg + 1):
             ix, iy = int(np.clip(q[0], 0, S - 1)), int(np.clip(q[1], 0, S - 1))
             if e[iy, ix] < -out_: return
             pts.append(P[iy, ix] + N1[iy, ix] * (lift[0] + lift[1] * (i / seg) ** 1.6)); nn.append(N1[iy, ix])
-            for _ in range(4): ix, iy = int(np.clip(q[0], 0, S - 1)), int(np.clip(q[1], 0, S - 1)); q += W1[iy, ix] * ln / seg / 4 / step
+            for _ in range(4): ix, iy = int(np.clip(q[0], 0, S - 1)), int(np.clip(q[1], 0, S - 1)); q += way * W1[iy, ix] * ln / seg / 4 / step
         pts, nn = np.array(pts), nz(np.array(nn)); dd = nz(np.gradient(pts, axis=0)); sd = nz(np.cross(dd, nn)); t_ = np.linspace(0, 1, seg + 1); ty, tx = divmod(int(tile), 4); v0 = 1 - (ty + 1) / 2 + .004; k = seg + 1; w_ = (wd * (1 - .5 * t_))[:, None]
         O['V'].append(np.r_[pts - sd * w_ / 2, pts + sd * w_ / 2]); O['N'].append(np.r_[nn, nn]); O['U'].append(np.stack([np.r_[np.full(k, (tx + .03) / 4), np.full(k, (tx + .97) / 4)], np.r_[v0 + t_ * .49, v0 + t_ * .49]], 1)); O['C'].append(np.full(2 * k, shade)); O['F'].extend([f for i in range(seg) for f in ((o + i, o + k + i, o + k + i + 1), (o + i, o + k + i + 1, o + i + 1))]); o += 2 * k
-    def scatter(sel, n, ln, wd, lift, tiles, seg=3, out_=3.):
+    def scatter(sel, n, ln, wd, lift, tiles, seg=3, out_=3., way=1.):
         y, x = np.nonzero(sel); i = rg.integers(0, len(x), n)
-        for a_, b_ in zip(x[i], y[i]): card((a_, b_), rg.uniform(*ln), rg.uniform(*wd), (.0003, rg.uniform(*lift)), rg.uniform(.8, 1.25), rg.integers(*tiles), seg, out_)
+        for a_, b_ in zip(x[i], y[i]): card((a_, b_), rg.uniform(*ln), rg.uniform(*wd), (.0003, rg.uniform(*lift)), rg.uniform(.8, 1.25), rg.integers(*tiles), seg, out_, way)
     a_, b_, c_ = own('COMBED'); z = P[..., 2]
     scatter((e > -1.2) & (e < 5) & (z > 1.60), a_, (.010, .021), (.0026, .0046), (.0002, .0010), (0, 5), 3, 6.); scatter((e > 6) & (z > 1.60), b_, (.022, .042), (.005, .009), (.0002, .0014), (2, 8), 4); scatter((e > 8) & (z > 1.735), c_, (.020, .036), (.002, .0035), (.002, .006), (0, 2), 4)
+    n_ = own('EDGE_HAIRS', 0); front = (z > 1.668) & (P[..., 1] < .0) # single short hairs lying out over the skin: against the combing at the forehead, along it at sideburn and nape
+    scatter((e > .5) & (e < 6) & front, n_, (.007, .015), (.0014, .0026), (.0001, .0006), (0, 3), 3, 9., -1.); scatter((e > .5) & (e < 7) & ~front, n_, (.008, .016), (.0014, .0026), (.0001, .0006), (0, 3), 3, 10.)
+    scatter((e > 9) & (z > 1.62), n_ // 4, (.014, .026), (.0012, .0020), (.0010, .0032), (0, 2), 4) # and a few that do not lie quite down, for the outline
     np.savez(D + 'cards.npz', **{k: np.array(v) if k == 'F' else np.concatenate(v) for k, v in O.items()}); print('cards', len(O['V']), 'tris', len(O['F']))
 out = {}
 def scalp(rgb, hz):
