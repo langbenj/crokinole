@@ -90,7 +90,7 @@ export class View {
     // An upright phone looks from higher up, so that the table and not the floor fills the foot of the picture, and has him, the room and the board in one:
     // as near as the width of the board allows, and turned down so far that the picture ends just above his head. More was ceiling. Over the edge of the table, not behind it: from there the foot of the picture was floor.
     const phone = this.tallRig(aspect), at = (y: number, z: number, pitch: number, t: number): Rig => ({ x: 0, yaw: 0, y: mix(y, phone.y), z: mix(z, phone.z), pitch: mix(pitch, phone.pitch), t: mix(t, phone.t) });
-    const up = Math.min(1, Math.max(0, (0.8 - aspect) / 0.2)), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
+    const up = Math.min(1, Math.max(0, (0.98 - aspect) / 0.2) /* a folding phone laid open is nearly square: it is held like an upright one */), y = mix(CLOSE.y, phone.y), z = mix(CLOSE.z, phone.z), f = fit(y, z, aspect, Math.min(CLOSE.most, CLOSE.share * (16 / 9) / aspect));
     // On a wide screen too the picture reaches over his head, also when he bends to the disc: from the near side of the board to there is the least it has to hold.
     { const foot = Math.max(...EDGE.map(([r, h]) => Math.atan2(y - h, z - r))), head = Math.atan2(y - this.crown - 0.01, z + 0.55), least = Math.tan((foot - head) / 2) / 0.975; if (this.h >= 500 /* on a phone on its side the sign has to stay readable */ && f.t < least) { f.t = least; f.pitch = (foot + head) / 2; } }
     const play: Rig = { x: 0, yaw: 0, y, z, pitch: f.pitch + (phone.pitch - f.pitch) * up, t: f.t + (phone.t - f.t) * up };

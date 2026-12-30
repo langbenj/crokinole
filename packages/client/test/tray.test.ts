@@ -22,7 +22,7 @@ function capital(v: View, d: Desk) {
   for (const [x, u, w] of SIGNS[d.form].plates) for (const line of [0.68, -0.68]) for (const s of [-1, 1]) { const a = px(x + s * w / 2, u + line - 0.5), b = px(x + s * w / 2, u + line + 0.5); least = Math.min(least, Math.hypot(a.x - b.x, a.y - b.y)); } return least;
 }
 
-const SCREENS = [[390, 760], [390, 664], [360, 640], [360, 740], [412, 915], [430, 932], [844, 390], [932, 430], [667, 375], [768, 1024], [820, 1180], [1024, 768], [960, 540], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1080]] as const;
+const SCREENS = [[390, 760], [390, 664], [360, 640], [475, 605], [360, 740], [412, 915], [430, 932], [844, 390], [932, 430], [667, 375], [768, 1024], [820, 1180], [1024, 768], [960, 540], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1080]] as const;
 describe('the sign with the score and the tray with the discs', () => {
   for (const [w, h] of SCREENS) test(`${w} by ${h}: one place, good from my chair and while he plays`, () => {
     const d = desk(w, h), S = signCorners(d), T = trayCorners(d);

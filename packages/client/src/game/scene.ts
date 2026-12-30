@@ -322,7 +322,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (chip !== 'software' && busy < 100 && (ms > 400 || (ms > 40 && !document.hasFocus()))) { stalls = 0; return; } // covered or in the background: the browser holds the frames back, not the machine
     // Far too slow is dealt with at once, not after a polite average: everything optional goes.
     if (ms > 250) { if (++stalls >= 3 && !controls.aiming) { stalls = 0; shed(); } return; } if (ms < 120) stalls = 0;
-    avg += (ms - avg) * 0.05; if (pace.note(ms, controls.aiming || !!run)) use();
+    avg += (ms - avg) * 0.05; if (pace.note(ms, controls.aiming || !!run || (view.kind === 'match' && view.moving))) use();
   }
   let stalls = 0;
   /** The step that pace.ts has chosen. */
