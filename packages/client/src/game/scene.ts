@@ -19,6 +19,7 @@ import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
+import { Pace, ladder } from './pace.ts';
 import { seated, type Drawn } from './seated.ts';
 import { TwentyGlow } from './twenty.ts';
 import { Fountain } from './fountain.ts';
@@ -61,7 +62,9 @@ export interface GameScene extends SceneApi {
 }
 /** A room that has been built, or is being built. urgent: somebody is waiting for it. */
 interface Kept { made: Promise<RoomView>; view: RoomView | null; urgent: boolean; used: number; stale: boolean }
-export interface SceneDebug { readonly person: PersonView | null; view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; readonly post: Post | null; stats(): Record<string, number>; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
+/** target, avg: milliseconds a picture. level of levels: 0 is the best. every: one picture for so many of the display. room: how the room got into the last picture; reused: pictures that needed no new one. */
+export interface Speed { fps: number; target: number; avg: number; busy: number; scale: number; level: number; levels: number; every: number; display: number; half: boolean; pinned: boolean; chip: string; battery: boolean; shown: number[]; drawn: number[]; calls: number; triangles: number; parts: { post: boolean; blur: number; ao: boolean; glow: boolean; upscale: boolean; room: string; still: number; scenes: number; screens: number; reused: number } }
+export interface SceneDebug { readonly person: PersonView | null; view: View; lean: Lean; controls: Controls; renderer: THREE.WebGLRenderer; scene: THREE.Scene; readonly post: Post | null; stats(): Record<string, number>; /** How it is drawn at this moment, for a readout. */ readonly speed: Speed; pause(on: boolean): void; step(dt: number): void; draw(): void; discPose(id: number): THREE.Vector3 | null }
 
 /** Three takes five noisy taps for a soft shadow, which shows as grain in a wide penumbra. Take more where there is power for it. */
 function smoothShadows(taps: number) {
@@ -299,34 +302,34 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
 
   // --- resize and resolution -----------------------------------------------------------------------------------------------
-  const target = small || coarse ? 1000 / 30 : 1000 / 60; let scale = 1, avg = target, slow = 0, quick = 0, tuned = 0, cw = 0, ch = 0;
+  let avg = 1000 / 60, cw = 0, ch = 0; const phone = small || coarse;
+  /** What is drawn, and how often: pace.ts decides, this carries it out. */
+  let pace = plan();
+  function plan() { const l = ladder(o.quality === 'high', Math.min(devicePixelRatio || 1, 2) > 1.3); return new Pace(l.levels, l.last60, phone && o.quality === 'high' && !pinned ? 2 : 0, phone); }
+  // A laptop on its battery draws no more often than 60 times a second.
+  void (navigator as { getBattery?(): Promise<{ charging: boolean; onchargingchange: (() => void) | null }> }).getBattery?.().then((b) => { const f = () => { onBattery = !b.charging; pace.save = phone || onBattery; }; b.onchargingchange = f; f(); }, () => {}); let onBattery = false;
   function resize(force = false) {
-    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === cw && h === ch) return; cw = w; ch = h;
-    const cap = o.quality === 'low' ? (small ? 1.75 : 1.25) : small ? 2 : 1.75, pr = Math.max(chip === 'software' ? 0.6 : 0.8, Math.min(devicePixelRatio || 1, cap) * scale);
-    view.resize(w, h); fit = { w, h, pr };
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === cw && h === ch) return; cw = w; ch = h; const scale = pace.now.scale;
+    const cap = o.quality === 'low' ? (small ? 1.75 : 1.25) : small ? 2 : 1.75, full = Math.min(devicePixelRatio || 1, cap), least = Math.min(full, chip === 'software' ? 0.6 : 0.8), pr = Math.max(least, full * scale);
+    view.resize(w, h); fit = post ? { w, h, pr: full, share: pr / full } : { w, h, pr, share: 1 };
   }
   /** A canvas that changes its size goes black until something is drawn: so it is only ever done right before a picture, never after one. */
-  let fit: { w: number; h: number; pr: number } | null = null;
-  function refit() { if (!fit) return; const { w, h, pr } = fit; fit = null; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post?.setSize(Math.floor(w * pr), Math.floor(h * pr)); }
-  /** Steady frame rate first, sharpness second. Never changes while a disc is held, so a flick is never interrupted by it. */
+  let fit: { w: number; h: number; pr: number; share: number } | null = null;
+  function refit() { if (!fit) return; const { w, h, pr, share } = fit; fit = null; if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr) || renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); } post?.setSize(Math.floor(w * pr), Math.floor(h * pr), share); }
+  /** Even pictures first, sharpness second. Never changes while a disc is held or on its way, so a flick is never interrupted by it. */
   function tune(ms: number) {
     if (pinned || document.hidden || ms > 5000 || [...kept.values()].some((k) => !k.view)) return; // building a room says nothing about how fast this machine draws
     // Long gaps with next to no work in them: the browser is holding a covered or background window back. That is not a slow machine.
-    if (chip !== 'software' && busy < 100 && (ms > 400 || (ms > 40 && !document.hasFocus()))) { stalls = 0; slow = 0; return; } // covered or in the background: the browser holds the frames back, not the machine
+    if (chip !== 'software' && busy < 100 && (ms > 400 || (ms > 40 && !document.hasFocus()))) { stalls = 0; return; } // covered or in the background: the browser holds the frames back, not the machine
     // Far too slow is dealt with at once, not after a polite average: everything optional goes.
     if (ms > 250) { if (++stalls >= 3 && !controls.aiming) { stalls = 0; shed(); } return; } if (ms < 120) stalls = 0;
-    avg += (ms - avg) * 0.05; tuned += ms;
-    if (controls.aiming || tuned < 900) return;
-    slow = avg > target * 1.22 ? slow + ms : 0; quick = avg < target * 1.04 ? quick + ms : 0;
-    // Effects go before sharpness: thin lines on the board matter more than soft corners.
-    if (slow > 500) { if (raised) { raised = false; top = Math.max(0.6, scale / 1.08); } /* that was too much for it: do not try it again and again */ slow = 0; tuned = 0; avg = target; if (post?.fine) { post.fine = false; resize(true); } else if (scale > 0.88) { scale = 0.86; resize(true); } else if (post?.aoOn) post.aoOn = false; else if (post) { post.dispose(); post = null; resize(true); } else if (scale > 0.62) { scale = Math.max(0.6, scale * 0.86); resize(true); } }
-    // A good machine that had a bad moment gets its picture back, twice at most.
-    else if (quick > 4000 && !post?.aoOn && o.quality === 'high' && chip === 'strong' && restores < 2) { restores++; quick = 0; tuned = 0; avg = target; scale = top; renderer.shadowMap.autoUpdate = true; setQuality(); }
-    else if (quick > 6000 && scale < top) { quick = 0; tuned = 0; raised = true; scale = Math.min(top, scale * 1.08); resize(true); }
+    avg += (ms - avg) * 0.05; if (pace.note(ms, controls.aiming || !!run)) use();
   }
-  let stalls = 0, restores = 0, top = 1, raised = false;
-  function shed() { if (post) { post.dispose(); post = null; } else renderer.shadowMap.autoUpdate = false; scale = 0.6; resize(true); }
-  function setQuality() { if (o.quality === 'high' && !post) { post = new Post(renderer); } else if (o.quality === 'low' && post) { post.dispose(); post = null; } resize(true); }
+  let stalls = 0;
+  /** The step that pace.ts has chosen. */
+  function use() { const l = pace.now; if (l.post && !post) { renderer.shadowMap.autoUpdate = true; post = new Post(renderer, phone); } else if (!l.post && post) { post.dispose(); post = null; } if (post) post.parts = l; resize(true); }
+  function shed() { if (!post) renderer.shadowMap.autoUpdate = false; pace.shed(); use(); }
+  function setQuality() { pace = plan(); pace.save = phone || onBattery; use(); }
 
   // --- frame ---------------------------------------------------------------------------------------------------------------
   const look = new THREE.Vector3(); let away = false, frames = 0, busy = 0;
@@ -365,10 +368,10 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const seen: Seen[] = [];
   /** What he can follow: the discs on the board, and mine while I set it down. */
   function allDiscs() { let n = 0; const add = (id: number, m: THREE.Vector3) => { const q = (seen[n++] ??= { id: 0, x: 0, y: 0, z: 0 }); q.id = id; q.x = m.x; q.y = m.y; q.z = m.z; }; for (const p of pieces.values()) add(p.id, p.mesh.position); if (!run && mine && shooter && nextId !== null) add(nextId, shooter.mesh.position); seen.length = n; return seen; }
-  function draw() { refit(); renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
+  function draw() { refit(); renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion, room?.root ?? null); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } frames++; }
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
-    if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
+    if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; } if (!pace.due(now)) return;
     const ms = Math.max(0, now - last); last = now; const t0 = performance.now(); resize(); step(Math.min(0.1, ms / 1000));
     // A machine that needs a quarter of a second for a picture gets as long again for clicks and keys before the next one.
     if (!document.hidden && now >= restUntil && !blind) { draw(); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
@@ -573,11 +576,17 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     pet() { if (!film || view.kind === 'boards') return; controls.cancel(); film.fetch(); petWish = 12; },
     celebrate() { safely('room.cue', () => room?.cue('win')); },
     setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
-    setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { scale = 1; for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
+    setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
     dispose() { disposed = true; cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
-    debug: { get person() { return person; }, view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
-      stats: () => ({ frames, avg, scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
+    debug: { get person() { return person; },
+      get speed(): Speed {
+        const l = pace.now, z = post?.size, c = [canvas.width, canvas.height], d = post?.did, i = renderer.info.render;
+        return { fps: Math.round(1000 / avg), target: pace.goal, avg, busy, scale: z ? z.drawn[0]! / z.shown[0]! : l.scale, level: pace.level, levels: pace.levels.length, every: pace.every, display: Math.round(1000 / pace.beat), half: pace.half, pinned, chip, battery: onBattery, shown: z?.shown ?? c, drawn: z?.drawn ?? c, calls: i.calls, triangles: i.triangles,
+          parts: { post: !!post, blur: post?.taps ?? 0, ao: !!post?.aoOn, glow: !!post && post.glow > 0, upscale: !!z && z.drawn[0]! < z.shown[0]!, room: d?.way ?? 'whole', still: d?.fixed ?? 0, scenes: d?.scenes ?? 1, screens: d?.screens ?? 0, reused: d?.reused ?? 0 } };
+      },
+      view, lean, controls, renderer, scene, get post() { return post; }, pause(on) { paused = on; }, step, draw, discPose: (id) => pieces.get(id)?.mesh.position.clone() ?? null,
+      stats: () => ({ frames, avg, scale: pace.now.scale, busy, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, post: post ? 1 : 0, playing: run ? 1 : 0, inputLag: controls.lag }) },
   };
   const boardIn = putBoard(wantSkin), ready = Promise.all([boardIn, putDog().catch((e) => console.warn('[game] dog', e))]).then(() => {}); Object.assign(api, { ready, board: boardIn, hand: Promise.all([ready, firstRoom]).then(() => nap(1500)).then(putHand) });
   return seated(api);
