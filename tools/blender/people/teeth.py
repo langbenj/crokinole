@@ -3,7 +3,7 @@ Blender axes, metres. The picture places (uv) are places on the tooth: u across 
 import os, sys, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from who import own
 FILL, CORNER, SMALL = own('TEETH', (1.0, .22, 1)); UNEVEN = own('UNEVEN', 0); ARC = own('SMILE_ARC', .0010)
-UPPER = [.0086, .0068, .0076, .0070, .0067, .0098], [.0102, .0092, .0101, .0086, .0080, .0075]
+UPPER = own('UPPER', ([.0086, .0068, .0076, .0070, .0067, .0098], [.0102, .0092, .0101, .0086, .0080, .0075]))
 LOWER = [.0054, .0060, .0069, .0070, .0070, .0106], [.0078, .0079, .0086, .0072, .0066, .0060]
 def _arch(rx, ry): th = np.linspace(0, np.pi / 2 * .98, 400); return th, np.r_[0, np.cumsum(np.hypot(np.diff(rx * np.sin(th)), np.diff(-ry * np.cos(th))))]
 def _at(m, sg, rx, ry): # place, way along the arch and way out of the mouth, m metres from the middle

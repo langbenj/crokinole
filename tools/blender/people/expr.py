@@ -73,6 +73,8 @@ for i in range(1, 12):
     near_l = np.nonzero(lipw[:, 0] > 0)[0]; fu, fl_ = (RBFInterpolator(P0[k], d[k], smoothing=1.5, kernel='thin_plate_spline', neighbors=50) for k in (setU, setL)); sl = np.where(islow[near_l, None], fl_(uvp[near_l]), fu(uvp[near_l])); s[near_l] = s[near_l] * (1 - lipw[near_l]) + sl * lipw[near_l]
     fade = np.clip(cv2.remap(cv2.GaussianBlur(hull, (0, 0), 20).astype(np.float32) / 255, uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() * 1.6 - .3, 0, 1)
     s *= fade[:, None]
+    if i in own('LEVEL', {}): # the head was held a little askew in that photograph, and with it the mouth: level again
+        t_ = (d[291, 1] - d[61, 1]) / (L[291, 0] - L[61, 0]); mc = P0[[61, 291]].mean(0); far = np.hypot((uvp[:, 0] - mc[0]) / 190, (uvp[:, 1] - mc[1] - 20) / 120); s[:, 1] -= own('LEVEL')[i] * t_ * (uvp[:, 0] - mc[0]) * np.exp(-far ** 4) * fade
     # image plane -> body axes, then depth from the anatomical mix
     M3 = (np.stack([s[:, 0], s[:, 1], np.zeros(len(s))], 1) * (dep / (F0 * 1000 * N / 2048))[:, None]) @ R
     B = Ud[:, near][:, :, [0, 2]].reshape(len(Ud), -1).T; reg = 1.5e-3 * np.eye(len(Ud)); c = nnls(np.r_[B, reg], np.r_[M3[near][:, [0, 2]].ravel(), np.zeros(len(Ud))])[0]
