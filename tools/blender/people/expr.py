@@ -84,6 +84,7 @@ for i in range(1, 12):
     near_l = np.nonzero(lipw[:, 0] > 0)[0]; fu, fl_ = (RBFInterpolator(P0[k], d[k], smoothing=1.5, kernel='thin_plate_spline', neighbors=50) for k in (setU, setL)); sl = np.where(islow[near_l, None], fl_(uvp[near_l]), fu(uvp[near_l])); s[near_l] = s[near_l] * (1 - lipw[near_l]) + sl * lipw[near_l]
     fade = np.clip(cv2.remap(cv2.GaussianBlur(hull_, (0, 0), 20).astype(np.float32) / 255, uvp[:, 0].astype(np.float32), uvp[:, 1].astype(np.float32), cv2.INTER_LINEAR).ravel() * 1.6 - .3, 0, 1)
     if NAMES[i] in own('MOUTH_WIDE', {}): s[:, 0] *= 1 - (1 - own('MOUTH_WIDE')[NAMES[i]]) * np.clip((95 - dl) / 70, 0, 1) # measured on finished pictures: a corner that slides back along the cheek reads wider than in the photograph
+    if NAMES[i] in own('LIP_ROUND', {}): s[:, 1] += own('LIP_ROUND')[NAMES[i]] / mpp * islow * lipw[:, 0] * np.exp(-((np.abs(uvp[:, 0] - (lx[0] + lx[-1]) / 2) / (lx[-1] - lx[0]) - .34) / .11) ** 2) # an open mouth is a bowl, not a wedge: the mesh has too few points along the lower lip to follow the photograph round
     s *= fade[:, None]
     # image plane -> body axes, then depth from the anatomical mix
     M3 = (np.stack([s[:, 0], s[:, 1], np.zeros(len(s))], 1) * (dep / (F0 * 1000 * N / 2048))[:, None]) @ R

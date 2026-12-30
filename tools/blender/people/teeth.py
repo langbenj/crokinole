@@ -33,7 +33,7 @@ def row(widths, heights, rx, ry, edge, up, fine, seed, gap=0):
         for r in range(nr - 1):
             for j in range(n): q = (j + 1) % n; F += [(r * n + j, r * n + q, r * n + n + q), (r * n + j, r * n + n + q, r * n + n + j)]
         F += [((nr - 1) * n + j, (nr - 1) * n + (j + 1) % n, nr * n) for j in range(n)]; F = np.array(F); a_, b_, d_ = (P[F[:, k]] - P.mean(0) for k in range(3)); F = F if (a_ * np.cross(b_, d_)).sum() > 0 else F[:, ::-1]
-        PP.append(P); FF.append(F + o); o += len(P); CC.append(np.full(len(P), [1, .975, .93, .92, .90, .86][i] * (1 + turn * .02) * up)) # below zero: the lower row
+        PP.append(P); FF.append(F + o); o += len(P); CC.append(np.full(len(P), own('TEETH_SHADE', [1, .975, .93, .92, .90, .86])[i] * (1 + turn * .02) * up)) # below zero: the lower row
     return np.concatenate(PP), np.concatenate(FF), np.concatenate(CC), np.concatenate(UU)
 def gum(widths, heights, rx, ry, edge, up, fine, seed, gap=0):
     """Hugs the necks: an arch over every tooth, a point between two, and a bulge above."""

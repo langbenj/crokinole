@@ -230,7 +230,7 @@ from mh import Proxy
 used = np.load(D + 'wrap.npz')['used']; near_chin = used[np.argsort(np.linalg.norm(pr['V'][used] - np.array(own('CHIN', [.003, -.125, 1.545])) - LIP, axis=1))[:40]]; ytip, bite = np.array(own('BITE', (-.1215 + LIP[1], 1.5697))) + own('BITE_MOVE', (0, 0)) + (0 if HI else .0020, 0)
 def jawd(P, low):
     out = {}
-    for k in NAMES[1:]: jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2])]; out[k + '_L'] = mv
+    for k in NAMES[1:]: jaw = pr['D'][NAMES.index(k)][near_chin].mean(0); mv = np.zeros_like(P); mv[low] = [jaw[0] * .4, max(-.003, jaw[1] * .5), min(0, jaw[2]) * own('JAW', 1)]; out[k + '_L'] = mv
     return out
 at_ = lambda ry, back=0: np.array([.0035 + LIP[0], ytip + back + ry, LIP[2]])
 lo_z, lo_y = own('LOWER_AT', (-.0028, .0036)); (U1, UF, UC, UU1), (L1, LF2, LC, LU1) = tt_.row(*tt_.UPPER, .0285, .044, bite, 1, HI, 3, own('GAP', 0)), tt_.row(*tt_.LOWER, .0262, .0405, bite + lo_z, -1, HI, 4); U1, L1 = U1 + at_(.044), L1 + at_(.0405, lo_y); TP, TF, TC, TU = np.r_[U1, L1], np.r_[UF, LF2 + len(U1)], np.r_[UC, LC], np.r_[UU1, LU1]; add('teeth', TP, TF, TU[TF], one(len(TP), 'head'), jawd(TP, np.arange(len(TP)) >= len(U1)), color=TC[:, None])
