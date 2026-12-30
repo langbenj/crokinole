@@ -19,8 +19,11 @@ def pad(img, npz, key='uv'):
     from ras import raster; from bake_util import fill
     uv = np.load(D + npz)[key]; S = img.shape[0]; ids = raster(np.stack([uv[..., 0] * S, (1 - uv[..., 1]) * S], 2), np.zeros((len(uv), 3)), S, S)[0] >= 0; m = cv2.erode(ids.astype(np.uint8), np.ones((3, 3))) > 0; return fill(img[..., :3].astype(np.float32), m)
 def head():
-    save('head_color', own('TONE', lambda a: a)(rd(D + 'head_color.png')), 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
+    c_ = own('TONE', lambda a: a)(rd(D + 'head_color.png'))
+    if own('COMBED'): import combed; c_ = combed.scalp(np.asarray(c_, np.float32), np.load(D + 'hz.npy'))
+    save('head_color', c_, 4096, 2048, 88); save('head_normal', rd(D + 'head_normal.png'), 4096, 1024, 90); save('head_orm', rd(D + 'head_orm.png'), 2048, 1024, 86); save('expr', rd(D + 'expr_delta.png'), 2048, 1024, 92)
 def hair():
+    if own('COMBED'): from combed import D as _; t_ = np.load(D + 'comb_tex.npz'); save('hair_color', t_['rgba'], 2048, 1024, 84); save('hair_normal', t_['n'], 2048, 512, 84); return
     if own('TWISTS'): from twists import texture; texture(TEX); return
     a = L(rd(D + 'hhead_Image_0.png')); tgt = np.array(own('HAIR_TONE', [42.5, 8.5, 17.])) # sandy ginger-brown read off the photos
     c = (a[..., 0] < 45) & (a[..., 1] < 16); mu = a[c].mean(0); print('hair', mu, '->', tgt);  b = a.copy(); b[..., 0] = (a[..., 0] - mu[0]) * own('HAIR_CONTRAST', 1.15) + mu[0] + (tgt[0] - mu[0]) * .85 + 2; b[..., 1:] += (tgt - mu)[1:] * .9; lim = own('HAIR_MAX', 99); over = np.maximum(0, b[..., 0] - lim); b[..., 0] -= over * .85; b[..., 1:] -= (b[..., 1:] - tgt[1:]) * np.clip(over / 8, 0, 1)[..., None]; save('hair_color', pad(UL(b), 'hhead.npz'), 2048, 1024, 84); save('hair_normal', pad(rd(D + 'hhead_normal.png'), 'hhead.npz'), 2048, 512, 84)

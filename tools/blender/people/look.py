@@ -20,6 +20,7 @@ def draw(look):
         F = p['F']; F = F[P[F][..., 2].min(1) > 1.38]; N = normals(P, p['F']) if len(p['M']) else p['N']; d = P - tgt; z = 1.2 - d @ back; q = np.stack([S / 2 + f * (d @ right) / z * 1.2, S / 2 - f * (d @ up) / z * 1.2], 1)
         if p['name'] in ('skin', 'mouth', 'teeth', 'eye'): F = F[np.cross(q[F[:, 1]] - q[F[:, 0]], q[F[:, 2]] - q[F[:, 0]]) < 0]
         if not len(F): continue
+        if p['name'] == 'hair' and own('COMBED'): al = np.asarray(Image.open(f'{TEX}hair_color_high.webp'))[..., 3]; q_ = p['U'][F].mean(1); F = F[al[np.clip(((1 - q_[:, 1]) * 2048).astype(int), 0, 2047), np.clip((q_[:, 0] * 2048).astype(int), 0, 2047)] > 128]
         U = p['U'][F]; u1 = p['uv1'][F] if p['uv1'] is not None else U * 0; lip = np.zeros((len(P), 2))
         if 'lip' in p: L = p['lip'] * 16; ks = ['breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'smirk']; v = np.zeros(8); v[0] = 1; v[1 + ks.index(look) if look in ks else 0] = w if look in ks else 1; lip = np.stack([L[:, :8] @ v, L[:, 8:] @ v], 1)
         tone = p['col'] if p['col'] is not None else np.ones((len(P), 1)); P_.append(q[F]); Z_.append(z[F]); A_.append(np.concatenate([N[F], U, u1, lip[F], np.abs(tone[F]) * 1.], 2)); I_.append(np.full(len(F), len(use))); use.append(p['name'])
