@@ -8,7 +8,7 @@ from PIL import Image
 parts = pickle.load(open(D + 'parts.pkl', 'rb')); rd = lambda n: np.asarray(Image.open(f'{TEX}{n}_high.webp').convert('RGB')).astype(np.float32) / 255
 T = {n: rd(n) for n in ('head_color', 'expr', 'hair_color', 'cloth_color', 'eye')}; S = 640
 COL = dict(mouth=(.22, .07, .06), gum=(.50, .26, .23), teeth=(.86, .81, .74), tongue=(.5, .2, .18), lash=(.2, .13, .09), neckband=(.55, .55, .55), wet=None, cornea=None, lidshade=None, haircard=None, hands=None)
-ZOOM = {'eyes': (1.64, .14), 'mouth': (1.565, .12)}.get(next((a for a in sys.argv if a in ('eyes', 'mouth')), ''))
+ZOOM = {'eyes': (1.64, .14), 'mouth': (1.565, .12), 'collar': (1.46, .24)}.get(next((a for a in sys.argv if a in ('eyes', 'mouth', 'collar')), ''))
 CARDS = 'cards' in sys.argv; looks = [a for a in sys.argv[3:] if a.split('*')[0] in NAMES]; az = float(sys.argv[2])
 def draw(look):
     look, w = (look.split('*') + ['1'])[:2]; w = float(w)
