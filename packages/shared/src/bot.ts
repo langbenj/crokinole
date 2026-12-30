@@ -10,11 +10,12 @@ export type BotLevel = 'easy' | 'medium' | 'hard';
  * tries: shots played out in the head; finalists: how many of the best are looked at again with the bot's own error added, `repeats` times each;
  * aimSd (radians) and powerSd (fraction of speed): human error of the shot really played.
  */
-const LEVELS: Record<BotLevel, { tries: number; finalists: number; repeats: number; aimSd: number; powerSd: number; /** share of shots that simply go wrong */ flub: number }> = {
+const LEVELS: Record<BotLevel, { tries: number; finalists: number; repeats: number; aimSd: number; powerSd: number; /** share of shots that simply go wrong */ flub: number; /** the error grows by this share for each 20 already made this round (two at most): nobody sinks one after another */ nerves?: number }> = {
   easy: { tries: 12, finalists: 1, repeats: 0, aimSd: 0.055, powerSd: 0.14, flub: 0.10 }, // an ordinary man in a bar: the default
   // Measured against easy over 80 games: easy hits 64% of the time and knocks a disc off with 29%, medium 68% and 33%, hard 76% and 40%. The old hard, at 95% and 71%, never seemed to miss.
   medium: { tries: 18, finalists: 1, repeats: 0, aimSd: 0.046, powerSd: 0.13, flub: 0.10 },
-  hard: { tries: 40, finalists: 3, repeats: 2, aimSd: 0.038, powerSd: 0.12, flub: 0.10 },
+  // Hard is the one who chooses best, not the one who never misses: her hand is about as steady as medium's.
+  hard: { tries: 40, finalists: 3, repeats: 2, aimSd: 0.047, powerSd: 0.13, flub: 0.16, nerves: 0.4 },
 };
 
 interface Plan { place: number; aim: number; speed: number; score: number }
@@ -85,6 +86,6 @@ export function chooseShot(state: GameState, seat: Seat, level: BotLevel, rand: 
       if (mean > bestMean) { bestMean = mean; best = p; }
     }
   }
-  const off = rand() < lv.flub ? 2.2 : 1;
+  const off = (rand() < lv.flub ? 2.2 : 1) * (1 + (lv.nerves ?? 0) * Math.min(2, state.twenties[seat]));
   return resolveShot(board, seat, { place: best.place, aim: best.aim + gauss() * lv.aimSd * off, power: speedToPower(best.speed * Math.max(0.4, 1 + gauss() * lv.powerSd * off)) });
 }
