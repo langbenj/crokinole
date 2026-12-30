@@ -52,6 +52,47 @@ elif job == 'paint':
         for most in (.03, .012, .004, .001): K = places(out['clothfull_V'], out['clothfull_F'], out['clothfull_U'], P, Q, most)[0]; e = wrong(K); bad = (err > .2) & (e < err - .05); W_[bad] = K[bad]; err[bad] = e[bad] # a smaller and smaller piece of the right island
         out[tag + '_U'] = W_; print(tag, 'faces that showed something else', n0, 'and now', (err > .2).sum())
     np.savez(D + 'split.npz', **out)
+if job == 'strands': # hair by hair: noise drawn out along the way every lock runs, laid over the broad light and dark of the scan's own picture, or a lock is a rope of clay
+    import cv2, numba as nb; from ras import raster, interp, normals; from scipy.spatial import cKDTree
+    s, o = np.load(D + 'curls_src.npz'), np.load(D + 'split.npz'); V, F = s['V'], s['F']; fc = V[F].mean(1); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); tr = cKDTree(fc); P, Q, U = o['hair_V'], o['hair_F'], o['hair_U']; S = 4096; rg = np.random.default_rng(12); nz = lambda a: a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-12)
+    T_ = np.zeros((len(P), 3)); sure = np.zeros(len(P)) # the direction in which the surface of a lock turns least
+    for i, near in enumerate(tr.query_ball_point(P, .0042, workers=2)):
+        if len(near) > 8: near = near[:400]; q = fn[near]; e, E = np.linalg.eigh(q.T @ q); T_[i] = E[:, 0]; sure[i] = (e[1] - e[0]) / (e[2] + 1e-20)
+    ref = np.c_[np.zeros(len(P)), np.zeros(len(P)), -np.ones(len(P))] + (P - [0, .0, 1.74]) * [9, 9, 0]; T_ *= np.where((T_ * ref).sum(1) < 0, -1, 1)[:, None]; d, j = cKDTree(P).query(P, 14)
+    for _ in range(3): w = sure[j] * np.exp(-(d / .004) ** 2) + 1e-6; q = T_[j] * np.sign((T_[j] * T_[:, None]).sum(2) + 1e-9)[..., None]; T_ = nz((q * w[..., None]).sum(1))
+    ids, _, bc = raster(np.stack([U[..., 0] * S, (1 - U[..., 1]) * S], 2), np.zeros((len(Q), 3)), S, S); m = ids >= 0; t = ids[m]; c0 = T_[Q[:, 0]]; al = np.stack([T_[Q[:, i]] * np.sign((T_[Q[:, i]] * c0).sum(1) + 1e-9)[:, None] for i in range(3)], 1); dirs = interp(ids, bc, al.astype(np.float32))[m]
+    # the same direction in the picture: solve d = a e1 + b e2 on the face
+    e1, e2 = P[Q[:, 1]] - P[Q[:, 0]], P[Q[:, 2]] - P[Q[:, 0]]; g11, g12, g22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); den = g11 * g22 - g12 ** 2 + 1e-24; x, y = (dirs * e1[t]).sum(1), (dirs * e2[t]).sum(1); a, b = (g22[t] * x - g12[t] * y) / den[t], (g11[t] * y - g12[t] * x) / den[t]; du = (U[:, 1] - U[:, 0])[t] * a[:, None] + (U[:, 2] - U[:, 0])[t] * b[:, None]; du = np.c_[du[:, 0], -du[:, 1]]; ln = np.linalg.norm(du, axis=1); print('texel mm', np.median(1 / (ln * S + 1e-9)) * 1e3)
+    W = np.zeros((S, S, 2), np.float32); W[m] = du / (ln[:, None] + 1e-12); noise = cv2.GaussianBlur(rg.normal(size=(S, S)).astype(np.float32), (0, 0), .75)
+    @nb.njit(parallel=True)
+    def drawn(N, W, m, n):
+        O = np.zeros_like(N); H = N.shape[0]
+        for y in nb.prange(H):
+            for x in range(H):
+                if not m[y, x]: continue
+                a = 0.; k = 0.
+                for sg in (-1., 1.):
+                    px, py = float(x), float(y); dx, dy = W[y, x, 0] * sg, W[y, x, 1] * sg
+                    for i in range(n):
+                        ix, iy = int(px + .5), int(py + .5)
+                        if ix < 0 or iy < 0 or ix >= H or iy >= H or not m[iy, ix]: break
+                        w = 1. - i / n; a += N[iy, ix] * w; k += w; ex, ey = W[iy, ix, 0], W[iy, ix, 1]
+                        if ex * dx + ey * dy < 0: ex, ey = -ex, -ey
+                        dx, dy = ex, ey; px += dx; py += dy
+                O[y, x] = a / np.sqrt(k + 1e-6)
+        return O
+    fine = drawn(noise, W, m, 46); wide = drawn(cv2.GaussianBlur(rg.normal(size=(S, S)).astype(np.float32), (0, 0), 3.2), W, m, 80); fine /= fine[m].std(); wide /= wide[m].std(); h = fine * .75 + wide * .6
+    im = cv2.imread(D + 'hhead_Image_0.png').astype(np.float32) / 255; im = cv2.resize(im, (S, S)) if im.shape[0] != S else im; L = cv2.cvtColor(im, cv2.COLOR_BGR2LAB); mk = (m & (L[..., 0] < 46)).astype(np.float32); bl = lambda a, q: cv2.GaussianBlur(a, (0, 0), q); lo = bl(L[..., 0] * mk, 7) / (bl(mk, 7) + 1e-3); mu, sd = lo[m & (mk > 0)].mean(), lo[m & (mk > 0)].std(); print('hair picture', mu, sd)
+    tone = own('HAIR_TONE'); l = tone[0] + np.clip((lo - mu) / sd, -2, 2) * own('LOCKS', 3.2) + np.clip(h, -2.2, 2.8) * own('HAIRS', 4.2); l = np.clip(l, 1.5, 46); ab = np.stack([tone[1] + (l - tone[0]) * .10, tone[2] + (l - tone[0]) * .22], 2); out = np.dstack([l, ab]).astype(np.float32); out = np.clip(cv2.cvtColor(out, cv2.COLOR_LAB2BGR), 0, 1) * 255
+    from bake_util import fill; cv2.imwrite(D + 'hair_strands.png', fill(out.astype(np.float32), m).round().clip(0, 255).astype(np.uint8)); np.save(D + 'hair_relief.npy', cv2.resize(np.where(m, h, 0).astype(np.float32), (2048, 2048), interpolation=cv2.INTER_AREA))
+if job == 'relief': # a scan without a normal map of its own: the dense mesh's normals, and the strands painted on it as fine relief, for the thinned locks
+    import cv2; from ras import raster, interp, normals; from scipy.spatial import cKDTree; from bake_util import fill
+    s, o = np.load(D + 'curls_src.npz'), np.load(D + 'split.npz'); V, F, U = o['hair_V'], o['hair_F'], o['hair_U']; S = 2048; uv = np.stack([U[..., 0] * S, (1 - U[..., 1]) * S], 2); ids, _, bc = raster(uv, np.zeros((len(F), 3)), S, S); m = ids >= 0; T = lambda a: interp(ids, bc, a.astype(np.float32))[m]; nz = lambda a: a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-9)
+    P, N = T(V[F]), nz(T(normals(V, F)[F])); sN = normals(s['V'], s['F']); u = np.unique(s['F']); d, j = cKDTree(s['V'][u]).query(P, 6, workers=2); w = np.exp(-(d / .0007) ** 2) * np.clip((sN[u][j] * N[:, None]).sum(2), 0, 1) + 1e-9; hn = nz((sN[u][j] * w[..., None]).sum(1))
+    e1, e2 = V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]; u1, u2 = U[:, 1] - U[:, 0], U[:, 2] - U[:, 0]; r = u1[:, 0] * u2[:, 1] - u2[:, 0] * u1[:, 1]; r = np.where(np.abs(r) < 1e-14, 1e-14, r); tg, bt = (e1 * u2[:, 1:2] - e2 * u1[:, 1:2]) / r[:, None], (e2 * u1[:, 0:1] - e1 * u2[:, 0:1]) / r[:, None]; t = ids[m]; size = np.sqrt(np.linalg.norm(tg, axis=1) * np.linalg.norm(bt, axis=1))[t] / S
+    Tt = nz(tg[t] - N * (tg[t] * N).sum(1, keepdims=True)); Bt = np.cross(N, Tt); Bt *= np.sign((Bt * bt[t]).sum(1, keepdims=True)); z = np.maximum((hn * N).sum(1), .4); gx, gy = np.zeros((S, S), np.float32), np.zeros((S, S), np.float32); gx[m], gy[m] = (hn * Tt).sum(1) / z, (hn * Bt).sum(1) / z
+    im = cv2.resize(cv2.imread(D + 'hhead_Image_0.png'), (S, S), interpolation=cv2.INTER_AREA).astype(np.float32) / 255; l = cv2.cvtColor(im, cv2.COLOR_BGR2LAB)[..., 0]; bl = lambda a, q: cv2.GaussianBlur(a, (0, 0), q); h = np.clip(bl(l, .6) - bl(l, 5), -7, 7) * own('STRANDS', 2.2e-5) if not own('HAIRS') else np.load(D + 'hair_relief.npy') * own('STRANDS', 5e-5); px = np.full((S, S), 1., np.float32); px[m] = np.maximum(size, 3e-5); gx -= np.clip(cv2.Sobel(h, cv2.CV_32F, 1, 0) / 8 / px, -.7, .7) * m; gy += np.clip(cv2.Sobel(h, cv2.CV_32F, 0, 1) / 8 / px, -.7, .7) * m
+    n = nz(np.stack([gx, gy, np.ones_like(gx)], 2)); n = fill(n, m); cv2.imwrite(D + 'hhead_normal.png', ((nz(n) * .5 + .5)[..., ::-1] * 255).round().clip(0, 255).astype(np.uint8)); print('relief', m.mean())
 if job == 'cards':
     from ras import normals; from scipy.spatial import cKDTree
     s = np.load(D + 'curls_src.npz'); V, F = s['V'], s['F']; N = normals(V, F); fc = V[F].mean(1); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); ar = np.linalg.norm(fn, axis=1); fn /= ar[:, None] + 1e-15; rg = np.random.default_rng(9); tree = cKDTree(fc); sk = np.load(D + 'head_src.npz'); full = np.unique(np.load(D + 'split.npz')['hairfull_F']); skin = cKDTree(sk['v'][np.setdiff1d(np.unique(sk['f']), full)]); C0 = np.array([0, .0, 1.67])

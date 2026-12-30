@@ -11,5 +11,6 @@ os.makedirs(TEX, exist_ok=True); os.makedirs(D, exist_ok=True)
 try: OWN = __import__('who_' + (WHO or 'ray')).OWN
 except ModuleNotFoundError: OWN = {}
 own = OWN.get
+if OWN.get('LOOK'): SRC['head'] = C + f'look/{WHO or "ray"}_head.glb' # the newer set of pictures, one file each, and the scan made from it: raw/frame.py
 if own('HEAD'): SRC['head'] = own('HEAD')
 if (WHO or own('LOOKS')) and os.path.exists(D + 'face.png'): SRC['face'] = D + 'face.png' # moved so that the eyes lie where they lie in the man's: raw/frame.py
