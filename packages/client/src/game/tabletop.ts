@@ -6,7 +6,6 @@
 import { fresh } from '../files.ts';
 import * as THREE from 'three';
 import { DISC, type Seat } from './core.ts';
-import { Keeper, type Frame, type Things } from './keep.ts';
 import { Lean } from './lean.ts';
 import { Peer } from './peer.ts';
 import { HEAP, Powder } from './powder.ts';
@@ -61,61 +60,49 @@ export function eyes(w: number, h: number, mine: boolean): View {
   const v = new View(), lean = new Lean(), peer = new Peer(); v.reduced = true; v.resize(w, h); v.play = { mine, id: 1, running: false, spent: false, power: !mine, loading: false, remark: false }; peer.begin(); if (mine) { lean.set(peer.pose()); v.look = peer.look(); }
   for (let i = 0; i < 200; i++) { v.closeTo = mine ? 1 : 0; v.update(1 / 20, lean.update(1 / 20)); } return v;
 }
-/** Does a thing at this point hide the board, or the board it? Seen from these eyes nothing may lie over the rim or its side. */
-function clear(v: View, x: number, y: number, z: number, air = 0.004) { const c = v.cam.position; return EDGE.every(([r, h]) => { const t = (c.y - h) / (c.y - y); return Math.hypot(c.x + (x - c.x) * t, c.z + (z - c.z) * t) > r + air; }); }
-/** Where a function that is nearly a straight line reaches to. */
-function seek(v: number, to: number, f: (v: number) => number) { let a = v, fa = f(a), b = v + 0.02; for (let i = 0; i < 6; i++) { const fb = f(b); if (Math.abs(fb - to) < 0.05 || Math.abs(fb - fa) < 1e-9) break; const n = b + Math.max(-0.4, Math.min(0.4, ((to - fb) * (b - a)) / (fb - fa))); a = b; fa = fb; b = n; } return b; }
-const SIDE = Math.PI / 2;
-/** How sign and tray can lie to each other: the tray before the sign, after it, behind it, or behind it along the left edge of the table. */
-type How = 'before' | 'after' | 'behind' | 'edge';
+/** Where the dish with the powder stands on an upright phone: at the rim, nearer to it where the browser keeps its bars. */
+export function dish(a: number): { x: number; z: number } { const up = Math.min(1, Math.max(0, (a - 0.5) / 0.087)), wide = a > 0.65; return { x: -0.158 - 0.008 * up - (wide ? 0.006 : 0), z: 0.411 - 0.007 * up - (wide ? 0.005 : 0) }; }
+/** How large the letters should be, CSS pixels: on my own turn, and while he plays, when the table is seen from further off. */
+const GOOD = [15, 10] as const;
 /**
- * Where the sign and the tray lie on the table, and how large the sign is, so that its letters can be read, both are whole in the picture and neither hides the board (test/tray.test.ts).
- * Asked for my own turn and for his, where the table is seen from twice as far; in between they go from one place to the other.
+ * The one place on the table where sign and tray lie for the whole match. They are things on a table: whatever the eyes do, they stay put (test/tray.test.ts).
+ * So it has to serve both views, the one from my own chair and the one from which he is watched: the sign whole and readable in both, the tray whole on my turn, nothing in front of the board.
+ * Tried from the largest letters down; of the places that will do, the best one to the left, for the arm that shoots comes in from the right.
  */
-function place(v: View, w: number, h: number, mine: boolean, form: Form, inset: Insets): Desk | null {
-  const tall = w / h < 0.8, S = SIGNS[form], half = S.w / 2, want = Math.min(24, Math.max(13, Math.min(w, h) * 0.017 + 6)); let best: Desk | null = null;
-  const bounds = (pts: Array<readonly [number, number, number]>) => { const a = pts.map((q) => v.project(...q)), X = a.map((q) => q.x), Y = a.map((q) => q.y); return { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; };
-  const sign = (p: Place) => bounds([-half, half].flatMap((x) => [signPoint(p, x, 0, 0), signPoint(p, x, 0), signPoint(p, x, S.d)])), size = (turn: number) => (turn ? [TD, TW] : [TW, TD]) as [number, number], corner = (x: number, z: number, turn: number, up = [TABLE, TABLE + TH]) => { const [a, b] = size(turn); return [-1, 0, 1].flatMap((s) => [-1, 0, 1].flatMap((t) => up.map((y) => [x + s * a / 2, y, z + t * b / 2] as [number, number, number]))); };
-  const tray = (x: number, z: number, turn: number) => bounds(corner(x, z, turn)), inside = (x: number, most: number) => Math.min(most, Math.max(-most, x));
-  /** The tray with its foot on this line of the picture and its left side on that one, or as near to it as the table goes. */
-  const lay = (left: number, foot: number, turn = 0) => { const [a, b] = size(turn); let x = -0.2, z = 0.4; for (let i = 0; i < 3; i++) { z = Math.min(REACH - b / 2, seek(z, foot, (n) => tray(x, n, turn).y1)); x = inside(seek(x, left, (n) => tray(n, z, turn).x0), REACH - a / 2); } return { x, z, turn, ...tray(x, z, turn) }; };
-  const cap = (p: Place) => Math.min(...S.plates.flatMap(([, u]) => LINES.flatMap((l) => [-half, half].map((x) => { const a = v.project(...signPoint(p, x, u + l - 0.5)), b = v.project(...signPoint(p, x, u + l + 0.5)); return Math.hypot(a.x - b.x, a.y - b.y); }))));
-  const open = (pts: Array<[number, number, number]>) => pts.every((q) => clear(v, ...q)), ways: How[] = tall ? (mine ? ['before', 'after'] : ['after', 'behind', 'edge']) : ['behind', 'edge', 'after'];
-  // A phone's own strips along the edges are given up only where the letters would otherwise be too small.
-  for (const [air, part] of [[8, 1], [6, 0.6], [5, 0.3], [4, 0]] as const) {
-    const L = inset.l * part + air, R = w - inset.r * part - air, B = h - inset.b * part - air;
-    for (const how of ways) {
-      const first = how === 'before' ? lay(L, B) : null, foot = first ? first.y0 - 3 : B;
-      const fit = (k: number): Desk | null => {
-        const p: Place = { x: -0.2, z: 0.43, k }; for (let j = 0; j < 3; j++) { p.z = Math.min(REACH - LIP * sinT * k, seek(p.z, foot, (z) => sign({ ...p, z }).y1)); p.x = Math.max(half * k - REACH, seek(p.x, L, (x) => sign({ ...p, x }).x0)); }
-        const c = cap(p), b = sign(p), t = first ?? (how === 'after' ? lay(b.x1 + 7, B) : lay(L, b.y0 - 3, how === 'edge' ? SIDE : 0)), arm = mine ? (how === 'before' ? 0.76 : 0.83 - 0.38 * Math.min(1, Math.max(0, (w / h - 0.8) / 0.8))) * w : R;
-        const ok = c <= want + 0.01 && b.x1 <= R && b.x0 >= L - 1 && t.x0 >= L - 1 && Math.max(t.x1, b.x1) <= arm && t.y0 > 0 && open([0, 0.25, 0.5, 0.75, 1].flatMap((n) => [signPoint(p, (n * 2 - 1) * half, S.d), signPoint(p, half, n * S.d)])) && open(corner(t.x, t.z, t.turn, [TABLE + TH])) && open(corner(t.x, t.z, t.turn, [TABLE]));
-        return ok ? { form, sign: p, tx: t.x, tz: t.z, turn: t.turn, cap: c, part } : null;
-      };
-      let lo = 0.002, hi = 0.035, got: Desk | null = null; for (let i = 0; i < 11; i++) { const k = (lo + hi) / 2, d = fit(k); if (d) { got = d; lo = k; } else hi = k; }
-      if (got && (!best || got.cap > best.cap + 0.7)) best = got; if (best && best.cap > want - 0.5) return best;
+export function desk(w: number, h: number, inset: Insets = { l: 0, r: 0, b: 0 }): Desk {
+  const see = [eyes(w, h, true), eyes(w, h, false)].map(({ cam }) => { cam.updateMatrixWorld(); return { m: cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse).elements, c: cam.position }; }), q = [0, 0] as [number, number];
+  const at = (i: number, x: number, y: number, z: number) => { const m = see[i]!.m, W = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!; q[0] = ((m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / W + 1) / 2 * w; q[1] = (1 - (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / W) / 2 * h; return q; };
+  type P3 = readonly [number, number, number];
+  const inside = (i: number, ps: P3[], part: number, air: number) => ps.every((p) => { const [x, y] = at(i, ...p); return x > inset.l * part + air && x < w - inset.r * part - air && y > 0 && y < h - inset.b * part - air; });
+  const clear = (i: number, ps: P3[]) => ps.every(([x, y, z]) => { const c = see[i]!.c; return EDGE.every(([r, H]) => { const t = (c.y - H) / (c.y - y); return Math.hypot(c.x + (x - c.x) * t, c.z + (z - c.z) * t) > r + 0.001; }); });
+  const bowl = w / h < 0.8 ? dish(w / h) : null, off = (x0: number, x1: number, z0: number, z1: number) => !bowl || Math.hypot(bowl.x - Math.min(x1, Math.max(x0, bowl.x)), bowl.z - Math.min(z1, Math.max(z0, bowl.z))) > 0.029;
+  let best: Desk | null = null, most = -1;
+  // need: 2 = the sign in both views; 1 = in mine, and it may lean out of his; what a phone keeps for itself along the edges is given up last but one
+  for (const [need, part, air] of [[2, 1, 6], [2, 0.5, 4], [2, 0, 3], [1, 1, 5], [1, 0, 3]] as const) {
+    for (const form of w / h < 0.8 ? (['row', 'block'] as const) : (['block', 'row'] as const)) {
+      const S = SIGNS[form], half = S.w / 2; let left = 5;
+      for (let k = 0.019; k > 0.0035 && left; k *= 0.92) {
+        let found = false; const wide = half * k;
+        for (let z = REACH - LIP * sinT * k; z > 0.28; z -= 0.008) for (let x = wide - REACH; x <= Math.min(REACH - wide, 0.3); x += 0.014) {
+          const p: Place = { x, z, k }, hull = [-half, half].flatMap((n) => [signPoint(p, n, 0, 0), signPoint(p, n, 0), signPoint(p, n, S.d)]); if (!inside(0, hull, part, air) || (need === 2 && !inside(1, hull, part, 3))) continue;
+          const top = [-1, -0.5, 0, 0.5, 1].map((n) => signPoint(p, n * half, S.d)); if (!clear(0, top) || !clear(1, top)) continue;
+          const cap = see.map((_, i) => Math.min(...S.plates.flatMap(([, u]) => LINES.flatMap((l) => [-half, half].map((n) => { const [a, b] = at(i, ...signPoint(p, n, u + l - 0.5)); const [c, d] = at(i, ...signPoint(p, n, u + l + 0.5)); return Math.hypot(a - c, b - d); }))))) as [number, number]; if (cap[0] > GOOD[0] * 1.35 + Math.min(w, h) * 0.008) continue;
+          const back = z - S.d * cosT * k, front = z + LIP * sinT * k; if (!off(x - wide, x + wide, back, front)) continue;
+          for (const turn of [0, 1]) { const [a, b] = turn ? [TD, TW] : [TW, TD]; for (const [tx, tz] of [[x - wide + a / 2, back - 0.006 - b / 2], [x - wide + a / 2, front + 0.006 + b / 2], [x + wide + 0.008 + a / 2, front - b / 2], [x + wide + 0.008 + a / 2, back + b / 2], [x - wide - 0.008 - a / 2, front - b / 2], [x - wide - 0.008 - a / 2, back + b / 2 - 0.03]] as const) {
+            if (Math.abs(tx) + a / 2 > REACH || tz + b / 2 > REACH || !off(tx - a / 2, tx + a / 2, tz - b / 2, tz + b / 2)) continue; const box = [-1, 1].flatMap((n) => [-1, 1].flatMap((o) => [TABLE, TABLE + TH].map((y): P3 => [tx + n * a / 2, y, tz + o * b / 2]))); if (!inside(0, box, part, air)) continue;
+            const lid = [-1, -0.5, 0, 0.5, 1].flatMap((n) => [-1, 0, 1].map((o): P3 => [tx + n * a / 2, TABLE + TH, tz + o * b / 2])); if (!clear(0, lid) || !clear(1, lid)) continue; found = true;
+            // the sign stands up: how much of a tray behind it would it hide?
+            const hidden = [0, 1].map((i) => { if (tz > z || Math.abs(tx - x) > wide + a / 2) return 0; const edge = at(i, ...signPoint(p, 0, S.d))[1], near = at(i, tx, TABLE + TH, tz + b / 2)[1], far = at(i, tx, TABLE + TH, tz - b / 2)[1]; return Math.min(1, Math.max(0, (near - edge) / Math.max(1, near - far))); });
+            const his = (inside(1, box, 0, 0) ? 0.06 : 0) - Math.max(0, hidden[0]! - 0.1) * 0.9 - Math.max(0, hidden[1]! - 0.25) * 0.35, score = Math.min(1, cap[0] / GOOD[0]) + Math.min(1, cap[1] / GOOD[1]) * (need === 2 ? 1 : 0) - (need === 2 ? 0 : 0.6) + his - Math.max(0, x) * 0.5 - Math.max(0, tx + a / 2 - 0.1) * 0.4 - (turn ? 0.03 : 0); if (score > most) { most = score; best = { form, sign: p, tx, tz, turn: turn * Math.PI / 2, cap: cap[0], part }; }
+          } }
+        }
+        if (found) left--; // a little smaller may leave the tray in the open
+      }
     }
-    if (best && best.cap >= 12) break;
+    if (best && most > (need === 2 ? 1.3 : 0)) break;
   }
-  return best;
+  return best ?? { form: 'block', sign: { x: -0.3, z: 0.45, k: 0.006 }, tx: -0.4, tz: 0.35, turn: 0, cap: 0, part: 0 };
 }
-/** The places for my turn and for his, with the sign in the form that can be read best in the worse of the two. */
-export function desk(w: number, h: number, inset: Insets = { l: 0, r: 0, b: 0 }): [Desk, Desk] {
-  const a = eyes(w, h, true), b = eyes(w, h, false), none = (form: Form): Desk => ({ form, sign: { x: -0.3, z: 0.45, k: 0.006 }, tx: -0.4, tz: 0.35, turn: 0, cap: 0, part: 0 }); let best: [Desk, Desk] | null = null, most = -1;
-  for (const form of w / h < 0.8 ? (['row', 'block'] as const) : (['block', 'row'] as const)) { const d: [Desk, Desk] = [place(a, w, h, true, form, inset) ?? none(form), place(b, w, h, false, form, inset) ?? none(form)], low = Math.min(d[0].cap, d[1].cap); if (low > most) { most = low; best = d; } if (low >= 12) break; }
-  return best!;
-}
-
-/** The same as points, for the keeper. mirror: -1 for the left hand on an upright phone. */
-export function things(d: Desk, mirror = 1): Things {
-  const S = SIGNS[d.form], half = S.w / 2, hull: number[] = [], top: number[] = [], foot: number[] = [], caps: number[] = [], add = (to: number[], q: readonly [number, number, number]) => { to.push(q[0] * mirror, q[1], q[2]); }, [a, b] = d.turn ? [TD, TW] : [TW, TD], y = TABLE + TH;
-  for (const x of [-half, half]) { add(hull, signPoint(d.sign, x, 0, 0)); add(hull, signPoint(d.sign, x, 0)); add(hull, signPoint(d.sign, x, S.d)); for (const n of [0, 0.5]) add(top, signPoint(d.sign, x, n * S.d)); for (const [, u] of S.plates) for (const l of LINES) { add(caps, signPoint(d.sign, x, u + l - 0.5)); add(caps, signPoint(d.sign, x, u + l + 0.5)); } }
-  for (const n of [-1, -0.5, 0, 0.5, 1]) { add(top, signPoint(d.sign, n * half, S.d)); add(foot, [d.sign.x + n * half * d.sign.k, TABLE, d.sign.z - S.d * cosT * d.sign.k]); for (const m of [-1, 1]) { const q = [d.tx + n * a / 2, y, d.tz + m * b / 2] as const, e = [d.tx + m * a / 2, y, d.tz + n * b / 2] as const; add(top, q); add(top, e); add(foot, q); add(foot, e); } }
-  for (const x of [-1, 1]) for (const z of [-1, 1]) for (const h of [TABLE, y]) add(hull, [d.tx + x * a / 2, h, d.tz + z * b / 2]);
-  return { ax: d.sign.x * mirror, az: d.sign.z, hull: new Float64Array(hull), top: new Float64Array(top), foot: new Float64Array(foot), caps: new Float64Array(caps) };
-}
-/** The part of the picture in which they have to be whole. */
-export const frame = (d: Desk, w: number, h: number, i: Insets): Frame => ({ l: 4 + i.l * d.part, r: w - 4 - i.r * d.part, b: h - 4 - i.b * d.part, hold: d.form === 'row' ? 1 : 0 });
 
 function sheet(w: number, h: number) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -142,7 +129,7 @@ function brass(s: Sheet, letters: (g: Ctx) => void) {
 }
 
 export class Tabletop implements TabletopApi {
-  readonly root = new THREE.Group(); private near = new THREE.Group(); private far = new THREE.Group(); private start = new THREE.Group(); private tray = new THREE.Group(); /** The sign and the tray together. */ private kit = new THREE.Group(); private keeper = new Keeper(); private pts!: Things; private free!: Frame; private signs: Record<Form, THREE.Group> = { row: new THREE.Group(), block: new THREE.Group() }; private form: Form = 'block';
+  readonly root = new THREE.Group(); private near = new THREE.Group(); private far = new THREE.Group(); private start = new THREE.Group(); private tray = new THREE.Group(); /** The sign and the tray together. */ private kit = new THREE.Group(); private signs: Record<Form, THREE.Group> = { row: new THREE.Group(), block: new THREE.Group() }; private form: Form = 'block';
   spots: Partial<Record<SpotId, HTMLElement>> = {};
   /** Called when the tray has moved, so the discs in it can follow. */
   moved: () => void = () => {};
@@ -274,40 +261,29 @@ export class Tabletop implements TabletopApi {
   /** The plates are written as fine as this screen shows them, no finer: small letters stay sharp. */
   private unit = 24; private cap = 0; private dpr = 0; private sized: Form | null = null;
   private size() {
-    const cap = Math.max(this.mineAt.cap, this.hisAt.cap), dpr = Math.min(3, globalThis.devicePixelRatio || 1); if (cap === this.cap && dpr === this.dpr && this.form === this.sized) return; this.cap = cap; this.sized = this.form; this.dpr = dpr; const c = (this.unit = Math.round(Math.min(72, Math.max(20, cap * dpr * 1.35))));
+    const cap = this.lies.cap, dpr = Math.min(3, globalThis.devicePixelRatio || 1); if (cap === this.cap && dpr === this.dpr && this.form === this.sized) return; this.cap = cap; this.sized = this.form; this.dpr = dpr; const c = (this.unit = Math.round(Math.min(72, Math.max(20, cap * dpr * 1.35))));
     for (const [s, w] of [[this.score, SIGNS[this.form].plates[0][2]], [this.turn, TURN_W]] as const) { s.w = s.c.width = Math.round(w * c); s.h = s.c.height = Math.round(PLATE * c); s.t.dispose(); /* another size needs another place in the card's memory */ s.t.needsUpdate = true; } this.seen = ''; this.paint();
   }
 
   // --- where things lie ----------------------------------------------------------------------------------------------------
   /** The two plates of the row, and where they lie for the right hand. */
   private sides: Array<[THREE.Object3D, number]> = [];
-  private mineAt: Desk = { form: 'block', sign: { x: 0, z: 0.5, k: 0.01 }, tx: 0, tz: 0.5, turn: 0, cap: 13, part: 1 }; private hisAt = this.mineAt; private mirror = 1; private probe: HTMLElement | null = null; private edge: Insets = { l: 0, r: 0, b: 0 };
+  private lies: Desk = { form: 'block', sign: { x: 0, z: 0.5, k: 0.01 }, tx: 0, tz: 0.5, turn: 0, cap: 13, part: 1 }; private mirror = 1; private probe: HTMLElement | null = null; private edge: Insets = { l: 0, r: 0, b: 0 };
   /** What the phone keeps for itself along the edges. */
   private insets(): Insets {
     if (!this.probe) { this.probe = document.createElement('i'); this.probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(this.probe); }
     const s = getComputedStyle(this.probe), n = (v: string) => parseFloat(v) || 0; return { l: n(s.paddingLeft), r: n(s.paddingRight), b: n(s.paddingBottom) };
   }
-  /** From my turn's places (0) to his (1). The tray makes way before the sign comes, and goes back after it. */
-  private spread(u: number) {
-    if (u === this.spreadAt) return; this.spreadAt = u; const g = this.signs[this.form], a = this.mineAt, b = this.hisAt, m = this.mirror, e = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, t = this.homeTall ? e(u * 1.7) : u, s = this.homeTall ? e(u * 1.7 - 0.7) : u, mix = (p: number, q: number, n: number) => p + (q - p) * n;
-    g.position.set(mix(a.sign.x, b.sign.x, s) * m, TABLE, mix(a.sign.z, b.sign.z, s)); g.scale.setScalar(mix(a.sign.k, b.sign.k, s) / U); this.tray.position.set(mix(a.tx, b.tx, t) * m, TABLE, mix(a.tz, b.tz, t)); this.tray.rotation.y = mix(a.turn, b.turn, t) * m; if (this.homeTall && this.dishAt.z) this.powder.dish.position.set(this.dishAt.x + this.dishAt.away * s * m, TABLE, this.dishAt.z + this.dishAt.away * 0.5 * s); this.moved();
-  }
-  /** After the eyes have moved: sign and tray back into the picture. Only as far as the player is in his own chair; where he watches from nothing moves. */
-  private stay(view: View, w: number, h: number, u: number) {
-    let x = 0, y = 0, z = 0, k = 1; const n = Math.max(0, 1 - 2 * u), q = n * n * (3 - 2 * n);
-    if (q > 0) { const o = this.keeper.keep(view.cam, this.seat, w, h, this.free, this.pts), t = this.pts, c = 1 - o.s; k = 1 + (o.g * o.s - 1) * q; x = ((t.ax * (1 - o.g) + o.x) * o.s + o.ex * c) * q; y = (TABLE * (1 - o.g) * o.s + o.ey * c) * q; z = ((t.az * (1 - o.g) + o.z) * o.s + o.ez * c) * q; }
-    const p = this.kit.position; if (Math.abs(p.x - x) + Math.abs(p.y - y) + Math.abs(p.z - z) + Math.abs(this.kit.scale.x - k) < 1e-6) return; p.set(x, y, z); this.kit.scale.setScalar(k); this.moved();
-  }
-  private spreadAt = -1; /** On a tablet the dish makes room for the sign on his turn. */ private dishAt = { x: 0, z: 0, away: 0 };
+  /** Everything to its place, once for a screen; from then on nothing here moves. */
+  private set() { const g = this.signs[this.form], a = this.lies, m = this.mirror; g.position.set(a.sign.x * m, TABLE, a.sign.z); g.scale.setScalar(a.sign.k / U); this.tray.position.set(a.tx * m, TABLE, a.tz); this.tray.rotation.y = a.turn * m; this.moved(); }
   private layout(w: number, h: number) {
     const a = w / h, k = `${w}x${h}${this.lefty}`; if (k === this.key) return; this.key = k; const tall = a < 0.8, m = this.lefty && tall ? -1 : 1 /* beside the board the right side belongs to the tray for sunk discs */, wide = a >= 1.5, y = TABLE;
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
     // Tall: between the rim and the table's near edge. Wide: beside the board, the slate and the buttons halfway along so they show on both players' turns.
-    const up = Math.min(1, Math.max(0, (a - 0.5) / 0.087)); /* an upright phone whose browser keeps its bars has less height, so the dish moves up to the rim */ this.edge = this.insets(); [this.mineAt, this.hisAt] = desk(w, h, this.edge); this.mirror = m; for (const [g, x] of this.sides) g.position.x = x * m; this.pts = things(this.mineAt, m); this.free = frame(this.mineAt, w, h, this.edge); if (this.free.hold) this.free.hold = m; this.homeTall = tall; this.spreadAt = -1; this.form = this.mineAt.form; for (const f of ['row', 'block'] as const) this.signs[f].visible = f === this.form; this.size();
-    if (tall) { put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); put(this.powder.dish, -0.158 - 0.008 * up - (a > 0.65 ? 0.006 : 0), 0.411 - 0.007 * up - (a > 0.65 ? 0.005 : 0)); }
-    this.dishAt = { x: this.powder.dish.position.x, z: this.powder.dish.position.z, away: 0 };
-    if (tall) this.dishAt.away = a > 0.65 ? 0.036 : 0; else if (wide) { coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); this.powder.dish.position.set(this.lefty ? -0.462 : 0.462, y, 0.1); }
+    this.edge = this.insets(); this.lies = desk(w, h, this.edge); this.mirror = m; for (const [g, x] of this.sides) g.position.x = x * m; this.homeTall = tall; this.form = this.lies.form; for (const f of ['row', 'block'] as const) this.signs[f].visible = f === this.form; this.size(); this.set();
+    if (tall) { put(this.at.get('react')!.o, 0.056, 0.491); coin('menu', -0.345, -0.462); coin('pet', 0.345, -0.462); const d = dish(a); put(this.powder.dish, d.x, d.z); }
+    if (tall) { /* the dish has its place already */ } else if (wide) { coin('menu', -0.525, -0.2); coin('pet', 0.52, -0.15); coin('react', -0.52, -0.105); this.powder.dish.position.set(this.lefty ? -0.462 : 0.462, y, 0.1); }
     else { coin('menu', -0.4, -0.47); coin('pet', 0.4, -0.47); coin('react', -0.315, -0.475); this.powder.dish.position.set(this.lefty ? -0.44 : 0.44, y, 0.16); }
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
@@ -321,7 +297,7 @@ export class Tabletop implements TabletopApi {
     if (lefty !== this.lefty) this.lefty = lefty; this.layout(w, h); this.root.rotation.y = this.seat === 0 ? 0 : Math.PI;
     const go = (v: number, to: number, s: number) => (this.still ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s)), home = view.kind === 'home', was = this.trayU;
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
-    this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; { const u = view.kind === 'match' ? view.away * (1 - view.overhead) : 0; this.spread(u); this.stay(view, w, h, view.kind === 'match' ? Math.max(u, view.overhead, view.pet, this.trayU) : 1); } if (was !== this.trayU) this.moved();
+    this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
     for (const id of ['menu', 'react'] as const) this.at.get(id)!.o.visible = false; // these are buttons on the glass now, top right
     { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.108 : 0.46, this.petSeat.y, t ? 0.533 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (t ? 0.46 : 1))); } // the paw is on the start screen too, beside the small tiles
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); for (const m of this.turnMats) m.emissiveIntensity = OWN + this.glow;
