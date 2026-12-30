@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { FINGERS, type Finger, type Side } from './bonemap.ts';
 import { turn, twistOf, type Rig } from './rig.ts';
-import { clamp, lerp, solidAt, Spring } from './motion.ts';
+import { clamp, lerp, smooth, solidAt, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = () => new THREE.Quaternion();
 const DEG = Math.PI / 180;
@@ -53,7 +53,7 @@ export class Arm {
   readonly L1: number; readonly L2: number;
   private bindDir = new Map<string, { dir: THREE.Vector3; len: number }>();
   private swivel = new Spring(0, 9); private started = false;
-  readonly elbow = v(); readonly wrist = v();
+  readonly elbow = v(); readonly wrist = v(); /** how far the trunk reaches forward of the spine, metres, with room for the arm: elbow and forearm stay out of it */ front = 0.215;
   readonly n: (p: string) => string;
   /** `forward` is where the person faces in the bind pose, root space. */
   constructor(private rig: Rig, readonly side: Side, forward: THREE.Vector3) {
@@ -252,18 +252,18 @@ export class Arm {
   pose(hand: (l: THREE.Vector3) => THREE.Quaternion, at: (h: THREE.Quaternion) => THREE.Vector3, shape: HandShape, dt: number, trunk: THREE.Vector3[], k: Limits, prefer: THREE.Vector3, /** 1: the hand is up at the head, so the elbow may go as high as it likes and keeps to where it is wanted */ raised = 0): THREE.Quaternion {
     const rig = this.rig, S = rig.at(this.n('upperarm')).clone(), W = this.wrist, E = v(), P = v(), n = v(), e1 = v(), e2 = v(), C = v(), u = v(), l = v(), hinge = v(), over = { x: 0 }, m = this.side === 'r' ? 1 : -1; let h = 0;
     const aim = (w: THREE.Vector3) => {
-      W.copy(w); const d = v().subVectors(W, S); d.clampLength(0.14, (this.L1 + this.L2) * 0.992); W.copy(S).add(d); const dist = d.length(); n.copy(d).normalize();
+      W.copy(w); const d = v().subVectors(W, S), L = this.L1 + this.L2, far = d.length() / L; if (far > 0.955) d.multiplyScalar((0.955 + 0.037 * (1 - Math.exp((0.955 - far) / 0.037))) / far); /* the last bit of a stretch comes slowly: near straight the elbow would snap */ else if (far * L < 0.14) d.setLength(0.14); W.copy(S).add(d); const dist = d.length(); n.copy(d).normalize();
       const a = (this.L1 ** 2 - this.L2 ** 2 + dist * dist) / (2 * dist); h = Math.sqrt(Math.max(0, this.L1 ** 2 - a * a)); C.copy(S).addScaledVector(n, a); e1.copy(prefer).normalize(); e1.addScaledVector(n, -e1.dot(n)).normalize(); e2.crossVectors(n, e1);
     };
     const place = (w: number) => { E.copy(C).addScaledVector(e1, Math.cos(w) * h).addScaledVector(e2, Math.sin(w) * h); u.subVectors(E, S).normalize(); l.subVectors(W, E).normalize(); hinge.copy(e1).multiplyScalar(Math.cos(w)).addScaledVector(e2, Math.sin(w)).cross(n).normalize(); };
     const cost = (w: number) => {
       place(w); let c = 0;
-      for (let i = 0; i <= 6; i++) { const t = i / 6; P.lerpVectors(E, W, t); c += Math.max(0, solidAt(P.x, P.z) + lerp(0.05, 0.034, t) - P.y) * 80; }
+      for (let i = 0; i <= 6; i++) { const t = i / 6; P.lerpVectors(E, W, t); const r = lerp(0.05, 0.034, t), e = Math.max(Math.abs(P.x), Math.abs(P.z)) - TABLE_HALF; c += Math.max(0, (e > 0 ? (e < r ? TABLE_TOP + Math.sqrt(r * r - e * e) : -9) : solidAt(P.x, P.z) + r) - P.y) * 80; } // beside the edge of the table an arm is still as thick as it is
       for (let i = 3; i <= 10; i++) { if (i <= 5) P.lerpVectors(S, E, i / 5); else P.lerpVectors(E, W, (i - 5) / 5); const y = inTrunk(P); c += Math.max(0, y) * (i < 5 ? 10 : 45); }
       c += Math.max(0, E.y - S.y + 0.03) * 20 * (1 - raised) + Math.max(0, (S.x - E.x) * m - 0.02) * 8; // elbow never above the shoulder, nor across the chest
       this.limit(hand(l), hinge, u, l, k, over); return c + over.x * (6 - 4 * raised) + (1 - Math.cos(w)) * (0.35 + 2.6 * raised);
     };
-    const inTrunk = (p: THREE.Vector3): number => { let i = 0; while (i < trunk.length - 2 && p.y > trunk[i + 1]!.y) i++; const a = trunk[i]!, b = trunk[i + 1]!, t = clamp((p.y - a.y) / (b.y - a.y || 1)), x = p.x - lerp(a.x, b.x, t), z = p.z - lerp(a.z, b.z, t); return 0.215 - Math.hypot(x, z); };
+    const inTrunk = (p: THREE.Vector3): number => { let i = 0; while (i < trunk.length - 2 && p.y > trunk[i + 1]!.y) i++; const a = trunk[i]!, b = trunk[i + 1]!, t = clamp((p.y - a.y) / (b.y - a.y || 1)), x = p.x - lerp(a.x, b.x, t), z = p.z - lerp(a.z, b.z, t); const r = Math.hypot(x, z); return lerp(0.215, this.front, smooth(-z / (r || 1) / 0.6)) - r; };
     if (!this.started) aim(at(hand(v(0, -0.3, -1).normalize()))); else aim(at(this.given));
     let best = 0, bc = Infinity;
     for (let i = 0; i < 24; i++) { const w = (i / 24) * 2 * Math.PI - Math.PI, c = cost(w) + (this.started ? (1 - Math.cos(w - this.swivel.x)) * 0.12 : 0); if (c < bc) { bc = c; best = w; } }
