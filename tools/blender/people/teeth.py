@@ -64,5 +64,6 @@ def lips(p, teeth, skin, mouth):
     def line(D, s): q = (R + D)[s]; q = q[np.argsort(q[:, 0])]; return np.interp(p['P'][:, 0], q[:, 0], q[:, 2])
     K = ['breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'smirk']; U0, L0 = line(0, up), line(0, dn); L0 = np.minimum(L0, U0); z = p['P'][:, 2]; U, L = [U0 - z], [z - L0]
     y_up = lambda q: np.array([q[0], q[2], -q[1]]); c1, c0 = y_up(R[b]), y_up(R[a]); more = lifted(R, c1, c0, [(c1[0] + c0[0]) / 2, (c1[1] + c0[1]) / 2, -R[:, 1].min()])
+    if own('OWN_SMILE'): more = more * 0
     for k in K: D = skin['M'][k + '_L'][r] + more * {'smile': 1, 'grin': 1, 'laugh': .9}.get(k, 0); dz = p['M'][k + '_L'][:, 2]; U.append(line(D, up) - U0 - dz); L.append(dz - line(D, dn) + L0)
     return np.stack(U + L, 1) / .016

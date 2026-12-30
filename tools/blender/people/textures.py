@@ -29,7 +29,14 @@ def cloth():
         a = rd(D + 'scan_Image_0.png').astype(np.float32) / 255; rg = np.log((a[..., 0] + .02) / (a[..., 1] + .02)); m = blur(((rg > .24) & (rg < .56) & (a[..., 0] > .12)).astype(np.float32), 3)[..., None]; m = np.clip(m * 2.2, 0, 1); a = a * (1 - m) + np.array([.62, .28, .24]) * m; r_ = np.clip((rg - .50) / .12, 0, 1)[..., None]; w_ = np.clip((.16 - rg) / .06, 0, 1)[..., None] * np.clip((a.min(2, keepdims=True) - .45) / .15, 0, 1); a = a * (1 - r_) + r_ * a * [.90, 1.08, .92]; a = a * (1 - w_) + w_ * a * [.84, .795, .71]; save('cloth_color', pad(a.astype(np.float32) * 255, 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84); return
     if False:
         a = rd(D + 'scan_Image_0.png').astype(np.float32); m = blur(((a[..., 0] - a[..., 1] > 24) & (a[..., 0] > 128)).astype(np.float32), 3)[..., None]; m = np.clip(m * 2.5, 0, 1); a = a * (1 - m) + np.array([88, 45, 74.]) * m; b = L(a); b[..., 0] = b[..., 0] * 1.10 + 3 * np.clip(b[..., 1] / 10, 0, 1); b[..., 2] -= 4 * np.clip(b[..., 1] / 10, 0, 1); save('cloth_color', pad(UL(b), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84); return
+    if own('EDGES'):
+        import edges; c_, n_, hem = edges.clean(rd(D + 'scan_Image_0.png')[..., :3], rd(D + 'scan_normal.png').astype(np.float32)); save('cloth_color', pad(edges.sew(own('DYE')(c_), hem), 'scan.npz'), 2048, 1024, 86); save('cloth_normal', pad(n_, 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84); return
     dye = own('DYE', lambda a: a); save('cloth_color', pad(dye(rd(D + 'scan_Image_0.png')), 'scan.npz'), 2048, 1024, 88); save('cloth_normal', pad(rd(D + 'scan_normal.png'), 'scan.npz'), 2048, 1024, 88); save('cloth_orm', rd(D + 'scan_Image_1.png'), 1024, 512, 84)
+def weave():
+    """Threads of the shirt, tiling, 5 cm of cloth: brightness only (grey is no change), laid over the cloth's own picture by materials.ts."""
+    a = cv2.imread(own('WEAVE'), 0).astype(np.float32)[600:2904, 600:2904]; n, m = 2048, 256; a = a - blur(a, 150); k = np.linspace(0, 1, m, dtype=np.float32); k = np.sqrt(k * k * (3 - 2 * k)); q = np.sqrt(np.maximum(0, 1 - k * k)) # both ends lie over each other: what differs is blended, and its contrast kept
+    b = a[:n].copy(); b[:m] = a[:m] * k[:, None] + a[n:n + m] * q[:, None]; c = b[:, :n].copy(); c[:, :m] = b[:, :m] * k[None] + b[:, n:n + m] * q[None]
+    save('weave', np.clip(128 + c / c.std() * 40, 0, 255)[..., None].repeat(3, 2), 512, 256, 80)
 def eye():
     """Iris fibres from the CC0 eye, graded to the slate blue-grey of the photo; whites with faint veins, warmer toward the corners. uv covers the ball's front, +-13 mm."""
     S = 1024; a = rd(MD + 'eyes/materials/grey_eye.png').astype(np.float32); cx, cy, ri = 302, 718, 117; yy, xx = np.mgrid[0:S, 0:S].astype(np.float32); u, v = (xx + .5) / S * 2 - 1, (yy + .5) / S * 2 - 1; r = np.hypot(u, v); RI = own('IRIS', .0064) / own('EYE', .0130); t = r / RI
@@ -51,4 +58,4 @@ def knit():
     gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 2.2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 2.2; nn = np.stack([-gx, gy, np.ones_like(gx)], 2); nn /= np.linalg.norm(nn, axis=2, keepdims=True); hh = (h - h.min()) / np.ptp(h); im = np.concatenate([(nn * .5 + .5) * 255, 110 + 145 * hh[..., None]], 2).clip(0, 255).astype(np.uint8)
     for tag, sz in (('high', 512), ('low', 256)): Image.fromarray(im).resize((sz, sz), Image.LANCZOS).save(f'{OUT}knit_{tag}.webp', quality=88)
 if __name__ == '__main__':
-    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye'] + ([] if WHO else ['myhand', 'knit'])): globals()[f]()
+    for f in (sys.argv[1:] or ['head', 'hair', 'cloth', 'eye'] + (['weave'] if own('WEAVE') else []) + ([] if WHO else ['myhand', 'knit'])): globals()[f]()
