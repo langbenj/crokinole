@@ -9,6 +9,7 @@ import type { Moment } from './moments.ts';
 import { EXPR, type Expr, type ExprUniforms } from './materials.ts';
 import { clamp, drift, lerp, rng, smooth, Spring } from './motion.ts';
 import type * as THREE from 'three';
+import type { Lids } from './lids.ts';
 
 /**
  * Looks nobody photographed, made by adding and taking away the ones we have. The photographed `rueful` is really a wry smile, so
@@ -187,7 +188,7 @@ export const MOODS: Record<Mood, MoodLook> = {
 const TENSE: MoodLook = { u: { breath: 0.5, worry: 0.45 }, l: { parted: 0.55 } };
 
 export class Face {
-  constructor(private scripts: Record<string, Script[]> = SCRIPTS, private moods: Record<Mood, MoodLook> = MOODS, private suspense: MoodLook = TENSE, private stare = 0.6) {}
+  constructor(private scripts: Record<string, Script[]> = SCRIPTS, private moods: Record<Mood, MoodLook> = MOODS, private suspense: MoodLook = TENSE, private stare = 0.6, private edges: Lids | null = null, /** How much of the upper half of the iris shows in a calm look, 1 = all of it. */ private open = 0.84) {}
   private U = EXPR.map(() => new Spring(0, 9)); private L = EXPR.map(() => new Spring(0, 9));
   private lid = [new Spring(0, 30), new Spring(0, 30)];
   private r = rng(20); private last: Record<string, number> = {}; private recent: { key: string; t: number }[] = [];
@@ -266,26 +267,39 @@ export class Face {
     let bl = 0;
     if (this.blinkT >= 0) { this.blinkT += dt / this.blinkLen; bl = this.blinkT < 0.34 ? smooth(this.blinkT / 0.34) : this.blinkT < 0.52 ? 1 : smooth((1.45 - this.blinkT) / 0.93); if (this.blinkT > 1.45) { this.blinkT = -1; this.blinkAt = this.time + (this.r() < 0.13 ? 0.12 : 1.3 + 4.6 * this.r() ** 1.4 + 4 * t); } }
     // lids ride low by nature, follow the gaze down, and narrow when he is amused
-    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = Math.max(lids, clamp(down + 0.27 * merry) * (1 - this.stare * clamp(wide * 1.2) * (1 - low)));
+    const wide = this.U[1]!.x, merry = clamp(this.U[2]!.x * 0.5 + this.U[3]!.x + this.U[4]!.x * 1.15), shut = this.edges?.sides ? lids : Math.max(lids, clamp(down + 0.27 * merry) * (1 - this.stare * clamp(wide * 1.2) * (1 - low)));
+    this.show.step(clamp(this.open + 0.17 * clamp(wide * 1.3) * (1 - 0.6 * low) - 0.30 * merry - 0.10 * clamp(this.U[0]!.x), 0.42, 0.99), dt);
     this.lid[0]!.step(shut, dt, 16); this.lid[1]!.step(shut, dt, 15);
     this.lids[0] = clamp(Math.max(bl, this.lid[0]!.x)); this.lids[1] = clamp(Math.max(bl * 0.98, this.lid[1]!.x));
   }
+  private show = new Spring(0.84, 14);
   readonly lids: [number, number] = [0, 0];
+  /**
+   * The upper lid rides on the eye: wherever the eye turns, in the very same moment, its edge lies the same way across the iris, so white never shows above it.
+   * `at` is how high each eye points, radians from straight ahead of the head. Blinks and lids that a look lowers come on top.
+   */
+  private follow(at: [number, number], weights: (lids: [number, number], set: (n: string, w: number) => void) => void): void {
+    const E = this.edges!, own: [number, number] = [this.lids[0], this.lids[1]];
+    for (const s of [0, 1] as const) {
+      const want = at[s] + E.iris * (this.show.x - 0.75 * clamp(-at[s] - 0.06, 0, 0.45)), up = (x: number) => { const l: [number, number] = [own[0], own[1]]; l[s] = x; return E.edge(s, true, (set) => weights(l, set)); };
+      if (up(own[s]) <= want) continue; let a = own[s], b = 1; for (let i = 0; i < 9; i++) { const c = (a + b) / 2; if (up(c) > want) a = c; else b = c; } this.lids[s] = b;
+    }
+  }
 
   /** Hands the weights to the shapes and to the skin shader. */
-  apply(meshes: THREE.Mesh[], x: ExprUniforms): void {
+  apply(meshes: THREE.Mesh[], x: ExprUniforms, at?: [number, number]): void {
     const s = EXPR.indexOf('shut');
     for (let i = 0; i < EXPR.length; i++) { x.wU.value[i] = clamp(this.U[i]!.x, -0.9, 1.1); x.wL.value[i] = clamp(this.L[i]!.x, -0.9, 1.1); } // taking a look away (below zero) is how BLENDS work
     // the jaw drops on every ha and comes part of the way back between them
     const li = EXPR.indexOf('laugh'), gi = EXPR.indexOf('grin'), open = x.wL.value[li]!, sh = clamp(this.shake * 1.3) * (1 - clamp(this.ha * 1.25)) * 0.42; x.wL.value[li] = open * (1 - sh); x.wL.value[gi] = Math.min(1.1, x.wL.value[gi]! + open * sh * 0.6);
-    x.wB.value.set(this.lids[0], this.lids[1]);
-    for (const m of meshes) {
-      const d = m.morphTargetDictionary, w = m.morphTargetInfluences; if (!d || !w) continue;
-      const set = (n: string, v: number) => { const i = d[n]; if (i !== undefined) w[i] = v; };
+    const weights = (lids: [number, number], set: (n: string, v: number) => void) => {
       // shapes that open or narrow the eye give way as the lids close, so shut lids always meet
-      const eyes = 1 - Math.max(this.lids[0], this.lids[1]);
+      const eyes = 1 - Math.max(lids[0], lids[1]);
       for (let i = 0; i < EXPR.length; i++) { const e = EXPR[i]!; if (i !== s) { const opens = e === 'breath' || e === 'pout' || e === 'brow' || e === 'down'; set(`${e}_U`, x.wU.value[i]! * (opens ? 0.25 + 0.75 * eyes : 0.45 + 0.55 * eyes)); set(`${e}_L`, x.wL.value[i]!); } }
-      set('shut_U', Math.min(1, x.wU.value[s]! + 0.6 * (1 - eyes) ** 2)); set('shut_L', x.wL.value[s]!); set('blink_l', close(this.lids[0])); set('blink_r', close(this.lids[1])); for (const [i, sd] of [[0, 'l'], [1, 'r']] as const) { const x = Math.min(1, close(this.lids[i]) / 1.4); set(`half_${sd}`, 4 * x * (1 - x)); } /* a lid runs round the eyeball: tools/blender/people/prep.py; who has no such shape is left alone */
-    }
+      set('shut_U', Math.min(1, x.wU.value[s]! + 0.6 * (1 - eyes) ** 2)); set('shut_L', x.wL.value[s]!); set('blink_l', close(lids[0])); set('blink_r', close(lids[1])); for (const [i, sd] of [[0, 'l'], [1, 'r']] as const) { const x = Math.min(1, close(lids[i]) / 1.4); set(`half_${sd}`, 4 * x * (1 - x)); } /* a lid runs round the eyeball: tools/blender/people/prep.py; who has no such shape is left alone */
+    };
+    if (at && this.edges?.sides) this.follow(at, weights);
+    x.wB.value.set(this.lids[0], this.lids[1]);
+    for (const m of meshes) { const d = m.morphTargetDictionary, w = m.morphTargetInfluences; if (d && w) weights(this.lids, (n, v) => { const i = d[n]; if (i !== undefined) w[i] = v; }); }
   }
 }
