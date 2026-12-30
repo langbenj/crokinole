@@ -107,6 +107,8 @@ bag = ov[(V1[ov, 2] < 1.61) & (np.abs(V1[ov, 0]) < .06)]; bt = hf[np.isin(hf, ba
 le = np.linalg.norm(V1[bag[E_[:, 0]]] - V1[bag[E_[:, 1]]], axis=1); G_ = sp.coo_matrix((np.r_[le, le], (np.r_[E_[:, 0], E_[:, 1]], np.r_[E_[:, 1], E_[:, 0]])), (nb, nb)).tocsr(); fixed = np.isin(bag, rim); geo = dijkstra(G_, indices=np.nonzero(fixed)[0], min_only=True); geo[~np.isfinite(geo)] = .05
 V1[bag, 1] += np.minimum(.011, .9 * geo); cx = V1[bag[fixed], 0].mean(); V1[bag, 0] = cx + (V1[bag, 0] - cx) * (1 - .30 * np.clip(geo / .012, 0, 1)); A_ = sp.coo_matrix((np.ones(2 * len(E_)), (np.r_[E_[:, 0], E_[:, 1]], np.r_[E_[:, 1], E_[:, 0]])), (nb, nb)).tocsr(); L_ = sp.diags(np.asarray(A_.sum(1)).ravel() + 1e-6) - A_; fr = np.nonzero(~fixed)[0]; fx = np.nonzero(fixed)[0]; lu = spl.splu(L_[fr][:, fr].tocsc()); print('mouth bag', nb, 'margin', len(fx))
 for i in range(1, 12): Dv[i][bag[fr]] = lu.solve(-L_[fr][:, fx] @ Dv[i][bag[fx]])
+if mine('OWN_SMILE'): # stretched lips are thinner: what lies behind them makes room
+    for i in (3, 4, 5): Dv[i][bag[fr], 1] += .0030 * np.minimum(1, geo[fr] / .004)
 # the skull is smaller than the hair that covers it
 hh = np.load(D + 'split.npz')['hairfull_F']; hsv = np.load(D + 'head_src.npz')['v']; ht = cKDTree(hsv[np.unique(hh)]); sk0 = np.setdiff1d(np.unique(np.load(D + 'head_src.npz')['f']), np.unique(hh)); st = cKDTree(hsv[sk0]); up = mv[V1[mv, 2] > 1.53]
 dh, ds = ht.query(V1[up])[0], st.query(V1[up])[0]; cov = np.clip((ds - .004) / .022, 0, 1) * (dh < .02); cov = cov * cov * (3 - 2 * cov); cen = np.array([0, .02, 1.655]); r = cen - V1[up]; V1[up] += r / np.linalg.norm(r, axis=1, keepdims=True) * (cov * .0095)[:, None]; print('scalp vertices tucked', (cov > .1).sum())

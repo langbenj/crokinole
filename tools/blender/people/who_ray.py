@@ -2,7 +2,7 @@
 L = '/home/claude/concepts/look/ray-'
 OWN = dict(
     LOOKS=L, CUBIC=True, SKIN_A=9, SCAN_A=11, WEAVE='/home/claude/concepts/look/denim.png',
-    HAIR_TONE=[35., 7.2, 13.5], OWN_SMILE=True, LID_LINE=True, EVEN_EYES=.0022, LID_OUT=.0011, FLAT=.92, LASH_LINE=0, CORNERS=60, LIDS=.94, HAIR_CONTRAST=1.7, HAIR_IN=.0025, # ash brown like the portrait; his smiles are the photographs', smile.ts adds nothing
+    HAIR_TONE=[35., 7.2, 13.5], OWN_SMILE=True, LID_LINE=True, EVEN_EYES=.0022, LID_OUT=.0011, FLAT=.92, LASH_LINE=0, CORNERS=60, FOLD_SHADE=.75, LIDS=.94, HAIR_CONTRAST=1.7, HAIR_IN=.0025, # ash brown like the portrait; his smiles are the photographs', smile.ts adds nothing
 )
 def _dye(a):
     """The scan's shirt is a pale even blue: here it gets the mid blue of the portrait, and what the scan has of folds, wear and seams comes out more strongly. T-shirt, jeans and boots stay as they are."""

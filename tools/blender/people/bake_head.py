@@ -32,6 +32,13 @@ bk = blur(face, 45) + 1e-3; low = blur(lab[..., 0] * face, 45) / bk; ref = np.me
 # specular glints of the studio light: clamp highlights above the local skin
 loc = blur(lab2[..., 0] * face, 14) / (blur(face, 14) + 1e-3); hi = lab2[..., 0] - loc; lab2[..., 0] = np.where((face > 0) & (hi > 3), loc + 3 + (hi - 3) * .4, lab2[..., 0])
 flat = np.clip(cv2.cvtColor(lab2, cv2.COLOR_LAB2RGB), 0, 1)
+if own('FOLD_SHADE'): # folds beside nose and mouth: the form has them, so of the shade the photograph drew there only a part stays; lips, nostrils and brows keep theirs
+    lf = cv2.cvtColor(flat.astype(np.float32), cv2.COLOR_RGB2LAB); no = np.zeros((2048, 2048), np.uint8)
+    for ix in ([61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146], [70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276], [98, 97, 2, 326, 327, 294, 278, 344, 1, 115, 48, 64]): cv2.fillPoly(no, [cv2.convexHull(lp[ix].astype(np.int32))], 1)
+    ok_ = (cv2.dilate(no, np.ones((25, 25))) == 0) & (cv2.erode(hull, np.ones((41, 41))) > 0) & (Y > lp[168, 1]); ok_ = blur(ok_.astype(np.float32), 9); g = (cv2.dilate(no, np.ones((9, 9))) == 0).astype(np.float32); a_, b_ = ((lambda k: np.stack([blur(lf[..., i] * g, k) for i in range(3)], 2) / (blur(g, k) + 1e-3)[..., None])(k) for k in (10, 42)); up_ = np.clip(b_ - a_, [0, -9, -9], [22, 9, 9]) * [own('FOLD_SHADE'), .5, .5]; lf = lf + up_ * (np.clip((b_ - a_)[..., 0] / 2, 0, 1) * ok_)[..., None]
+    # and the dark line between closed lips: on lips that open it would hang as rags from both of them
+    ln_ = np.zeros((2048, 2048), np.float32); q_ = lp[[61, 78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 291]].astype(np.int32); cv2.polylines(ln_, [q_], False, .75, 15); [cv2.circle(ln_, tuple(int(v) for v in lp[i]), 24, 1., -1) for i in (61, 291)]
+    lb_ = lf.astype(np.float32); cl_ = blur(cv2.morphologyEx(blur(lb_, 1.2), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))), 4); w_ = blur(ln_, 4)[..., None]; lf = lb_ * (1 - w_) + (cl_ - [2, 0, 0]) * w_; flat = np.clip(cv2.cvtColor(lf.astype(np.float32), cv2.COLOR_LAB2RGB), 0, 1).astype(np.float32)
 if WHO == 'vera' or own('LID_LINE'): # painted lashes and the open eye itself would be drawn out over the lid when it closes: plain lid skin there; the lashes are modelled
     mk = np.zeros((2048, 2048), np.uint8); sh_ = np.zeros((2048, 2048), np.float32)
     for up, lo in (([33, 246, 161, 160, 159, 158, 157, 173, 133], [155, 154, 153, 145, 144, 163, 7]), ([263, 466, 388, 387, 386, 385, 384, 398, 362], [382, 381, 380, 374, 373, 390, 249])):
