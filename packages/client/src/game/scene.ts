@@ -9,6 +9,7 @@ import { Guides } from './guides.ts';
 import { PetFilm } from '../people/petfilm.ts';
 import { judgeShot, type Moment } from '../people/moments.ts';
 import type { Seen } from '../people/gaze.ts';
+import { oneLine } from './oneline.ts';
 import { Lights } from './lights.ts';
 import { Lean } from './lean.ts';
 import { loadBoard, loadHand, loadOpponent, loadRoom, partStatus, safely } from './parts.ts';
@@ -34,6 +35,10 @@ export interface GameScene extends SceneApi {
   rub(): void;
   /** The end of a game: the room may join in. */
   celebrate(): void;
+  /** One graphics program at a time (Firefox, see oneline.ts): loading takes longer there, and no wait may be cut short. */
+  readonly patient: boolean;
+  /** The loading screen stands before everything, or is gone again. */
+  veiled(on: boolean): void;
   /** Resolves when pictures come evenly, or after five seconds. */
   steady(): Promise<void>;
   /** Which discs each seat plays with; 'board' = the ones made for the board. */
@@ -84,6 +89,9 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const o: SceneOptions = { ...DEFAULTS, ...opts };
   const small = Math.min(screen.width || 9999, screen.height || 9999) < 600, coarse = matchMedia?.('(pointer: coarse)').matches ?? false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality === 'low', powerPreference: 'high-performance', stencil: false });
+  const one = oneLine(renderer.getContext() as WebGL2RenderingContext); if (one && !import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // each of these questions would stand still
+  /** Behind the loading screen nothing is drawn there and the canvas is off the page: Firefox shows nothing at all, no text and no bar, while a canvas has unfinished work. */
+  let blind = false; const hide = (on: boolean) => { if (!one || blind === on) return; blind = on; canvas.style.display = on ? 'none' : ''; }; hide(true);
   /** What the player asked for; a graphics chip that cannot keep up starts on the light path anyway. */
   const pinned = /[?&]picture=high\b/.test(location.search), chip = pinned ? 'strong' : gpuClass(renderer); // ?picture=high: for screenshots, never steps down
   if (chip !== 'strong' && o.quality === 'high') o.quality = 'low';
@@ -355,7 +363,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; }
     const ms = Math.max(0, now - last); last = now; const t0 = performance.now(); resize(); step(Math.min(0.1, ms / 1000));
     // A machine that needs a quarter of a second for a picture gets as long again for clicks and keys before the next one.
-    if (!document.hidden && now >= restUntil) { draw(); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
+    if (!document.hidden && now >= restUntil && !blind) { draw(); liftVeil(); if (!renderer.shadowMap.autoUpdate && frames % 6 === 0) renderer.shadowMap.needsUpdate = true; drew = true; } else drew = false;
     busy = performance.now() - t0; if (was && ms > 120) restUntil = now + Math.min(ms, 700); if (was) tune(ms); was = drew;
   }
   // A hidden tab gets no animation frames; the game must still move on so an online match never stalls behind it.
@@ -423,21 +431,21 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
    */
   let line: Promise<void> = Promise.resolve();
   const breathe = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => ok(); c.port2.postMessage(0); });
-  function warm(root: THREE.Object3D, as?: RoomView, urgent: () => boolean = () => true): Promise<void> {
-    const job = async () => {
-      const seen = new Set<unknown>(), list: THREE.Object3D[] = []; const gather = (g: THREE.Object3D | undefined) => g?.traverse((x) => { const m = (x as THREE.Mesh).material; if (m && !seen.has(m)) { seen.add(m); list.push(x); } });
+  function warm(root: THREE.Object3D, as?: RoomView, urgent: () => boolean = () => true, all = false): Promise<void> {
+    const PATIENCE = one ? 240_000 : 25_000, job = async () => {
+      const seen = new Set<unknown>(), list: THREE.Object3D[] = []; const gather = (g: THREE.Object3D | undefined) => g?.traverse((x) => { const m = (x as THREE.Mesh).material; if (!m) return; const g = (x as THREE.Mesh).geometry, k = `${[m].flat().map((q) => q.uuid).join()} ${(x as THREE.SkinnedMesh).isSkinnedMesh} ${(x as THREE.InstancedMesh).isInstancedMesh} ${!!g?.attributes.color} ${!!g?.attributes.tangent}`; /* a material that dresses both a limb and a stiff part has a program for each */ if (!seen.has(k)) { seen.add(k); list.push(x); } });
       gather(root); if (as) for (const g of [board?.root, trays, discs, tabletop.root, person?.root, hand?.root]) gather(g); // the table set is lit by the new room's lamps too
-      let until = performance.now() + 25_000;
+      let until = performance.now() + PATIENCE;
       for (const x of list) {
-        while (!urgent() && !disposed && !quiet()) { await nap(300); until = performance.now() + 25_000; }
+        while (!urgent() && !disposed && !quiet()) { await nap(300); until = performance.now() + PATIENCE; }
         if (disposed || performance.now() > until) return;
         // Three wants a tree; it gets the lights of the whole newcomer and one mesh of it.
-        const part = { traverseVisible: (f: (q: THREE.Object3D) => void) => root.traverseVisible(f), traverse: (f: (q: THREE.Object3D) => void) => f(x) } as unknown as THREE.Object3D;
+        const part = { traverseVisible: (f: (q: THREE.Object3D) => void) => { if (!all) root.traverseVisible(f); }, traverse: (f: (q: THREE.Object3D) => void) => f(x) } as unknown as THREE.Object3D;
         // As it will be once the newcomer stands alone: the present room's lamps would give every shader the wrong count of lights.
         const now = as && room && room !== as ? room.root : null, env = scene.environment; if (now) now.visible = false; if (as) scene.environment = as.environment;
         const tm = renderer.toneMapping; if (post) { renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(post.hdr); }
         try { renderer.compile(part, view.cam, scene); } catch (e) { console.warn('[game] warm-up', e); return; } finally { renderer.toneMapping = tm; renderer.setRenderTarget(null); if (now) now.visible = true; scene.environment = env; }
-        if (urgent()) await breathe(); else await nap(24);
+        if (one?.left) await one.drain(); if (urgent()) await breathe(); else await nap(24);
       }
       if (as) for (const x of list) for (const m of [(x as THREE.Mesh).material].flat()) for (const t of Object.values(m)) if ((t as THREE.Texture | null)?.isTexture && (t as THREE.Texture).image && !(t as THREE.Texture).isRenderTargetTexture && !seen.has(t)) {
         if (disposed) return; seen.add(t); try { renderer.initTexture(t as THREE.Texture); } catch { /* it goes up with the first picture instead */ } if (urgent()) await breathe(); else await nap(24);
@@ -448,7 +456,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   }
   function useRoom(r: RoomView) {
     if (room === r) return;
-    if (room) { const old = room; if (frames && !paused) crossFade(); scene.remove(old.root); if (![...kept.values()].some((k) => k.view === old)) safely('room.dispose', () => old.dispose()); }
+    if (room) { const old = room; if (frames && !paused && !blind) crossFade(); scene.remove(old.root); if (![...kept.values()].some((k) => k.view === old)) safely('room.dispose', () => old.dispose()); }
     room = r; scene.add(r.root); scene.environment = r.environment; scene.environmentIntensity = (r as { reflect?: number }).reflect ?? 1; scene.background = r.background;
   }
   /** The last picture of the old room lies over the new one and fades away. */
@@ -513,8 +521,12 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
-    async setRoom(env) { await putRoom(env); }, seatPerson,
+    patient: !!one, veiled: hide, async setRoom(env) { await putRoom(env); }, seatPerson,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
+      if (one && blind) { // first everything that can ever be seen, then a few pictures nobody sees, and only then the canvas comes back, still behind the loading screen
+        await warm(scene, undefined, () => true, true); for (let k = 0, good = 0; k < 10 && good < 2 && !disposed; k++) { const t = performance.now(); renderer.shadowMap.needsUpdate = true; const h = hand?.root, v = h?.visible; if (h) h.visible = true; /* its shadow has programs of its own */ draw(); if (h) h.visible = v!; await one.through(); await one.drain(); good = performance.now() - t < 140 ? good + 1 : 0; }
+        hide(false);
+      }
 const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 2500))) return; }
     },
     setBoard(d) {

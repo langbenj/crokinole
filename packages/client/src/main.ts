@@ -39,7 +39,7 @@ const actions: UiActions = {
   light(l) { scene?.light?.(l); }, goOn() { return practice?.goOn() ?? false; },
   pet() { scene?.pet(); }, pour() { scene?.pour(); }, rub() { scene?.rub(); },
   settings(s) {
-    scene?.setOptions(pickOptions(s)); if (s.who && table) { sitDown(s.who, true); curtain(arriving, 60_000); if (practice) { practice.change(s.who); const n = [...table.names] as [string, string]; n[table.me === 0 ? 1 : 0] = WHO_NAMES[s.who]; table.rename(n); } } if (!s.skin && !s.env && !s.disc && !s.disc2) return; const all = ui.settings();
+    scene?.setOptions(pickOptions(s)); if (s.who && table) { sitDown(s.who, true); curtain(arriving, scene?.patient ? 240_000 : 60_000); if (practice) { practice.change(s.who); const n = [...table.names] as [string, string]; n[table.me === 0 ? 1 : 0] = WHO_NAMES[s.who]; table.rename(n); } } if (!s.skin && !s.env && !s.disc && !s.disc2) return; const all = ui.settings();
     // In the middle of a game too: what this player sees is his own affair, the other one keeps his table as it is.
     if (table) { if (s.skin) chosen.skin = s.skin; if (s.env) chosen.env = s.env; const b: [DiscId, DiscId] = [...(brought ?? ['board', 'board'])]; if (s.disc) b[table.me] = s.disc; if (s.disc2) b[table.me === 0 ? 1 : 0] = s.disc2; brought = b; changed ||= !!(s.disc || s.disc2); }
     const skin = table ? chosen.skin ?? worn.skin : all.skin, env = table ? chosen.env ?? worn.env ?? all.env : all.env; if (env === worn.env) { void dress(skin, env); return; }
@@ -68,7 +68,7 @@ let trip = 0;
 async function travel(skin: SkinId, env: EnvironmentId) {
   const me = ++trip, nap = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)), cover = (ui as RealUi).opening; cover?.(env);
   await Promise.race([new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), nap(200)]); // let it be drawn before the heavy work starts
-  await Promise.all([Promise.race([dress(skin, env).then(() => scene?.steady()).catch((e) => console.warn('[game] place', e)), nap(25_000)]), nap(700)]); // long enough to be read, never so long that a game is lost
+  await Promise.all([Promise.race([dress(skin, env).then(() => scene?.steady()).catch((e) => console.warn('[game] place', e)), nap(scene?.patient ? 240_000 : 25_000)]), nap(700)]); // long enough to be read, never so long that a game is lost
   if (me === trip) cover?.(null);
 }
 /** Whoever was chosen is fetched now, not before: nobody waits at the start for people he does not play against. Whoever has been here once is kept. */
@@ -90,7 +90,7 @@ function got(m: ServerMsg, from: Session) {
       joining = net.joining && from.online;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
-      if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); if (from.online && !faced) { faced = true; sitDown(ui.settings().who); } curtain(Promise.all([arriving, dress(chosen.skin ?? m.skin, chosen.env ?? m.env)]).then(() => {}), from.online ? 15_000 : 60_000); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
+      if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); if (from.online && !faced) { faced = true; sitDown(ui.settings().who); } curtain(Promise.all([arriving, dress(chosen.skin ?? m.skin, chosen.env ?? m.env)]).then(() => {}), from.online ? 15_000 : scene.patient ? 240_000 : 60_000); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
       if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
@@ -114,10 +114,11 @@ ui.show('loading', { progress: 0.1 });
 }
 try {
   const s = ui.settings(); scene = await createScene(canvas, pickOptions(s)); ui.wire?.(scene.tabletop); scene.setView('home');
+  if (scene.patient) { const el = uiRoot.querySelector('.covered') ?? uiRoot; let was = true; new MutationObserver(() => { const on = el.classList.contains('covered'); if (on !== was) scene!.veiled(was = on); }).observe(el, { attributes: true, attributeFilter: ['class'] }); }
   scene.on('shot', (x) => table?.shoot(x)); scene.on('pose', (p, a) => table?.session.pose(p, a)); scene.on('power', (p) => ui.power(p)); scene.on('sound', (e) => ui.sound(e));
   if (import.meta.env.DEV || /[?&]film\b/.test(location.search)) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions, core: { chooseShot, placePosition } }; // ?film: for recording a game that is played by a script
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n) => { const p = 0.2 + 0.75 * (1 - Math.exp(-n / 45)); /* how many files there will be is not known at the start */ if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
-  await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; performance.mark?.('crok:parts'); ui.show('loading', { progress: 1 }); await scene.steady(); performance.mark?.('crok:steady'); /* everything is there and moving before anybody sees it */
+  await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, scene!.patient ? 300_000 : 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; performance.mark?.('crok:parts'); ui.show('loading', { progress: scene.patient ? -1 : 1 }); await scene.steady(); performance.mark?.('crok:steady'); /* everything is there and moving before anybody sees it */
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { const u = ui as RealUi, go = () => actions.joinRoom(c); if (u.askName) { ui.show('home'); u.askName(go); } else go(); } else home();
   // other locations are fetched only when picked: they are most of the download
   { const k = (window as unknown as { __crok?: Record<string, unknown> }).__crok; if (k) k.booted = true; }
