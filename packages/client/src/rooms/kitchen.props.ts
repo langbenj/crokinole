@@ -22,7 +22,7 @@ export class Puffs {
     this.points = new THREE.Points(g, kit.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: c }, h: { value: 700 } },
       vertexShader: 'attribute float size, alpha; varying float vA; uniform float h; void main(){ vA = alpha; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = alpha > .002 ? size * h * projectionMatrix[1][1] / -p.z : 0.; }',
       fragmentShader: 'varying float vA; uniform vec3 c; void main(){ vec2 q = gl_PointCoord - .5; float d = 1. - smoothstep(.05, .5, length(q)); gl_FragColor = vec4(c, vA * d * d);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })));
-    this.points.frustumCulled = false; this.points.renderOrder = 6; const size = new THREE.Vector2(); this.points.onBeforeRender = (r) => { r.getDrawingBufferSize(size); ((this.points.material as THREE.ShaderMaterial).uniforms['h'] as { value: number }).value = size.y / 2; }; root.add(this.points); this.points.visible = false;
+    this.points.frustumCulled = false; this.points.renderOrder = 6; const size = new THREE.Vector2(); this.points.onBeforeRender = (r) => { ((this.points.material as THREE.ShaderMaterial).uniforms['h'] as { value: number }).value = (r.getRenderTarget()?.height ?? r.getDrawingBufferSize(size).y) / 2; }; root.add(this.points); this.points.visible = false;
   }
   set(i: number, x: number, y: number, z: number, size: number, alpha: number): void { this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.sz[i] = size; this.al[i] = alpha; }
   show(on: boolean): void { this.points.visible = on; if (on) for (const k of ['position', 'size', 'alpha']) this.points.geometry.getAttribute(k).needsUpdate = true; }
