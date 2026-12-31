@@ -152,6 +152,12 @@ export class Post {
     this.draw(this.mOut, null);
     r.toneMapping = tm; r.shadowMap.autoUpdate = auto; scene.matrixWorldAutoUpdate = mw;
   }
+  /** Every pass once, behind the loading screen, those too that this picture does not need: the first use of one waits for the graphics chip, and the first time the camera came to rest the game stood still for it. A real picture has to follow. */
+  rehearse(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
+    const r = this.r, tm = r.toneMapping; r.toneMapping = THREE.NoToneMapping; if (this.lay.parent !== scene) scene.add(this.lay, this.fill);
+    this.pass(scene, cam, FILL | BEHIND, false); for (const [m, t] of [[this.mAo, this.ao], [this.mAoB, this.aoB], [this.mDof, this.blur], [this.mKeep, this.fixed], [this.mSoft, this.room], [this.mPick, this.haze[0]!], [this.mWide, this.haze[1]!], [this.mTone, this.ldr], [this.mUp, this.big], [this.mOut, null]] as const) { if (m === this.mWide) m.uniforms.tC!.value = this.haze[0]!.texture; this.draw(m, t); }
+    r.toneMapping = tm; this.from.set = this.fixedFrom.set = false; this.calm = 0; this.back.thaw();
+  }
   /** Three sizes points by the canvas; drawn into a smaller picture they have to be smaller. Gives back what they were. */
   private sizes(scene: THREE.Scene): [THREE.PointsMaterial, number][] {
     const k = this.w / this.W, l: [THREE.PointsMaterial, number][] = []; if (k === 1) return l; scene.traverseVisible((o) => { const m = (o as THREE.Points).material as THREE.PointsMaterial; if ((o as THREE.Points).isPoints && m.isPointsMaterial && !l.some(([x]) => x === m)) { l.push([m, m.size]); m.size *= k; } }); return l;

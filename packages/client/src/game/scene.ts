@@ -97,7 +97,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   const o: SceneOptions = { ...DEFAULTS, ...opts };
   const small = Math.min(screen.width || 9999, screen.height || 9999) < 600, coarse = matchMedia?.('(pointer: coarse)').matches ?? false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality === 'low', powerPreference: 'high-performance', stencil: false });
-  const one = oneLine(renderer.getContext() as WebGL2RenderingContext); if (one && !import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // each of these questions would stand still
+  const one = oneLine(renderer.getContext() as WebGL2RenderingContext); if (!import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // each of these questions makes the game stand still until the chip has answered
   /** Behind the loading screen nothing is drawn there and the canvas is off the page: Firefox shows nothing at all, no text and no bar, while a canvas has unfinished work. */
   let blind = false; const hide = (on: boolean) => { if (!one || blind === on) return; blind = on; canvas.style.display = on ? 'none' : ''; }; hide(true);
   /** What the player asked for; a graphics chip that cannot keep up starts on the light path anyway. */
@@ -541,8 +541,10 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
     patient: !!one, veiled: hide, waiting(on) { view.hold = on; }, async setRoom(env) { await putRoom(env); }, seatPerson,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
+      const passes = () => { if (post && !disposed) { refit(); post.rehearse(scene, view.cam); draw(); } }; if (!one) passes(); const till = performance.now() + 3000; /* no longer than this: a turn may be running */
+      if (!one) for (const p of [...(renderer.info.programs ?? [])] as unknown as { isReady?(): boolean; getUniforms(): unknown; getAttributes(): unknown }[]) { while (p.isReady?.() === false && performance.now() < till && !disposed) await nap(16); if (disposed) return; if (performance.now() > till) break; p.getUniforms(); p.getAttributes(); await breathe(); } // asked now, not when its first owner comes into the picture
       if (one && blind) { // first everything that can ever be seen, then a few pictures nobody sees, and only then the canvas comes back, still behind the loading screen
-        await warm(scene, undefined, () => true, true); for (let k = 0, good = 0; k < 10 && good < 2 && !disposed; k++) { const t = performance.now(); renderer.shadowMap.needsUpdate = true; const h = hand?.root, v = h?.visible; if (h) h.visible = true; /* its shadow has programs of its own */ draw(); if (h) h.visible = v!; await one.through(); await one.drain(); good = performance.now() - t < 140 ? good + 1 : 0; }
+        await warm(scene, undefined, () => true, true); for (let k = 0, good = 0; k < 10 && good < 2 && !disposed; k++) { const t = performance.now(); renderer.shadowMap.needsUpdate = true; const h = hand?.root, v = h?.visible; if (h) h.visible = true; /* its shadow has programs of its own */ draw(); if (h) h.visible = v!; await one.through(); await one.drain(); good = performance.now() - t < 140 ? good + 1 : 0; } passes(); await one.through(); await one.drain();
         hide(false);
       }
 const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames; while (!disposed && !paused) { await new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 1000); }); const t = performance.now(); if (frames !== seen) { even = t - was < 70 ? even + 1 : 0; was = t; seen = frames; } if (t - t0 > 12_000 || (frames - f0 >= 4 && (even >= 6 || t - t0 > 2500))) return; }
