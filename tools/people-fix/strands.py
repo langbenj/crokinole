@@ -112,7 +112,7 @@ else: # frizz: short curled hairs that have worked loose from the winding, and a
         for t in np.linspace(-2.3,2.3,kn(7) if share<1 else 7)+R.normal(size=max(1,kn(7) if share<1 else 7))*.12:
             dr=-tn*np.cos(t)+sd*np.sin(t);dr=nrm(dr);p0=sp+dr*U(.006,.0105);_,j=st.query(p0);p0=sq[j]+sn[j]*.0003;e=c0+ax*U(.007,.012);oo=nrm(dr-ax*(dr@ax));p3=e+oo*rad*1.04;p1=.5*(p0+c0+oo*rad)+sN*.0012;p2=c0+ax*.0025+oo*rad*1.05
             rs.append(np.stack([p0,p1,p2,p3]));rn.append(nrm(np.stack([sn[j],nrm(sn[j]+oo),oo,oo])));rw.append(nrm(np.gradient(np.stack([p0,p1,p2,p3]),axis=0)));ro.append(nx[0])
-    rs,rn,rw=map(np.array,(rs,rn,rw));m=len(rs);card(rs,rn,rw,U(.004,.0065,m),R.choice([2,3,6,7],m),U(.9,1.5,m),np.zeros((m,4)));print('roots of cords',m)
+    rs,rn,rw=map(np.array,(rs,rn,rw));m=len(rs);card(rs,rn,rw,U(.0012,.0026,m),R.choice([0,1,4,5],m),U(.45,.8,m),np.zeros((m,4)));print('roots of cords',m)
     ns=[4]*len(I[0])+[5]*len(I[1])+[4]*m;own=np.repeat(np.r_[F[np.concatenate(I),0],ro].astype(int),np.array(ns)*2);J_,W_=np.array(J)[own],np.array(g.view(A['WEIGHTS_0']))[own]
 X={k:np.concatenate(v) for k,v in V.items()}
 if J_ is None:J_=np.zeros((len(X['p']),4),np.uint8);J_[:,0]=jn.index('head');W_=np.zeros((len(X['p']),4),np.uint8);W_[:,0]=255
