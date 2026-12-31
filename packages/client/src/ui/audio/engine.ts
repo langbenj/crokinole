@@ -5,7 +5,7 @@ import { buzz } from './buzz.ts';
 import { renderGrain, renderPhrase, renderRoom, type HitKind, type TickKind } from './dsp.ts';
 import { VOICES, Voices } from './voices.ts';
 
-export interface SoundEvent { kind: HitKind | 'slide'; speed: number; pan: number; /** Seconds after the first of the hits that are handed over together. */ after?: number; /** The player's own hand did it: a phone that can, lets him feel it. */ feel?: boolean }
+export interface SoundEvent { kind: HitKind | 'slide' | /** only felt: a quarter more power */ 'notch'; speed: number; pan: number; /** Seconds after the first of the hits that are handed over together. */ after?: number; /** The player's own hand did it: a phone that can, lets him feel it. */ feel?: boolean }
 /** The choice in the settings: one tune, or another one every round. */
 export type TrackId = 'random' | 'swing' | 'maple' | 'pegs' | 'accordion' | 'cool' | 'anthem';
 export type Phrase = 'win' | 'tie' | 'loss' | 'match';
@@ -82,7 +82,7 @@ export class Mixer {
 
   sound(e: SoundEvent, when = this.ctx.currentTime): void {
     if (e.kind === 'slide') return this.slide(e.speed, e.pan, when);
-    this.fire(e.kind, e.speed, e.pan, when + (e.after ?? 0));
+    if (e.kind !== 'notch') this.fire(e.kind, e.speed, e.pan, when + (e.after ?? 0));
   }
 
   /** Call as often as the disc moves; it fades by itself 0.12 s after the last call. */
@@ -178,7 +178,7 @@ class Engine {
     if (this.mix && this.ctx) for (const [g, x] of [[this.mix.loud, fxGain(effects)], [this.mix.air, fxGain(room)], [this.mix.master, muted ? 0 : 1]] as const) g.gain.setTargetAtTime(x, this.ctx.currentTime, 0.02);
     if (!muted) this.playTune();
   }
-  sound(e: SoundEvent): void { if (e.feel && !this.muted && this.volume > 0) buzz(e.kind, e.speed); this.ready()?.sound(e); }
+  sound(e: SoundEvent): void { if (e.feel && !this.muted && this.volume > 0) buzz(e.kind, e.speed); if (e.kind !== 'notch') this.ready()?.sound(e); }
   /** A finger on a wooden button. */
   tick(pitch?: number, gain?: number): void { this.ready()?.tick('tap', pitch, gain); }
   /** One more disc counted. */

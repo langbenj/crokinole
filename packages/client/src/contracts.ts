@@ -99,7 +99,7 @@ export interface SceneOptions { /** Who sits across the table at first. */ who?:
 export interface SceneEvents {
   shot: (s: Shot) => void;
   pose: (p: Pose, aim: AimPreview | null) => void; // throttled to 15/s by the scene
-  sound: (e: { kind: 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'slide' | /** set down by hand */ 'down'; /** m/s */ speed: number; pan: number; /** seconds after the first of the hits that are handed over together */ after?: number; /** the player's own doing: his phone may let him feel it */ feel?: boolean }) => void;
+  sound: (e: { kind: 'disc' | 'peg' | 'hole' | 'rim' | 'ditch' | 'rail' | 'flick' | 'slide' | /** set down by hand */ 'down' | /** only felt */ 'notch'; /** m/s */ speed: number; pan: number; /** seconds after the first of the hits that are handed over together */ after?: number; /** the player's own doing: his phone may let him feel it */ feel?: boolean }) => void;
 }
 
 /** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */

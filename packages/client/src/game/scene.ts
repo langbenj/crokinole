@@ -4,7 +4,9 @@ import { type WhoId } from '../people/who.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
-import { Meter, dial, fingerDial } from './meter.ts';
+import { Meter, dial } from './meter.ts';
+import { fresh } from '../files.ts';
+import { ThumbButton, thumbDial } from './thumb.ts';
 import { Speed, wanted } from './speed.ts';
 import { filmStarts } from '../rooms/film.plan.ts';
 import { pullFor, shotDir } from './aim.ts';
@@ -229,21 +231,22 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- controls ------------------------------------------------------------------------------------------------------------
   const hint = new Hint(canvas.parentElement ?? document.body), meter = new Meter(canvas.parentElement ?? document.body);
   /** The power, curving round the disc where the screen shows it. */
-  let around = { x: 0, y: 0 }, aroundAt = 0; // how far from the disc the middle of the curve is: it goes to the finger and stays round it
-  function gauge(place: number, aim: number, power: number | null, over = false) {
-    if (power === null) { meter.show(null); aroundAt = 0; return; }
-    const p = placePosition(seat, place), d = shotDir(seat, place, aim), c = view.project(p.x, DISC.h / 2, p.z), t = view.project(p.x + d.x * 0.03, DISC.h / 2, p.z + d.z * 0.03), e = view.project(p.x + DISC.r, DISC.h / 2, p.z);
-    const way = { x: t.x - c.x, y: t.y - c.y };
+  /** On a phone it curves round the Shoot button instead, with a mark where the last shot was let go. */
+  let lastPull: number | null = null, felt = 0;
+  function gauge(place: number, aim: number, power: number | null) {
+    if (power === null) { meter.show(null); felt = 0; return; }
     if (controls.touch && !controls.byKeys) {
-      const f = controls.under(), now = performance.now(), k = aroundAt ? 1 - Math.exp(-(now - aroundAt) / 45) : 1; aroundAt = now; if (!over) { around.x += ((f ? f.x - c.x : 0) - around.x) * k; around.y += ((f ? f.y - c.y : 0) - around.y) * k; }
-      meter.show(power, fingerDial(c.x + around.x, c.y + around.y, canvas.clientWidth, canvas.clientHeight, o.leftHanded)); return;
+      const q = Math.floor(power * 4 + 1e-6); if (q > felt && controls.held) emit('sound', { kind: 'notch', speed: q / 4, pan: 0, feel: true }); felt = q; // each quarter can be felt
+      meter.show(power, thumbDial(thumb.spot, o.leftHanded), lastPull); return;
     }
-    meter.show(power, dial(c.x, c.y, way, Math.abs(e.x - c.x), canvas.clientWidth, o.leftHanded));
+    const p = placePosition(seat, place), d = shotDir(seat, place, aim), c = view.project(p.x, DISC.h / 2, p.z), t = view.project(p.x + d.x * 0.03, DISC.h / 2, p.z + d.z * 0.03), e = view.project(p.x + DISC.r, DISC.h / 2, p.z);
+    meter.show(power, dial(c.x, c.y, { x: t.x - c.x, y: t.y - c.y }, Math.abs(e.x - c.x), canvas.clientWidth, o.leftHanded));
   }
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
-    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, pullFor(s.power), true); // what fades out, and where the finger goes, is the shot itself
+    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, pullFor(s.power)); lastPull = pullFor(s.power); // what fades out, and where the finger goes, is the shot itself
       safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: pullFor(s.power) }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: powerToSpeed(s.power), pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: true }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
+  const thumb = new ThumbButton(canvas.parentElement ?? document.body, fresh(`${import.meta.env.BASE_URL}textures/board/maple-surface.lo.webp`), { hold: (t) => { view.hurry(); return controls.hold(t); }, letGo: (t) => controls.letUp(t), takeBack: () => controls.takeBack() });
 
   let poseAt = 0, poseKey = '', handKey = '';
   const myAim = (): AimPreview | null => (mine && nextId !== null && !run && !spent ? { place: controls.place, aim: controls.aim, drag: controls.power ?? 0, ...(controls.stage === 'float' ? { hold: true } : {}) } : null);
@@ -354,6 +357,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     const my = mine && nextId !== null && !run && !spent && !!board, show = my && view.kind === 'match';
     guides.show(show && controls.stage === 'float', show && (controls.stage === 'armed' || controls.aiming), controls.stage === 'float' || controls.hover === 'arc' || controls.placing);
     hint.show(show && !o.briefHints && view.pet < 0.2 ? (controls.loading || controls.placing ? null : powderSay()) ?? controls.say : null, o.leftHanded);
+    thumb.show(show && controls.touch && !controls.byKeys && !o.realFlick && !powder.job && view.pet < 0.2, canvas.clientWidth, canvas.clientHeight, o.leftHanded);
     if (my) guides.aim(seat, controls.shownPlace, controls.aim); gauge(controls.shownPlace, controls.aim, show && controls.aiming && !controls.swipe.active ? controls.power ?? 0 : null);
     guides.gain.value = 1 / Math.max(0.05, room?.exposure ?? 1); guides.update(dt); marks.update(dt, o.reducedMotion); lights.update(dt, o.reducedMotion); fountain.update(dt, o.quality === 'low'); board?.setDull?.(view.overhead); { const l = room?.root.getObjectByName('over-board'), on = view.overhead < 0.001; if (l && l.visible !== on) l.visible = on; } /* the eyes go where the lamp hangs */ board?.setHand?.(palm); board?.setTwenty?.(twenty.update(dt, o.reducedMotion) * guides.gain.value); slideTrays(dt);
     const beat = run && run.seat === seat && run.t <= 0 ? Math.min(dt, 1 / 60) : dt; // finger and disc keep the same time until they meet
@@ -606,7 +610,7 @@ const t0 = performance.now(), f0 = frames; let even = 0, was = t0, seen = frames
     setView(k) { view.kind = k; canvas.classList.toggle('bare', k === 'match'); if (k !== 'match') { controls.peer.begin(); controls.cancel(); lean.recentre(); view.overTo = 0; lights.set([]); } },
     setOptions(n) { const q = o.quality; Object.assign(o, n); board?.setClear?.(o.clearPieces); view.reduced = o.reducedMotion; if (o.quality !== q) { for (const k of kept.values()) k.stale = true; trim(); setQuality(); } },
     on(k, fn) { subs[k].add(fn); return () => { subs[k].delete(fn); }; },
-    dispose() { disposed = true; armShade.dispose(); cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); speed?.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
+    dispose() { disposed = true; armShade.dispose(); cancelAnimationFrame(raf); clearInterval(idle); removeEventListener('keydown', hurried, { capture: true }); controls.dispose(); hint.dispose(); meter.dispose(); thumb.dispose(); speed?.dispose(); guides.dispose(); marks.dispose(); lights.dispose(); fountain.dispose(); film?.dispose(); tabletop.dispose(); post?.dispose(); veil?.remove(); for (const p of crew.values()) void p.then((x) => safely('dispose', () => x.dispose())); for (const p of new Set([board, room, hand, ...[...kept.values()].map((k) => k.view)])) safely('dispose', () => p?.dispose()); renderer.dispose(); },
     debug: { get person() { return person; },
       get speed(): HowDrawn {
         const l = pace.now, z = post?.size, c = [canvas.width, canvas.height], d = post?.did, i = renderer.info.render;
