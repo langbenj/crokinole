@@ -9,15 +9,15 @@ export function dial(x: number, y: number, way: { x: number; y: number }, disc: 
   return { x, y, r, from, to, tx: Math.min(w - 22, Math.max(22, x + Math.cos(mid) * out)), ty: y + Math.sin(mid) * out };
 }
 /** Under a finger: far enough out to be seen all round it, half a fingertip and some more. */
-export const FINGER = { least: 92, most: 112, share: 0.215, from: 160, to: 18, sweep: 118, rim: 14 } as const;
+export const FINGER = { least: 92, most: 112, share: 0.215, rim: 14, /** the closest that is still clear of a fingertip */ tight: 72, /** degrees from straight up where it begins and ends, on its own side and on the other */ own: [160, 18], other: [122, 2] } as const;
 /**
- * x, y: the middle of what is covered: the disc, or the finger that holds it. A hand comes from below, so the curve runs up the free side of the fingertip and ends over it, whichever way the shot goes.
- * What would lie outside the screen is left out, and what is missing then goes on over the top to the other side.
+ * x, y: the middle of what is covered: the disc, or the finger that holds it. The curve stands beside the fingertip, on the left for a right hand, whichever way the shot goes.
+ * Where the edge of the screen leaves no room there it stands on the other side, a little higher, because the hand comes from below on that side.
  */
 export function fingerDial(x: number, y: number, w: number, h: number, leftHanded = false): Dial {
-  const r = Math.min(FINGER.most, Math.max(FINGER.least, Math.min(w, h) * FINGER.share)), s = leftHanded ? 1 : -1, way = (deg: number) => -Math.PI / 2 + s * deg * RAD, end = (from: number) => Math.min(FINGER.to, from - FINGER.sweep);
-  const fits = (from: number) => { for (let g = end(from); g <= from; g += 4) { const px = x + Math.cos(way(g)) * r; if (px < FINGER.rim || px > w - FINGER.rim || y + Math.sin(way(g)) * r > h - FINGER.rim) return false; } return true; };
-  let from: number = FINGER.from; while (from > -40 && !fits(from)) from -= 2; const A = way(from), B = way(end(from)), mid = (A + B) / 2, out = r + 29;
+  const F = FINGER, wide = Math.min(F.most, Math.max(F.least, Math.min(w, h) * F.share)), beside = (leftHanded ? w - x : x) - F.rim - 1, other = beside < F.tight, r = other ? wide : Math.min(wide, beside), s = leftHanded !== other ? 1 : -1, [lo, hi] = other ? F.other : F.own;
+  y = Math.min(y, h - F.rim - 1 + Math.min(0, Math.cos(lo * RAD)) * r); // a finger at the foot of the screen: the curve stands higher up
+  const A = -Math.PI / 2 + s * lo * RAD, B = -Math.PI / 2 + s * hi * RAD, mid = (A + B) / 2, out = r + 29;
   return { x, y, r, from: A, to: B, tx: Math.min(w - 22, Math.max(22, x + Math.cos(mid) * out)), ty: Math.max(24, y + Math.sin(mid) * out) };
 }
 const at = (d: Dial, u: number, r = d.r) => { const a = d.from + (d.to - d.from) * u; return `${(d.x + Math.cos(a) * r).toFixed(1)} ${(d.y + Math.sin(a) * r).toFixed(1)}`; };
