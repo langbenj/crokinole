@@ -20,6 +20,7 @@ import { FOLDED, free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3
 import type { Moment } from './moments.ts';
 import { Rig, turn } from './rig.ts';
 import { tailorShirt } from './shirt.ts';
+import { EAR, earsAndNose, FINGER, thinSkin } from './thin.ts';
 export type { Rest } from './moves.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = () => new THREE.Quaternion();
@@ -91,6 +92,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   if (!skin) throw new Error('people: no hands mesh');
   face.whole = !!who.ownSmile; face.droop = who.face.droop ?? 0.75;
   { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth && who.shirt) tailorShirt(cloth, who.shirt); }
+  thinSkin(skin, FINGER); if (rig.has('eye_l')) { const e = rig.bind('eye_l').clone().add(rig.bind('eye_r')).multiplyScalar(0.5); for (const m of meshes) if ((m.material as THREE.Material).name === 'skin') thinSkin(m, EAR, (x, y, z) => earsAndNose(x - e.x, y - e.y, z - e.z)); }
   sculptForearms(skin, rig, [arms.r, arms.l], 0, who.arms); arms.r.fit(skin); arms.l.fit(skin); sculptForearms(skin, rig, [arms.r, arms.l], quality === 'high' ? 3 : 2, who.arms); { const cloth = meshes.find((m) => m.name === 'cloth' || (m.material as THREE.Material).name === 'cloth'); if (cloth) { const d = fitCuffs(skin, cloth, rig, [arms.r, arms.l], who.arms); if (d) meshes.push(d); trimForearms(skin, cloth, rig, [arms.r, arms.l], who.arms); } } // the few points are enough to know where they touch
   dressLevels(meshes);
   for (const a of [arms.r, arms.l]) { a.front = who.build.front ?? a.front; a.roll = { upper: 0, lower: 0.42, twist: 0.88 }; }

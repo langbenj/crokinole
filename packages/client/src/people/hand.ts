@@ -9,6 +9,7 @@ import { loadPerson } from './load.ts';
 import { handMaterials, type FaceLight } from './materials.ts';
 import { clamp, drift, lerp, smooth, solidAt, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
 import { Rig } from './rig.ts';
+import { FINGER, thinSkin } from './thin.ts';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** What the wrist may do, radians: bend toward the palm, bend back, and sideways. Past this a hand looks broken, so the arm comes round instead. */
@@ -38,6 +39,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
   const root = new THREE.Group(); root.name = 'player-hand'; root.userData['textures'] = look.textures; root.add(model);
   const rig = new Rig(root, model), arm = new Arm(rig, 'r', v(0, 0, -1)); // bind pose: arm straight up, palm to -z
   const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
+  for (const m of meshes) if ((m.material as THREE.Material).name === 'myhand') thinSkin(m, FINGER);
   dressLevels(meshes); arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
   const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, strike: number = FLICK.strike, salt: number | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
