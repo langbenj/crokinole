@@ -4,7 +4,7 @@ import { type WhoId } from '../people/who.ts';
 import type { BoardView, HandView, Mood, PersonView, RoomView, SceneApi, SceneEvents, SceneOptions } from '../contracts.ts';
 import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
-import { Meter, dial } from './meter.ts';
+import { Meter, dial, fingerDial } from './meter.ts';
 import { Speed, wanted } from './speed.ts';
 import { filmStarts } from '../rooms/film.plan.ts';
 import { pullFor, shotDir } from './aim.ts';
@@ -229,14 +229,20 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   // --- controls ------------------------------------------------------------------------------------------------------------
   const hint = new Hint(canvas.parentElement ?? document.body), meter = new Meter(canvas.parentElement ?? document.body);
   /** The power, curving round the disc where the screen shows it. */
-  function gauge(place: number, aim: number, power: number | null) {
-    if (power === null) { meter.show(null); return; }
+  let around = { x: 0, y: 0 }, aroundAt = 0; // how far from the disc the middle of the curve is: it goes to the finger and stays round it
+  function gauge(place: number, aim: number, power: number | null, over = false) {
+    if (power === null) { meter.show(null); aroundAt = 0; return; }
     const p = placePosition(seat, place), d = shotDir(seat, place, aim), c = view.project(p.x, DISC.h / 2, p.z), t = view.project(p.x + d.x * 0.03, DISC.h / 2, p.z + d.z * 0.03), e = view.project(p.x + DISC.r, DISC.h / 2, p.z);
-    meter.show(power, dial(c.x, c.y, { x: t.x - c.x, y: t.y - c.y }, Math.abs(e.x - c.x), canvas.clientWidth, o.leftHanded));
+    const way = { x: t.x - c.x, y: t.y - c.y };
+    if (controls.touch && !controls.byKeys) {
+      const f = controls.under(), now = performance.now(), k = aroundAt ? 1 - Math.exp(-(now - aroundAt) / 45) : 1; aroundAt = now; if (!over) { around.x += ((f ? f.x - c.x : 0) - around.x) * k; around.y += ((f ? f.y - c.y : 0) - around.y) * k; }
+      meter.show(power, fingerDial(c.x + around.x, c.y + around.y, canvas.clientWidth, canvas.clientHeight, o.leftHanded)); return;
+    }
+    meter.show(power, dial(c.x, c.y, way, Math.abs(e.x - c.x), canvas.clientWidth, o.leftHanded));
   }
   const controls: Controls = new Controls({ canvas, view, lean, seat: () => seat, board: () => boardNow, options: () => o, nothing: () => hint.bump(),
     ready: () => !powder.job && mine && nextId !== null && !run && !spent && !!board && view.kind === 'match' && !view.scripted,
-    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, pullFor(s.power)); // what fades out, and where the finger goes, is the shot itself
+    shoot: (s) => { const f = side(); guides.aim(seat, s.place, s.aim); gauge(s.place, s.aim, pullFor(s.power), true); // what fades out, and where the finger goes, is the shot itself
       safely('hand.flick', () => { hand?.setAim({ place: s.place * f, aim: s.aim * f, drag: pullFor(s.power) }); hand?.flick(); }); emit('sound', { kind: 'flick', speed: powerToSpeed(s.power), pan: shooter ? panOf(shooter.mesh.position.x) : 0, feel: true }); sendPose(true, null); emit('shot', waxed ? { ...s, wax: true } : s); } });
 
   let poseAt = 0, poseKey = '', handKey = '';

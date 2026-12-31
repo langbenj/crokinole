@@ -8,6 +8,18 @@ export function dial(x: number, y: number, way: { x: number; y: number }, disc: 
   const a = Math.atan2(way.y, way.x), s = leftHanded ? 1 : -1, r = Math.min(74, Math.max(40, disc * 2.2)), from = a + s * SWEEP.from * RAD, to = a + s * SWEEP.to * RAD, mid = (from + to) / 2, out = r + 27;
   return { x, y, r, from, to, tx: Math.min(w - 22, Math.max(22, x + Math.cos(mid) * out)), ty: y + Math.sin(mid) * out };
 }
+/** Under a finger: far enough out to be seen all round it, half a fingertip and some more. */
+export const FINGER = { least: 92, most: 112, share: 0.215, from: 160, to: 18, sweep: 118, rim: 14 } as const;
+/**
+ * x, y: the middle of what is covered: the disc, or the finger that holds it. A hand comes from below, so the curve runs up the free side of the fingertip and ends over it, whichever way the shot goes.
+ * What would lie outside the screen is left out, and what is missing then goes on over the top to the other side.
+ */
+export function fingerDial(x: number, y: number, w: number, h: number, leftHanded = false): Dial {
+  const r = Math.min(FINGER.most, Math.max(FINGER.least, Math.min(w, h) * FINGER.share)), s = leftHanded ? 1 : -1, way = (deg: number) => -Math.PI / 2 + s * deg * RAD, end = (from: number) => Math.min(FINGER.to, from - FINGER.sweep);
+  const fits = (from: number) => { for (let g = end(from); g <= from; g += 4) { const px = x + Math.cos(way(g)) * r; if (px < FINGER.rim || px > w - FINGER.rim || y + Math.sin(way(g)) * r > h - FINGER.rim) return false; } return true; };
+  let from: number = FINGER.from; while (from > -40 && !fits(from)) from -= 2; const A = way(from), B = way(end(from)), mid = (A + B) / 2, out = r + 29;
+  return { x, y, r, from: A, to: B, tx: Math.min(w - 22, Math.max(22, x + Math.cos(mid) * out)), ty: Math.max(24, y + Math.sin(mid) * out) };
+}
 const at = (d: Dial, u: number, r = d.r) => { const a = d.from + (d.to - d.from) * u; return `${(d.x + Math.cos(a) * r).toFixed(1)} ${(d.y + Math.sin(a) * r).toFixed(1)}`; };
 /** The piece of the curve from its beginning to u (0..1). */
 export const curve = (d: Dial, u: number) => `M${at(d, 0)}A${d.r} ${d.r} 0 ${Math.abs(d.to - d.from) * u > Math.PI ? 1 : 0} ${d.to > d.from ? 1 : 0} ${at(d, u)}`;

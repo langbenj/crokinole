@@ -115,6 +115,9 @@ export class Controls {
   get power() { return this.m?.active ? this.m.power(performance.now()) : this.pull.active ? this.pull.power : this.flick.active ? this.flick.power : null; }
   /** The line stands and power is being given, even if there is none yet. */
   get loading() { return this.m?.phase === 'load' || this.pull.power !== null || this.flick.active; }
+  get byKeys() { return this.led === 'keys'; }
+  /** The finger that is on the table now, CSS pixels, once the disc is down. */
+  under(): { x: number; y: number } | null { for (const d of this.drags.values()) if (d.touch && (d.kind === 'hand' || d.kind === 'power')) return { x: d.lx ?? d.x, y: d.ly ?? d.y }; return null; }
   /** What to say at the foot of the screen. */
   get say(): string {
     if (this.stage !== 'armed') return `${this.stage}.${this.by}`; if (this.swipe.active || this.flick.active) return 'pull.touch'; const load = this.power !== null || this.m?.phase === 'load';
