@@ -103,7 +103,7 @@ export interface SceneEvents {
 }
 
 /** ui/index.ts -> createUi(root, actions): UiApi. Plain DOM, no framework. */
-export interface Settings extends SceneOptions { /** the character across the table */ who: import('./people/who.ts').WhoId; /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; /** effects */ volume: number; /** the sounds of the room */ ambience: number }
+export interface Settings extends SceneOptions { /** the character across the table */ who: import('./people/who.ts').WhoId; /** the character I am in a game against a real person */ me: import('./people/who.ts').WhoId; /** my discs, and those of the computer */ disc: DiscId; disc2: DiscId; name: string; skin: SkinId; env: EnvironmentId; /** effects */ volume: number; /** the sounds of the room */ ambience: number }
 export interface UiActions {
   quick(): void; cancelQuick(): void; createRoom(): void; joinRoom(code: string): void;
   /** To the table, where the chair across is still empty. */ sit(): void;

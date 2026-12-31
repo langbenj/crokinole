@@ -4,15 +4,16 @@
  *   set    the disc stays where it is; a click on it puts the hand on it, a right-click (or a long press) picks it up again
  *   armed  the hand is on the disc and the camera stands still. The line runs to the cursor; holding the button gives power, letting go shoots.
  *          Right-click goes back a step. (methods.ts still knows other ways; the game offers only this one.)
- * A finger, anywhere on the table: a tap sets the disc down there (sliding first moves it along the line). Then dragging back and letting go shoots,
- * and so does pushing forward, as fast as the finger goes. A tap on the line or a slide along it moves the disc again. There is nothing to hold and no button.
+ * A finger, anywhere on the table: a tap sets the disc down there (sliding first moves it along the line). Then a finger held down gives power until it is let go, and that shoots.
+ * It need not move. Held on the board ahead of the disc the line runs to it, and a tap there only aims; held on the disc or behind it the line stays, and turns with the finger if that moves:
+ * back as with a slingshot, or forward. A quick push forward from the disc still flicks it. A slide along the line, or a tap on it, moves the disc again. A second finger takes the power back.
  * The keyboard: Enter goes on, left and right aim, holding Space gives power, Escape goes back.
  * All through my turn the mouse also moves the head, so the camera leans with it; on the other player's turn a drag leans.
  * The camera can only be reached through Lean and Peer.
  */
 import { BOARD, DISC, clampPlace, nearestFreePlace, placePosition, type Disc, type Pose, type Seat, type Shot } from './core.ts';
 import { FEEL, FlickAim, PullAim, SwipeAim, strength, type Vec2 } from './aim.ts';
-import { HoldMethod, LockMethod, makeMethod, turnBy, type MethodId, type PointMethod } from './methods.ts';
+import { HoldMethod, LockMethod, METHOD, TouchMethod, makeMethod, turnBy, type MethodId, type PointMethod } from './methods.ts';
 import type { Lean } from './lean.ts';
 import { BENT, Peer, WARN } from './peer.ts';
 import type { View } from './view.ts';
@@ -31,7 +32,11 @@ export interface ControlHost {
 }
 export type Stage = 'float' | 'set' | 'armed';
 /** press: down, but not yet known to be a click or a drag. hand: the same for a finger once the disc is down. */
-type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'press' | 'hand' | 'flick'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean; t?: number; dx?: number };
+type Drag = { id: number; kind: 'aim' | 'place' | 'lean' | 'press' | 'hand' | 'power' | 'flick'; x: number; y: number; touch: boolean; look: boolean; disc?: boolean; t?: number; dx?: number; /** a finger on the board well ahead of the disc: it points */ ahead?: boolean; /** where it was last */ lx?: number; ly?: number };
+/** A finger points when it is this far from the disc and this much farther up the screen, pixels. Nearer it would cover what it points at, and shake. */
+const AHEAD = { far: 74, up: 46 } as const;
+/** A push forward from the disc is a flick from this speed on, pixels a second. */
+const FLICK_FROM = 420;
 const FREE = WARN - 0.03;
 /** A press that moves less than this is a click. Pixels. */
 const CLICK = { mouse: 5, touch: 11 } as const;
@@ -53,6 +58,8 @@ const makeMethodKind = (id: MethodId | 'flick') => (id === 'pull' || id === 'fli
 
 export class Controls {
   place = 0; aim = 0;
+  /** Turns a finger's way into a line, when it holds the disc and moves. */
+  private readonly rein = new PullAim(); private reined: 1 | -1 | 0 = 0;
   readonly pull = new PullAim(); readonly swipe = new SwipeAim(); readonly flick = new FlickAim();
   private drags = new Map<number, Drag>(); private grab: Grab | null = null; private keys = new Set<string>();
   private shown = 0; private off: Array<() => void> = [];
@@ -121,7 +128,7 @@ export class Controls {
 
   /** A new turn: disc back to the middle of the quadrant, or as near as the discs allow. */
   reset() {
-    this.cancel(); this.stage = 'float'; this.releaseDrag('place'); this.releaseDrag('press'); this.releaseDrag('hand'); this.place = nearestFreePlace(this.h.board(), this.h.seat(), 0); this.aim = 0;
+    this.cancel(); this.stage = 'float'; this.releaseDrag('place'); this.releaseDrag('press'); this.releaseDrag('hand'); this.releaseDrag('power'); this.place = nearestFreePlace(this.h.board(), this.h.seat(), 0); this.aim = 0;
     if (this.mouse && !this.touch) this.floatTo(this.mouse.x); this.shown = this.place;
   }
   /** While it floats the disc keeps under the mouse, left to right, wherever on the screen the mouse is. */
@@ -133,7 +140,7 @@ export class Controls {
   private setDown(t = performance.now()) { if (this.stage !== 'float') return; this.stage = 'set'; this.h.setDown?.(); if (this.direct) this.begin(t); }
   /** Pointing needs nothing between setting down and aiming; pulling and flicking start from the disc. */
   private get direct() { return this.method !== 'pull' && this.method !== 'flick'; }
-  private begin(t: number) { if (this.touch) this.start(new HoldMethod(), 'touch', t); else if (this.keyed || !this.mouse) this.start(new HoldMethod(), 'keys', t); else { const k = this.method; if (k === 'pull' || k === 'flick') return; this.start(makeMethod(k), 'mouse', t); this.h.canvas.style.cursor = 'default'; } }
+  private begin(t: number) { if (this.touch) this.start(new TouchMethod(), 'touch', t, this.aim); else if (this.keyed || !this.mouse) this.start(new HoldMethod(), 'keys', t); else { const k = this.method; if (k === 'pull' || k === 'flick') return; this.start(makeMethod(k), 'mouse', t); this.h.canvas.style.cursor = 'default'; } }
   /** The disc is in the hand again and goes where the pointer goes. False if it was not down. */
   pickUp(): boolean {
     if (!this.h.ready() || this.aiming || this.stage === 'float') return false;
@@ -191,9 +198,9 @@ export class Controls {
     try { this.h.canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone, or synthetic */ }
     this.touch = touch; if (!touch) this.mouse = p;
     if (touch && this.h.ready() && this.method !== 'flick') {
-      if (e.button !== 0 || this.drags.size) return; // one finger plays
+      if (e.button !== 0 || this.drags.size) { for (const [id, d] of this.drags) if (d.kind === 'power') { this.m?.undo(); this.drags.delete(id); this.grab = null; } return; } // one finger plays, a second one takes the power back
       const float = this.stage === 'float'; if (float) { this.finger = p.x; this.floatTo(p.x); }
-      this.keyed = false; this.drags.set(e.pointerId, { id: e.pointerId, kind: float ? 'place' : 'hand', ...p, touch, look: false, t: e.timeStamp }); return;
+      this.keyed = false; this.drags.set(e.pointerId, { id: e.pointerId, kind: float ? 'place' : 'hand', ...p, touch, look: false, t: e.timeStamp, ahead: !float && this.isAhead(p), lx: p.x, ly: p.y }); if (!float && this.isAhead(p)) this.pointAt(p, e.timeStamp); return;
     }
     if (e.button === 2 && this.stage === 'armed' && this.h.ready()) { if (this.m?.undo()) return; this.handOff(); this.h.canvas.style.cursor = 'default'; if (this.direct && this.pickUp()) this.h.canvas.style.cursor = 'grabbing'; return; }
     if (this.led && e.button === 0) {
@@ -219,18 +226,20 @@ export class Controls {
     const u = (g.x - d.x) * k, v = (g.z - d.z) * k; return v > 0 && Math.hypot(u, v) < 0.12 && Math.abs(u) < v + 0.02;
   }
 
-  private take(e: PointerEvent, p: { x: number; y: number }, touch: boolean, since = e.timeStamp) {
+  /** How a finger's way on the screen reads on the board at the disc, frozen now: whatever the camera does next, a still finger is still. */
+  private grip(p: { x: number; y: number }, real = false): Grab | null {
     const { view } = this.h, seat = this.h.seat(), d = placePosition(seat, this.place), y = DISC.h / 2, o = view.project(d.x, y, d.z), k = seat === 0 ? 1 : -1, h = 0.002;
-    // How a small move on the board shows on the screen, turned round to read the pointer in board terms.
     const X = view.project(d.x + h * k, y, d.z), Z = view.project(d.x, y, d.z + h * k);
-    const xu = (X.x - o.x) / h, yu = (X.y - o.y) / h, xv = (Z.x - o.x) / h, yv = (Z.y - o.y) / h, det = xu * yv - xv * yu; if (!(Math.abs(det) > 1)) return;
-    const real = this.h.options().realFlick, m = 1 / Math.sqrt(Math.abs(det));
-    this.grab = { a: yv / det, b: -xv / det, c: -yu / det, d: xu / det, m, ox: real ? o.x : p.x, oy: real ? o.y : p.y };
+    const xu = (X.x - o.x) / h, yu = (X.y - o.y) / h, xv = (Z.x - o.x) / h, yv = (Z.y - o.y) / h, det = xu * yv - xv * yu; if (!(Math.abs(det) > 1)) return null;
+    return { a: yv / det, b: -xv / det, c: -yu / det, d: xu / det, m: 1 / Math.sqrt(Math.abs(det)), ox: real ? o.x : p.x, oy: real ? o.y : p.y };
+  }
+  private take(e: PointerEvent, p: { x: number; y: number }, touch: boolean, since = e.timeStamp) {
+    const real = this.h.options().realFlick; this.grab = this.grip(p, real); if (!this.grab) return;
     this.drags.set(e.pointerId, { id: e.pointerId, kind: 'aim', ...p, touch, look: false, t: since });
     const t = since;
     if (real) this.swipe.begin(this.place, this.toPull(p, 1), t, this.aim);
     else {
-      const under = Math.max(40, this.h.canvas.clientHeight - p.y - 12), reach = Math.hypot(this.grab.b, this.grab.d) * under / m;
+      const under = Math.max(40, this.h.canvas.clientHeight - p.y - 12), reach = Math.hypot(this.grab.b, this.grab.d) * under / this.grab.m;
       const s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1));
       this.pull.begin(this.place, touch, Math.min(FEEL.fullMax, Math.max(FEEL.fullMin * 0.75, reach * 0.94)) / s, t);
     }
@@ -257,7 +266,8 @@ export class Controls {
       if (!d.touch) { if (this.close) this.peerAt(p); return; }
       d.kind = 'lean'; d.x = p.x; d.y = p.y; this.h.lean.hold(true); return;
     }
-if (d.kind === 'hand') { this.decide(e, d, p); return; }
+    if (d.kind === 'hand') { this.decide(e, d, p); return; }
+    if (d.kind === 'power') { this.turnWith(d, p, e.timeStamp); return; }
     if (d.kind === 'place') { this.finger = p.x + (d.dx ?? 0); const w = Math.max(1, this.h.canvas.clientWidth); this.peer.to(((p.x / w) * 2 - 1) * 0.5, 0); return; }
     if (d.kind === 'lean') {
       const c = this.h.canvas, s = Math.min(3, Math.max(0.3, this.h.options().sensitivity || 1)), dx = (p.x - d.x) / (c.clientWidth * LEAN_SPAN) * s, dy = (p.y - d.y) / (c.clientHeight * LEAN_SPAN) * s; d.x = p.x; d.y = p.y;
@@ -266,15 +276,34 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
     }
     if (d.kind === 'aim' || d.kind === 'flick') this.follow(e);
   }
-  /** A finger has moved with the disc down: along the line slides the disc, back pulls, forward flicks. */
+  private isAhead(p: { x: number; y: number }) { const q = placePosition(this.h.seat(), this.place), o = this.h.view.project(q.x, DISC.h / 2, q.z); return o.y - p.y > AHEAD.up && Math.hypot(p.x - o.x, p.y - o.y) > AHEAD.far && this.pick(p.x, p.y, true) === null; }
+  /** The finger has been down long enough: from here on it gives power. */
+  private load(d: Drag, t: number) {
+    if (!(this.m instanceof TouchMethod)) this.start(new TouchMethod(), 'touch', t, this.aim); const m = this.m!; if (m.phase === 'point') m.press(t, 0); this.aim = m.aim; d.kind = 'power'; this.reined = 0;
+    this.grab = d.ahead ? null : this.grip(d); if (this.grab) this.rein.begin(this.place, true, 200, t, m.aim);
+  }
+  /** It moves while it gives power. */
+  private turnWith(d: Drag, p: { x: number; y: number }, t: number) {
+    const m = this.m; if (!m || m.phase !== 'load') return;
+    if (d.ahead) { // by as much as the finger goes round the disc: the camera may have moved since it was put down
+      const seat = this.h.seat(), k = seat === 0 ? 1 : -1, o = placePosition(seat, this.place), way = (x: number, y: number) => { const g = this.h.view.aimAt(x, y, DISC.h / 2); return Math.atan2((g.x - o.x) * k, -(g.z - o.z) * k); };
+      const a = way(d.lx ?? d.x, d.ly ?? d.y), b = way(p.x, p.y), by = Math.atan2(Math.sin(b - a), Math.cos(b - a)); if (Math.abs(by) < 0.5) m.turn(m.aim + by, t);
+    } else if (this.grab) { // back like a slingshot, or forward: the line lies along the way it went
+      const q = this.toPull(p, 1 / this.grab.m); if (!this.reined && Math.hypot(q.u, q.v) >= FEEL.deadTouch) this.reined = q.v >= 0 ? 1 : -1;
+      this.rein.move({ u: q.u * (this.reined || 1), v: q.v * (this.reined || 1) }, t); if (this.rein.power !== null) m.turn(this.rein.aim, t);
+    }
+    d.lx = p.x; d.ly = p.y; this.aim = m.aim;
+  }
+  /** A finger has moved with the disc down, before it gave power: along the line slides the disc, quickly forward flicks, anything else begins to give power. */
   private decide(e: PointerEvent, d: Drag, p: { x: number; y: number }) {
-    if (!this.h.ready()) return; const dx = p.x - d.x, dy = p.y - d.y; if (Math.hypot(dx, dy) < CLICK.touch) return;
+    if (!this.h.ready()) return; if (d.ahead) { this.pointAt(p, e.timeStamp); d.lx = p.x; d.ly = p.y; return; }
+    const dx = p.x - d.x, dy = p.y - d.y; if (Math.hypot(dx, dy) < CLICK.touch) return;
     if (Math.abs(dy) < Math.abs(dx) * 0.45) {
       this.cancel(); this.stage = 'float'; const seat = this.h.seat(), q = placePosition(seat, this.place); d.dx = this.h.view.project(q.x, DISC.h / 2, q.z).x - d.x; d.kind = 'place'; this.finger = p.x + d.dx; return;
     }
+    if (dy > 0 || (-dy / Math.max(16, e.timeStamp - (d.t ?? 0))) * 1000 < FLICK_FROM) { this.load(d, e.timeStamp); this.turnWith(d, p, e.timeStamp); return; }
     this.cancel(); this.stage = 'armed'; this.take(e, { x: d.x, y: d.y }, true, d.t); if (!this.grab) return;
-    if (dy < 0) this.push(e.pointerId, [{ x: d.x, y: d.y, u: 0, v: 0, t: d.t ?? e.timeStamp }]);
-    this.follow(e);
+    this.push(e.pointerId, [{ x: d.x, y: d.y, u: 0, v: 0, t: d.t ?? e.timeStamp }]); this.follow(e);
   }
   /** Where the finger has been, in case a pull turns into a flick. */
   private trail: Array<Vec2 & { x: number; y: number; t: number }> = [];
@@ -316,7 +345,8 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
       if (shot) this.fire(shot); else this.cancel(); // back on the disc: still ready to shoot
     } else if (d.kind === 'flick') { this.move(e); if (!this.drags.has(e.pointerId)) return; const shot = this.flick.release(); this.drags.delete(e.pointerId); if (shot && this.h.ready()) this.fire(shot); else this.cancel(); }
     else if (d.kind === 'place') this.setDown(e.timeStamp);
-    else if (d.kind === 'hand') { if (this.h.ready() && this.pick(d.x, d.y, true) === 'arc') { this.cancel(); this.stage = 'float'; this.floatTo(d.x); this.setDown(e.timeStamp); } }
+    else if (d.kind === 'power') { this.move(e); this.drags.delete(e.pointerId); this.grab = null; if (this.h.ready()) this.letGo(e.timeStamp); else this.cancel(); }
+    else if (d.kind === 'hand') { if (this.h.ready() && this.pick(d.x, d.y, true) === 'arc') { this.cancel(); this.stage = 'float'; this.floatTo(d.x); this.setDown(e.timeStamp); } else if (!d.ahead) this.h.nothing?.(); }
     else if (d.kind === 'press' && this.h.ready()) {
       if (this.stage === 'float') { this.floatTo(d.x); this.setDown(); } else if (d.disc) { if (!d.look) { this.stage = 'armed'; } } else if (this.stage === 'armed') this.stage = 'set';
     }
@@ -325,7 +355,7 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
   private lost(id: number) {
     if (this.by0 === id) { this.by0 = -1; if (this.m instanceof HoldMethod) this.m.undo(); } // the button was let go where we could not see it: nothing is shot
     const d = this.drags.get(id); if (!d) return;
-    if (d.kind === 'flick') this.cancel(); if (d.kind === 'aim') { if (!d.touch && this.pull.active) this.led = 'mouse'; else this.cancel(); } // a lost mouse keeps its last aim
+    if (d.kind === 'power') { this.m?.undo(); this.grab = null; } if (d.kind === 'flick') this.cancel(); if (d.kind === 'aim') { if (!d.touch && this.pull.active) this.led = 'mouse'; else this.cancel(); } // a lost mouse keeps its last aim
     this.drags.delete(id); if (!this.leaning && !this.leanKeys()) this.h.lean.hold(false);
   }
   /** The clock may have run out, or a menu come up, between the pull and the letting go: then nothing is shot. */
@@ -364,6 +394,7 @@ if (d.kind === 'hand') { this.decide(e, d, p); return; }
   private keyLoad(t: number) { if (!this.h.ready() || this.by0 >= 0) return; if (!(this.m instanceof HoldMethod)) this.start(new HoldMethod(), 'keys', t, this.aim); if (this.m!.phase === 'point') { this.m!.press(t, 0); this.aim = this.m!.aim; } }
 
   update(dt: number) {
+    for (const d of this.drags.values()) if (d.kind === 'power' && !this.h.ready()) { this.cancel(); this.releaseDrag('power'); } else if (d.kind === 'hand' && this.stage === 'armed' && this.h.ready() && performance.now() - (d.t ?? 0) >= METHOD.wait) this.load(d, performance.now());
     if (this.stage === 'armed' && !this.m && !this.aiming && !this.drags.size && this.direct && this.h.ready()) this.begin(performance.now()); // whatever interrupted it is over
     if (this.m && (this.method === 'flick' || (this.led === 'mouse' && this.method === 'pull') || (this.led === 'mouse' && this.m.constructor !== makeMethodKind(this.method)))) this.handOff(); // another method was chosen in the settings
     if (this.pull.active && this.led === 'mouse' && this.method !== 'pull') this.handOff();

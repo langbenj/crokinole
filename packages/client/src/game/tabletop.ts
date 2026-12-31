@@ -25,6 +25,21 @@ const GOLD = 0xd0a050, DIR = `${import.meta.env.BASE_URL}textures/`;
 const HOME: Array<[SpotId, string[], boolean]> = [['quick', ['Play'], false], ['online', ['Play', 'online'], true]];
 /** The small wooden tiles beside or below the rack: [x, z] on a wide and on a tall screen. */
 const TILES: Array<[SpotId, string, [number, number], [number, number]]> = [['boards', 'Boards', [-0.262, 0.369], [-0.108, 0.518]], ['pieces', 'Pieces', [-0.262, 0.407], [0, 0.518]], ['places', 'Locations', [-0.262, 0.445], [0.108, 0.518]], ['howto', 'How to play', [0.262, 0.43], [-0.108, 0.551]], ['settings', 'Settings', [0.262, 0.47], [0, 0.551]]];
+export interface Rect { x: number; y: number; w: number; h: number }
+/**
+ * The start screen for a finger: where each thing has to be on the screen, CSS pixels, x its middle and y its foot. Nothing smaller than a fingertip and always clear room between two of them,
+ * whatever the screen; what that is on the table follows from it (Tabletop.fingers). rack: w is one of its two discs. foot: how far down the table reaches.
+ */
+export function menu(w: number, h: number, e: Insets, foot = h): Record<'rack' | 'boards' | 'pieces' | 'places' | 'howto' | 'settings' | 'pet', Rect> {
+  const gap = 12, side = 10 + Math.max(e.l, e.r), low = Math.min(foot, h - Math.max(8, e.b + 4)), T = Math.min(60, Math.max(48, h * 0.066)), big = Math.min(124, Math.max(88, Math.min(w, h) * 0.215)), at = (x: number, y: number, W = 0): Rect => ({ x, y, w: W, h: T });
+  if (w < h * 1.15) { // held upright: three rows
+    const W = Math.min(170, (w - 2 * side - 2 * gap) / 3), x = (i: number) => w / 2 + i * (W + gap), a = low - T - gap;
+    return { rack: { x: w / 2, y: a - T - gap - 6, w: big, h: big }, boards: at(x(-1), a, W), pieces: at(x(0), a, W), places: at(x(1), a, W), howto: at(x(-1), low, W), settings: at(x(0), low, W), pet: at(x(1), low, T) };
+  }
+  // on its side: beside the rack, one above two, because the table is wider at its near edge
+  const half = big * 1.08 + 20 + gap, W = Math.min(150, Math.max(104, w * 0.122), (w / 2 - half - gap - side) / 2), x = (i: number) => half + W / 2 + i * (W + gap), a = low - T - gap;
+  return { rack: { x: w / 2, y: low, w: big, h: big }, boards: at(w / 2 - x(0), a, W), pieces: at(w / 2 - x(1), low, W), places: at(w / 2 - x(0), low, W), howto: at(w / 2 + x(0), a, W), settings: at(w / 2 + x(0), low, W), pet: at(w / 2 + x(1) - W / 2 + T / 2, low, T) };
+}
 const HOMELY = new Set<SpotId>(['quick', 'online', 'boards', 'pieces', 'places', 'howto', 'settings']);
 /** Metres to a capital's height as the sign is built: near its real size, so the grain and the edges are too. */
 const U = 0.0055;
@@ -215,7 +230,7 @@ export class Tabletop implements TabletopApi {
 
   // --- the start screen's rack ---------------------------------------------------------------------------------------------
   private buildRack() {
-    const g = this.start, wood = this.woodMat(0xffd9b8), gap = 0.117, L = gap * HOME.length + 0.026, rack = new THREE.Group(); g.add(rack); rack.position.set(0, TABLE, 0.466);
+    const g = this.start, wood = this.woodMat(0xffd9b8), gap = 0.127, L = gap * HOME.length + 0.026, rack = this.rackAt = new THREE.Group(); g.add(rack); rack.position.set(0, TABLE, 0.466);
     const lip = new THREE.Shape(), hh = 0.034; lip.moveTo(-L / 2, 0); lip.lineTo(L / 2, 0); lip.lineTo(L / 2, hh); for (let i = HOME.length - 1; i >= 0; i--) { const x = (i - (HOME.length - 1) / 2) * gap; lip.lineTo(x + 0.041, hh); lip.quadraticCurveTo(x + 0.03, 0.013, x, 0.013); lip.quadraticCurveTo(x - 0.03, 0.013, x - 0.041, hh); } lip.lineTo(-L / 2, hh); lip.closePath();
     this.mesh(new THREE.ExtrudeGeometry(lip, { depth: 0.008, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0012, bevelSegments: 2, curveSegments: 14 }).translate(0, 0, 0.018), wood, rack);
     this.mesh(this.block(L, 0.008, 0.07, 0.003), wood, rack, 0, 0, -0.012); this.mesh(this.block(L, 0.03, 0.009, 0.002), wood, rack, 0, 0, -0.045); for (const s of [-1, 1]) this.mesh(this.block(0.011, 0.04, 0.073, 0.003), wood, rack, s * (L / 2 - 0.002), 0, -0.011); this.shade(rack, L * 0.96, 0.085);
@@ -228,7 +243,7 @@ export class Tabletop implements TabletopApi {
     TILES.forEach(([id, words], i) => {
       const o = new THREE.Group(), w = 0.112, d = 0.034, s = sheet(560, 170), side = this.mat({ color: i < 4 ? 0x7a4c2c : 0xcf9f62, roughness: 0.5 }), face = this.mat({ map: s.t, roughness: 0.95, envMapIntensity: 0.45, emissive: 0xffd49a, emissiveIntensity: 0, emissiveMap: s.t }); this.keep.push(s.t); g.add(o); o.position.y = TABLE; o.rotation.y = [0.02, -0.015, 0.012, -0.02, 0.03, -0.025][i]!;
       this.mesh(this.block(w, 0.009, d, 0.004), side, o); const f = this.mesh(new THREE.PlaneGeometry(w - 0.004, d - 0.004).rotateX(-Math.PI / 2), face, o, 0, 0.0099, 0); f.castShadow = false; this.shade(o, w, d);
-      const paint = () => this.grain(s, i < 4, i + 5, (q) => { fit(q, words, SERIF, i < 4 ? 86 : 74, 480); q.fillText(words, 280, 88); }); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o, r: w / 2, hx: w / 2, hz: d / 2, y0: TABLE, press: 0, v: 0 });
+      const paint = () => this.grain(s, i < 4, i + 5, (q) => { const k = this.deep; q.save(); q.translate(280, 88); q.scale(1, 1 / k); fit(q, words, SERIF, (i < 4 ? 86 : 74) * Math.min(1.25, k), 480); q.fillText(words, 0, 0); q.restore(); }); this.faces.push(paint); paint(); this.rings.set(id, face); this.at.set(id, { o, r: w / 2, hx: w / 2, hz: d / 2, y0: TABLE, press: 0, v: 0 });
     });
   }
   private grain(s: Sheet, dark: boolean, seed: number, letters: (g: Ctx) => void) {
@@ -273,7 +288,7 @@ export class Tabletop implements TabletopApi {
   }
   /** Everything to its place, once for a screen; from then on nothing here moves. */
   private set() { const g = this.signs[this.form], a = this.lies, m = this.mirror; g.position.set(a.sign.x * m, TABLE, a.sign.z); g.scale.setScalar(a.sign.k / U); this.tray.position.set(a.tx * m, TABLE, a.tz); this.tray.rotation.y = a.turn * m; this.moved(); }
-  private layout(w: number, h: number) {
+  private layout(w: number, h: number, eye: View['start']) {
     const a = w / h, k = `${w}x${h}${this.lefty}`; if (k === this.key) return; this.key = k; const tall = a < 0.8, m = this.lefty && tall ? -1 : 1 /* beside the board the right side belongs to the tray for sunk discs */, wide = a >= 1.5, y = TABLE;
     const put = (o: THREE.Object3D, x: number, z: number, r = 0) => { o.position.set(x * m, y, z); o.rotation.y = r * m; };
     const coin = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); }, tile = (id: SpotId, x: number, z: number) => { this.at.get(id)!.o.position.set(x, y, z); };
@@ -285,18 +300,46 @@ export class Tabletop implements TabletopApi {
     this.powder.dish.scale.setScalar(tall ? 0.85 : 1);
     // The rack is larger on a wide screen, where the picture shows more of the room, and the two small tiles lie beside it.
     this.homeTall = tall; this.petSeat.copy(this.at.get('pet')!.o.position); const k2 = tall ? 0.92 : 1.22; this.start.scale.setScalar(k2); this.start.position.y = TABLE * (1 - k2); this.rackZ = 0.468 * (1 - k2);
-    if (tall) this.rackZ -= 0.004; /* clear of the rim behind it and of the tiles before it */ for (const [id, , w2, t2] of TILES) { tile(id, ...(tall ? t2 : w2)); this.at.get(id)!.o.scale.setScalar(tall ? 0.87 : 1); } this.moved();
+    if (tall) this.rackZ -= 0.004; /* clear of the rim behind it and of the tiles before it */ for (const [id, , w2, t2] of TILES) { tile(id, ...(tall ? t2 : w2)); this.at.get(id)!.o.scale.setScalar(tall ? 0.87 : 1); } if (this.touch) this.fingers(w, h, eye); this.moved();
   }
 
+  /** The player's finger is what presses here: things are laid out by how large they are on the screen. */
+  private readonly touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  private rackAt!: THREE.Group; /** the letters of a tile that was made deeper stay as they are */ private deep = 1; private paw: { p: THREE.Vector3; k: number; lean: number } | null = null;
+  private fingers(w: number, h: number, eye: View['start']) {
+    const c = Math.cos(eye.pitch), n = Math.sin(eye.pitch), H = h / 2 / eye.t, P = new THREE.Vector3(), v = new THREE.Vector3(), LEAN = 1.2;
+    /** Where the resting eyes see a point. */
+    const seen = (p: THREE.Vector3) => { const y = eye.y - p.y, z = eye.z - p.z, far = z * c + y * n; return { x: w / 2 + p.x * H / far, y: h / 2 + (y * c - z * n) * H / far, far }; };
+    const M = menu(w, h, this.edge, seen(v.set(0, TABLE, 0.54)).y - 3);
+    /** The place on the table that is seen there, or, where that would be in the board, one before the board on the same line of sight. Gives back how many pixels a metre has at it, and the slope one looks down at. */
+    const on = (x: number, y: number, least: number) => {
+      const q = (y - h / 2) / H, down = c * q + n, ahead = c - q * n; // the way of the line of sight: so much down for so much ahead
+      const z = Math.max(least, eye.z - ((eye.y - TABLE) * ahead) / down), d = eye.z - z, Y = eye.y - (d * down) / ahead, far = d * c + (eye.y - Y) * n; P.set(((x - w / 2) * far) / H, Y, z); return { px: H / far, see: Math.atan2(eye.y - Y, d) };
+    };
+    /** Something that lies flat, r half its size, set up so that it is seen exactly in this rectangle. Things nearer the eyes look larger, so this takes a few rounds. */
+    const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const, ROUND = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
+    const set = (R: Rect, hx: number, hz: number, round = false) => {
+      const g = { ...R }; let o = { p: new THREE.Vector3(), k: 1, z: 1, a: 0 };
+      for (let i = 0; i < 8; i++) {
+        const { px, see } = on(g.x, g.y, w < h * 1.15 ? 0.485 : 0), a = Math.max(0.1, LEAN - see), k = g.w / (2 * hx * px), z = round ? k : g.h / (2 * hz * px * Math.sin(LEAN)); o = { p: new THREE.Vector3(P.x, P.y + hz * z * Math.sin(a), P.z - hz * z * Math.cos(a)), k, z, a };
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [sx, sz] of round ? ROUND : CORNERS) { const q = seen(v.set(sx * hx * k, 0.01 * Math.cos(a) - sz * hz * z * Math.sin(a), 0.01 * Math.sin(a) + sz * hz * z * Math.cos(a)).add(o.p)); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+        g.x += R.x - (x0 + x1) / 2; g.y += R.y - y1; g.w *= round ? R.w / Math.max(x1 - x0, y1 - y0) : R.w / (x1 - x0); g.h *= R.h / (y1 - y0);
+      } return o;
+    };
+    this.start.scale.setScalar(1); this.start.position.y = 0; this.rackZ = 0; { const { px } = on(M.rack.x, M.rack.y, 0.5), k = (M.rack.w * 0.94) / (2 * DR * px); this.rackAt.scale.setScalar(k); this.rackAt.position.set(0, P.y, P.z - 0.03 * k); }
+    let deep = 1; for (const [id] of TILES) { const p = this.at.get(id)!, q = set(M[id as 'boards'], p.hx, p.hz); p.o.rotation.x = q.a; p.o.scale.set(q.k, q.k, q.z); p.o.position.copy(q.p); p.y0 = q.p.y; deep = q.z / q.k; for (const x of p.o.children) { x.castShadow = false; /* the upper row would darken the lower one */ if (x.renderOrder === 1) x.visible = false; /* the soft patch is for what lies flat */ } }
+    { const q = set(M.pet, this.at.get('pet')!.r, this.at.get('pet')!.r, true); this.paw = { p: q.p, k: q.k, lean: q.a }; }
+    if (Math.abs(deep - this.deep) > 0.01) { this.deep = deep; this.faces.forEach((f) => f()); }
+  }
   private homeTall = false; private petSeat = new THREE.Vector3();
   private a = new THREE.Vector3(); private b = new THREE.Vector3();
   update(dt: number, view: View, w: number, h: number, lefty: boolean) {
-    if (lefty !== this.lefty) this.lefty = lefty; this.layout(w, h); this.root.rotation.y = this.seat === 0 ? 0 : Math.PI;
+    if (lefty !== this.lefty) this.lefty = lefty; this.layout(w, h, view.start); this.root.rotation.y = this.seat === 0 ? 0 : Math.PI;
     const go = (v: number, to: number, s: number) => (this.still ? to : v + Math.sign(to - v) * Math.min(Math.abs(to - v), dt / s)), home = view.kind === 'home', was = this.trayU;
     this.rackU = go(this.rackU, home && this.rackOn ? 0 : 1, 0.4); this.trayU = go(this.trayU, home ? 1 : 0, 0.7);
     this.start.position.z = this.rackZ + this.slide(this.rackU); this.start.visible = this.rackU < 1; this.near.position.z = this.slide(this.trayU); this.near.visible = this.trayU < 1; if (was !== this.trayU) this.moved();
     for (const id of ['menu', 'react'] as const) this.at.get(id)!.o.visible = false; // these are buttons on the glass now, top right
-    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); if (atHome) mb.position.set(t ? 0.108 : 0.46, this.petSeat.y, t ? 0.533 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (t ? 0.46 : 1))); } // the paw is on the start screen too, beside the small tiles
+    { const mb = this.at.get('pet')!.o, atHome = this.trayU > 0.5, t = this.homeTall; if (this.petSeat.x === 0) this.petSeat.copy(mb.position); const paw = this.paw, seat = this.at.get('pet')!; seat.y0 = atHome && paw ? paw.p.y : this.petSeat.y; mb.rotation.x = atHome && paw ? paw.lean : 0; if (atHome && paw) mb.position.copy(paw.p); else if (atHome) mb.position.set(t ? 0.108 : 0.46, this.petSeat.y, t ? 0.533 : 0.488); else mb.position.copy(this.petSeat); mb.visible = atHome && this.rackU < 0.6; mb.scale.setScalar(Math.max(0.001, (this.trayU * 2 - 1) * (atHome && paw ? paw.k : t ? 0.46 : 1))); } // the paw is on the start screen too, beside the small tiles
     const turn = this.text?.turn === 'me' ? (this.text.hurry && !this.still ? 0.42 + 0.34 * Math.sin(performance.now() / 130) : 0.26) : 0; this.glow += (turn - this.glow) * (1 - Math.exp(-dt * 7)); for (const m of this.turnMats) m.emissiveIntensity = OWN + this.glow;
     // the buttons over their things
     for (const [id, p] of this.at) {

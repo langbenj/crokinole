@@ -1,5 +1,5 @@
 import { applyShot, applyTimeout, forfeit, newGame, nextRound, resolveShot } from '@crok/shared';
-import type { AimPreview, DiscId, EnvironmentId, GameState, PlayerInfo, Pose, Reaction, Seat, ServerMsg, Shot, SkinId } from '@crok/shared';
+import type { AimPreview, DiscId, EnvironmentId, GameState, PlayerInfo, Pose, Reaction, Seat, ServerMsg, Shot, SkinId, WhoId } from '@crok/shared';
 import type { Clock } from './clock.ts';
 import type { GameConfig } from './config.ts';
 
@@ -18,6 +18,8 @@ interface Slot {
   token: string;
   name: string;
   disc: DiscId;
+  /** The character he plays as. */
+  who: WhoId;
   peer: Peer | null;
   graceUntil: number | null;
   cancelGrace: (() => void) | null;
@@ -66,10 +68,10 @@ export class Room {
   }
 
   /** Seats a player without telling anyone. Call announce() when everyone who arrives together is seated. */
-  seat(peer: Peer, name: string, disc: DiscId = 'board'): Seat | null {
+  seat(peer: Peer, name: string, disc: DiscId = 'board', who: WhoId = 'ray'): Seat | null {
     const seat = SEATS.find((s) => !this.slots[s]);
     if (this.closed || this.state || this.abandoned || seat === undefined) return null;
-    this.slots[seat] = { token: this.deps.newToken(), name, disc, peer, graceUntil: null, cancelGrace: null, wantsRematch: false };
+    this.slots[seat] = { token: this.deps.newToken(), name, disc, who, peer, graceUntil: null, cancelGrace: null, wantsRematch: false };
     return seat;
   }
 
@@ -304,7 +306,7 @@ export class Room {
   private sendRoom(seat: Seat): void {
     const slot = this.slots[seat];
     if (!slot) return;
-    const info = (s: Slot | null): PlayerInfo | null => s && { name: s.name, connected: s.peer !== null, disc: s.disc };
+    const info = (s: Slot | null): PlayerInfo | null => s && { name: s.name, connected: s.peer !== null, disc: s.disc, who: s.who };
     this.send(seat, {
       t: 'room', code: this.code, seat, token: slot.token, skin: this.skin, env: this.env,
       players: [info(this.slots[0]), info(this.slots[1])],

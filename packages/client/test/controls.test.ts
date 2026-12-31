@@ -38,7 +38,7 @@ describe('pull: the hand on the disc', () => {
     expect(t.c.stage).toBe('set'); expect(t.c.power).toBeNull(); expect(t.c.place).toBe(at); t.ev('pointerdown', x, y + 90, 2); expect(t.c.stage).toBe('float'); expect(t.shots).toEqual([]);
   });
   test('hold, pull and let go still shoots, and so does a finger from a disc that is down', () => {
-    for (const kind of ['mouse', 'touch']) { const t = table(), [x, y] = t.down(); t.ev('pointerdown', x, y, 0, kind); t.go(x, y, x - 10, y + 80, 0.4, kind); t.step(0.1); expect(t.c.power!).toBeGreaterThan(0.2); t.ev('pointerup', x - 10, y + 80, 0, kind); expect(t.shots.length).toBe(1); }
+    for (const kind of ['mouse', 'touch']) { const t = table(), [x, y] = t.down(); t.ev('pointerdown', x, y, 0, kind); t.go(x, y, x - 10, y + 80, 0.7, kind); t.step(0.1); expect(t.c.power!).toBeGreaterThan(0.2); t.ev('pointerup', x - 10, y + 80, 0, kind); expect(t.shots.length).toBe(1); }
   });
   test('leaving the window or losing it keeps the aim and never shoots', () => { const t = table(), [x, y] = t.down(); t.ev('pointerdown', x, y); t.ev('pointerup', x, y); t.go(x, y, x, y + 90); const p = t.c.power; t.ev('pointerleave', x, 720); t.win.dispatchEvent(new Event('blur')); t.step(1); expect(t.c.power).toBe(p); expect(t.shots).toEqual([]); });
   test('Escape goes back one step at a time', () => { const t = table(); t.step(0.5); t.key('keydown', 'Enter'); t.key('keydown', 'Enter'); t.key('keydown', 'Escape'); expect(t.c.stage).toBe('set'); t.key('keydown', 'Escape'); expect(t.c.stage).toBe('float'); });
@@ -54,15 +54,29 @@ describe('pointing methods', () => {
   test('point and hold is what everybody gets', () => { const t = table({}); on(t); expect(t.c.say).toBe('aim.point'); });
   const T = 'touch', tap = (t: T, x: number, y: number) => { t.ev('pointerdown', x, y, 0, T); t.step(0.05); t.ev('pointerup', x, y, 0, T); t.step(0.6); };
   test('a finger: one tap sets the disc down where it is, and the line stands', () => { const t = table({}); t.step(1); tap(t, 560, 650); expect(t.c.stage).toBe('armed'); expect(t.c.say).toBe('aim.touch'); expect(Math.abs(t.disc()[0] - 560)).toBeLessThan(12); expect(t.shots).toEqual([]); });
-  test('a finger: drag back and let go shoots, back to the start does not, a long hold does nothing', () => {
-    const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.step(1.5); t.ev('pointerup', x, y, 0, T); expect(t.c.stage).toBe('armed'); expect(t.shots).toEqual([]);
-    t.ev('pointerdown', x, y, 0, T); t.go(x, y, x, y + 60, 0.3, T); expect(t.c.power!).toBeGreaterThan(0.1); t.go(x, y + 60, x, y - 14, 0.6, T); t.ev('pointerup', x, y - 14, 0, T); t.step(0.1); expect(t.shots).toEqual([]); expect(t.c.say).toBe('aim.touch');
-    t.ev('pointerdown', 300, 500, 0, T); t.go(300, 500, 290, 590, 0.4, T); t.ev('pointerup', 290, 590, 0, T); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeGreaterThan(0.05); // from anywhere, not only from the disc
+  test('a finger: held still it gives power for as long as it is down, and letting go shoots', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.step(0.1); expect(t.c.power).toBeNull(); let was = 0; for (let i = 0; i < 4; i++) { t.step(0.4); expect(t.c.power!).toBeGreaterThan(was); was = t.c.power!; }
+    t.step(3); expect(t.c.power).toBe(1); expect(t.c.say).toBe('load.touch'); expect(t.shots).toEqual([]); t.ev('pointerup', x, y, 0, T); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeCloseTo(0, 4); expect(t.shots[0]!.power).toBeCloseTo(strength(1), 4);
+  });
+  test('a finger at the very edge of the screen gets full power too, and a short tap shoots nothing', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); t.ev('pointerdown', 639, 719, 0, T); t.step(3); expect(t.c.power).toBe(1); t.ev('pointerup', 639, 719, 0, T); expect(t.shots.length).toBe(1);
+    const q = table({}); q.step(1); tap(q, 640, 600); const [x, y] = q.disc(); tap(q, x, y); expect(q.shots).toEqual([]); expect(q.c.stage).toBe('armed'); expect(q.nothing).toBe(1);
+  });
+  test('a finger: a tap on the board aims there, and the next one that is held shoots that way', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); const q = spot(t, 0.09, -0.08); tap(t, q.x, q.y); expect(t.shots).toEqual([]); expect(t.c.aim).toBeCloseTo(q.aim, 2); expect(t.c.stage).toBe('armed'); const aim = t.c.aim, [x, y] = t.disc();
+    t.ev('pointerdown', x, y, 0, T); t.step(1); expect(t.c.aim).toBe(aim); t.ev('pointerup', x, y, 0, T); expect(t.shots[0]!.aim).toBeCloseTo(aim, 5);
+  });
+  test('a finger held on the board aims there with power, and the line goes along with it', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); const q = spot(t, 0.09, -0.08); t.ev('pointerdown', q.x, q.y, 0, T); t.step(1); expect(t.c.power!).toBeGreaterThan(0.2); expect(t.c.aim).toBeCloseTo(q.aim, 2); const a = t.c.aim;
+    t.go(q.x, q.y, q.x - 60, q.y, 0.4, T); expect(t.c.aim).toBeLessThan(a - 0.05); t.step(0.2); const b = t.c.aim; t.ev('pointerup', q.x - 60, q.y, 0, T); expect(t.shots[0]!.aim).toBeCloseTo(b, 3);
+  });
+  test('a finger that does move turns the line: back like a slingshot, from anywhere', () => {
+    const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.go(x, y, x - 30, y + 80, 0.6, T); expect(t.c.aim).toBeGreaterThan(0.15); const p = t.c.power!; expect(p).toBeGreaterThan(0.1); t.step(0.5); expect(t.c.power!).toBeGreaterThan(p); /* standing still it goes on */ t.ev('pointerup', x - 30, y + 80, 0, T); expect(t.shots.length).toBe(1); expect(t.shots[0]!.aim).toBeGreaterThan(0.15);
   });
   test('a finger: pushed forward it flicks, the way it goes and as hard as it goes', () => {
-    const flick = (dx: number, dy: number, s: number, back = 0) => { const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); if (back) t.go(x, y, x, y + back, 0.3, T); t.go(x, y + back, x + dx, y + dy, s, T); t.ev('pointerup', x + dx, y + dy, 0, T); t.step(0.1); expect(t.shots.length).toBe(1); return t.shots[0]!; };
-    const soft = flick(0, -100, 0.25), hard = flick(0, -160, 0.08); expect(Math.abs(soft.aim)).toBeLessThan(0.03); expect(soft.power).toBeLessThan(0.33); expect(hard.power).toBeGreaterThan(soft.power + 0.2);
-    expect(flick(40, -120, 0.15).aim).toBeGreaterThan(0.1); expect(flick(-40, -120, 0.15).aim).toBeLessThan(-0.1); expect(flick(0, -120, 0.12, 50).power).toBeGreaterThan(0.2);
+    const flick = (dx: number, dy: number, s: number) => { const t = table({}); t.step(1); tap(t, 640, 600); const [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.go(x, y, x + dx, y + dy, s, T); t.ev('pointerup', x + dx, y + dy, 0, T); t.step(0.1); expect(t.shots.length).toBe(1); return t.shots[0]!; };
+    const soft = flick(0, -100, 0.2), hard = flick(0, -160, 0.08); expect(Math.abs(soft.aim)).toBeLessThan(0.03); expect(soft.power).toBeLessThan(0.38); expect(hard.power).toBeGreaterThan(soft.power + 0.2);
+    expect(flick(40, -120, 0.15).aim).toBeGreaterThan(0.1); expect(flick(-40, -120, 0.15).aim).toBeLessThan(-0.1);
   });
   test('a finger: sideways slides the disc, a tap on the line moves it', () => {
     const t = table({}); t.step(1); tap(t, 640, 600); let [x, y] = t.disc(); t.ev('pointerdown', x, y, 0, T); t.go(x, y, x + 90, y + 4, 0.3, T); t.ev('pointerup', x + 90, y + 4, 0, T); t.step(0.6); expect(t.shots).toEqual([]); expect(t.c.stage).toBe('armed'); expect(t.disc()[0]).toBeGreaterThan(x + 50);
@@ -98,7 +112,7 @@ describe('nothing is ever shot by accident, and nothing sticks', () => {
   /** Holding for power, one way or another. */
   const LOAD: Record<string, () => { t: T; up: () => void }> = {
     mouse: () => { const t = mouse(); t.ev('pointerdown', 640, 200); t.step(0.6); return { t, up: () => t.ev('pointerup', 640, 200) }; },
-    pull: () => { const t = finger(); t.ev('pointerdown', 640, 500, 0, F); t.go(640, 500, 640, 600, 0.4, F); return { t, up: () => t.ev('pointerup', 640, 600, 0, F) }; },
+    finger: () => { const t = finger(); t.ev('pointerdown', 640, 500, 0, F); t.go(640, 500, 640, 600, 0.7, F); return { t, up: () => t.ev('pointerup', 640, 600, 0, F) }; },
     keys: () => { const t = table({}); t.step(0.5); t.key('keydown', 'Enter'); t.key('keyup', 'Enter'); t.key('keydown', ' '); t.step(0.6); return { t, up: () => t.key('keyup', ' ') }; },
   };
   const STOP: Record<string, (t: T) => void> = {
@@ -114,8 +128,8 @@ describe('nothing is ever shot by accident, and nothing sticks', () => {
     const { t, up } = load(); expect(t.c.power!, 'has power').toBeGreaterThan(0.1); stop(t); up(); t.step(0.4); expect(t.shots).toEqual([]); expect(t.c.power).toBeNull(); expect(t.c.loading).toBe(false);
   });
   test('after an interruption the next try works as ever', () => { for (const [how, load] of Object.entries(LOAD)) { const { t, up } = load(); t.win.dispatchEvent(new Event('blur')); up(); t.step(0.3);
-    if (how === 'mouse') { t.ev('pointerdown', 640, 200); t.step(0.6); } else if (how === 'pull') { t.ev('pointerdown', 640, 500, 0, F); t.go(640, 500, 640, 600, 0.4, F); } else { t.key('keydown', ' '); t.step(0.6); } up(); expect(t.shots.length, how).toBe(1); } });
+    if (how === 'mouse') { t.ev('pointerdown', 640, 200); t.step(0.6); } else if (how === 'finger') { t.ev('pointerdown', 640, 500, 0, F); t.go(640, 500, 640, 600, 0.7, F); } else { t.key('keydown', ' '); t.step(0.6); } up(); expect(t.shots.length, how).toBe(1); } });
   test('the button let go outside the window, unseen: the mouse comes back with nothing pressed', () => { const { t } = LOAD.mouse!(); t.ev('pointermove', 700, 300, -1, 'mouse', { buttons: 0 }); t.step(0.1); expect(t.c.power).toBeNull(); expect(t.c.stage).toBe('armed'); t.ev('pointerup', 700, 300); expect(t.shots).toEqual([]); });
-  test('a second finger changes nothing', () => { const { t, up } = LOAD.pull!(), p = t.c.power, a = t.c.aim; t.ev('pointerdown', 200, 300, 0, F, { pointerId: 2 }); t.ev('pointermove', 260, 200, 0, F, { pointerId: 2 }); t.ev('pointerup', 260, 200, 0, F, { pointerId: 2 }); expect(t.c.power).toBe(p); expect(t.c.aim).toBe(a); expect(t.shots).toEqual([]); up(); expect(t.shots.length).toBe(1); });
+  test('a second finger takes the power back, and nothing is shot', () => { const { t, up } = LOAD.finger!(), a = t.c.aim; t.ev('pointerdown', 200, 300, 0, F, { pointerId: 2 }); t.step(0.3); t.ev('pointermove', 260, 200, 0, F, { pointerId: 2 }); t.ev('pointerup', 260, 200, 0, F, { pointerId: 2 }); expect(t.c.power).toBeNull(); expect(t.c.aim).toBe(a); up(); t.step(0.3); expect(t.shots).toEqual([]); expect(t.c.stage).toBe('armed'); });
   test('mouse button and key together: never a shot from the wrong one', () => { const { t, up } = LOAD.mouse!(); t.key('keydown', ' '); t.step(0.1); t.key('keyup', ' '); expect(t.shots).toEqual([]); up(); expect(t.shots.length).toBe(1); const k = LOAD.keys!(); k.t.ev('pointerdown', 640, 200); k.t.ev('pointerup', 640, 200); expect(k.t.shots).toEqual([]); k.up(); expect(k.t.shots).toEqual([]); /* the mouse has taken over and only points */ expect(k.t.c.loading).toBe(false); });
 });

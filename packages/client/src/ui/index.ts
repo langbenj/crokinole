@@ -19,9 +19,9 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void; /** Whose arrival the loading screen speaks of. */ expect(name: string): void }
+export interface Ui extends UiApi { /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void; /** Runs go once the player has picked the character he wants to be against a real person. */ pickMe(go: () => void, back: () => void): void; /** Whose arrival the loading screen speaks of. */ expect(name: string): void }
 
-type View = 'loading' | 'home' | 'play' | 'who' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
+type View = 'loading' | 'home' | 'play' | 'who' | 'me' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
@@ -52,7 +52,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const face = (i: WhoId) => el('img', { class: 'chip face', src: fresh(`${import.meta.env.BASE_URL}textures/people/face-${i}.webp`), alt: '', width: '480', height: '600', decoding: 'async' });
   const LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' } as const;
   const people = chooserSheet('Opponent', 'people', () => [{ name: 'who', ids: WHO_CARDS, now: () => s.who, label: (i) => `${WHO_NAMES[i as WhoId]}, ${LEVEL[WHO_LEVELS[i as WhoId]].toLowerCase()}`, art: (i) => face(i as WhoId), pick: (i) => apply({ who: i as WhoId }) }], choosing('person'));
-  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()], ['Opponent', () => people.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, muted: () => s.muted, mute: (muted) => apply({ muted }) });
+  const table = tableSheet({ choose: [['Boards', () => boards.open()], ['Pieces', () => pieces.open()], ['Locations', () => places.open()], ['Opponent', () => people.open()]], settings: () => settings.open(), howTo: () => howTo.open(), leave: () => actions.leave(), hold: (on) => actions.hold(on), alone, fits: (what) => what !== 'Opponent' || alone(), muted: () => s.muted, mute: (muted) => apply({ muted }) });
   const ui = el('div', { class: 'ui' }, hud.root, panel, live, settings.el, howTo.el, table.el, boards.el, pieces.el, places.el, people.el);
   root.append(ui); pressing(ui, () => tick());
   audio.arm(); apply({}, false); hud.setSkin(s.skin);
@@ -107,7 +107,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(online)), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(() => pickMe(online, () => home(true)))), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); const on = all.filter((b) => !b.hidden); on[(on.indexOf(document.activeElement as HTMLButtonElement) + by + on.length) % on.length]?.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -127,10 +127,16 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
     put('who', true, heading('Choose opponent'), el('div', { class: 'cards' }, ...WHO_CARDS.map(card)), el('div', { class: 'foot' }, button('Back', 'plain', play)));
   }
 
+  /** Before a game against a real person: the one he picks is the one the other sees across the table, and the arm he looks down on is that one's. */
+  function pickMe(go: () => void, back: () => void): void {
+    const card = (i: WhoId) => el('button', { type: 'button', class: 'card', 'aria-label': `Play as ${WHO_NAMES[i]}${i === s.me ? ', your last pick' : ''}`, on: { click: () => { apply({ me: i }, false); go(); } } }, face(i), el('b', { text: WHO_NAMES[i] }));
+    put('me', true, heading('Who do you want to be?'), el('p', { class: 'lead', text: 'The other player sees this person across the table, and the arm you play with is theirs.' }), el('div', { class: 'cards' }, ...WHO_CARDS.map(card)), el('div', { class: 'foot' }, button('Back', 'plain', back)));
+  }
+
   function online(): void {
     put('online', true, heading('Play online'), el('p', { class: 'lead', text: 'Play a real person, wherever they are.' }),
       menu([['Find an opponent', () => { queue(); actions.quick(); }], ['Play a friend', () => { friend({}); actions.createRoom(); }]], 'Play online', true),
-      el('div', { class: 'foot' }, button('Back', 'plain', () => home(true))));
+      el('div', { class: 'foot' }, button('Back', 'plain', () => pickMe(online, () => home(true)))));
   }
 
   function queue(): void {
@@ -236,7 +242,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** Closes what is open, wherever the focus is; with nothing open it is the pause key. The end of a match stays: leaving it is a choice. */
   function escape(): boolean {
     if (hud.closeTray()) return true; if (!hud.root.hidden && !view) { table.open(); return true; } if (view === 'online') { home(true); return true; }
-    if (view === 'play' || view === 'who' || view === 'name' || view === 'queue' || view === 'lobby' || view === 'error') { (panel.querySelector<HTMLElement>('.foot button') ?? panel.querySelector<HTMLElement>('.plain'))?.click(); return true; } return false;
+    if (view === 'play' || view === 'who' || view === 'me' || view === 'name' || view === 'queue' || view === 'lobby' || view === 'error') { (panel.querySelector<HTMLElement>('.foot button') ?? panel.querySelector<HTMLElement>('.plain'))?.click(); return true; } return false;
   }
   ui.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement; if (e.key === 'Escape' && !t.closest('dialog') && escape()) { e.stopPropagation(); e.preventDefault(); return; }
@@ -255,7 +261,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   const api: Ui = {
     wire(t) { tableTop = t; hud.table = t; t.spots.powder = hud.powder; t.spots.heap = hud.heap; if (view === 'home') home(false); },
-    cover: (on) => cover(on), askName,
+    cover: (on) => cover(on), askName, pickMe,
     show(screen: Screen, d = {}) {
       if (screen !== 'loading' && screen !== 'match') cover(false); else if (d.message) cover(false);
       const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;

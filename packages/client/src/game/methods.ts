@@ -20,6 +20,8 @@ export const METHOD = {
   before: 45, jerk: (1.1 * Math.PI) / 180,
   /** hold: the rise to full, how long it waits there, and how slowly it sinks again. A press shorter than `tap` is no shot. */
   rise: 1400, bend: 1.35, stay: 600, sink: 4200, least: 0.12, tap: 110,
+  /** A finger: it has no button to find, so a press this short is a tap, and power begins only then. Slower than with a mouse, because a finger lifts less exactly, and full power stays until it is let go. */
+  wait: 170, touchRise: 2100,
   /** lock: pixels before anything happens, pixels of travel to full power on a 1080 px high window, and the curve: above 1 the soft end gets more of the way. */
   slack: 8, travel: 360, travelMin: 150, curve: 1.15,
   /** lock: where the power was this long before the click. */
@@ -46,12 +48,15 @@ export abstract class PointMethod {
   nudge(rad: number, t = this.last): void { if (!this.active || !Number.isFinite(rad)) return; this.last = Math.max(this.last, t); this.aim = clamp(this.aim + rad, -FEEL.maxAim, FEEL.maxAim); this.hist = [{ t: this.last, aim: this.aim }]; }
   private set(a: number, t: number) { this.last = Math.max(this.last, t); this.aim = clamp(a, -FEEL.maxAim, FEEL.maxAim); this.hist.push({ t: this.last, aim: this.aim }); while (this.hist.length > 2 && this.hist[1]!.t < this.last - 200) this.hist.shift(); }
   protected freeze(t: number): void {
-    let was = this.hist[0]!; for (const h of this.hist) if (h.t <= t - METHOD.before) was = h; if (Math.abs(was.aim - this.aim) < METHOD.jerk) this.aim = was.aim;
-    this.phase = 'load'; this.t0 = this.last = Math.max(t, this.last);
+    this.steady(t); this.phase = 'load'; this.t0 = this.last = Math.max(t, this.last);
   }
   protected shot(power: number): Shot { this.active = false; this.phase = 'point'; return { place: this.place, aim: this.aim, power: clamp(power, 0, 1) }; }
   /** Button down. y: pixels down the screen. */
   abstract press(t: number, y: number, room?: number): Shot | null;
+  /** The line turned while power is being given: a finger that moves along. */
+  turn(aim: number, t: number): void { if (this.active && Number.isFinite(aim)) this.set(aim, t); }
+  /** A finger coming up rolls a little: the line it had just before. */
+  protected steady(t: number): void { let was = this.hist[0]!; for (const h of this.hist) if (h.t <= t - METHOD.before) was = h; if (Math.abs(was.aim - this.aim) < METHOD.jerk) this.aim = was.aim; }
   /** Button up. */
   release(_t: number): Shot | null { return null; }
   /** The mouse while the line stands. */
@@ -87,6 +92,13 @@ export class LockMethod extends PointMethod {
   slide(y: number, t: number): void { if (!this.active || this.phase !== 'load' || !Number.isFinite(y)) return; this.y = y; this.last = Math.max(t, this.last); this.way.push({ t: this.last, p: this.now() }); while (this.way.length > 2 && this.way[1]!.t < this.last - 250) this.way.shift(); }
   private now(): number | null { const d = this.y - this.y0 - METHOD.slack; return d <= 0 ? null : clamp(Math.pow(d / (this.full - METHOD.slack), METHOD.curve), 0.004, 1); }
   power(): number | null { return this.phase === 'load' ? this.now() : null; }
+}
+
+/** Hold with a finger, anywhere on the table: the meter fills for as long as it is down. */
+export class TouchMethod extends HoldMethod {
+  static override at(ms: number): number { return ms <= 0 ? 0 : Math.min(1, Math.pow(ms / METHOD.touchRise, METHOD.bend)); }
+  override power(t: number): number | null { return this.phase === 'load' ? TouchMethod.at(t - this.t0) : null; }
+  override release(t: number): Shot | null { if (!this.active || this.phase !== 'load') return null; const ms = t - this.t0; if (ms < METHOD.tap) { this.undo(); return null; } this.steady(t); return this.shot(TouchMethod.at(ms)); }
 }
 
 export class MeterMethod extends PointMethod {

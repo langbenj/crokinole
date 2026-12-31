@@ -150,9 +150,9 @@ export async function loadTexture(name: string, quality: Quality, srgb: boolean)
   return t;
 }
 
-export async function manMaterials(quality: Quality, who: Character = RAY): Promise<Look> {
+export async function manMaterials(quality: Quality, who: Character = RAY, /** only hands and clothes are wanted: no picture of a face is fetched */ armOnly = false): Promise<Look> {
   const names: [string, boolean][] = [['head_color', true], ['head_normal', false], ['head_orm', false], ['expr', false], ['hair_color', true], ['hair_normal', false], ['cloth_color', true], ['cloth_normal', false], ['cloth_orm', false], ['eye', true], ['hands_color', true], ['hands_normal', false], ['strands', false], ...(who.colors.weave ? [['weave', false] as [string, boolean]] : [])];
-  const textures = await Promise.all(names.map(([n, s]) => loadTexture(n === 'strands' ? n : who.dir + n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
+  const textures = await Promise.all(names.map(([n, s]) => armOnly && !/^(cloth|hands|weave)/.test(n) ? new THREE.Texture() : loadTexture(n === 'strands' ? n : who.dir + n, quality, s))), tex = (n: string) => textures[names.findIndex((x) => x[0] === n)]!;
   const headC = tex('head_color'), headN = tex('head_normal'), headO = tex('head_orm'), expr = tex('expr'), hairC = tex('hair_color'), hairN = tex('hair_normal'), clothC = tex('cloth_color'), clothN = tex('cloth_normal'), clothO = tex('cloth_orm'), eye = tex('eye'), handsC = tex('hands_color'), handsN = tex('hands_normal'), strands = tex('strands');
   expr.wrapS = expr.wrapT = THREE.ClampToEdgeWrapping;
   const light = new FaceLight();

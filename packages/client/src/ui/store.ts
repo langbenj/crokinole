@@ -32,7 +32,7 @@ export function load(): Saved {
   const weak = media('(pointer: coarse)') && (navigator.hardwareConcurrency ?? 8) <= 4;
   const saved = num((s as { v?: number }).v, 0, 99, 0), volume = num(s.volume, 0, 1, 0.7), music = num(s.music, 0, 1, 0.6);
   return {
-    who: oneOf(s.who, WHO_IDS, 'ray'), disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: saved >= 2 || s.skin !== 'maple' ? oneOf(s.skin, SKIN_IDS, 'pond') : 'pond' /* maple was the default until version 2, so an old maple was hardly ever chosen */, env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
+    who: oneOf(s.who, WHO_IDS, 'ray'), me: oneOf(s.me, WHO_IDS, 'ray'), disc: oneOf(s.disc, DISC_IDS, 'board'), disc2: oneOf(s.disc2, DISC_IDS, 'board'), name: cleanName(s.name), skin: saved >= 2 || s.skin !== 'maple' ? oneOf(s.skin, SKIN_IDS, 'pond') : 'pond' /* maple was the default until version 2, so an old maple was hardly ever chosen */, env: oneOf(s.env, ENVIRONMENT_IDS, 'bar'),
     // Until version 3 the volume was over everything: the room took its loudness from it, and so did the music on top of its own. Each keeps what was heard.
     volume, ambience: saved >= 3 ? num(s.ambience, 0, 1, 0.7) : volume, clearPieces: bool(s.clearPieces, false), briefHints: bool(s.briefHints, false), muted: bool(s.muted, false), music: saved >= 3 ? music : Math.round(Math.pow(music * volume, 1.6 / MUSIC_CURVE) * 1000) / 1000, track: oneOf(s.track, TRACKS.map(([k]) => k), 'random'), quality: weak ? 'low' : 'high', // the device decides; the scene steps down by itself where it has to
     gags: 'full', pathLine: bool(s.pathLine, false), realFlick: false, control: 'point', // the one way to shoot with a mouse, whatever was chosen before

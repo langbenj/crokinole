@@ -192,6 +192,8 @@ export class View {
   private denU() { return soft(this.den); }
   /** Half the start screen's picture height at one metre: tall screens need more of it to fit the rack's width. */
   private startTan() { return Math.max(0.74, 0.425 / Math.max(0.3, (this.w - this.covered.left) / this.h)); }
+  /** The start screen's eyes at rest, before they sway: what lies on the table there is laid out for them. */
+  get start(): { y: number; z: number; pitch: number; t: number } { const t = this.startTan(); return { y: START.y, z: START.z, t, pitch: (this.w > this.h * 0.8 ? START.lowWide : START.low) - Math.atan(t) }; }
   private apply() {
     const s = this.seat === 0 ? 1 : -1, cam = this.cam, ss = soft;
     let { x, y, z, pitch, yaw } = this.now;

@@ -4,10 +4,12 @@ import { headTransform, type AimPreview, type Pose } from '@crok/shared';
 import type { HandView, Quality } from '../contracts.ts';
 import { Arm, SHAPES, mix, type HandShape } from './arm.ts';
 import { between, carryPose, discAt, FLICK, flickPose, type FlickPose } from './aimpose.ts';
+import { character, type WhoId } from './cast.ts';
 import { dressLevels } from './levels.ts';
 import { loadPerson } from './load.ts';
 import { handMaterials, type FaceLight } from './materials.ts';
 import { clamp, drift, lerp, smooth, solidAt, Spring, TABLE_HALF, TABLE_TOP } from './motion.ts';
+import { ownArm } from './own.ts';
 import { Rig } from './rig.ts';
 import { FINGER, thinSkin } from './thin.ts';
 
@@ -34,13 +36,18 @@ function shoulder(rig: Rig, meshes: THREE.SkinnedMesh[]): THREE.Mesh | null {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, sleeve.material); m.name = 'shoulder'; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.onBeforeRender = sleeve.onBeforeRender; rig.root.add(m); rig.root.updateWorldMatrix(true, true); rig.part('upperarm_r').bone.attach(m); return m;
 }
-export async function createHand(quality: Quality): Promise<PlayerHand> {
+/** The arm in the navy sweatshirt, which belongs to nobody in particular. */
+async function plainArm(quality: Quality) {
   const look = await handMaterials(quality), { model, meshes } = await loadPerson(`hand_${quality}`, look.byName, look.light);
   const root = new THREE.Group(); root.name = 'player-hand'; root.userData['textures'] = look.textures; root.add(model);
   const rig = new Rig(root, model), arm = new Arm(rig, 'r', v(0, 0, -1)); // bind pose: arm straight up, palm to -z
-  const upper = shoulder(rig, meshes); if (upper) meshes.push(upper as unknown as THREE.SkinnedMesh); const cap: { visible: boolean } = upper ?? { visible: false };
+  const upper = shoulder(rig, meshes); if (upper) { meshes.push(upper as unknown as THREE.SkinnedMesh); upper.visible = false; } // the round of the shoulder is only for a view beside the table; here it would hang before his eyes
   for (const m of meshes) if ((m.material as THREE.Material).name === 'myhand') thinSkin(m, FINGER);
-  dressLevels(meshes); arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 };
+  dressLevels(meshes); arm.roll = { upper: 0.75, lower: 0.86, twist: 0.97 }; return { look, root, rig, arm, meshes };
+}
+/** who: the character the player has chosen to be, in a game against somebody else; without one the arm in the sweatshirt. */
+export async function createHand(quality: Quality, who?: WhoId): Promise<PlayerHand> {
+  const { look, root, rig, arm, meshes } = who ? await ownArm(quality, await character(who)) : await plainArm(quality);
   const as = { place: new Spring(0, 18), aim: new Spring(0, 22), drag: new Spring(0, 30) }, on = new Spring(0, 11);
   const grip = new Spring(0, 13), held = v(0, 0.03, 0.3); let carrying = false, strike: number = FLICK.strike, salt: number | null = null; const salting = new Spring(0, 9); let salted = 0; /* how much the fingers hold a pinch instead of a disc */ const Qs = new THREE.Quaternion(), Ss = v(); let steady = false, calm = false;
   let aim: AimPreview | null = null, last: AimPreview = { place: 0, aim: 0, drag: 0 }, flickT = -1, clearAim = false, time = 0, lean = headTransform({ side: 0, forward: 0, rise: 0, yaw: 0 });
@@ -96,7 +103,7 @@ export async function createHand(quality: Quality): Promise<PlayerHand> {
     // an elbow bends one way and not much past a right angle; beyond that the body comes along with the shoulder
     const s = S0.sub(E).normalize(), b0 = l.clone().negate(), ang = Math.acos(clamp(s.dot(b0), -1, 1)); if (ang > BENT) s.copy(b0).applyAxisAngle(v().crossVectors(b0, s).normalize(), BENT);
     if (!calm) { calm = true; Ss.copy(s); } Ss.lerp(s, lerp(1, 1 - Math.exp(-dt * 14), smooth(gr * k * 3))).normalize(); s.copy(Ss);
-    S.copy(E).addScaledVector(s, arm.L1); cap.visible = false; // the round of the shoulder is only for the view beside the table; here it would hang before his eyes
+    S.copy(E).addScaledVector(s, arm.L1);
     const n = w.clone().sub(S).normalize(), out = E.clone().sub(S); out.addScaledVector(n, -out.dot(n)).add(v(0.0016, -0.0015, 0.0004).multiplyScalar(1 + 70 * smooth(salting.x) * gr)); /* on the way across with the powder the arm passes through a straight line: the elbow keeps hanging down and out instead of whipping round */ arm.solve(w, Q, shape, dt, null, 0.05, out); rig.commit();
     for (const m of meshes) { const i = m.morphTargetDictionary?.['loaded']; if (i !== undefined) m.morphTargetInfluences![i] = clamp(load); }
   }

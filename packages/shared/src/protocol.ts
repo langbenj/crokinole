@@ -8,16 +8,19 @@ export type SkinId = (typeof SKIN_IDS)[number];
 /** Discs a player can bring to the table. 'board' = the ones that were made for the board. */
 export const DISC_IDS = ['board', 'maple', 'ebony', 'cherry', 'ivory', 'segment', 'paw', 'marble', 'flower', 'brass', 'glow'] as const;
 export type DiscId = (typeof DISC_IDS)[number];
+/** The characters a player can be. */
+export const WHO_IDS = ['ray', 'vera', 'milo'] as const;
+export type WhoId = (typeof WHO_IDS)[number];
 export const REACTIONS = ['nice', 'wow', 'oops', 'thinking', 'laugh', 'gg'] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
-export interface PlayerInfo { name: string; connected: boolean; disc?: DiscId }
+export interface PlayerInfo { name: string; connected: boolean; disc?: DiscId; /** who he is seen as from across the table */ who?: WhoId }
 /** What a player is doing before release, relayed live to the opponent. drag 0..1 is pull-back. */
 /** hold: the disc is still in the hand, not yet down on the line. */
 export interface AimPreview { place: number; aim: number; drag: number; hold?: boolean }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId; token?: string } // token resumes a held seat
+  | { t: 'hello'; v: number; name: string; skin: SkinId; env: EnvironmentId; disc?: DiscId; who?: WhoId; token?: string } // token resumes a held seat
   | { t: 'create' }                 // private room
   | { t: 'join'; code: string }
   | { t: 'quick' }

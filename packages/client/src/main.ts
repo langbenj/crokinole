@@ -19,7 +19,7 @@ let ambience: (env: EnvironmentId | null) => void = () => {};
 addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 
 /** Extras the real interface offers on top of the contract. */
-type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void; askName?(go: () => void): void; setDiscs?(looks: [DiscLook, DiscLook]): void; /** Whose arrival the loading screen speaks of. */ expect?(name: string): void };
+type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void; askName?(go: () => void): void; pickMe?(go: () => void, back: () => void): void; setDiscs?(looks: [DiscLook, DiscLook]): void; /** Whose arrival the loading screen speaks of. */ expect?(name: string): void };
 let joining = false;
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'pond', env: null };
 const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
@@ -73,13 +73,14 @@ async function travel(skin: SkinId, env: EnvironmentId) {
 }
 /** Whoever was chosen is fetched now, not before: nobody waits at the start for people he does not play against. Whoever has been here once is kept. */
 let arriving: Promise<void> = Promise.resolve();
-function sitDown(who: WhoId, tell = false) { if (tell) (ui as RealUi).expect?.(WHO_NAMES[who]); arriving = Promise.all([scene?.seatPerson(who), scene?.hand]).then(() => {}).catch((e) => console.warn('[game] opponent', e)); }
+/** as: the character the player is himself, online; against the computer he is nobody in particular. */
+function sitDown(who: WhoId | null, tell = false, as: WhoId | null = null) { if (tell && who) (ui as RealUi).expect?.(WHO_NAMES[who]); arriving = Promise.all([who && scene?.seatPerson(who), scene?.hand, scene?.wearArm(as)]).then(() => {}).catch((e) => console.warn('[game] opponent', e)); }
 /** A table in another place: the curtain stays down until that place is ready, but never so long that the turn is lost. */
 let dressing: Promise<void> = Promise.resolve();
 function curtain(p: Promise<void>, most = 15_000) { dressing = p; let done = false; scene?.waiting(true); void p.catch(() => {}).then(() => { done = true; }); setTimeout(() => { if (dressing !== p) return; if (done) { scene?.waiting(false); return; } (ui as RealUi).cover?.(true); void Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, most))]).then(() => scene?.steady()).then(() => { if (dressing === p) { (ui as RealUi).cover?.(false); scene?.waiting(false); } }); }, 60); }
 /** Has somebody been fetched for this online table? */
-let faced = false;
-function endTable() { faced = false; table?.close(); table = null; brought = null; changed = false; chosen = {}; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
+let faced: WhoId | null | undefined;
+function endTable() { faced = undefined; table?.close(); table = null; brought = null; changed = false; chosen = {}; code = ''; scene?.setTally([0, 0], [8, 8]); scene?.setBoard([]); }
 function home(message?: string) { url('/'); scene?.setSeat(0); scene?.setView('home'); scene?.setOpponent({ present: false, aim: null, mood: 'waiting' }); const s = ui.settings(); void dress(s.skin, s.env); if (message) ui.show('error', { message }); else ui.show('home'); }
 
 function got(m: ServerMsg, from: Session) {
@@ -90,7 +91,7 @@ function got(m: ServerMsg, from: Session) {
       joining = net.joining && from.online;
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
-      if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); if (from.online && !faced) { faced = true; sitDown(ui.settings().who); } curtain(Promise.all([arriving, dress(chosen.skin ?? m.skin, chosen.env ?? m.env)]).then(() => {}), from.online ? 15_000 : scene.patient ? 240_000 : 60_000); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
+      if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); const them = m.players[m.seat === 0 ? 1 : 0], he = them ? them.who ?? 'ray' : null; if (from.online && (faced === undefined || (he && he !== faced))) { faced = he; sitDown(he, false, m.players[m.seat]?.who ?? ui.settings().me); } curtain(Promise.all([arriving, dress(chosen.skin ?? m.skin, chosen.env ?? m.env)]).then(() => {}), from.online ? 15_000 : scene.patient ? 240_000 : 60_000); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
       if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
@@ -103,7 +104,7 @@ function got(m: ServerMsg, from: Session) {
     case 'error': if (m.code === 'stale' || m.code === 'not_your_turn') table?.refused(); else if (joining && (m.code === 'no_room' || m.code === 'room_full' || (m.code === 'rate' && table))) { joining = false; ui.show('lobby', { message: m.msg }); if (!table) { url('/'); scene.setView('home'); net.start({ t: 'create' }); } /* a dead link: a table of one's own, with the reason beside it */ } else if (m.code === 'rate' && table) break; else if (m.code === 'bad_message' && table?.state) console.warn('[net]', m.msg); else { net.hangUp(); endTable(); home(m.msg); } break;
   }
 }
-const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env, disc: s.disc }; },
+const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env, disc: s.disc, who: s.me }; },
   link(l, detail) { if (table && table.session !== net) return; if (table) { table.connected[table.me] = l === 'open'; table.connected = [...table.connected]; table.refresh(); } if (l === 'lost') { endTable(); home(detail); } else if (l === 'retrying' && !table) ui.show('loading', { message: 'Looking for the server' }); } });
 
 const ui = await makeUi();
@@ -119,7 +120,7 @@ try {
   if (import.meta.env.DEV || /[?&]film\b/.test(location.search)) (window as unknown as Record<string, unknown>).__crok = { scene, get table() { return table; }, net, ui, partStatus, actions, core: { chooseShot, placePosition } }; // ?film: for recording a game that is played by a script
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n) => { const p = 0.2 + 0.75 * (1 - Math.exp(-n / 45)); /* how many files there will be is not known at the start */ if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
   await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, scene!.patient ? 300_000 : 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; performance.mark?.('crok:parts'); ui.show('loading', { progress: scene.patient ? -1 : 1 }); await scene.steady(); performance.mark?.('crok:steady'); /* everything is there and moving before anybody sees it */
-  const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { const u = ui as RealUi, go = () => actions.joinRoom(c); if (u.askName) { ui.show('home'); u.askName(go); } else go(); } else home();
+  const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { const u = ui as RealUi, go = () => actions.joinRoom(c); if (u.askName) { ui.show('home'); u.askName(() => (u.pickMe ? u.pickMe(go, () => actions.leave()) : go())); } else go(); } else home();
   // other locations are fetched only when picked: they are most of the download
   { const k = (window as unknown as { __crok?: Record<string, unknown> }).__crok; if (k) k.booted = true; }
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }

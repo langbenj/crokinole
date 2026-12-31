@@ -44,8 +44,11 @@ export class Hud {
     return { box, turn, name, pts, tw, ptsW, twW, clock, bubble };
   }
 
+  /** Chat is for real opponents only. */
+  private get chatty(): boolean { return !!this.h?.online; }
+
   set(h: MatchHud): void {
-    const prev = this.h; this.h = h;
+    const prev = this.h; this.h = h; this.react.hidden = !this.chatty; if (!this.chatty) this.toggle(false);
     const s = h.state, them = (1 - h.me) as Seat, live = s.phase === 'aiming'; if (live) this.counted = 0; const pts = known(s, this.counted);
     for (const [p, seat] of [[this.me, h.me], [this.opp, them]] as const) {
       setText(p.name, h.names[seat]); p.name.title = h.names[seat];
@@ -109,7 +112,7 @@ export class Hud {
     if (on) { (this.tray.firstElementChild as HTMLElement).focus({ focusVisible: false } as FocusOptions); }
   }
   closeTray(): boolean { if (this.tray.hidden) return false; this.toggle(false); this.react.focus(); return true; }
-  send(r: Reaction): void { this.toggle(false); (document.activeElement as HTMLElement | null)?.blur?.(); this.a.react(r); if (this.h) this.bubble(this.h.me, r); }
+  send(r: Reaction): void { if (!this.chatty) return; this.toggle(false); (document.activeElement as HTMLElement | null)?.blur?.(); this.a.react(r); if (this.h) this.bubble(this.h.me, r); }
   bubble(from: Seat, r: Reaction): void {
     if (!this.h) return; const mine = from === this.h.me, p = mine ? this.me : this.opp;
     p.bubble.replaceChildren(reactionIcon(r), el('span', { text: REACTION_LABEL[r] })); p.bubble.hidden = false;

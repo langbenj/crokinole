@@ -40,6 +40,12 @@ describe('rooms', () => {
     expect(c.last('error').code).toBe('no_room');
   });
 
+  it('tells both players which character each of them is, and takes nothing it does not know', () => {
+    const { peer } = setup(), a = peer('Ann', { who: 'vera' }), b = peer('Bob', { who: 'somebody' });
+    a.say({ t: 'create' }); const code = a.last('room').code; b.say({ t: 'join', code });
+    for (const p of [a, b]) expect(p.last('room').players.map((x) => x?.who)).toEqual(['vera', 'ray']);
+  });
+
   it('lets someone waiting at their own table go to a friend\'s instead', () => {
     const { peer, lobby, clock } = setup();
     const a = peer('Ann'), b = peer('Bob');

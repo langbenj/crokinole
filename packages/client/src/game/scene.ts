@@ -54,6 +54,8 @@ export interface GameScene extends SceneApi {
   setDiscs(ids: [DiscId, DiscId]): void;
   /** Who sits across the table; resolves when he is there. The chair is empty until then. */
   seatPerson(who: WhoId): Promise<void>;
+  /** Whose arm I look down on: the character I play as, or null for nobody's in particular. */
+  wearArm(who: WhoId | null): Promise<void>;
   /** Something lies over the game: the first look at the room waits until it can be seen. */
   waiting(on: boolean): void;
   /** Resolves when the player's own hand is there: it is fetched while the start screen is already up. */
@@ -505,8 +507,19 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   /** Only the player's own hand. The chair across stays empty until somebody has been chosen: seatPerson. */
   async function putHand() {
     await Promise.race([firstRoom, nap(60_000)]);
-    const h = await loadHand(o.quality); if (disposed) { h.dispose(); return; }
-    await warm(h.root); if (disposed) return; hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); armShade.set('mine', h.root, ['r']); handKey = '?'; facing();
+    const h = await loadHand(o.quality); if (disposed) { h.dispose(); return; } arms.set('', Promise.resolve(h));
+    await warm(h.root); if (disposed || (hand && armOf)) return; takeArm(h);
+  }
+  /** Arms are kept like the people are. '' is the one in the sweatshirt. */
+  const arms = new Map<WhoId | '', Promise<HandView>>(); let armOf: WhoId | '' = '';
+  /** Whose arm the player looks down on: the character he plays as, or null for the plain one. */
+  async function wearArm(id: WhoId | null): Promise<void> {
+    const key = armOf = id ?? ''; let p = arms.get(key); if (!p) { if (!key) return; /* it is on its way */ p = loadHand(o.quality, key); arms.set(key, p); }
+    const h = await p; if (disposed) { h.dispose(); return; } if (partStatus['people.createHand'] !== 'real') { arms.delete(key); return; } if (h === hand) return;
+    await warm(h.root); if (!disposed && armOf === key) takeArm(h);
+  }
+  function takeArm(h: HandView): void {
+    if (hand && hand !== h) { hand.setAim(null); hand.setCarry(null); scene.remove(hand.root); h.root.visible = hand.root.visible; } hand = h; palm = PALM.flatMap(([n, r]) => { const b = h.root.getObjectByName(n); return b ? [{ o: b, r }] : []; }); scene.add(h.root); armShade.set('mine', h.root, ['r']); handKey = '?'; facing();
   }
   /** Exactly half a turn apart about the centre hole. Nothing else ever turns or moves a chair, a person or the camera's seat. */
   function facing() { view.seat = seat; tabletop.seat = seat; for (const s of [0, 1] as Seat[]) spare[s].forEach((m, i) => setSpare(s, i, m)); guides.setSeat(seat); if (hand) hand.root.rotation.y = seat === 0 ? 0 : Math.PI; if (person) person.root.rotation.y = seat === 0 ? Math.PI : 0; lightPeople(); }
@@ -539,7 +552,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     setSeat(s) { if (s !== seat) { seat = s; lean.recentre(); controls.reset(); setShooter(); } facing(); guides.setBlocks(boardNow, seat); },
     async setSkin(k) { if (k === wantSkin && board) return; wantSkin = k; await ready.catch(() => {}); if (wantSkin === k && board) try { await board.setSkin(k); } catch (e) { console.warn('[game] skin', e); } },
     setDiscs(ids, turned = false) { discWish = [...ids]; discTurn = turned; board?.setDiscs?.(discWish, seat, discTurn); },
-    patient: !!one, veiled: hide, waiting(on) { view.hold = on; }, async setRoom(env) { await putRoom(env); }, seatPerson,
+    patient: !!one, veiled: hide, waiting(on) { view.hold = on; }, async setRoom(env) { await putRoom(env); }, seatPerson, wearArm,
     async steady() { // the first pictures are the slow ones: wait until they come evenly
       const passes = () => { if (post && !disposed) { refit(); post.rehearse(scene, view.cam); draw(); } }; if (!one) passes(); const till = performance.now() + 3000; /* no longer than this: a turn may be running */
       if (!one) for (const p of [...(renderer.info.programs ?? [])] as unknown as { isReady?(): boolean; getUniforms(): unknown; getAttributes(): unknown }[]) { while (p.isReady?.() === false && performance.now() < till && !disposed) await nap(16); if (disposed) return; if (performance.now() > till) break; p.getUniforms(); p.getAttributes(); await breathe(); } // asked now, not when its first owner comes into the picture

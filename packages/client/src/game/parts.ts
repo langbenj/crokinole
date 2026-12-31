@@ -23,6 +23,6 @@ async function load<T>(path: string, fn: string, args: unknown[], alt: () => T, 
 export const loadBoard = (skin: SkinId, q: Quality) => load<BoardView>('../board/index.ts', 'createBoard', [skin, q], boardStandIn);
 export const loadRoom = (env: EnvironmentId, q: Quality, r: THREE.WebGLRenderer) => load<RoomView>('../rooms/index.ts', 'createRoom', [env, q], () => Object.assign(roomStandIn(r), { standIn: true }), 180_000);
 export const loadOpponent = (q: Quality, who: WhoId) => load<PersonView>('../people/index.ts', 'createOpponent', [q, who], personStandIn, 180_000);
-export const loadHand = (q: Quality) => load<HandView>('../people/index.ts', 'createHand', [q], handStandIn);
+export const loadHand = (q: Quality, who?: WhoId) => load<HandView>('../people/index.ts', 'createHand', [q, who], handStandIn);
 /** Calls into another part's code. One bad frame there must not stop this one. */
 export function safely(what: string, fn: () => void) { try { fn(); } catch (e) { if (!partStatus[`error:${what}`]) { partStatus[`error:${what}`] = String(e); console.error(`[game] ${what}`, e); } } }

@@ -73,16 +73,17 @@ export function chooserSheet(title: string, cls: string, groups: () => Pick[], a
 }
 
 /** The pause menu. Against the computer the game really stands still; a real person across the table does not. */
-export function tableSheet(a: { choose: Array<[string, () => void]>; settings(): void; howTo(): void; leave(): void; hold(on: boolean): void; alone(): boolean; muted(): boolean; mute(m: boolean): void }) {
+export function tableSheet(a: { choose: Array<[string, () => void]>; settings(): void; howTo(): void; leave(): void; hold(on: boolean): void; alone(): boolean; /** Can this be chosen now? */ fits(what: string): boolean; muted(): boolean; mute(m: boolean): void }) {
   let stay = false; const { d, h, body, close } = sheet('Paused', 'table', () => { ask.hidden = true; list.hidden = false; if (!stay) a.hold(false); stay = false; });
   close.remove(); const item = (t: string, f: () => void, cls = '') => el('button', { type: 'button', class: cls, text: t, on: { click: f } });
   const note = el('p', { class: 'note' }), mute = item('Mute sound', () => { a.mute(!a.muted()); paint(); });
-  const paint = () => { const alone = a.alone(); setText(h, alone ? 'Paused' : 'Menu'); setText(note, alone ? 'The game waits for you.' : 'You are playing a real person, so the game goes on.'); setText(mute, a.muted() ? 'Turn sound on' : 'Mute sound'); setText(warn, alone ? 'This game will not be finished.' : 'If you leave now, your opponent wins the game.'); setText(go, alone ? 'Leave the game' : 'Leave and lose the game'); };
+  const paint = () => { const alone = a.alone(); choose.forEach((b, i) => { b.hidden = !a.fits(a.choose[i]![0]); }); setText(h, alone ? 'Paused' : 'Menu'); setText(note, alone ? 'The game waits for you.' : 'You are playing a real person, so the game goes on.'); setText(mute, a.muted() ? 'Turn sound on' : 'Mute sound'); setText(warn, alone ? 'This game will not be finished.' : 'If you leave now, your opponent wins the game.'); setText(go, alone ? 'Leave the game' : 'Leave and lose the game'); };
   /** On to another sheet: the game goes on standing still until that one is closed. */
   const over = (open: () => void) => { stay = true; d.close(); open(); for (const x of document.querySelectorAll('dialog[open]')) x.addEventListener('close', () => a.hold(false), { once: true }); };
   const back = item('Keep playing', () => { list.hidden = false; ask.hidden = true; }, 'plain'), go = item('', () => { d.close(); a.leave(); }, 'main'), warn = el('p');
   const ask = el('div', { class: 'ask', hidden: true }, warn, el('div', { class: 'row' }, back, go));
-  const list = el('div', { class: 'list' }, item('Resume', () => d.close(), 'main'), el('div', { class: 'three' }, ...a.choose.map(([t, f]) => item(t, () => over(f)))), item('Settings', () => over(a.settings)), item('How to play', () => over(a.howTo)), mute, item('Leave the game', () => { list.hidden = true; ask.hidden = false; back.focus(); }));
+  const choose = a.choose.map(([t, f]) => item(t, () => over(f)));
+  const list = el('div', { class: 'list' }, item('Resume', () => d.close(), 'main'), el('div', { class: 'three' }, ...choose), item('Settings', () => over(a.settings)), item('How to play', () => over(a.howTo)), mute, item('Leave the game', () => { list.hidden = true; ask.hidden = false; back.focus(); }));
   body.append(note, list, ask);
   return { open() { if (d.open) return; paint(); a.hold(true); d.showModal(); h.focus(); }, el: d };
 }
