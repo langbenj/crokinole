@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Quality } from '../contracts.ts';
 import { RAY, type Character } from './cast.ts';
 import { ARM_COLOR, ARM_HEAD, ARM_NORMAL } from './forearm.ts';
+import { HairSway, FREE, SWAY_HEAD, SWAY_MOVE } from './sway.ts';
 import { SPILL, SPILL_ADD, glassLight } from '../board/glass.ts';
 
 export const EXPR = ['concentrate', 'breath', 'smile', 'grin', 'laugh', 'pout', 'rueful', 'shut', 'down', 'smirk', 'brow'] as const;
@@ -100,20 +101,35 @@ const skinLights = (() => {
 /** The same loop over the lamps, every shadow with its warm rim. */
 export const skinShadows = (THREE.ShaderChunk as Record<string, string>)['lights_fragment_begin']!.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? get\w*Shadow\([^;]*: 1\.0);/g, 'directLight.color *= skinShade( $1 );');
 
+/** Hair shines along its strands, not across them: a narrow pale light from the outside of the hair, a little toward its root, and a wide one in its own color from inside it, toward the tip (Kajiya and Kay's, in place of the round highlight of a smooth thing). */
+const HAIR_HEAD = 'varying vec4 vWay; vec3 gWay; float gOpen = 1.0, gShift = 0.0;';
+const hairLights = (() => {
+  const a = 'vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', i = chunk.indexOf(a, chunk.indexOf('void RE_Direct_Physical(')); if (i < 0) throw new Error('people: this three version changed its direct light code');
+  return `${HAIR_HEAD}
+vec3 strandLight( vec3 l, vec3 v, vec3 n, vec3 base ) {
+  vec3 t = normalize( gWay + vec3( 1e-5 ) ), h = normalize( l + v ); float a = dot( normalize( t + n * ( gShift - 0.10 ) ), h ), b = dot( normalize( t + n * ( gShift + 0.16 ) ), h );
+  return ( vec3( HAIR_PALE ) * pow( max( 0.0, 1.0 - a * a ), 45.0 ) + base * HAIR_DEEP * pow( max( 0.0, 1.0 - b * b ), 7.0 ) ) * gOpen;
+}
+` + chunk.slice(0, i) + chunk.slice(i).replace(a, 'vec3 specularBRDF = strandLight( directLight.direction, geometryViewDir, geometryNormal, material.diffuseColor );');
+})();
+
 type Shader = THREE.WebGLProgramParametersWithUniforms;
-interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; /** moves the resting point, before the bones do */ vertexMove?: string; head?: string; color?: string; normal?: string; skin?: boolean; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
+interface Patch { uniforms?: Record<string, THREE.IUniform>; vertexHead?: string; vertexUv?: string; /** moves the resting point, before the bones do */ vertexMove?: string; head?: string; color?: string; normal?: string; skin?: boolean; /** hair: it swings, and shines along its strands (how strongly: the pale light, the deep one) */ hair?: { sway: HairSway; pale: number; deep: number; /** light that gets down to the roots, 0..1 */ root: number; /** which way the strands run in the picture, across and along it, where that is the same all over */ wound?: [number, number] }; ao?: boolean; person?: string; /** no modelling light: eyes and what is in the mouth */ flat?: boolean; /** tells programs of one material apart */ key?: string }
 function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
   m.onBeforeCompile = (s: Shader) => {
-    Object.assign(s.uniforms, light.uniforms, p.uniforms);
+    Object.assign(s.uniforms, light.uniforms, p.uniforms, p.hair?.sway.uniforms);
+    if (p.hair) s.vertexShader = `${SWAY_HEAD}varying vec4 vWay;\n` + s.vertexShader.replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>\nvWay = vec4( _lock.xyz, _lock.w * ${FREE.toFixed(4)} );\n#ifdef USE_SKINNING\n  vWay.xyz = ( skinMatrix * vec4( _lock.xyz, 0.0 ) ).xyz;\n#endif\nvWay.xyz = normalMatrix * vWay.xyz;`).replace('#include <skinning_vertex>', `${SWAY_MOVE}\n#include <skinning_vertex>`);
     if (p.skin) s.vertexShader = 'attribute float _thin;\nvarying float vFlesh;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvFlesh = _thin;');
     if (p.vertexHead) s.vertexShader = p.vertexHead + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n${p.vertexUv ?? ''}`);
     if (p.vertexMove) s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `${p.vertexMove}\n#include <skinning_vertex>`);
     let f = s.fragmentShader;
-    f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : chunk) + LIGHTS + (p.head ?? ''));
+    f = f.replace('#include <lights_physical_pars_fragment>', (p.skin ? skinLights : p.hair ? `#define HAIR_PALE ${p.hair.pale.toFixed(3)}\n#define HAIR_DEEP ${p.hair.deep.toFixed(3)}\n` + hairLights : chunk) + LIGHTS + (p.head ?? ''));
     if (p.skin) f = f.replace('#include <lights_fragment_begin>', skinShadows);
     if (p.color) f = f.replace('#include <map_fragment>', `#include <map_fragment>\n${p.color}`);
+    if (p.hair) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\ngOpen = mix( ${p.hair.root.toFixed(2)}, 1.0, smoothstep( 0.0, 0.6, vWay.w ) ); diffuseColor.rgb *= gOpen; gShift += 0.9 * ( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) / max( 0.004, dot( diffuse, vec3( 0.3, 0.59, 0.11 ) ) ) - 0.3 ) * 0.1;`);
+    if (p.hair) f = f.replace('#include <normal_fragment_maps>', `gWay = ${p.hair.wound ? `tbn[ 0 ] * ${p.hair.wound[0].toFixed(3)} / max( 1e-6, dot( tbn[ 0 ], tbn[ 0 ] ) ) + tbn[ 1 ] * ${p.hair.wound[1].toFixed(3)} / max( 1e-6, dot( tbn[ 1 ], tbn[ 1 ] ) )` : 'vWay.xyz'};\n#include <normal_fragment_maps>`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
-    f = f.replace('#include <lights_fragment_end>', `${ROOM}\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}\n#include <lights_fragment_end>\nPERSON_CAP ${p.flat ? '' : 'PERSON_SHAPE'}`);
+    f = f.replace('#include <lights_fragment_end>', `${ROOM}\n${p.person ?? 'PERSON_LIGHT( fKeyDir, fKeyCol ) PERSON_LIGHT( fRimDir, fRimCol )'}${p.hair ? ' radiance *= 0.6 * gOpen;' : ''}\n#include <lights_fragment_end>\nPERSON_CAP ${p.flat ? '' : 'PERSON_SHAPE'}`);
     if (p.ao) f = f.replace('#include <aomap_fragment>', (THREE.ShaderChunk as Record<string, string>)['aomap_fragment']!.replace('vAoMapUv ).r', 'vAoMapUv ).b'));
     s.fragmentShader = f;
   };
@@ -121,7 +137,7 @@ function patch(m: THREE.Material, light: FaceLight, p: Patch): void {
 }
 
 export interface ExprUniforms { wU: { value: number[] }; wL: { value: number[] }; wB: { value: THREE.Vector2 } }
-export interface Look { byName: Record<string, THREE.Material>; expr: ExprUniforms; light: FaceLight; textures: THREE.Texture[] }
+export interface Look { byName: Record<string, THREE.Material>; expr: ExprUniforms; light: FaceLight; /** what his hair does when he moves */ sway: HairSway; textures: THREE.Texture[] }
 
 /** A phone's screen is smaller than the finest pictures: they would only fill its memory and be sent up in one lump. Half the size is still finer than what it shows. */
 const HALF = new Set(['head_color', 'head_orm', 'hair_color', 'cloth_color', 'cloth_normal', 'hands_color', 'myhand_color', 'myhand_normal']);
@@ -199,13 +215,15 @@ vec3 expression() {
     s.vertexShader = 'attribute float _shade;\nvarying float vShade;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvShade = _shade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= min( 1.0, vShade * 1.35 );');
   };
+  const WOUND: [number, number] = [0.669, 0.743]; // vera/hair_color
+  const sway = new HairSway(who.hair, new THREE.Vector3()), strand = { sway, ...who.hair.shine };
   const hair = named('hair', new THREE.MeshPhysicalMaterial({ map: hairC, normalMap: hairN, roughness: who.colors.hairRough ?? 0.52, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, side: THREE.DoubleSide, alphaTest: who.colors.hairCut ? 0.5 : 0 }));
   const cool = who.colors.hairCool ? `diffuseColor.rgb *= 1.0 + ( 0.06 + 1.3 * fWarm ) * ${who.colors.hairCool.toFixed(3)} * vec3( -0.14, -0.05, 0.75 );` : '', key = cool ? '-cool' : '';
-  if (who.colors.twists) patch(hair, light, { key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
-  else if (!cool && !who.colors.hairFray) patch(hair, light, {}); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
-  else patch(hair, light, { key: `${key}-fray`, vertexHead: 'attribute float _shade;\nvarying vec3 vLock;\n', vertexUv: 'vLock = vec3( atan( position.x, position.z ) * 0.11, position.y, _shade );', head: 'varying vec3 vLock;', color: `${cool} if ( vLock.z > 0.02 ) { float u = vLock.x / 0.0013 + 0.5 * sin( vLock.y * 60.0 ) , i = floor( u ), r = fract( sin( i * 127.1 ) * 43758.5453 ), e = 0.12 + 0.86 * r; if ( abs( u - i - 0.5 ) > 0.52 * ( 1.0 - smoothstep( e - 0.45, e, vLock.z ) ) ) discard; }` });
+  if (who.colors.twists) patch(hair, light, { hair: { ...strand, wound: WOUND }, key: '-twists', vertexHead: 'attribute float _shade;\nvarying float vCord;\n', vertexUv: 'vCord = _shade;', head: 'varying float vCord;', color: 'diffuseColor.rgb *= vCord;' }); // every cord a little lighter or darker than the next, and dark at its root
+  else if (!cool && !who.colors.hairFray) patch(hair, light, { hair: strand, color: who.colors.hairCut ? 'diffuseColor.a = max( diffuseColor.a, step( 0.12, vWay.w ) ); /* cut only at the edge: slits in the middle of it looked into an empty shell */' : '' }); // the strands of a fraying lock lie along it, a millimeter apart, and end one by one, each narrower toward its end
+  else patch(hair, light, { hair: strand, key: `${key}-fray`, vertexHead: 'attribute float _shade;\nvarying vec3 vLock;\n', vertexUv: 'vLock = vec3( atan( position.x, position.z ) * 0.11, position.y, _shade );', head: 'varying vec3 vLock;', color: `${cool} if ( vLock.z > 0.02 ) { float u = vLock.x / 0.0013 + 0.5 * sin( vLock.y * 60.0 ) , i = floor( u ), r = fract( sin( i * 127.1 ) * 43758.5453 ), e = 0.12 + 0.86 * r; if ( abs( u - i - 0.5 ) > 0.52 * ( 1.0 - smoothstep( e - 0.45, e, vLock.z ) ) ) discard; }` });
   const card = named('haircard', new THREE.MeshPhysicalMaterial({ color: who.colors.haircard, roughness: who.colors.hairRough ?? 0.5, specularIntensity: who.colors.hairShine ?? 1, ior: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  patch(card, light, { uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; if ( sc.a < 0.02 ) discard;' + cool, key });
+  patch(card, light, { hair: strand, uniforms: { tStrand: { value: strands } }, vertexHead: 'attribute float _shade;\nvarying vec3 vCard;\n', vertexUv: 'vCard = vec3( uv, _shade );', head: 'varying vec3 vCard; uniform sampler2D tStrand;', color: 'vec4 sc = texture2D( tStrand, vCard.xy ); if ( vCard.z < 0.0 ) { diffuseColor.rgb *= 0.3; diffuseColor.a = - vCard.z; } /* no strands: the shade they throw on the scalp */ else { diffuseColor.rgb *= sc.r * vCard.z * 1.15; diffuseColor.a = sc.a; } if ( diffuseColor.a < 0.02 ) discard;' + cool, key });
   const cloth = named('cloth', new THREE.MeshPhysicalMaterial({ map: clothC, normalMap: clothN, roughnessMap: clothO, roughness: 1, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(...who.colors.sheen), side: THREE.DoubleSide }));
   // the inside of a sleeve lies in shadow (cuff.ts says where), whatever the cloth
   const dress = (p: Patch) => patch(cloth, light, { ...p, vertexHead: `attribute vec2 _sleeve;\nvarying vec2 vSleeve;\n${p.vertexHead ?? ''}`, vertexUv: `vSleeve = _sleeve; ${p.vertexUv ?? ''}`, head: `varying vec2 vSleeve;\n${p.head ?? ''}`, color: `${p.color ?? ''} diffuseColor.rgb *= 1.0 - 0.94 * clamp( gl_FrontFacing ? vSleeve.x : vSleeve.y, 0.0, 1.0 );` });
@@ -226,7 +244,7 @@ float twill() { vec3 k = pow( abs( vTurn ), vec3( 6.0 ) ), p = vAt * uTwill; k /
   if (who.colors.twists) for (const t of [hairC, hairN]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; }
   const gold = named('gold', new THREE.MeshPhysicalMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.28, side: THREE.DoubleSide }));
   const byName: Record<string, THREE.Material> = { gold, neckband: band, skin, hands, mouth, gum, teeth, tongue, eye: ball, cornea, wet, lash, lidshade: shade, hair, haircard: card, cloth, legs: cloth };
-  return { byName, expr: e, light, textures };
+  return { byName, expr: e, light, sway, textures };
 }
 
 /** Threads of a woven shirt and ribs of a knitted top, by where the cloth lies on the resting person: the picture of the clothes is far too coarse for either. weave: r tone, g height; both fade out before they could shimmer. */

@@ -82,8 +82,8 @@ export class Shade {
 }
 /** What hangs on a bone reaches about this far from it, metres. */
 const LEVER = 0.1;
-/** Changes when the thing itself does: its points, how many there are of it, a jaw that has dropped. */
-function shape(m: THREE.Mesh): number { let n = ((m.geometry.attributes['position'] as THREE.BufferAttribute | undefined)?.version ?? 0) + ((m as unknown as { instanceMatrix?: THREE.BufferAttribute }).instanceMatrix?.version ?? 0) * 1000 + m.geometry.id * 1e6; for (const w of m.morphTargetInfluences ?? []) n += Math.round(w * 5) / 64; return n; }
+/** Changes when the thing itself does: its points, how many there are of it, a jaw that has dropped, hair that has swung 4 mm. */
+function shape(m: THREE.Mesh): number { let n = ((m.geometry.attributes['position'] as THREE.BufferAttribute | undefined)?.version ?? 0) + ((m as unknown as { instanceMatrix?: THREE.BufferAttribute }).instanceMatrix?.version ?? 0) * 1000 + m.geometry.id * 1e6; for (const w of m.morphTargetInfluences ?? []) n += Math.round(w * 5) / 64; return n + Math.round(((m.userData['sway'] as number | undefined) ?? 0) / 0.004) / 4096; }
 function reach(m: THREE.Mesh): number { const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere!.center.length() + g.boundingSphere!.radius; }
 
 /**

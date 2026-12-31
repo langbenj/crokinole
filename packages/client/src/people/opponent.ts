@@ -19,6 +19,7 @@ import { CHAIR_Z, clamp, drift, FLOOR, Glide, HandGround, lerp, rng, SEAT_TOP, s
 import { FOLDED, free, lie, Mover, MOVES, NO_SWAY, type Rest, type Sway, type V3 } from './moves.ts';
 import type { Moment } from './moments.ts';
 import { Rig, turn } from './rig.ts';
+import { swayDepth, type HairSway } from './sway.ts';
 import { tailorShirt } from './shirt.ts';
 import { EAR, earsAndNose, FINGER, thinSkin } from './thin.ts';
 export type { Rest } from './moves.ts';
@@ -75,7 +76,7 @@ class Hand {
 const SIT = [0.012, 0.042] as const, NECK = 0.1, NECK_MOST = 0.24, FORWARD = 0.1;
 export interface OpponentOptions { who?: Character; bones?: BoneMap }
 /** PersonView plus what the scene or a test may want beyond it. */
-export interface Opponent extends PersonView { readonly light: FaceLight; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; /** top of the head as he sits at rest, metres above the board */ readonly crown: number; readonly arms: { r: Arm; l: Arm }; /** how his hands lie, for trying out others */ readonly rests: Record<string, { r: Rest; l: Rest }>; settle(seconds?: number): void; hold(name: string | null): void; /** Starts one of MOVES, for stills and tests. */ move(name: string | null, flip?: boolean): void }
+export interface Opponent extends PersonView { readonly light: FaceLight; /** his hair on its springs */ readonly sway: HairSway; readonly expr: ExprUniforms; readonly face: Face; readonly rig: Rig; readonly eye: THREE.Vector3; /** top of the head as he sits at rest, metres above the board */ readonly crown: number; readonly arms: { r: Arm; l: Arm }; /** how his hands lie, for trying out others */ readonly rests: Record<string, { r: Rest; l: Rest }>; settle(seconds?: number): void; hold(name: string | null): void; /** Starts one of MOVES, for stills and tests. */ move(name: string | null, flip?: boolean): void }
 
 export async function createOpponent(quality: Quality, o: OpponentOptions = {}): Promise<Opponent> {
   const who = o.who ?? RAY, look = await manMaterials(quality, who), { model, meshes } = await loadPerson(`${who.file}_${quality}`, look.byName, look.light);
@@ -108,6 +109,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
   const ps = { side: new Spring(0, 11), forward: new Spring(0, 11), rise: new Spring(0, 11), yaw: new Spring(0, 11) };
   const as = { place: new Spring(0, 14), aim: new Spring(0, 16), drag: new Spring(0, 22) };
   const chest = new Glide(0, 6.5), lift = new Spring(0, 9), slide = new Spring(0, 9), lean = new Spring(0, 6), hip0 = v(); let shooter: 'l' | 'r' = 'r', below = true, coverAge = 99; const covered = v(9, 9, 9); let coverStill = 1; const covering = new Spring(0, 10);
+  { const h = bind[5]!; look.sway.uniforms.hPivot.value.set(-h.x, h.y, -h.z); for (const m of meshes) if (m.name === 'hair' && m.castShadow) m.customDepthMaterial = swayDepth(look.sway); }
   const mover = new Mover(rng(41), { ...MOVES, ...who.moves }), hop = new Spring(0, 9), sw = Object.fromEntries(Object.keys(NO_SWAY).map((k) => [k, new Spring(0, 5)])) as Record<keyof Sway, Spring>, shaken: V3 = [0, 0, 0];
   /** 1 while he looks up from the board at somebody: the back does its part of it. */ const sit = new Spring(0, 3); let chestDown = 0.3;
   const headYaw = new Spring(0, 7), headPitch = new Spring(0.2, 7), eyeYaw = new Spring(0, 75), eyePitch = new Spring(0, 75);
@@ -282,14 +284,14 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     eyeYaw.step(clamp(Math.atan2(loc.x, -loc.z), -0.6, 0.6), dt); eyePitch.step(clamp(Math.atan2(-loc.y, Math.hypot(loc.x, loc.z)), -EYES_UP, 0.55), dt, eyePitch.x > 0.12 && loc.y > 0 ? 24 : 75);
     const verge = Math.atan(apart / Math.max(0.3, loc.length())) + (who.face.inward ?? -0.028); // each eye turns in to meet the other on the target; the pupil itself points a little outward of what one looks at
     for (const [n, m] of [['eye_l', 1], ['eye_r', -1]] as const) rig.set(n, q().copy(headQ).multiply(tq.setFromAxisAngle(AY, -eyeYaw.x - m * verge)).multiply(tq.setFromAxisAngle(AX, -eyePitch.x)));
-    rig.commit(); face.apply(meshes, look.expr, [-eyePitch.x, -eyePitch.x]);
+    rig.commit(); { const far = look.sway.step(headQ, rig.at('head'), dt, calmed); for (const m of meshes) if (m.customDepthMaterial) m.userData['sway'] = far; } face.apply(meshes, look.expr, [-eyePitch.x, -eyePitch.x]);
   }
 
   /** Reduced motion: only a quarter of what the body does goes with the face. */
   const calm = (b: Body): Body => ({ pitch: b.pitch * 0.25, yaw: b.yaw * 0.25, roll: b.roll * 0.25, slump: b.slump * 0.25, shrug: b.shrug * 0.25, lean: b.lean * 0.25, breath: b.breath });
   const inward = (p: { x: number; y: number; z: number }, o: THREE.Vector3) => o.set(p.x, p.y, p.z).applyQuaternion(tq.copy(root.quaternion).invert()); // he may have been turned round for the far chair
   const view: Opponent = {
-    root, light: look.light, expr: look.expr, face, rig, eye, arms, rests, crown: HEAD_REST.y + headAt[0] + 0.145,
+    root, light: look.light, sway: look.sway, expr: look.expr, face, rig, eye, arms, rests, crown: HEAD_REST.y + headAt[0] + 0.145,
     setPose(p) { pose = { ...p }; },
     setAim(a) { if (a) { aim = { ...a }; clearAim = false; } else if (flickT >= 0) clearAim = true; else aim = null; },
     flick() { flickT = 0; if (!aim) { aim = { ...last }; clearAim = true; } },
@@ -307,7 +309,7 @@ export async function createOpponent(quality: Quality, o: OpponentOptions = {}):
     hold(n) { forced = n && rests[n] ? n : null; },
     update,
     settle(seconds = 2) { for (let t = 0; t < seconds; t += 1 / 30) update(1 / 30); },
-    dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); } for (const m of new Set(Object.values(look.byName))) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
+    dispose() { for (const m of meshes) { m.geometry.dispose(); m.skeleton.dispose(); m.customDepthMaterial?.dispose(); } for (const m of new Set(Object.values(look.byName))) m.dispose(); for (const t of look.textures) t.dispose(); root.removeFromParent(); },
   };
   look.light.room('bar'); view.settle(0.5);
   return view;
