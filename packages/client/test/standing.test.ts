@@ -9,3 +9,7 @@ test('what moves, or stands in what moves, is followed; what stands still costs 
   let n = 0; const m = THREE.Matrix4.prototype.compose; THREE.Matrix4.prototype.compose = function (...q) { n++; return m.apply(this, q); }; s.updateMatrixWorld(); THREE.Matrix4.prototype.compose = m; expect(n).toBe(0);
 });
 test('a matrix that somebody wrote himself is put right as three would', () => { const a = new THREE.Object3D(); a.position.x = 3; a.updateMatrixWorld(); a.matrix.makeTranslation(9, 0, 0); a.updateMatrixWorld(); expect(X(a)).toBe(3); });
+test('somebody who asks for one place in between leaves nobody behind', () => {
+  const s = new THREE.Scene(), rack = new THREE.Group(), coin = new THREE.Group(), word = new THREE.Mesh(), tile = new THREE.Mesh(); s.add(rack); rack.add(coin, tile); coin.add(word); s.updateMatrixWorld();
+  for (let i = 1; i < 4; i++) { rack.position.x = i; coin.updateWorldMatrix(true, false); s.updateMatrixWorld(); expect(X(word)).toBe(i); expect(X(tile)).toBe(i); }
+});
