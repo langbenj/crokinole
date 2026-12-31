@@ -13,6 +13,10 @@ export function ladder(high: boolean, dense: boolean): { levels: Level[]; last60
   return { levels, last60: dense ? top.length - 1 : top.length + 1 };
 }
 
+/** A phone draws no more pixels than this, however it is held: a folding phone on its side has two fifths more of them than upright, and could not keep up. The answer is the share of the width. */
+export const PIXELS = 1.1e6;
+export const budget = (w: number, h: number) => Math.min(1, Math.sqrt(PIXELS / Math.max(1, w * h)));
+
 const RATES = [60, 72, 90, 120, 144, 165, 240], S60 = 1000 / 60, S30 = 1000 / 30;
 /** Milliseconds between two pictures of the display, from what the browser's clock said. A slow machine never shows it: then 60 is assumed. */
 export function beatOf(gaps: readonly number[]): number {

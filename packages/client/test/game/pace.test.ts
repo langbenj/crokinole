@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import * as THREE from 'three';
-import { Pace, beatOf, ladder } from '../../src/game/pace.ts';
+import { PIXELS, Pace, beatOf, budget, ladder } from '../../src/game/pace.ts';
 import { STAY, Sight, way } from '../../src/game/backdrop.ts';
 
 const mk = (phone: boolean) => { const l = ladder(true, true); return new Pace(l.levels, l.last60, phone ? 2 : 0, phone); };
@@ -12,6 +12,7 @@ describe('how finely it is drawn', () => {
   it('changes nothing while a disc is held or the camera moves', () => { const p = mk(true); expect(feed(p, 60, () => 50, true)).toBe(0); });
   it('knows the display', () => { expect(beatOf(Array(60).fill(8.33))).toBeCloseTo(1000 / 120); expect(beatOf(Array(60).fill(16.7))).toBeCloseTo(1000 / 60); const p = mk(true); p.beat = 1000 / 120; expect(p.every).toBe(2); });
 });
+test('a phone on its side draws no more than upright', () => { expect(budget(400, 800)).toBe(1); const k = budget(1632, 980); expect(1632 * k * 980 * k).toBeCloseTo(PIXELS, -2); });
 describe('the kept room', () => {
   const same = { calm: 9, has: true, off: 0, age: 99, changed: () => false };
   it('is kept while the eyes stand still and nothing in it moves', () => { expect(way(same)).toBe('keep'); expect(way({ ...same, changed: () => true })).toBe('again'); expect(way({ ...same, age: 5, changed: () => { throw new Error('asked too early'); } })).toBe('keep'); expect(way({ ...same, has: false })).toBe('again'); });

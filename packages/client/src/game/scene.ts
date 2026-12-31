@@ -6,6 +6,7 @@ import { Controls } from './controls.ts';
 import { Hint } from './hint.ts';
 import { Meter, dial } from './meter.ts';
 import { Speed, wanted } from './speed.ts';
+import { filmStarts } from '../rooms/film.plan.ts';
 import { pullFor, shotDir } from './aim.ts';
 import { Marks } from './marks.ts';
 import { Guides } from './guides.ts';
@@ -20,7 +21,8 @@ import { HEAP } from './powder.ts';
 import { Playback, inDitch, type DiscPose } from './playback.ts';
 import { glassLight } from '../board/glass.ts';
 import { Post } from './post.ts';
-import { Pace, ladder } from './pace.ts';
+import './standing.ts';
+import { Pace, budget, ladder } from './pace.ts';
 import { Shade, smoothShadows } from './shade.ts';
 import { seated, type Drawn } from './seated.ts';
 import { TwentyGlow } from './twenty.ts';
@@ -310,7 +312,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function resize(force = false) {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === cw && h === ch) return; cw = w; ch = h; const scale = pace.now.scale;
     const cap = o.quality === 'low' ? (small ? 1.75 : 1.25) : small ? 2 : 1.75, full = Math.min(devicePixelRatio || 1, cap), least = Math.min(full, chip === 'software' ? 0.6 : 0.8), pr = Math.max(least, full * scale);
-    view.resize(w, h); fit = post ? { w, h, pr: full, share: pr / full } : { w, h, pr, share: 1 };
+    view.resize(w, h); fit = post ? { w, h, pr: full, share: (pr / full) * (phone && !pinned ? budget(w * full, h * full) : 1) } : { w, h, pr, share: 1 };
   }
   /** A canvas that changes its size goes black until something is drawn: so it is only ever done right before a picture, never after one. */
   let fit: { w: number; h: number; pr: number; share: number } | null = null;
@@ -331,7 +333,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function setQuality() { shade.slow = false; pace = plan(); pace.save = phone || onBattery; use(); }
 
   // --- frame ---------------------------------------------------------------------------------------------------------------
-  const look = new THREE.Vector3(); let away = false, frames = 0, busy = 0;
+  const look = new THREE.Vector3(); /** time the one across has not lived yet */ let owed = 0; let away = false, frames = 0, busy = 0;
   function step(dt: number) {
     const peer = controls.peer; controls.engage(mine && nextId !== null && !!board); controls.update(dt);
     if (controls.close && !controls.aiming && !run) { lean.set(peer.pose()); view.look = peer.look(); }
@@ -359,8 +361,9 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
     safely('dog', () => petting(dt));
     safely('hand.update', () => {
       if (!hand) return; if (view.apart !== away) { away = view.apart; hand.root.visible = !away; } const m = o.leftHanded ? -1 : 1; if (hand.root.scale.x !== m) { hand.root.scale.x = m; handKey = '?'; }
-      const h = hand as HandView & { setLean?(p: Pose): void; }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.update(beat); });
-    safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run && !carried && takeT >= 0 && oppAim ? oppShown : null); person.lookAt(!run && shooter && !mine && takeT >= 0 ? look.copy(shooter.mesh.position) : null); person.setStill?.(o.reducedMotion); person.watch?.(allDiscs(), view.kind === 'match' && view.overhead < 0.05 && view.pet < 0.05 ? view.cam.position : null); person.update(dt); });
+      if (away && !a && !carried && !powder.job && !run) return; /* nobody sees it */ const h = hand as HandView & { setLean?(p: Pose): void; }, p = lean.pose; h.setLean?.(m < 0 ? { ...p, side: -p.side, yaw: -p.yaw } : p); h.update(beat); });
+    safely('person', () => { if (!person) return; person.setAim(!mine && nextId !== null && !run && !carried && takeT >= 0 && oppAim ? oppShown : null); person.lookAt(!run && shooter && !mine && takeT >= 0 ? look.copy(shooter.mesh.position) : null); const idle = phone && (mine || nextId === null) && !carried; if (idle && !owed) { owed = dt; return; } /* on a phone somebody who only sits there is worked out for every other picture */ const due = dt + owed; owed = 0;
+      person.setStill?.(o.reducedMotion); person.watch?.(allDiscs(), view.kind === 'match' && view.overhead < 0.05 && view.pet < 0.05 ? view.cam.position : null); person.update(due); });
     safely('room', () => room?.update(dt, { calm: controls.aiming, gags: o.gags, still: o.reducedMotion, soon: !!run || spent }));
     if (view.kind === 'match') sendPose(); safely('tabletop', () => { tabletop.still = o.reducedMotion; tabletop.update(dt, view, cw || innerWidth, ch || innerHeight, o.leftHanded); });
   }
@@ -370,7 +373,7 @@ export async function createScene(canvas: HTMLCanvasElement, opts: Partial<Scene
   function draw() { refit(); scene.updateMatrixWorld(); if (shade.look(scene, renderer.shadowMap.needsUpdate)) renderer.shadowMap.needsUpdate = true; scene.matrixWorldAutoUpdate = false; /* once is enough */ renderer.info.reset(); renderer.toneMappingExposure = room?.exposure ?? 1; if (post) post.glow = (glassLight.uGlass.value as THREE.Vector4).x * 0.09; if (post) post.render(scene, view.cam, o.reducedMotion, room?.root ?? null); else { renderer.setRenderTarget(null); renderer.render(scene, view.cam); } scene.matrixWorldAutoUpdate = true; frames++; }
   /** For the readout: what pace.ts has chosen, in a few words. */
   function how() { const l = pace.now, d = post?.did; return `scale ${l.scale.toFixed(2)}, step ${pace.level}, aim ${Math.round(1000 / pace.goal)} of ${Math.round(1000 / pace.beat)}${d ? `, room ${d.way}` : ''}`; }
-  const speed = wanted(location.search) ? new Speed(canvas.parentElement ?? document.body, renderer, () => `${o.quality}${post ? '' : ' light'}, ${how()}`) : null;
+  const speed = wanted(location.search) ? new Speed(canvas.parentElement ?? document.body, renderer, () => filmStarts.n, () => `${o.quality}${post ? '' : ' light'}, ${how()}`) : null;
   let last = performance.now(), raf = 0, restUntil = 0, drew = false, was = false;
   function tick(now: number) {
     if (disposed) return; raf = requestAnimationFrame(tick); if (paused) { last = now; return; } if (!pace.due(now)) return;

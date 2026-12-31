@@ -48,7 +48,7 @@ export class Post {
   constructor(private r: THREE.WebGLRenderer, lean = false) {
     const half = { type: THREE.HalfFloatType, depthBuffer: false } as const, slim = lean && !!r.getContext().getExtension('EXT_color_buffer_float'), color = slim ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } as const : { type: THREE.HalfFloatType } as const;
     const deep = (o: THREE.RenderTargetOptions) => { const t = new THREE.WebGLRenderTarget(4, 4, { ...color, ...o }); t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); return t; };
-    this.hdr = deep({ samples: 4 }); this.room = deep({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.fixed = deep({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.hdr = deep({ samples: lean ? 2 : 4 }); /* the pass after it smooths what two leave */ this.room = deep({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.fixed = deep({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lay = under(this.room, BEHIND); this.fill = under(this.fixed, FILL); this.back = new Backdrop((m) => (r.properties.get(m) as { uniforms?: Record<string, unknown> }).uniforms);
     this.ao = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: false }); this.aoB = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: false });
     this.blur = new THREE.WebGLRenderTarget(2, 2, half);

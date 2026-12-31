@@ -14,7 +14,7 @@ import { contact } from './beast.ts';
 import { FLOOR, type Kit } from './kit.ts';
 import type { Gag, GagScheduler } from './gags.ts';
 import type { Actor } from './people.ts';
-import { callNames, decoders, facing, oneByOne, readManifest, shareDecoders, sideOf, type FilmGag, type FilmSpec } from './film.plan.ts';
+import { callNames, decoders, facing, filmStarts, oneByOne, readManifest, shareDecoders, sideOf, type FilmGag, type FilmSpec } from './film.plan.ts';
 import { filmMaterials, type FilmUniforms } from './film.shader.ts';
 
 /** Seconds: six frames of the crossfade; how long before the end the next clip is started; how long a clip may take to show its first frame. */
@@ -48,7 +48,7 @@ class Reel {
     this.url = url; this.broken = this.shown = false; this.el.src = url; this.el.load();
   }
   start(url: string): void {
-    this.load(url); this.shown = this.refused = false; this.started = now(); const me = ++this.run, v = this.el;
+    filmStarts.n++; this.load(url); this.shown = this.refused = false; this.started = now(); const me = ++this.run, v = this.el;
     if (this.handle) v.cancelVideoFrameCallback?.(this.handle);
     if ('requestVideoFrameCallback' in v) { const seen = (_t: number, m: { mediaTime: number }) => { if (me !== this.run) return; if (m.mediaTime < 0.6 + now() - this.started) { this.shown = true; this.handle = 0; } else this.handle = v.requestVideoFrameCallback(seen); }; this.handle = v.requestVideoFrameCallback(seen); } // a late frame of the last run does not count; a slow machine may well skip the first second of this one
     v.play().catch((e: unknown) => { if (me === this.run && (e as DOMException)?.name === 'NotAllowedError') this.refused = true; else if (me === this.run && (e as DOMException)?.name === 'NotSupportedError') this.broken = true; });
