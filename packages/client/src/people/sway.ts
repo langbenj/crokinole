@@ -29,7 +29,7 @@ export class HairSway {
   /** pivot: the head's joint in the resting shape, file space (he faces +z). */
   constructor(private readonly how: HairGive, pivot: THREE.Vector3) {
     this.uniforms.hPivot.value.copy(pivot); this.uniforms.hGive.value = how.give;
-    this.axes = [0, 1].flatMap((k) => Array.from({ length: 6 }, () => new Lag(how.pace * (k ? 0.8 : 1.2), k ? 0.3 : 0.38)));
+    this.axes = [0, 1].flatMap((k) => Array.from({ length: 6 }, () => new Lag(how.pace * (k ? 0.8 : 1.2), k ? 0.36 : 0.44)));
   }
   /** q, p: how the head is turned away from its resting pose and where its joint is, in the person's own space (he faces -z). still: nothing moves. Answers how far the freest tips are from where they were at rest, metres. */
   step(q: THREE.Quaternion, p: THREE.Vector3, dt: number, still = false): number {
