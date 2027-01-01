@@ -1,5 +1,6 @@
 /** The interface: everything that is not the 3D scene. Plain DOM over the canvas; only the panels take pointer events. */
 import { fresh } from '../files.ts';
+import { HOSTED, nickname } from '../host.ts';
 import { WHO_CARDS, WHO_LEVELS, WHO_NAMES, WHO_WORDS, type WhoId } from '../people/who.ts';
 import { DISC_IDS, ENVIRONMENT_IDS, REACTIONS, SKIN_IDS, type DiscId, type EnvironmentId, type RoundScore, type Seat, type SkinId } from '@crok/shared';
 import type { MatchHud, Screen, UiActions, UiApi } from '../contracts.ts';
@@ -19,12 +20,13 @@ import type { SpotId, TabletopApi } from '../game/tabletop.ts';
 
 export { playAmbience };
 /** Two optional extras on top of the contract: which way the player leans, and the skin of the board actually in play (disc colours). */
-export interface Ui extends UiApi { /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void; /** Runs go once the player has picked the character he wants to be against a real person. */ pickMe(go: () => void, back: () => void): void; /** Whose arrival the loading screen speaks of. */ expect(name: string): void }
+export interface Ui extends UiApi { hush(on: boolean): void; /** The colors of the discs in play, by seat. */ setDiscs(looks: Parameters<Hud['setDiscs']>[0]): void; opening(env: EnvironmentId | null): void; /** The full loading screen, over everything. */ cover(on: boolean): void; /** What is on the table and around it now. */ setSkin(skin: SkinId, env?: EnvironmentId): void; /** Runs go once the player has said what he is called. */ askName(go: () => void): void; /** Runs go once the player has picked the character he wants to be against a real person. */ pickMe(go: () => void, back: () => void): void; /** Whose arrival the loading screen speaks of. */ expect(name: string): void }
 
 type View = 'loading' | 'home' | 'play' | 'who' | 'me' | 'online' | 'name' | 'queue' | 'lobby' | 'error' | 'round' | 'result';
 const QUEUE_OFFER_MS = 20_000, CODE_LENGTH = 5;
 
 export function createUi(root: HTMLElement, actions: UiActions): Ui {
+  let hushed = false;
   let s: Saved = load(), view: View | null = null, serial = 0, cleanup: Array<() => void> = [], pending: Array<() => void> = [];
   const now: { skin: SkinId; env: EnvironmentId } = { skin: s.skin, env: s.env };
   let hudNow: MatchHud | null = null, lobby: { code: string; link: string } = { code: '', link: '' };
@@ -34,7 +36,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   const tick = (pitch?: number, gain?: number) => audio.tick(pitch, gain);
 
   const apply = (p: Partial<Saved>, tell = true) => {
-    s = { ...s, ...p }; save(s); audio.setLevels(s.volume, s.ambience, s.muted); audio.setMusic(s.music, s.track); ui.classList.toggle('still', s.reducedMotion);
+    s = { ...s, ...p }; save(s); audio.setLevels(s.volume, s.ambience, s.muted || hushed); audio.setMusic(s.music, s.track); ui.classList.toggle('still', s.reducedMotion);
     if (p.skin) { now.skin = p.skin; hud.setSkin(p.skin); } if (p.env) now.env = p.env;
     const { muted: _m, music: _u, track: _t, ...rest } = p; if (tell && Object.keys(rest).length) actions.settings(rest);
   };
@@ -97,7 +99,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   function askName(go: () => void): void {
     if (named) { go(); return; }
     const name = el('input', { type: 'text', id: 'name', maxlength: '16', autocomplete: 'nickname', autocapitalize: 'words', autocorrect: 'off', spellcheck: 'false', placeholder: 'Your name', enterkeyhint: 'go', inputmode: 'text', 'data-focus': '' });
-    name.value = s.name; name.addEventListener('focus', () => name.select());
+    name.value = s.name || nickname().slice(0, 16); name.addEventListener('focus', () => name.select());
     const form = el('form', { class: 'who' }, el('label', { for: 'name', text: 'What’s your name?' }), name, el('button', { type: 'submit', class: 'main', text: 'Play' }), button('Back', 'plain', () => actions.leave()));
     form.addEventListener('submit', (e) => { e.preventDefault(); named = true; const n = cleanName(name.value); if (n !== s.name) apply({ name: n }); name.blur(); go(); });
     put('name', true, form);
@@ -107,7 +109,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
   /** The choices are wooden discs in a rack on the table. These buttons lie over them. */
   function home(focus: boolean): void {
     const spot = (id: SpotId, label: string, f: () => void, cls = 'round') => { const b = button('', `spot ${cls}`, f); b.setAttribute('aria-label', label); b.hidden = true; /* until it lies over its disc */ b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') audio.tick(1.15, 0.3); }); if (tableTop) tableTop.spots[id] = b; return b; };
-    const all = [spot('quick', 'Play', () => askName(play)), spot('online', 'Play online', () => askName(() => pickMe(online, () => home(true)))), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
+    const all = [spot('quick', 'Play', () => (HOSTED ? play() : askName(play))), spot('online', 'Play online', () => askName(() => pickMe(online, () => home(true)))), spot('boards', 'Boards', () => boards.open(), 'flat'), spot('pieces', 'Pieces', () => pieces.open(), 'flat'), spot('places', 'Locations', () => places.open(), 'flat'), spot('howto', 'How to play', () => howTo.open(), 'flat'), spot('settings', 'Settings', () => settings.open(), 'flat'), spot('pet', 'Pet the dog', () => actions.pet())];
     const nav = el('nav', { 'aria-label': 'Play' }, ...all);
     nav.addEventListener('keydown', (e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!by) return; e.preventDefault(); const on = all.filter((b) => !b.hidden); on[(on.indexOf(document.activeElement as HTMLButtonElement) + by + on.length) % on.length]?.focus(); });
     put('home', focus, el('h1', { class: 'brand', 'aria-label': 'Crokinole', tabindex: '-1' }, el('img', { src: titleUrl, alt: '', draggable: 'false' })), nav);
@@ -261,7 +263,7 @@ export function createUi(root: HTMLElement, actions: UiActions): Ui {
 
   const api: Ui = {
     wire(t) { tableTop = t; hud.table = t; t.spots.powder = hud.powder; t.spots.heap = hud.heap; if (view === 'home') home(false); },
-    cover: (on) => cover(on), askName, pickMe,
+    cover: (on) => cover(on), hush(on) { hushed = on; audio.setLevels(s.volume, s.ambience, s.muted || hushed); }, askName, pickMe,
     show(screen: Screen, d = {}) {
       if (screen !== 'loading' && screen !== 'match') cover(false); else if (d.message) cover(false);
       const playing = screen === 'match'; if (playing || screen === 'home') audio.table(playing); hud.root.hidden = !playing; ui.dataset.screen = screen;

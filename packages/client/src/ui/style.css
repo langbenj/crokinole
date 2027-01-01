@@ -248,3 +248,5 @@
 }
 @media (orientation: landscape) and (max-height: 500px) { .ui .card small { display: none; } .ui .card .chip.face { aspect-ratio: 1; max-height: 40vh; } .ui .cards { margin-top: 8px; } }
 canvas.bare { cursor: none !important; } /* over the game in a match */
+/* On OpenGame a phone has the page's own menu button in the top right corner, 56 pixels square. */
+@media (pointer: coarse) { html.hosted .ui .keys { right: 64px; } }

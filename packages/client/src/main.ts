@@ -10,6 +10,7 @@ import { createScene, type GameScene } from './game/scene.ts';
 import { Table } from './game/table.ts';
 import { Net, type Session } from './net.ts';
 import { Practice } from './practice.ts';
+import { HOSTED, greet, heed, inviteLink, invited, playable } from './host.ts';
 import { WHO_NAMES, type WhoId } from './people/who.ts';
 
 THREE.DefaultLoadingManager.setURLModifier(fresh);
@@ -19,11 +20,11 @@ let ambience: (env: EnvironmentId | null) => void = () => {};
 addEventListener('pagehide', () => safely('ambience', () => ambience(null)));
 
 /** Extras the real interface offers on top of the contract. */
-type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void; askName?(go: () => void): void; pickMe?(go: () => void, back: () => void): void; setDiscs?(looks: [DiscLook, DiscLook]): void; /** Whose arrival the loading screen speaks of. */ expect?(name: string): void };
-let joining = false;
+type RealUi = UiApi & { opening?(env: EnvironmentId | null): void; cover?(on: boolean): void; setSkin?(skin: SkinId, env?: EnvironmentId): void; askName?(go: () => void): void; pickMe?(go: () => void, back: () => void): void; setDiscs?(looks: [DiscLook, DiscLook]): void; /** Whose arrival the loading screen speaks of. */ expect?(name: string): void; /** Silence that is not the player's own choice and is not remembered. */ hush?(on: boolean): void };
+let joining = false, /** by the menu */ held = false, /** by the page around the game */ stopped = false;
 let scene: GameScene | null = null, table: Table | null = null, practice: Practice | null = null, code = '', worn: { skin: SkinId; env: EnvironmentId | null } = { skin: 'pond', env: null };
-const linkCode = () => /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
-const url = (p: string) => { if (location.pathname !== p) history.replaceState(null, '', p + location.search); };
+const linkCode = () => HOSTED ? invited() : /^\/r\/([A-Za-z]{3,12})\/?$/.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
+const url = (p: string) => { if (!HOSTED && location.pathname !== p) history.replaceState(null, '', p + location.search); };
 
 const actions: UiActions = {
   quick() { ui.show('queue'); net.start({ t: 'quick' }); },
@@ -31,8 +32,8 @@ const actions: UiActions = {
   createRoom() { ui.show('loading', { message: 'Setting the table' }); net.start({ t: 'create' }); },
   joinRoom(c) { joining = true; ui.show('loading', { message: 'Finding the table' }); net.start({ t: 'join', code: c.trim().toUpperCase() }); },
   sit() { net.leave(); endTable(); scene?.setOpponent({ present: false, aim: null }); scene?.setView('match'); },
-  practice(who) { net.leave(); endTable(); sitDown(who, true); const p = practice = new Practice((m) => got(m, practice!), { ...ui.settings(), who }); p.pause(true); p.start(); void arriving.then(() => scene?.steady()).then(() => { if (practice === p) p.pause(false); }); }, // he does not take his turn before he is there
-  hold(on) { practice?.pause(on); },
+  practice(who) { net.leave(); endTable(); sitDown(who, true); const p = practice = new Practice((m) => got(m, practice!), { ...ui.settings(), who }); p.pause(true); p.start(); void arriving.then(() => scene?.steady()).then(() => { if (practice === p) p.pause(held || stopped); }); }, // he does not take his turn before he is there
+  hold(on) { held = on; practice?.pause(held || stopped); },
   leave() { const online = !practice; practice?.leave(); practice = null; if (online) net.leave(); endTable(); home(); },
   rematch() { if (table) { table.rematch[table.me] = true; table.session.rematch(); } },
   react(r) { if (table) { table.session.react(r); ui.reaction(table.me, r); } },
@@ -92,7 +93,7 @@ function got(m: ServerMsg, from: Session) {
       if (!table) { table = new Table(scene, ui, from, () => (from.online ? net.skew : 0)); }
       table.me = m.seat; table.names = m.players.map((p, i) => p?.name ?? (i === m.seat ? 'You' : 'Waiting')) as [string, string]; table.connected = m.players.map((p) => p?.connected ?? false) as [boolean, boolean];
       if (!changed) brought = [m.players[0]?.disc ?? 'board', m.players[1]?.disc ?? 'board']; scene.setSeat(m.seat); const them = m.players[m.seat === 0 ? 1 : 0], he = them ? them.who ?? 'ray' : null; if (from.online && (faced === undefined || (he && he !== faced))) { faced = he; sitDown(he, false, m.players[m.seat]?.who ?? ui.settings().me); } curtain(Promise.all([arriving, dress(chosen.skin ?? m.skin, chosen.env ?? m.env)]).then(() => {}), from.online ? 15_000 : scene.patient ? 240_000 : 60_000); code = m.code; const both = m.players[0] && m.players[1]; scene.setOpponent({ present: !!both });
-      if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: `${location.origin}/r/${code}` }); } break;
+      if (from.online) url(`/r/${m.code}`); if (!both) { scene.setView('home'); ui.show('lobby', { code, link: inviteLink(code) }); } break;
     }
     case 'state': case 'shot': case 'timeout': scene.setView('match'); table?.take(m); break;
     case 'pose': table?.pose(m.pose, m.aim); break;
@@ -107,7 +108,7 @@ function got(m: ServerMsg, from: Session) {
 const net = new Net({ msg: (m) => got(m, net), hello: () => { const s = ui.settings(); return { name: s.name, skin: s.skin, env: s.env, disc: s.disc, who: s.me }; },
   link(l, detail) { if (table && table.session !== net) return; if (table) { table.connected[table.me] = l === 'open'; table.connected = [...table.connected]; table.refresh(); } if (l === 'lost') { endTable(); home(detail); } else if (l === 'retrying' && !table) ui.show('loading', { message: 'Looking for the server' }); } });
 
-const ui = await makeUi();
+await greet(); const ui = await makeUi(); heed((on) => { stopped = on; practice?.pause(held || stopped); }, (on) => (ui as RealUi).hush?.(on));
 ui.show('loading', { progress: 0.1 });
 { // keep the board clear of whatever panel is open
   const panel = uiRoot.querySelector<HTMLElement>('.panel'), sheets = [...uiRoot.querySelectorAll<HTMLElement>('dialog.choose')]; const fit = () => { const s = sheets.find((d) => (d as HTMLDialogElement).open), r = s ? s.getBoundingClientRect() : panel!.hidden || /v-(home|name)/.test(panel!.className) ? null : panel!.getBoundingClientRect(); if (!r?.width) scene?.setCovered(0, 0); else if (r.width < innerWidth * 0.7) scene?.setCovered(r.right, 0); else scene?.setCovered(0, innerHeight - r.top); };
@@ -121,6 +122,7 @@ try {
   ui.show('loading', { progress: 0.2 }); let shown = 0.2; THREE.DefaultLoadingManager.onProgress = (_u, n) => { const p = 0.2 + 0.75 * (1 - Math.exp(-n / 45)); /* how many files there will be is not known at the start */ if (p > shown + 0.01) { shown = p; ui.show('loading', { progress: p }); } };
   await scene.board; const parts = Promise.all([scene.ready, dress(s.skin, s.env)]).catch(() => {}); await Promise.race([parts, new Promise((ok) => setTimeout(ok, scene!.patient ? 300_000 : 120_000))]); THREE.DefaultLoadingManager.onProgress = () => {}; performance.mark?.('crok:parts'); ui.show('loading', { progress: scene.patient ? -1 : 1 }); await scene.steady(); performance.mark?.('crok:steady'); /* everything is there and moving before anybody sees it */
   const c = linkCode(); if (net.hasSeat) { ui.show('loading', { message: 'Back to your game' }); net.start(c ? { t: 'join', code: c } : null); } else if (c) { const u = ui as RealUi, go = () => actions.joinRoom(c); if (u.askName) { ui.show('home'); u.askName(() => (u.pickMe ? u.pickMe(go, () => actions.leave()) : go())); } else go(); } else home();
+  playable();
   // other locations are fetched only when picked: they are most of the download
   { const k = (window as unknown as { __crok?: Record<string, unknown> }).__crok; if (k) k.booted = true; }
 } catch (e) { console.error(e); ui.show('error', { message: 'This browser could not start the 3D view (WebGL 2 is needed).' }); }

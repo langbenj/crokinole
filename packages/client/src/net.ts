@@ -1,3 +1,4 @@
+import { socketUrl } from './host.ts';
 import { PROTOCOL_VERSION, type AimPreview, type ClientMsg, type Pose, type Reaction, type ServerMsg, type Shot, type DiscId, type EnvironmentId, type SkinId, type WhoId } from './game/core.ts';
 
 /** What main.ts plays through. The server and the practice opponent both speak it, with the same messages. */
@@ -44,7 +45,7 @@ export class Net implements Session {
   private connect() {
     clearTimeout(this.retry); if (this.ws && this.ws.readyState <= 1 && !this.open) return;
     this.h.link(this.tries ? 'retrying' : 'connecting'); let ws: WebSocket;
-    try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); } catch { this.again(); return; }
+    try { ws = new WebSocket(socketUrl()); } catch { this.again(); return; }
     this.ws = ws; let slow = window.setTimeout(() => { slow = window.setTimeout(() => ws.close(), 2000); }, 8000); // second wait: a page busy loading may simply not have heard the answer yet
     ws.onopen = () => { clearTimeout(slow); if (this.ws !== ws) { ws.close(); return; } this.resuming = !!this.memToken; this.raw({ t: 'hello', v: PROTOCOL_VERSION, ...this.h.hello(), ...(this.memToken ? { token: this.memToken } : {}) }); };
     ws.onmessage = (e) => { let m: ServerMsg; try { m = JSON.parse(String(e.data)) as ServerMsg; } catch { return; } if (m && typeof m === 'object' && this.ws === ws) this.got(m); };

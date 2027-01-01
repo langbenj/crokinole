@@ -327,7 +327,7 @@ export class Tabletop implements TabletopApi {
       } return o;
     };
     this.start.scale.setScalar(1); this.start.position.y = 0; this.rackZ = 0; { const { px } = on(M.rack.x, M.rack.y, 0.5), k = (M.rack.w * 0.94) / (2 * DR * px); this.rackAt.scale.setScalar(k); this.rackAt.position.set(0, P.y, P.z - 0.03 * k); }
-    let deep = 1; for (const [id] of TILES) { const p = this.at.get(id)!, q = set(M[id as 'boards'], p.hx, p.hz); p.o.rotation.x = q.a; p.o.scale.set(q.k, q.k, q.z); p.o.position.copy(q.p); p.y0 = q.p.y; deep = q.z / q.k; for (const x of p.o.children) { x.castShadow = false; /* the upper row would darken the lower one */ if (x.renderOrder === 1) x.visible = false; /* the soft patch is for what lies flat */ } }
+    let deep = 1; for (const [id] of TILES) { const p = this.at.get(id)!, q = set(M[id as 'boards'], p.hx, p.hz); p.o.rotation.x = q.a; p.o.scale.set(q.k, q.k, q.z); p.o.position.copy(q.p); p.y0 = q.p.y; deep = q.z / q.k; for (const x of p.o.children) { x.castShadow = x.receiveShadow = false; /* the rack and the upper row would darken the lower one */ if (x.renderOrder === 1) x.visible = false; /* the soft patch is for what lies flat */ } }
     { const q = set(M.pet, this.at.get('pet')!.r, this.at.get('pet')!.r, true); this.paw = { p: q.p, k: q.k, lean: q.a }; }
     if (Math.abs(deep - this.deep) > 0.01) { this.deep = deep; this.faces.forEach((f) => f()); }
   }
