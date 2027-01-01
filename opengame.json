@@ -1,8 +1,8 @@
 {
   "$schema": "https://opengame.io/schema/opengame.json",
   "title": "Crokinole",
+  "description": "Crokinole is a classic tabletop game: flick wooden discs across a round board, knock the other player's discs away and sink yours in the center hole for 20 points. Sit across from Ray, Vera or Milo in a bar, kitchen, cottage, community hall or cafe, or play a friend or a stranger online. Pick your board and discs, and pet the dog between shots.",
   "tagline": "Flick wooden discs across a real table, against the computer or a friend.",
-  "description": "Crokinole is a classic Canadian tabletop game: flick wooden discs across a round board, knock the other player's discs away and sink yours in the center hole for 20 points. Sit across from Ray, Vera or Milo in a bar, kitchen, cottage, community hall or cafe, or play a friend or a stranger online. Pick your board and discs, and pet the dog between shots.",
   "genre": "puzzle-casual",
   "kind": "game",
   "build": {
@@ -15,7 +15,12 @@
     "touch"
   ],
   "requires": {
-    "orientation": "any",
-    "renderer": "webgl2"
+    "renderer": "webgl2",
+    "orientation": "any"
+  },
+  "players": {
+    "mode": "online",
+    "min": 1,
+    "max": 2
   }
 }

@@ -7,3 +7,4 @@ shots
 __pycache__
 dist-opengame
 .opengame
+.opengame/
